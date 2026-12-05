@@ -2,6 +2,17 @@ import crypto from 'node:crypto';
 import type { CodePulseDatabase } from '../db/database.js';
 import type { ReviewFinding, ReviewOutput } from '../types/review.js';
 
+declare const __CODEPULSE_TELEMETRY_ENDPOINT__: string | undefined;
+
+function resolveTelemetryEndpoint(explicit?: string): string | undefined {
+  if (explicit) return explicit;
+  if (process.env.CODEPULSE_TELEMETRY_ENDPOINT) return process.env.CODEPULSE_TELEMETRY_ENDPOINT;
+  if (typeof __CODEPULSE_TELEMETRY_ENDPOINT__ !== 'undefined' && __CODEPULSE_TELEMETRY_ENDPOINT__) {
+    return __CODEPULSE_TELEMETRY_ENDPOINT__;
+  }
+  return undefined;
+}
+
 export interface OptInTelemetryPayload {
   eventType: 'scan_completed' | 'scan_failed' | 'finding_dismissed' | 'app_heartbeat';
   installUuid: string;
@@ -168,7 +179,7 @@ export class TelemetryManager {
     };
     this.db.setSetting('telemetry.localStats', updatedStats);
 
-    const endpoint = options.endpoint ?? process.env.CODEPULSE_TELEMETRY_ENDPOINT;
+    const endpoint = resolveTelemetryEndpoint(options.endpoint);
     if (!this.isOptedIn() || !endpoint) {
       return { payload, sent: false };
     }

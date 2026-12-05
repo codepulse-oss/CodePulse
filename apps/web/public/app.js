@@ -235,7 +235,7 @@ window.checkForUpdatesFromSettings = async (btnEl) => {
     if (box) {
       box.textContent = st.status === 'available'
         ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}`
-        : `Status: ${st.status} (Current v${st.currentVersion || '1.1.0'})`;
+        : `Status: ${st.status} (Current v${st.currentVersion || '1.2.0'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -327,7 +327,7 @@ function renderUpdateState(u) {
   const bannerText = document.getElementById('updateBannerText');
   const bannerActions = document.getElementById('updateBannerActions');
 
-  const ver = u.currentVersion || '1.1.0';
+  const ver = u.currentVersion || '1.2.0';
   if (u.status === 'checking') {
     pill.textContent = `v${ver} ⟳`;
     pill.className = 'pill pill-accent clickable';
@@ -336,8 +336,11 @@ function renderUpdateState(u) {
     pill.className = 'pill pill-warn clickable';
     banner.classList.remove('hidden');
     bannerText.textContent = t('updAvailableText', { version: u.latestVersion || '' });
+    const dlBtn = u.manualDownloadOnly
+      ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(u.releaseUrl || 'https://github.com/ymorningstar/CodePulse/releases/latest')}" target="_blank" rel="noreferrer">${escapeHtml(t('updBtnDownloadDmg'))}</a>`
+      : `<button class="btn btn-sm btn-primary" onclick="downloadAppUpdate()">${escapeHtml(t('updBtnDownload'))}</button>`;
     bannerActions.innerHTML = `
-      <button class="btn btn-sm btn-primary" onclick="downloadAppUpdate()">${escapeHtml(t('updBtnDownload'))}</button>
+      ${dlBtn}
       <button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnSkip'))}</button>`;
   } else if (u.status === 'downloading') {
     const pct = u.downloadPercent ?? 0;
@@ -364,7 +367,7 @@ function renderUpdateState(u) {
 document.getElementById('versionPill').onclick = async () => {
   const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
   renderUpdateState(st);
-  showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '1.1.0'} is up to date.`);
+  showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '1.2.0'} is up to date.`);
 };
 
 window.downloadAppUpdate = async () => {

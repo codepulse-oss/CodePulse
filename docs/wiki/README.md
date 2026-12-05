@@ -13,9 +13,13 @@ git push origin master
 ```
 
 Included Wiki pages:
+- `_Sidebar.md`
 - `Home.md`
 - `Installation-and-Setup.md`
 - `Scan-Modes-and-Detectors.md`
 - `SEO-and-GEO-Auditing.md`
 - `MCP-Bridge-and-Agent-Skills.md`
+- `GitHub-App-and-Organization-Guide.md`
 - `Privacy-Terms-and-Telemetry.md`
+
+Automated sync runs via [`.github/workflows/sync-wiki.yml`](../../.github/workflows/sync-wiki.yml) whenever `docs/wiki/**` updates on `main`.

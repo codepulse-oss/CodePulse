@@ -9,10 +9,29 @@ export interface AutoUpdaterLike {
   quitAndInstall(): void;
 }
 
+const DEFAULT_RELEASES_API = 'https://api.github.com/repos/ymorningstar/CodePulse/releases/latest';
+const DEFAULT_RELEASES_PAGE = 'https://github.com/ymorningstar/CodePulse/releases/latest';
+
+function isSemverNewer(candidate: string, current: string): boolean {
+  const clean = (v: string) =>
+    v
+      .replace(/^v/i, '')
+      .split('-')[0]!
+      .split('.')
+      .map((n) => Number.parseInt(n, 10) || 0);
+  const a = clean(candidate);
+  const b = clean(current);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff > 0) return true;
+    if (diff < 0) return false;
+  }
+  return false;
+}
+
 /**
- * Smart In-App Auto-Updater state machine backed by `electron-updater`
- * (or an injected mock for unit testing). Never auto-downloads without consent
- * (`autoDownload = false`) and degrades gracefully when offline or unpackaged.
+ * Smart In-App Auto-Updater state machine backed by `electron-updater` on Windows/Linux
+ * and graceful GitHub Releases version checking (`manualDownloadOnly: true`) on unsigned macOS.
  */
 export class DesktopUpdaterManager {
   private state: UpdateStatusPayload;
@@ -21,7 +40,9 @@ export class DesktopUpdaterManager {
   constructor(
     currentVersion: string,
     private readonly updater: AutoUpdaterLike | null,
-    private readonly isPackaged: boolean
+    private readonly isPackaged: boolean,
+    private readonly platform: NodeJS.Platform = process.platform,
+    private readonly fetchImpl: typeof fetch = fetch
   ) {
     this.state = {
       currentVersion,
@@ -29,7 +50,7 @@ export class DesktopUpdaterManager {
       isDesktop: true
     };
 
-    if (this.updater) {
+    if (this.updater && this.platform !== 'darwin') {
       this.updater.autoDownload = false;
       this.updater.autoInstallOnAppQuit = true;
       this.bindEvents(this.updater);
@@ -77,7 +98,6 @@ export class DesktopUpdaterManager {
 
     u.on('error', (err: Error) => {
       const msg = err?.message ?? 'Update check failed';
-      // Gracefully show up-to-date when offline / no published latest.yml yet
       if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|404|Cannot find latest\.yml/i.test(msg)) {
         this.updateState({ status: 'up-to-date', errorMessage: undefined });
         return;
@@ -107,7 +127,43 @@ export class DesktopUpdaterManager {
   }
 
   async checkForUpdates(): Promise<UpdateStatusPayload> {
-    if (!this.updater || !this.isPackaged) {
+    if (!this.isPackaged) {
+      this.updateState({ status: 'up-to-date', errorMessage: undefined });
+      return this.getStatus();
+    }
+
+    // Unsigned macOS (.app) builds cannot use Squirrel.Mac self-replacement: check GitHub Releases directly
+    if (this.platform === 'darwin') {
+      this.updateState({ status: 'checking', errorMessage: undefined });
+      try {
+        const res = await this.fetchImpl(DEFAULT_RELEASES_API, {
+          headers: { 'User-Agent': `CodePulse/${this.state.currentVersion}` }
+        });
+        if (!res.ok) {
+          this.updateState({ status: 'up-to-date', errorMessage: undefined });
+          return this.getStatus();
+        }
+        const json = (await res.json()) as { tag_name?: string; body?: string; html_url?: string };
+        const latest = (json.tag_name ?? '').replace(/^v/i, '');
+        if (latest && isSemverNewer(latest, this.state.currentVersion)) {
+          this.updateState({
+            status: 'available',
+            latestVersion: latest,
+            releaseNotes: json.body?.slice(0, 600),
+            manualDownloadOnly: true,
+            releaseUrl: json.html_url || DEFAULT_RELEASES_PAGE,
+            errorMessage: undefined
+          });
+        } else {
+          this.updateState({ status: 'up-to-date', errorMessage: undefined });
+        }
+      } catch {
+        this.updateState({ status: 'up-to-date', errorMessage: undefined });
+      }
+      return this.getStatus();
+    }
+
+    if (!this.updater) {
       this.updateState({ status: 'up-to-date', errorMessage: undefined });
       return this.getStatus();
     }
@@ -127,6 +183,9 @@ export class DesktopUpdaterManager {
   }
 
   async downloadUpdate(): Promise<UpdateStatusPayload> {
+    if (this.platform === 'darwin') {
+      return this.getStatus();
+    }
     if (!this.updater || !this.isPackaged) {
       return this.getStatus();
     }
@@ -140,6 +199,7 @@ export class DesktopUpdaterManager {
   }
 
   installAndRestart(): void {
+    if (this.platform === 'darwin') return;
     if (this.updater && this.isPackaged) {
       this.updater.quitAndInstall();
     }

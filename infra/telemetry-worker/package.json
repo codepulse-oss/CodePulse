@@ -1,0 +1,12 @@
+{
+  "name": "@codepulse/telemetry-worker",
+  "version": "1.2.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test src/__tests__/*.test.mjs",
+    "deploy": "wrangler deploy"
+  }
+}

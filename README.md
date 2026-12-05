@@ -20,20 +20,19 @@
 </p>
 
 <p align="center">
-  <strong>English</strong> | <a href="./README.ar.md">العربية (Arabic)</a> | <a href="./docs/wiki/Home.md">Documentation Wiki</a>
+  <strong>English</strong> | <a href="./README.es.md">Español</a> | <a href="./README.ar.md">العربية</a> | <a href="./README.fr.md">Français</a> · <a href="./docs/wiki/Home.md">Wiki</a>
 </p>
 
-> **One BYOK AI API key. Zero VPS or cloud subscription required.** Double-click the native Windows Desktop App (`CodePulse-Setup-1.1.0-x64.exe`), finish the 4-step Onboarding Wizard (AI Key + 1-Click GitHub Device Flow + Repo Picker + Terms/Privacy), and run AST Blast-Radius + Cross-Layer Radar + OSV CVE + SEO & GEO + Two-Persona Debate reviews, whole-`main` audits, auto-docs, or closed-loop MCP verification right from your PC or Docker (`/mcp`).
+> **One BYOK AI API key. Zero VPS or cloud subscription required.** Download the native desktop app for **Windows** (`CodePulse-Setup-1.2.0-x64.exe`), **macOS** (`CodePulse-1.2.0-arm64.dmg` / `x64.dmg`), or **Linux** (`.deb`, `.rpm`, `.AppImage`, `.tar.gz`), finish the 4-step Onboarding Wizard (AI Key + 1-Click GitHub Device Flow + Repo Picker + Terms/Privacy), and run AST Blast-Radius + Cross-Layer Radar + OSV CVE + SEO & GEO + Two-Persona Debate reviews, whole-`main` audits, auto-docs, or closed-loop MCP verification locally or via Docker (`/mcp`).
 
 ---
 
-## What's New in `v1.1.0`
+## What's New in `v1.2.0`
 
-- **Non-Blocking Electron Engine Worker (`utilityProcess`):** Decouples Fastify, Tree-sitter WASM, SQLite, and SAST execution from the Windows GUI thread alongside lightweight `GET /api/jobs` + debounced WebSocket updates for smooth 60fps UI responsiveness.
-- **NEW Audit Mode — Technical SEO & GEO (AI Search Visibility) (`seo-geo`):** Audits `<title>`, meta descriptions, canonical/`hreflang`, `robots.txt`/`sitemap.xml`, `<img>` alt & headings, `public/llms.txt`, Schema.org JSON-LD, CSR empty-HTML traps, and AI crawler blocks (`GPTBot`, `PerplexityBot`, `ClaudeBot`, `OAI-SearchBot`, `Google-Extended`), reporting `seoScore` & `geoScore` (`0–100`).
-- **Hierarchical Collapsible Findings Explorer + Toast Stack:** 2-level collapsible accordions grouped by Category or Severity (`Expand All` / `Collapse All` / `Clear View`), 1-row scannable summaries with severity chips, loading spinners, and global toast alerts (zero blocking `alert()` popups).
-- **Decluttered Main Workbench & Tabbed Settings Center (`Ctrl+,`):** General/Appearance (`Obsidian Dark`, `Midnight Slate`, `Clean Light` themes + `EN / ES / AR / FR`), Desktop Behavior (`Minimize to Tray` vs `Quit`, Windows Startup launch, `1–16` queue workers), Updates controls, AI Key Vault, GitHub Poller & Scan Policies, Privacy/Telemetry preview, and inline `TERMS.md` / `PRIVACY.md` / `LICENSE` reader.
-- **Privacy-First Opt-In Telemetry & Full Wiki (`docs/wiki/`):** Unchecked-by-default anonymous stats (`TelemetryManager`, zero code/paths/repo names/keys) + complete Markdown GitHub Wiki pack under [`docs/wiki/`](./docs/wiki/README.md).
+- **Full Multi-Platform Releases (Windows + Unsigned $0 macOS + Multi-Distro Linux):** Builds NSIS & Portable Windows `.exe` (`latest.yml` auto-update), Apple Silicon (`arm64`) & Intel (`x64`) macOS `.dmg`/`.zip` (`$0` unsigned + graceful GitHub Release update prompt), and Linux `.deb` (Ubuntu/Debian/Mint), `.rpm` (Fedora/RHEL/openSUSE), `.AppImage`, and `.tar.gz` + `SHA256SUMS.txt`.
+- **Hybrid Cloudflare Worker + D1 + PostHog Privacy Telemetry ([`infra/telemetry-worker/`](./infra/telemetry-worker/)):** Auditable serverless receiver with strict 8KB JSON allowlist, D1 SQL aggregates, hidden `POSTHOG_API_KEY` fan-out (`$ip: null`), and token-protected `GET /stats`. Strictly **opt-in ONLY** (`false` by default).
+- **4-Language Documentation & Auto-Synced GitHub Wiki:** Synced `README.md` (`EN`), `README.es.md` (`ES`), `README.ar.md` (`AR RTL`), `README.fr.md` (`FR`) + sidebar-navigated [`docs/wiki/`](./docs/wiki/Home.md) & automated `.github/workflows/sync-wiki.yml`.
+- **Previous Highlights (`v1.1.0`):** Non-blocking Electron `utilityProcess` worker, SEO & GEO AI Search Visibility audit mode (`seo-geo`), 2-level Hierarchical Collapsible Findings Explorer, global Toast Stack, Tabbed Settings Center (`Ctrl+,` with Obsidian/Slate/Light themes), and [`PRIVACY.md`](./PRIVACY.md) + [`TERMS.md`](./TERMS.md).
 
 ---
 
@@ -82,7 +81,7 @@ flowchart LR
 
 ## CodePulse vs CodeRabbit SaaS & Raw Diff Bots
 
-| Capability | CodePulse (`v1.1.0`) | CodeRabbit / Cloud SaaS Bots | Raw Diff Prompt Bots |
+| Capability | CodePulse (`v1.2.0`) | CodeRabbit / Cloud SaaS Bots | Raw Diff Prompt Bots |
 | --- | --- | --- | --- |
 | **Native Windows Desktop `.exe` + System Tray + Auto-Updater** | **Yes** (`Setup.exe` & `Portable.exe`) | Cloud-only | DIY scripts |
 | **Zero-Config In-App Setup (AI Key + Device Flow + PR Picker)** | **Yes** (3-step wizard, zero `.env` editing) | Cloud OAuth | Manual env/CLI |
@@ -98,16 +97,23 @@ flowchart LR
 
 ## Installation (Choose Any Method)
 
-### 1. Windows 10/11 Native Desktop `.exe` (Recommended — Zero Node.js Required)
-Download directly from [**GitHub Releases**](https://github.com/ymorningstar/CodePulse/releases/latest):
-- **Installer (with Auto-Updates):** `CodePulse-Setup-1.1.0-x64.exe` (Desktop shortcut, Start Menu, System Tray, Uninstaller)
-- **Portable:** `CodePulse-Portable-1.1.0-x64.exe` (Run anywhere without installation)
+### 1. Native Desktop App — Windows, macOS & Multi-Distro Linux (Zero Node.js Required)
+Download directly from [**GitHub Releases (`v1.2.0`)**](https://github.com/ymorningstar/CodePulse/releases/latest):
 
-Or via Windows package managers:
-```powershell
-scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json
-winget install CodePulse.CodePulse
-```
+- **Windows 10/11 (`x64`):** `CodePulse-Setup-1.2.0-x64.exe` (Installer + Auto-Updater & System Tray) · `CodePulse-Portable-1.2.0-x64.exe`
+  ```powershell
+  scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json
+  winget install CodePulse.CodePulse
+  ```
+- **macOS (`arm64` Apple Silicon & `x64` Intel — Free Unsigned Open-Source Build):**
+  Download `CodePulse-1.2.0-arm64.dmg` (or `x64.dmg` / `.zip`). Because CodePulse is free open-source without a \$99/yr Apple notarization cert, on first launch **Right-Click `CodePulse.app` → Open**, or run:
+  ```bash
+  xattr -cr /Applications/CodePulse.app
+  ```
+- **Linux (`x64` All Major Distros):**
+  - **Ubuntu / Debian / Mint / Pop!_OS:** `sudo apt install ./CodePulse-1.2.0-x64.deb`
+  - **Fedora / RHEL / openSUSE:** `sudo dnf install ./CodePulse-1.2.0-x64.rpm`
+  - **Universal / Portable:** `chmod +x CodePulse-1.2.0-x64.AppImage && ./CodePulse-1.2.0-x64.AppImage` or `CodePulse-1.2.0-x64.tar.gz`
 
 ### 2. Global CLI / Zero-Install (`npx`)
 Requires Node.js `>=22.0.0`:

@@ -31,7 +31,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v1.1.0'));
+    assert.ok(res.stdout.includes('v1.2.0'));
   }
 });
 
@@ -90,4 +90,20 @@ test('DesktopUpdaterManager state machine transitions cleanly and handles offlin
   // Offline / 404 latest.yml graceful fallback
   fake.emit('error', new Error('Cannot find latest.yml'));
   assert.equal(mgr.getStatus().status, 'up-to-date');
+
+  // Unsigned macOS graceful GitHub Releases fallback (manualDownloadOnly: true)
+  const macMockFetch = async () => ({
+    ok: true,
+    json: async () => ({
+      tag_name: 'v1.3.0',
+      body: 'macOS release',
+      html_url: 'https://github.com/ymorningstar/CodePulse/releases/tag/v1.3.0'
+    })
+  });
+  const macMgr = new DesktopUpdaterManager('1.2.0', null, true, 'darwin', macMockFetch);
+  const macCheck = await macMgr.checkForUpdates();
+  assert.equal(macCheck.status, 'available');
+  assert.equal(macCheck.manualDownloadOnly, true);
+  assert.equal(macCheck.latestVersion, '1.3.0');
+  assert.ok(macCheck.releaseUrl.includes('v1.3.0'));
 });

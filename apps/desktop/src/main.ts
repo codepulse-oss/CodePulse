@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   app,
@@ -236,6 +237,10 @@ function rebuildTrayMenu(): void {
           updaterManager.installAndRestart();
           return;
         }
+        if (st.status === 'available' && st.manualDownloadOnly && st.releaseUrl) {
+          void shell.openExternal(st.releaseUrl);
+          return;
+        }
         await updaterManager.checkForUpdates();
         if (mainWindow) {
           mainWindow.show();
@@ -269,7 +274,10 @@ function rebuildTrayMenu(): void {
 }
 
 async function boot(): Promise<void> {
-  const userData = app.getPath('userData');
+  const smokeTest = process.argv.includes('--smoke-test') || process.env.CODEPULSE_DESKTOP_SMOKE === '1';
+  const userData = smokeTest
+    ? fs.mkdtempSync(path.join(os.tmpdir(), 'codepulse-smoke-'))
+    : app.getPath('userData');
   fs.mkdirSync(userData, { recursive: true });
   const envPath = path.join(userData, '.env');
   const vaultPath = path.join(userData, 'secrets.enc.json');
@@ -282,7 +290,6 @@ async function boot(): Promise<void> {
   const resourcesRoot = resolveResourcesRoot();
   const publicDir = path.join(resourcesRoot, 'public');
   const wasmDir = path.join(resourcesRoot, 'wasm');
-  const smokeTest = process.argv.includes('--smoke-test') || process.env.CODEPULSE_DESKTOP_SMOKE === '1';
 
   updaterManager = new DesktopUpdaterManager(app.getVersion(), autoUpdater, app.isPackaged);
   autoUpdater.autoDownload = desktopPrefs.autoDownloadUpdates;
@@ -353,6 +360,7 @@ async function boot(): Promise<void> {
     if (msg.type === 'smoke_ok') {
       console.log(`DESKTOP_SMOKE_OK ${msg.url} v${msg.version}`);
       isQuitting = true;
+      workerProc?.kill();
       app.exit(0);
       return;
     }
@@ -460,7 +468,11 @@ async function boot(): Promise<void> {
   });
 }
 
-const gotLock = app.requestSingleInstanceLock();
+const isSmokeMode = process.argv.includes('--smoke-test') || process.env.CODEPULSE_DESKTOP_SMOKE === '1';
+if (isSmokeMode) {
+  app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'codepulse-smoke-')));
+}
+const gotLock = isSmokeMode ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {

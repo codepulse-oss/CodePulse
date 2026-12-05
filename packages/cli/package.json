@@ -1,6 +1,6 @@
 {
   "name": "codepulse",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "license": "AGPL-3.0-only",
   "description": "CodePulse CLI, MCP server, and local/Docker AI code review & verification cockpit",
   "type": "module",

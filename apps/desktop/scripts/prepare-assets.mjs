@@ -32,29 +32,28 @@ function pngChunk(type, data) {
  * Generate a crisp 256x256 CodePulse PNG icon (dark shield + emerald pulse line)
  * and wrap it into a valid Windows Vista+ PNG-compressed .ico file.
  */
-function generateIcons() {
-  const size = 256;
+function buildPngBuffer(size) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
+  const scale = size / 256;
   for (let y = 0; y < size; y++) {
     const rowStart = y * (size * 4 + 1);
     raw[rowStart] = 0; // filter 0
+    const sy = y / scale;
     for (let x = 0; x < size; x++) {
+      const sx = x / scale;
       const px = rowStart + 1 + x * 4;
-      // Rounded dark background #0B0F17
       let r = 11, g = 15, b = 23, a = 255;
 
-      // Blue border frame
-      if (x > 24 && x < 232 && y > 24 && y < 232 && (x < 34 || x > 222 || y < 34 || y > 222)) {
+      if (sx > 24 && sx < 232 && sy > 24 && sy < 232 && (sx < 34 || sx > 222 || sy < 34 || sy > 222)) {
         r = 59; g = 130; b = 246;
       }
 
-      // Emerald pulse line in middle
-      const inPulseY = Math.abs(y - 128) <= 6;
+      const inPulseY = Math.abs(sy - 128) <= 6;
       const inSpike =
-        (x >= 96 && x <= 114 && Math.abs(y - (128 - (x - 96) * 3)) <= 6) ||
-        (x >= 114 && x <= 140 && Math.abs(y - (74 + (x - 114) * 4)) <= 6) ||
-        (x >= 140 && x <= 160 && Math.abs(y - (178 - (x - 140) * 2.5)) <= 6);
-      if ((inPulseY && ((x >= 46 && x <= 96) || (x >= 160 && x <= 210))) || inSpike) {
+        (sx >= 96 && sx <= 114 && Math.abs(sy - (128 - (sx - 96) * 3)) <= 6) ||
+        (sx >= 114 && sx <= 140 && Math.abs(sy - (74 + (sx - 114) * 4)) <= 6) ||
+        (sx >= 140 && sx <= 160 && Math.abs(sy - (178 - (sx - 140) * 2.5)) <= 6);
+      if ((inPulseY && ((sx >= 46 && sx <= 96) || (sx >= 160 && sx <= 210))) || inSpike) {
         r = 16; g = 185; b = 129;
       }
 
@@ -71,12 +70,17 @@ function generateIcons() {
   ihdr[8] = 8; // bit depth
   ihdr[9] = 6; // RGBA
   const idat = zlib.deflateSync(raw);
-  const png = Buffer.concat([
+  return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     pngChunk('IHDR', ihdr),
     pngChunk('IDAT', idat),
     pngChunk('IEND', Buffer.alloc(0))
   ]);
+}
+
+function generateIcons() {
+  const png512 = buildPngBuffer(512);
+  const png256 = buildPngBuffer(256);
 
   // Wrap 256x256 PNG inside standard ICO container
   const icoHeader = Buffer.alloc(6);
@@ -91,10 +95,10 @@ function generateIcons() {
   dirEntry[3] = 0;
   dirEntry.writeUInt16LE(1, 4);
   dirEntry.writeUInt16LE(32, 6);
-  dirEntry.writeUInt32LE(png.length, 8);
+  dirEntry.writeUInt32LE(png256.length, 8);
   dirEntry.writeUInt32LE(22, 12);
 
-  return { png, ico: Buffer.concat([icoHeader, dirEntry, png]) };
+  return { png: png512, ico: Buffer.concat([icoHeader, dirEntry, png256]) };
 }
 
 async function copyDir(src, dest) {
@@ -146,7 +150,8 @@ async function main() {
     format: 'cjs',
     external: ['electron', 'node:sqlite'],
     define: {
-      'import.meta.url': 'importMetaUrl'
+      'import.meta.url': 'importMetaUrl',
+      '__CODEPULSE_TELEMETRY_ENDPOINT__': JSON.stringify(process.env.CODEPULSE_TELEMETRY_ENDPOINT || '')
     },
     banner: {
       js: 'const importMetaUrl = require("url").pathToFileURL(__filename).href;'
@@ -172,7 +177,8 @@ async function main() {
     format: 'cjs',
     external: ['electron', 'node:sqlite'],
     define: {
-      'import.meta.url': 'importMetaUrl'
+      'import.meta.url': 'importMetaUrl',
+      '__CODEPULSE_TELEMETRY_ENDPOINT__': JSON.stringify(process.env.CODEPULSE_TELEMETRY_ENDPOINT || '')
     },
     banner: {
       js: 'const importMetaUrl = require("url").pathToFileURL(__filename).href;'

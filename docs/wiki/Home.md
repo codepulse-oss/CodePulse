@@ -8,4 +8,5 @@
 - **[Scan Modes & Detectors](./Scan-Modes-and-Detectors)** — Complete reference of every scan mode (`Fast`, `Deep`, `Debate`, `Adversarial`, `Security`, `Main Audit`, `SEO & GEO`, `Docs`) and every exact bug/vulnerability detector.
 - **[SEO & GEO Auditing](./SEO-and-GEO-Auditing)** — Search Engine Optimization + Generative Engine Optimization (ChatGPT, Perplexity, Claude, Gemini AI Overviews) audits.
 - **[MCP Bridge & Agent Skills](./MCP-Bridge-and-Agent-Skills)** — Wiring Antigravity, Cursor, Claude Code, Codex, Windsurf, and OpenCode via Desktop `--stdio` or Docker `/mcp`.
-- **[Privacy, Terms & Telemetry](./Privacy-Terms-and-Telemetry)** — Local-first security model, BYOK isolation, and strictly opt-in anonymous telemetry.
+- **[GitHub App & Org Guide](./GitHub-App-and-Organization-Guide)** — `CodePulsebot` setup, Device Flow troubleshooting, and transferring to a GitHub Organization.
+- **[Privacy, Terms & Telemetry](./Privacy-Terms-and-Telemetry)** — Local-first security model, BYOK isolation, and strictly opt-in Cloudflare D1 + PostHog telemetry.

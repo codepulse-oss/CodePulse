@@ -1,6 +1,6 @@
 {
   "name": "@codepulse/desktop",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "ymorningstar",
   "license": "AGPL-3.0-only",
   "description": "CodePulse Windows & Linux Desktop App with System Tray and embedded Cockpit UI",
@@ -11,7 +11,8 @@
     "start": "electron .",
     "pack:win": "npm run build && electron-builder --win nsis portable --x64 --publish never",
     "pack:dir": "npm run build && electron-builder --win dir --x64 --publish never",
-    "pack:linux": "npm run build && electron-builder --linux AppImage tar.gz --x64 --publish never",
+    "pack:linux": "npm run build && electron-builder --linux AppImage deb rpm tar.gz --x64 --publish never",
+    "pack:mac": "npm run build && electron-builder --mac dmg zip --publish never",
     "test": "node --test src/__tests__/*.test.mjs"
   },
   "dependencies": {

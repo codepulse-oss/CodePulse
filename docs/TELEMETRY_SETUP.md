@@ -1,89 +1,43 @@
-# Telemetry Receiver Setup Guide (Maintainer Guide)
+# Hybrid Privacy Telemetry Setup (Cloudflare Worker + D1 + PostHog)
 
-CodePulse includes **strictly opt-in, zero-code telemetry** (`optIn = false` by default). When a user explicitly enables telemetry in Onboarding Step 4 or **Settings → Privacy & Telemetry**, CodePulse sends an HTTP `POST` JSON payload to `CODEPULSE_TELEMETRY_ENDPOINT`.
+CodePulse sends **zero** telemetry unless a user explicitly opts in during Onboarding Step 4 or under **Settings → Privacy & Telemetry**. Even when opted in, **zero source code, file paths, repository names, API keys, or PII** ever leave the user's machine.
 
-## Option A: Free Supabase Table + Edge Function (Recommended)
+The ready-to-deploy open-source receiver lives in [`infra/telemetry-worker/`](../infra/telemetry-worker/) and combines:
+1. **Cloudflare Worker (`POST /`)**: Enforces a strict 8KB JSON allowlist, rejects unknown fields, strips IP geolocation (`$ip: null`), writes into free **Cloudflare D1**, and secretly forwards to **PostHog** server-side (`POSTHOG_API_KEY` stays strictly hidden in Cloudflare Secrets — never exposed in the app!).
+2. **Protected Maintainer Stats (`GET /stats`)**: Query total unique opt-in users, 7d/30d active users, scans by OS/language, findings by severity/category, and top dismissed false-positive rules.
 
-1. Run this SQL in your Supabase project:
-```sql
-CREATE TABLE IF NOT EXISTS codepulse_telemetry (
-  id BIGSERIAL PRIMARY KEY,
-  received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  event_type TEXT NOT NULL,
-  install_uuid UUID NOT NULL,
-  app_version TEXT NOT NULL,
-  os_platform TEXT NOT NULL,
-  ui_language TEXT,
-  ai_provider TEXT,
-  scan_target TEXT,
-  scan_mode TEXT,
-  total_findings INTEGER NOT NULL DEFAULT 0,
-  critical_count INTEGER NOT NULL DEFAULT 0,
-  high_count INTEGER NOT NULL DEFAULT 0,
-  medium_count INTEGER NOT NULL DEFAULT 0,
-  low_count INTEGER NOT NULL DEFAULT 0,
-  category_counts JSONB NOT NULL DEFAULT '{}'::jsonb,
-  dismissed_rule_ids TEXT[] NOT NULL DEFAULT '{}',
-  token_savings_percent INTEGER,
-  seo_score INTEGER,
-  geo_score INTEGER,
-  duration_ms INTEGER,
-  error_code TEXT
-);
+---
 
-CREATE INDEX IF NOT EXISTS idx_cp_tel_install ON codepulse_telemetry(install_uuid);
-CREATE INDEX IF NOT EXISTS idx_cp_tel_created ON codepulse_telemetry(received_at DESC);
-```
+## Step-by-Step Deployment (Takes ~3 Minutes, Free Tier)
 
-2. Deploy a lightweight Edge Function (`ingest-telemetry`):
-```ts
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+1. **Create your free PostHog project (optional, for charts & funnels):**
+   Sign up at [posthog.com](https://posthog.com) (1M free events/month) and copy your **Project API Key** (`phc_...`).
 
-Deno.serve(async (req) => {
-  if (req.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
-  const p = await req.json();
-  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  await supabase.from('codepulse_telemetry').insert({
-    event_type: String(p.eventType || 'scan_completed'),
-    install_uuid: p.installUuid,
-    app_version: String(p.appVersion || '1.1.0'),
-    os_platform: String(p.osPlatform || 'unknown'),
-    ui_language: p.uiLanguage ?? null,
-    ai_provider: p.aiProvider ?? null,
-    scan_target: p.scanTarget ?? null,
-    scan_mode: p.scanMode ?? null,
-    total_findings: Number(p.totalFindings ?? 0),
-    critical_count: Number(p.severityCounts?.critical ?? 0),
-    high_count: Number(p.severityCounts?.high ?? 0),
-    medium_count: Number(p.severityCounts?.medium ?? 0),
-    low_count: Number(p.severityCounts?.low ?? 0),
-    category_counts: p.categoryCounts ?? {},
-    dismissed_rule_ids: Array.isArray(p.dismissedRuleIds) ? p.dismissedRuleIds : [],
-    token_savings_percent: p.tokenSavingsPercent ?? null,
-    seo_score: p.seoScore ?? null,
-    geo_score: p.geoScore ?? null,
-    duration_ms: p.durationMs ?? null,
-    error_code: p.errorCode ?? null
-  });
-  return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
-});
-```
+2. **Create Cloudflare D1 database & apply schema:**
+   ```bash
+   cd infra/telemetry-worker
+   npx wrangler login
+   npx wrangler d1 create codepulse_telemetry
+   # Copy the printed database_id into infra/telemetry-worker/wrangler.toml
+   npx wrangler d1 execute codepulse_telemetry --remote --file=schema.sql
+   ```
 
-3. Set `CODEPULSE_TELEMETRY_ENDPOINT=https://<your-ref>.supabase.co/functions/v1/ingest-telemetry` (or bundle as build-time default env).
+3. **Set encrypted Cloudflare Secrets (zero secrets in git):**
+   ```bash
+   npx wrangler secret put ADMIN_STATS_TOKEN    # Choose a strong random bearer token
+   npx wrangler secret put POSTHOG_API_KEY      # Optional: paste your PostHog phc_... key
+   ```
 
-## Useful Analytics SQL Queries
-- **Unique Active Opt-In Users & Total Findings Caught:**
-  ```sql
-  SELECT COUNT(DISTINCT install_uuid) AS unique_users,
-         COUNT(*) FILTER (WHERE event_type = 'scan_completed') AS total_scans,
-         SUM(total_findings) AS total_bugs_caught,
-         SUM(critical_count) AS critical_bugs,
-         AVG(token_savings_percent)::INT AS avg_token_savings_pct
-  FROM codepulse_telemetry;
-  ```
-- **Top Dismissed Rules (False-Positive Tuning):**
-  ```sql
-  SELECT rule_id, COUNT(*) AS dismissals
-  FROM codepulse_telemetry, UNNEST(dismissed_rule_ids) AS rule_id
-  GROUP BY rule_id ORDER BY dismissals DESC LIMIT 20;
-  ```
+4. **Deploy the Worker:**
+   ```bash
+   npx wrangler deploy
+   # Prints your live endpoint, e.g. https://codepulse-telemetry.<your-subdomain>.workers.dev
+   ```
+
+5. **Wire Endpoint into Releases & Verify Stats:**
+   - In GitHub Repository Settings → **Secrets and variables → Actions → Variables**, add:
+     `CODEPULSE_TELEMETRY_ENDPOINT` = `https://codepulse-telemetry.<your-subdomain>.workers.dev`
+   - Query live maintainer stats anytime:
+     ```bash
+     curl -H "Authorization: Bearer YOUR_ADMIN_STATS_TOKEN" https://codepulse-telemetry.<your-subdomain>.workers.dev/stats
+     ```

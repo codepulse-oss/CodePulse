@@ -202,7 +202,8 @@
       btnNextTerms: 'Next: Terms & Privacy →',
       wizTermsSummary: 'CodePulse runs locally on your machine. Your source code and BYOK AI keys never leave your device to any CodePulse server.',
       lblAcceptTerms: 'I accept the CodePulse Terms of Service and Privacy Policy',
-      btnFinishSetup: 'Finish Setup & Start Scanning'
+      btnFinishSetup: 'Finish Setup & Start Scanning',
+      updBtnDownloadDmg: 'Download .dmg Release'
     },
     es: {
       appTitle: 'CodePulse',
@@ -398,7 +399,8 @@
       btnNextTerms: 'Siguiente: Términos y Privacidad →',
       wizTermsSummary: 'CodePulse se ejecuta localmente. Tu código y claves AI BYOK nunca salen de tu equipo hacia servidores de CodePulse.',
       lblAcceptTerms: 'Acepto los Términos de Servicio y la Política de Privacidad',
-      btnFinishSetup: 'Finalizar Configuración'
+      btnFinishSetup: 'Finalizar Configuración',
+      updBtnDownloadDmg: 'Descargar .dmg'
     },
     ar: {
       appTitle: 'CodePulse',
@@ -594,7 +596,8 @@
       btnNextTerms: 'التالي: الشروط والخصوصية ←',
       wizTermsSummary: 'يعمل CodePulse محلياً على جهازك. الكود المصدري ومفاتيح AI الخاصة بك لا تغادر جهازك أبداً.',
       lblAcceptTerms: 'أوافق على شروط الخدمة وسياسة الخصوصية الخاصة بـ CodePulse',
-      btnFinishSetup: 'إنهاء الإعداد والبدء الآن'
+      btnFinishSetup: 'إنهاء الإعداد والبدء الآن',
+      updBtnDownloadDmg: 'تنزيل نسخة .dmg'
     },
     fr: {
       appTitle: 'CodePulse',
@@ -790,7 +793,8 @@
       btnNextTerms: 'Suivant : Conditions & Confidentialité →',
       wizTermsSummary: 'CodePulse s’exécute localement. Votre code source et vos clés AI BYOK restent strictement sur votre appareil.',
       lblAcceptTerms: 'J’accepte les Conditions d’Utilisation et la Politique de Confidentialité',
-      btnFinishSetup: 'Terminer la Configuration'
+      btnFinishSetup: 'Terminer la Configuration',
+      updBtnDownloadDmg: 'Télécharger .dmg'
     }
   };
 

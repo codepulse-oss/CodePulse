@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional release tag name (e.g. v1.0.0)"
+        description: "Optional release tag name (e.g. v1.2.0)"
         required: false
-        default: "v1.0.0"
+        default: "v1.2.0"
 
 permissions:
   contents: write
@@ -33,6 +33,8 @@ jobs:
     name: Build Windows Desktop Installers (.exe)
     needs: verify
     runs-on: windows-latest
+    env:
+      CODEPULSE_TELEMETRY_ENDPOINT: ${{ vars.CODEPULSE_TELEMETRY_ENDPOINT }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,10 +56,13 @@ jobs:
           name: windows-artifacts
           path: dist-artifacts/*
 
-  build-linux-desktop:
-    name: Build Linux Desktop & CLI Tarball
+  build-macos-desktop:
+    name: Build macOS Desktop (arm64 + x64 Unsigned) & CLI Tarball
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      CODEPULSE_TELEMETRY_ENDPOINT: ${{ vars.CODEPULSE_TELEMETRY_ENDPOINT }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -65,15 +70,47 @@ jobs:
           node-version: "22"
       - run: npm ci
       - run: npm run build
+      - run: npm run pack:mac --workspace=apps/desktop
+      - name: Stage macOS Disk Images, Zips & CLI Tarball
+        shell: bash
+        run: |
+          mkdir -p dist-macos
+          cp apps/desktop/release/*.dmg dist-macos/
+          cp apps/desktop/release/*.zip dist-macos/
+          tar -czf dist-macos/codepulse-cli-macos.tar.gz packages/cli/dist scripts/codepulse.ps1
+          ls -la dist-macos/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-artifacts
+          path: dist-macos/*
+
+  build-linux-desktop:
+    name: Build Linux Desktop (AppImage, .deb, .rpm, .tar.gz) & CLI Tarball
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      CODEPULSE_TELEMETRY_ENDPOINT: ${{ vars.CODEPULSE_TELEMETRY_ENDPOINT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install RPM Build Dependencies
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - run: npm ci
+      - run: npm run build
       - run: npm run pack:linux --workspace=apps/desktop
-      - name: Stage Linux Desktop & CLI Artifacts
+      - name: Stage Linux Packages & CLI Tarball
         shell: bash
         run: |
           mkdir -p dist-linux
           cp apps/desktop/release/*.AppImage dist-linux/ || true
+          cp apps/desktop/release/*.deb dist-linux/
+          cp apps/desktop/release/*.rpm dist-linux/
           cp apps/desktop/release/*.tar.gz dist-linux/
           cp apps/desktop/release/latest-linux*.yml dist-linux/ || true
           tar -czf dist-linux/codepulse-cli-linux-x64.tar.gz packages/cli/dist scripts/codepulse.ps1
+          ls -la dist-linux/
       - uses: actions/upload-artifact@v4
         with:
           name: linux-artifacts
@@ -104,9 +141,9 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
   release:
-    name: Publish GitHub Release
-    needs: [build-windows, build-linux-desktop]
-    if: always() && needs.build-windows.result == 'success' && needs.build-linux-desktop.result == 'success'
+    name: Publish Multi-OS GitHub Release
+    needs: [build-windows, build-linux-desktop, build-macos-desktop]
+    if: always() && needs.build-windows.result == 'success' && needs.build-linux-desktop.result == 'success' && needs.build-macos-desktop.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -116,6 +153,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: linux-artifacts
+          path: release-files
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-artifacts
           path: release-files
       - name: Verify Artifacts & Compute SHA256SUMS.txt
         shell: bash
