@@ -1,9 +1,10 @@
 {
   "name": "@codepulse/desktop",
   "version": "1.2.0",
-  "author": "ymorningstar",
+  "author": "ymorningstar <ymorningstar@users.noreply.github.com>",
+  "homepage": "https://github.com/ymorningstar/CodePulse",
   "license": "AGPL-3.0-only",
-  "description": "CodePulse Windows & Linux Desktop App with System Tray and embedded Cockpit UI",
+  "description": "CodePulse Desktop App (Windows, macOS & Linux) with System Tray and embedded Cockpit UI",
   "main": "./dist/main.cjs",
   "scripts": {
     "build": "node scripts/prepare-assets.mjs",

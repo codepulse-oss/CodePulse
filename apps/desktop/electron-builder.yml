@@ -70,5 +70,5 @@ linux:
       arch:
         - x64
   category: Development
-  maintainer: "ymorningstar <https://github.com/ymorningstar/CodePulse>"
+  maintainer: "ymorningstar <ymorningstar@users.noreply.github.com>"
   artifactName: CodePulse-${version}-${arch}.${ext}
