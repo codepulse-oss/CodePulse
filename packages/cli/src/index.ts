@@ -128,7 +128,7 @@ async function cmdDoctor(flags: Record<string, string | boolean>) {
   ]);
 
   const report = {
-    version: '3.1.6',
+    version: '3.1.7',
     node: process.version,
     platform: process.platform,
     repoPath,
@@ -530,7 +530,7 @@ async function renderOutputByFormat(
   context: { repoName: string; mode: ReviewMode; target: ReviewTarget }
 ): Promise<string> {
   if (format === 'sarif') {
-    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.1.6' }), null, 2);
+    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.1.7' }), null, 2);
   }
   if (format === 'json') {
     return JSON.stringify(output, null, 2);
@@ -717,7 +717,7 @@ async function main() {
       await cmdGithubApp(rest, flags);
       break;
     default:
-      console.log(`CodePulse CLI v3.1.6
+      console.log(`CodePulse CLI v3.1.7
 Usage:
   codepulse scan [<https://github.com/owner/repo>] [--mode fast|comprehensive|security|debate] [--format sarif] [--out file]
   codepulse review [<url>] [--local|--from main] [--mode ...] [--format markdown|json|sarif] [--out file] [--estimate] [--wait]

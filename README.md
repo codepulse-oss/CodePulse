@@ -2,10 +2,10 @@
 
 <img src="./docs/logo.svg" width="96" alt="CodePulse Logo" />
 
-<h1>CodePulse <code>v3.1.6</code></h1>
+<h1>CodePulse <code>v3.1.7</code></h1>
 
-<p><strong>Calm Studio Workbench · 20 Designer Themes · Dual-Engine SEO, GEO &amp; Page Vitals · Enterprise DevSecOps Platform</strong></p>
-<p>4-Stage Cross-Linked Pipeline + Agent-2 Verifier · Weighted <code>PageRank</code> RepoMap · 36 Tree-sitter WASM Grammars + <code>@ast-grep/napi</code> + <code>oxlint</code> · Standalone Live URL &amp; Code SEO/GEO + Desktop/Mobile Core Web Vitals Studio · <code>155+</code> Secret Rules &amp; Time-Machine · Standalone Interactive <code>.html</code> Reports · CI Medic · Watch Mode &amp; Scheduled Sweeps · Visual <code>.codepulseignore</code> · Portable SQLite Backup/Restore · <code>17</code> MCP Tools</p>
+<p><strong>15-Provider Multi-Profile AI Vault · Built-In Keyless <code>Pollinations.ai</code> · 7 Zero-Key Threat &amp; Web Intel APIs · Calm 2-Column Workbench · 20 Designer Themes · SLSA Provenance &amp; VirusTotal Verified Releases</strong></p>
+<p>4-Stage Cross-Linked Pipeline + Agent-2 Verifier · Weighted <code>PageRank</code> RepoMap · 36 Tree-sitter WASM Grammars + <code>@ast-grep/napi</code> + <code>oxlint</code> · FIRST EPSS + CISA KEV + CVE.org + Google <code>deps.dev</code> + OpenSSF Scorecard + Google DoH/RDAP · Standalone Live URL &amp; Code SEO/GEO + Desktop/Mobile Core Web Vitals Studio · <code>155+</code> Secret Rules &amp; Time-Machine · Standalone <code>.html</code> Reports · CI Medic · Watch Mode · Strict Air-Gap Mode · <code>17</code> MCP Tools</p>
 
 <p>
   <a href="./README.md"><strong>English</strong></a> ·
@@ -29,7 +29,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.6-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code &amp; Cursor Extension" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.7-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code &amp; Cursor Extension" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Git Hosts" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="MCP Protocol" /></a>
@@ -38,6 +38,8 @@
   <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-339933?logo=nodedotjs&logoColor=white" alt="Node &gt;=22" />
   <img src="https://img.shields.io/badge/UI%20Languages-EN%20%7C%20ES%20%7C%20AR%20%7C%20FR-7c3aed" alt="UI Languages" />
   <a href="./benchmarks/run-public-cves.ts"><img src="https://img.shields.io/badge/Public%20CVE%20Bench-100%25%20F1-10b981" alt="Public CVE Benchmark" /></a>
+  <a href="https://www.virustotal.com/"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ymorningstar/CodePulse/main/docs/badges/virustotal.json" alt="VirusTotal Windows Verification" /></a>
+  <a href="./docs/RELEASE_SIGNING.md"><img src="https://img.shields.io/badge/SLSA-Build%20Provenance-16a34a?logo=github&logoColor=white" alt="SLSA Build Provenance" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/security/policy"><img src="https://img.shields.io/badge/Security%20Policy-SECURITY.md-16a34a?logo=github&logoColor=white" alt="Security Policy" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
   <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/SDK%20%26%20Skills-MIT-10b981.svg" alt="SDK &amp; Skills: MIT" /></a>
@@ -54,13 +56,29 @@
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="CodePulse v3.1.6 Workbench Overview" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="CodePulse v3.1.7 Workbench Overview" />
 
 </div>
 
 ---
 
-## What's New in CodePulse `v3.1.6`
+## What's New in CodePulse `v3.1.7`
+
+**CodePulse `v3.1.7`** launches a **Multi-Profile Encrypted AI Vault (15 Providers + Built-In Keyless `Pollinations.ai`)**, deeply integrates **7 Zero-Key Public Threat, Supply-Chain & Web Intelligence APIs**, redesigns Settings with **Live Search, UI/Diff Tuning, SQLite Storage Health & Strict Air-Gap Mode**, and hardens multi-OS binary trust with **SLSA Build Provenance & Automated VirusTotal API v3 Release Verification**:
+
+1. **Multi-Profile AI Vault + 15 Providers + Built-In Keyless Free AI (`Pollinations.ai`):**
+   - Save, clone, test, activate, and auto-failover across unlimited named encrypted profiles (**DPAPI / Keychain / libsecret**) with per-profile API key, custom enterprise headers, temperature, max output tokens, request timeout, and 1-click profile switcher inside both the **AI Assistant Drawer (`Ctrl+L`)** and footer `#aiStatusPill`.
+   - Choose across **15 providers** (`pollinations-free`, `gemini`, `openai`, `anthropic`, `groq`, `cerebras`, `deepseek`, `mistral`, `xai`, `together`, `github-models`, `openrouter`, `ollama`, `lmstudio`, `openai-compatible`) plus **4-port zero-config local discovery** (`11434`, `1234`, `8080`, `1337`). Enabling **`pollinations-free`** requires explicit privacy acknowledgement and locks `PrivacyFirewall` + secret redaction + path anonymization strictly ON.
+2. **Deep Exploitation of 7 Zero-Key Public Threat, Supply-Chain & Web APIs (`24h` SQLite Cached, Air-Gap Guarded):**
+   - **FIRST EPSS + CISA KEV Prioritization:** Automatic 30-day exploitation probability percentages, coral **`CISA KEV`** active-exploitation badges, automatic severity promotion, **"Actively Exploited First (KEV+EPSS)"** finding sort mode, SARIF v2.1 / HTML / Markdown badges, and Trend overlays.
+   - **Google `deps.dev` + OpenSSF Scorecard & Official `CVE.org` Modal:** Click any `CVE-YYYY-NNNN` pill to inspect official CVSS vector & CWE records, and inspect live `0–10` OpenSSF Scorecard hygiene ratings across your repo and dependencies inside **Security Trends & SBOM**.
+   - **Google DoH DNS + `RDAP.org` Expiry Alert + Optional W3C Nu HTML5 Validator:** Checks SPF, DMARC, CAA, IPv6 AAAA, registrar age, flags domains expiring in **`<30` days**, and runs optional W3C Nu conformance inside **SEO, GEO & Page Vitals**.
+3. **Expanded Settings Studio, Theme-Synced `#versionPill` & Orange Update Alert:**
+   - Replaced hardcoded green `#versionPill` with theme-accent `.pill-version` matching all **20 themes** (plus vibrant `#f97316` `.pill-update-available` alert when newer versions release), added **Live Settings Search**, **Unsaved Changes** badge, **Reset Section**, **UI Scale (`90–115%`)**, **Diff Font/Tab/Wrap/Context/Reduced Motion**, **Max File Size KB**, **GPU Hardware Acceleration toggle**, **SQLite Storage Health (`VACUUM` + `Prune Old Jobs >50`)**, **Proxy URL**, **Timeout**, and **Strict Air-Gap Mode**.
+4. **Windows Signing Readiness, SLSA Build Provenance & Automated `VirusTotal API v3` Release Scanner:**
+   - Added clean Windows PE/NSIS metadata (`asInvoker`, `publisherName`), `WIN_CSC_*` + Azure Trusted Signing hooks, `actions/attest-build-provenance@v2`, `SHA256SUMS.txt` + VirusTotal report tables on releases, [`docs/badges/virustotal.json`](./docs/badges/virustotal.json), and [`docs/RELEASE_SIGNING.md`](./docs/RELEASE_SIGNING.md).
+
+### Prior Release Highlights (`v3.1.6`)
 
 **CodePulse `v3.1.6`** completes an end-to-end **12-Skill Enterprise Quality, Security & UX Audit**, ships a calm **6-Stage Guided Onboarding Studio**, and introduces **Built-In Privacy-First Crash Intelligence**:
 
@@ -1619,6 +1637,391 @@ Open **Settings → General & Appearance** (`Ctrl+,`) or **View → Switch Theme
 - **Automated Multi-OS Releases:** Tagged releases (`vX.Y.Z`) build cleanly on GitHub Actions across Ubuntu (`AppImage`, `.deb`, `.rpm`, `.tar.gz`), macOS (`arm64` + `x64` `.dmg`/`.zip` + Homebrew Cask), Windows (`NSIS` Checkbox + Portable + Scoop + WinGet), multi-arch Docker image on **GHCR**, and **6 scoped `@codepulse-oss/*` npm packages**.
 - **Community Bug Reports & Ideas:** File reproducible issues cleanly on [**GitHub Issues**](https://github.com/ymorningstar/CodePulse/issues) with `codepulse doctor` diagnostics output.
 - **Responsible Security Disclosures:** Report suspected vulnerabilities privately via GitHub Security Advisories or instructions inside [`SECURITY.md`](./SECURITY.md)—never post live exploit details inside public issues.
+
+---
+
+## Complete `v3.1.7` Encyclopedic Reference Guide
+
+The reference tables and verification walkthroughs below document every CodePulse subsystem—AI providers, zero-key public threat APIs, Settings keys, cryptographic release verification, REST endpoints, keyboard shortcuts, and CLI subcommands.
+
+### 1. All 15 AI Providers, Multi-Profile Vault & Local Server Matrix
+
+Create unlimited named AI profiles inside **Settings → AI Providers & Profiles** or switch profiles with 1 click inside the **AI Assistant Drawer (`Ctrl+L`)**:
+
+| Provider ID | Display Name | Default Reasoning Model | Authentication / Key Vault Var | Default Base URL | Free / Offline Mode |
+| --- | --- | --- | --- | --- | --- |
+| `pollinations-free` | **Pollinations.ai (Built-In Free)** | `openai-fast` | None Required (Keyless Community) | `https://text.pollinations.ai` | Free Keyless (`PrivacyFirewall` locked ON) |
+| `gemini` | **Google Gemini** | `gemini-2.5-pro` | `GEMINI_API_KEY` / `CODEPULSE_AI_API_KEY` | Google Generative Language API | Free tier available via Google AI Studio |
+| `openai` | **OpenAI** | `gpt-4.1` | `OPENAI_API_KEY` / `CODEPULSE_AI_API_KEY` | `https://api.openai.com/v1` | Pay-as-you-go BYOK |
+| `anthropic` | **Anthropic Claude** | `claude-sonnet-4-20250514` | `ANTHROPIC_API_KEY` / `CODEPULSE_AI_API_KEY` | `https://api.anthropic.com/v1` | Pay-as-you-go BYOK |
+| `groq` | **Groq (Ultra-Fast LPU)** | `llama-3.3-70b-versatile` | `GROQ_API_KEY` / `CODEPULSE_AI_API_KEY` | `https://api.groq.com/openai/v1` | Developer free tier available |
+| `cerebras` | **Cerebras (Wafer-Scale)** | `llama-3.3-70b` | `CEREBRAS_API_KEY` / `CODEPULSE_AI_API_KEY` | `https://api.cerebras.ai/v1` | Developer free tier available |
+| `deepseek` | **DeepSeek (Coder / R1)** | `deepseek-chat` | `DEEPSEEK_API_KEY` / `CODEPULSE_AI_API_KEY` | `https://api.deepseek.com/v1` | Low-cost BYOK |
+| `mistral` | **Mistral AI / Codestral** | `codestral-latest` | `MISTRAL_API_KEY` / `CODEPULSE_AI_API_KEY` | `https://api.mistral.ai/v1` | Free Experiment tier available |
+| `xai` | **xAI (Grok)** | `grok-3-beta` | `XAI_API_KEY` / `CODEPULSE_AI_API_KEY` | `https://api.x.ai/v1` | Pay-as-you-go BYOK |
+| `together` | **Together AI** | `Qwen/Qwen2.5-Coder-32B-Instruct` | `TOGETHER_API_KEY` / `CODEPULSE_AI_API_KEY` | `https://api.together.xyz/v1` | Pay-as-you-go BYOK |
+| `github-models` | **GitHub Models** | `gpt-4.1` | `GITHUB_TOKEN` / `CODEPULSE_AI_API_KEY` | `https://models.inference.ai.azure.com` | Included free quota with GitHub account |
+| `openrouter` | **OpenRouter** | `anthropic/claude-sonnet-4` | `OPENROUTER_API_KEY` / `CODEPULSE_AI_API_KEY` | `https://openrouter.ai/api/v1` | Supports `:free` community models |
+| `ollama` | **Ollama (Local)** | `qwen2.5-coder:14b` | None Required | `http://127.0.0.1:11434/v1` | **100% Offline Air-Gapped (`$0`)** |
+| `lmstudio` | **LM Studio (Local)** | `local-model` | None Required | `http://127.0.0.1:1234/v1` | **100% Offline Air-Gapped (`$0`)** |
+| `openai-compatible` | **Custom Gateway (`llama.cpp` / `Jan.ai` / `vLLM`)** | `gpt-4o-mini` | `CODEPULSE_AI_API_KEY` (Optional local) | `http://127.0.0.1:8080/v1` / `:1337/v1` | **100% Offline on Localhost/LAN** |
+
+#### Named Profile Isolation & Automatic Failover
+- **Per-Profile Secret Storage:** Named profiles store only non-secret configuration (`provider`, `model`, `fastModel`, `baseUrl`, `temperature`, `maxOutputTokens`, `timeoutSec`, `privacyFirewall`) in SQLite `settings`. API keys and optional custom HTTP headers (`X-Org-Gateway`, proxy auth) are encrypted solely inside your OS-native Desktop Secret Vault (**Windows DPAPI / macOS Keychain / Linux libsecret**) or `0600` `.env` under `CODEPULSE_PROFILE_<ID>_KEY` and `CODEPULSE_PROFILE_<ID>_HEADERS`.
+- **Resilient Retry & Failover Engine:** Every completion honors per-profile `timeoutSec` via `AbortSignal.timeout()`, executes exponential backoff retries across transient HTTP `429`/`5xx` errors, and automatically falls back to your configured **Fallback Provider** (for example, `Gemini` → local `Ollama` or `Pollinations.ai`) if primary quota exhausts.
+- **Safety Invariants for Keyless `pollinations-free`:** When `pollinations-free` is chosen, `PrivacyFirewall` cannot be bypassed (`privacyFirewall` stays forced ON), local file paths are scrubbed before transmission, zero personal bearer tokens are sent, and a visible amber disclosure requires explicit 1-time consent before sending snippets.
+
+---
+
+### 2. Zero-Key Public Threat, Supply-Chain & Web Intelligence Architecture
+
+All **7 zero-key public APIs** run purely read-only metadata queries, cache results cleanly in SQLite (`api_cache` table with configurable `24h` TTL), enforce strict `4s` request timeouts (never stalling offline workflows), and immediately yield to cached-only / skip behavior whenever **Strict Air-Gap Mode** is turned on:
+
+| Intelligence Source | API Endpoint / Data Contract | Exact Payload Sent | Surface in CodePulse Cockpit & Outputs |
+| --- | --- | --- | --- |
+| **Google OSV (`osv-scanner.ts`)** | `https://api.osv.dev/v1/querybatch` | Ecosystem, package name & version from lockfiles (`npm`, `pypi`, `go`, `cargo`, etc.) | Findings list (`cves` group), Main Audit, CLI `scan --mode security`, SARIF v2.1 |
+| **FIRST.org EPSS (`threat-intel.ts`)** | `https://api.first.org/data/v1/epss?cve=...` | Up to `60` deduplicated `CVE-YYYY-NNNN` IDs per batch | `EPSS XX.X%` badge with percentile tooltip on finding cards, HTML report, Markdown export |
+| **CISA KEV Catalog (`threat-intel.ts`)** | `cisa.gov/.../known_exploited_vulnerabilities.json` | Zero user data (`GET` single catalog JSON cached `24h`) | Coral **`CISA KEV`** badge, auto-escalates severity to **`critical`**, powers *"Actively Exploited First"* sort |
+| **Authoritative `CVE.org` MITRE (`threat-intel.ts`)** | `https://cveawg.mitre.org/api/cve/<CVE>` | Clicked single `CVE-YYYY-NNNN` identifier | Clickable CVE pill opens `#cveDetailModal` showing CVSS vector, score, CWE list, references |
+| **Google `deps.dev` (`threat-intel.ts`)** | `https://api.deps.dev/v3alpha/systems/...` | Up to `12` SBOM dependency tuples (`name` + `ecosystem`) | **Security Trends & SBOM** Supply-Chain Trust table (`License`, `Deprecated`, upstream GitHub slug) |
+| **OpenSSF Scorecard (`threat-intel.ts`)** | `https://api.securityscorecards.dev/projects/github.com/...` | Public `owner/repo` slug of repository or dependency | **`0.0–10.0`** security posture score + check breakdown (`Maintained`, `Signed-Releases`, etc.) |
+| **Google DoH + `RDAP.org` + Optional W3C Nu (`web-intel.ts`)** | `dns.google/resolve` · `rdap.org/domain/...` · `validator.w3.org/nu/` | Public hostname of explicit `--live-url` target *(skips `localhost`/IPs cleanly)* | **SEO, GEO & Page Vitals** Domain Intel panel (`SPF`/`DMARC`/`CAA`/`IPv6`, **`<30d` RDAP expiry alert**, optional HTML5 errors) |
+
+---
+
+### 3. Settings Studio Directory, Storage Health & Air-Gap Controls
+
+Open Settings via **`Ctrl+,`** (or gear icon), filter live across all panes using **Search Settings**, track unsaved changes cleanly, or restore section defaults:
+
+| Settings Pane | Key Controls & Capabilities | Backend Persistence (`SQLite` / Native Prefs / Env) |
+| --- | --- | --- |
+| **General & Appearance** | `EN/ES/AR/FR` Language, **20 Themes** (`4×5` filterable swatch grid), **UI Scale (`90%–115%`)**, **Diff Font Size (`11–18px`)**, **Tab Width (`2/4/8`)**, **Default Diff Layout (`split/unified`)**, **Context Lines (`1–15`)**, **Reduced Motion**, **Diff Soft-Wrap**, **Auto-Expand Crit/High**, **Collapse Low/Info**, Guided Onboarding re-launch | `ui.language`, `ui.theme`, `ui.scale`, `ui.reducedMotion`, `diff.fontSize`, `diff.tabSize`, `diff.defaultMode`, `diff.contextLines`, `diff.wordWrap`, `diff.autoExpandHigh`, `diff.collapseLow` |
+| **Engine, Storage & Desktop** | **Window Close (`Tray/Quit`)**, **Launch at Login**, **Mute OS Notifications**, **Chromium GPU Hardware Acceleration**, **Max Workers (`1–16`)**, **Max Scanned File KB (`64–10240`)**, **Auto-Clean Temp Clones**, **SQLite Storage Health (`VACUUM` + `Prune >50 Jobs`)**, **HTTP/SOCKS Proxy URL**, **AI Timeout (`10–300s`)**, **Strict Air-Gap Mode** | `desktop.closeAction`, `desktop.openAtLogin`, `desktop.hwAccel` (early `app.disableHardwareAcceleration()`), `scan.maxFileKb`, `repos.autoCleanTemp`, `network.proxyUrl`, `ai.timeoutSec`, `network.airGapMode` |
+| **Updates** | Check on startup toggle, auto-download background toggle, Check Now trigger, live status card showing current version (`v3.1.7`) | `desktop.checkUpdatesOnStartup`, `desktop.autoDownloadUpdates` + native `electron-updater` |
+| **AI Providers & Profiles** | Named Profile selector (`Activate`/`Clone`/`Delete`/`Save Named Profile`), **4-port Local Discovery (`:11434/:1234/:8080/:1337`)**, **15 Providers**, `Pollinations` privacy consent, Primary + Fast models, Temperature, Max Output Tokens, Encrypted API key, Encrypted Custom Headers JSON, Budget Warn USD, Max Tokens per Job, Auto-Failover Provider | `ai.profiles`, `ai.activeProfileId`, `ai.pollinationsAck`, `ai.tokenBudgetWarnUsd`, `ai.maxTokensPerJob`, `ai.fallbackProvider` + `safeStorage` / `.env` (`0600`) |
+| **GitHub & Scan Policies** | GitHub Device Flow / PAT / Bot link, Poller interval (`0–3600s`), Auto-review open PR commits toggle, SEO/GEO / OSV / Cross-Layer Radar / Worktree Auto-Fix switches, **4 Compliance Packs** (`OWASP ASVS`, `PCI-DSS`, `HIPAA`, `Saudi NCA ECC / GDPR`), **GitLab & Bitbucket** tokens | `github.pollSeconds`, `github.autoScanOpenPrsOnPoll`, `scan.*`, `audit.compliancePacks`, `gitHosting.gitlabBaseUrl` |
+| **Privacy & Telemetry** | **Local Privacy Firewall** (`155+` regex + Shannon entropy), **Opt-In Telemetry (`OFF` default)**, **Export/Restore Full Sanitized Backup (`.json`)**, **Preview Exact Payload**, **Test Live Telemetry Connection** | `ai.privacyFirewall`, `telemetry.optIn`, `api/backup/export` & `api/backup/restore` (secrets excluded cleanly) |
+| **About & Legal** | Support CodePulse ⭐ card, inline viewers for [`TERMS.md`](./TERMS.md), [`PRIVACY.md`](./PRIVACY.md), [`LICENSE`](./LICENSE), GitHub Wiki & Releases shortcuts | Reads bundled repository legal documents locally offline (`GET /api/legal/docs`) |
+
+---
+
+### 4. Windows SmartScreen Mitigation, SHA-256 Verification, SLSA & VirusTotal Trust
+
+CodePulse binaries are compiled deterministically on public GitHub Actions runners directly from DCO-signed source commits:
+
+1. **Windows SmartScreen Guidance for Unsigned Open-Source Installers:**
+   Every release sets `requestedExecutionLevel: asInvoker`, `publisherName: "ymorningstar (CodePulse Open-Source)"`, clean ASAR bundling (`asar: true`), sandboxed renderers (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`), and zero obfuscation/packers. Because unsigned binaries without a commercial EV certificate initially show a Windows Defender SmartScreen notice until sufficient global install reputation builds, **always verify the release artifact's SHA-256 checksum & SLSA attestation before clicking *Run anyway***:
+
+   ```powershell
+   # Windows PowerShell — compare against SHA256SUMS.txt from the GitHub Release
+   Get-FileHash .\CodePulse-Setup-3.1.7-x64.exe -Algorithm SHA256
+   ```
+
+   ```bash
+   # macOS / Linux — batch verify all downloaded installers & archives
+   sha256sum -c SHA256SUMS.txt --ignore-missing
+   ```
+
+2. **SLSA Build Provenance Attestation (`actions/attest-build-provenance@v2`):**
+   ```bash
+   # Verify cryptographic GitHub OIDC build provenance on any release binary
+   gh attestation verify .\CodePulse-Setup-3.1.7-x64.exe --owner ymorningstar
+   ```
+
+3. **Automated VirusTotal API v3 Release Verification & Maintainer Signing Hooks:**
+   - The release workflow (`.github/workflows/release.yml`) accepts `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD` and **Azure Trusted Signing** secrets cleanly when configured, runs VirusTotal API v3 analysis across `CodePulse-Setup-*.exe` & `CodePulse-Portable-*.exe` (via `VT_API_KEY` / `VIRUSTOTAL_API_KEY`), appends SHA-256 + VirusTotal clickable analysis URLs to GitHub Release notes, and updates [`docs/badges/virustotal.json`](./docs/badges/virustotal.json). Full maintainer signing guide: [`docs/RELEASE_SIGNING.md`](./docs/RELEASE_SIGNING.md).
+
+---
+
+### 5. Complete Cockpit Shortcuts, HTTP API & CLI Encyclopedia
+
+<details>
+<summary><strong>Click to expand Complete Keyboard Shortcuts, REST Endpoints & CLI Command Reference</strong></summary>
+
+#### Cockpit Keyboard Shortcuts
+| Shortcut | Action | Scope |
+| --- | --- | --- |
+| `Ctrl+1` .. `Ctrl+8` | Switch between all **8 Workbench Tabs** (`Findings` → `MCP Bridge`) | Global Cockpit |
+| `Ctrl+K` / `Cmd+K` | Open **Command Palette** (`Actions`, `Themes`, `Files`, `Findings`) | Global Cockpit |
+| `Ctrl+B` / `Cmd+B` | Collapse / Expand **248px Left Sidebar** | Global Cockpit |
+| `Ctrl+L` / `Cmd+L` | Toggle **AI Assistant Drawer** (`1-Click Profile Switcher` + `Chat`) | Global Cockpit |
+| `Ctrl+Shift+Z` (`Esc`) | Enter / Exit distraction-free **Zen Focus Mode** | Global Cockpit |
+| `Ctrl+Shift+O` | Open **Saved Report Viewer** (`.md`, `.html`, `.sarif`, `.json`, `.pdf`) | Global Cockpit |
+| `Ctrl+Shift+G` | Open **1-Click Public Git / PR URL Scanner** modal | Global Cockpit |
+| `Ctrl+,` / `Cmd+,` | Open **Settings & Preferences Studio** | Global Cockpit |
+| `j` / `k` / `Enter` / `d` | Navigate findings up/down & open **Side-by-Side Split Diff Viewer** | Findings Tab |
+| `f` / `t` / `w` / `/` | Run **Auto-Fix**, **Generate Tests**, **Baseline Suppress**, or **Focus Search** | Findings Tab |
+
+#### Key Backend HTTP REST Endpoints (`127.0.0.1:4310`)
+| Method & Path | Purpose |
+| --- | --- |
+| `GET /api/health` | Runtime health, active AI profile, provider/model, Air-Gap state, queue & GitHub status |
+| `GET / POST /api/ai/profiles` | List / create / update encrypted-vault named AI profiles |
+| `POST /api/ai/profiles/:id/activate` · `DELETE /api/ai/profiles/:id` | 1-click profile switching & deletion |
+| `POST /api/settings/detect-local-models` | Probes Ollama (`:11434`), LM Studio (`:1234`), llama.cpp/vLLM (`:8080`), Jan.ai (`:1337`) |
+| `GET /api/storage/health` · `POST /api/storage/vacuum` · `POST /api/storage/prune` | SQLite size/WAL/rows metrics, `WAL CHECKPOINT + VACUUM`, old job & temp clone cleanup |
+| `GET /api/threat-intel/cve/:cveId` | `24h` cached authoritative **CVE.org** CVSS/CWE advisory record |
+| `GET /api/supply-chain/:repoId` | Live CycloneDX SBOM + **Google `deps.dev`** + **OpenSSF Scorecard** repo & dependency ratings |
+| `POST /api/seo-geo/live` | Dual Desktop+Mobile CWV, 8-Bot AI Matrix, SSR/CSR delta, Google DoH, RDAP expiry, optional W3C Nu |
+| `GET /api/jobs/:id/export-html` · `GET /api/jobs/:id/sarif` | Export standalone offline interactive `.html` report or **SARIF v2.1.0** bundle |
+| `GET /api/backup/export` · `POST /api/backup/restore` | Sanitized workspace & SQLite WAL backup/restore JSON (secrets strictly excluded) |
+
+#### Essential CLI Commands (`codepulse` / `npx @codepulse-oss/cli`)
+```bash
+# Scan local workspace with Full Spectrum Audit (4-stage pipeline + OSV + EPSS/KEV)
+codepulse scan --repo . --target main_full --mode comprehensive --sarif codepulse.sarif
+
+# Zero-token deterministic pre-commit guard (AST + Secrets + ast-grep + oxlint)
+codepulse scan --repo . --target local_uncommitted --mode fast
+
+# Audit ANY public GitHub / GitLab / Bitbucket repository or Pull Request anonymously
+codepulse scan https://github.com/owner/repo/pull/123 --mode debate --estimate
+
+# Standalone Live Website URL SEO, GEO AI, Desktop+Mobile Vitals, DoH & RDAP Audit
+codepulse seo-geo --live-url https://example.com --crawl-sitemap --html seo-report.html
+
+# System diagnostics: Node, WASMs, Playwright Chromium, GitHub, AI Vault & Telemetry reachability
+codepulse doctor
+```
+
+</details>
+
+<details>
+<summary><strong>Click to expand Complete 17 MCP Tools Catalog & All Environment Variables</strong></summary>
+
+#### Complete 17 MCP Tools Exposed Over Stdio & Streamable HTTP (`/mcp`)
+
+Every MCP tool validates input strictly with **Zod** (`.min(1)` path/URL guards), persists findings cleanly in SQLite, and returns structured JSON for Cursor, Claude Desktop, Windsurf, and OpenCode:
+
+| # | MCP Tool Name | Category | Key Inputs | Execution Cost & Offline Compatibility |
+| --- | --- | --- | --- | --- |
+| **1** | `codepulse_list_repos` | Workspace | *(none)* | `0` tokens · 100% offline |
+| **2** | `codepulse_index_repo` | AST Graph | `repoPath` | `0` tokens · Uses local **36 Tree-sitter WASMs** |
+| **3** | `codepulse_run_scan` | Audit Engine | `repoId \| url`, `target`, `mode` | `0` tokens in `fast`; configurable BYOK in `debate`/`comprehensive` |
+| **4** | `codepulse_get_job` | Job Status | `jobId`, optional severity filters | `0` tokens · SQLite cached |
+| **5** | `codepulse_blast_radius` | Graph Query | `repoId`, `file`, `symbol?` | `0` tokens · AST call-graph + weighted `PageRank` |
+| **6** | `codepulse_explain_finding` | Guidance | `findingId`, `lang` (`en/es/ar/fr`) | `0` tokens · Offline rule + CWE remediation |
+| **7** | `codepulse_autofix_worktree` | Auto-Fix | `findingId`, optional patch | Isolated `git worktree` + test verification |
+| **8** | `codepulse_revalidate_fixes` | Verification | `repoId`, `findingIds[]` | Deterministic post-fix AST/SAST re-check |
+| **9** | `codepulse_generate_tests` | QA Generation | `repoId`, `file \| findingId` | BYOK Framework-aware unit test synthesizer |
+| **10** | `codepulse_sbom_export` | Supply Chain | `repoId`, `format` (`cyclonedx \| spdx`) | `0` tokens · Parse lockfiles + deps.dev / Scorecard trust |
+| **11** | `codepulse_iac_secrets_scan` | Cloud & History | `repoId`, `includeHistory` | `0` tokens · Dockerfile/TF/K8s + **155+ Secret Rules + Time-Machine** |
+| **12** | `codepulse_seo_geo_audit` | Visibility | `repoId \| liveUrl`, `crawlSitemap` | Dual Code + Playwright Desktop/Mobile CWV + Google DoH + RDAP |
+| **13** | `codepulse_ast_grep` | Structural Rules | `repoId`, `pattern`, `fix?` | `0` tokens · `@ast-grep/napi` match & rewrite |
+| **14** | `codepulse_context_pack` | AI Compression | `repoId`, `format` (`markdown \| xml`) | `0` tokens · `80%+` AST RepoMap compression |
+| **15** | `codepulse_generate_docs` | Documentation | `repoId` | Architecture Mermaid + Sequence + API + ERD + RBAC Matrix |
+| **16** | `codepulse_telemetry_stats` | Diagnostics | *(none)* | Local/opt-in metrics preview (`0` code/paths) |
+| **17** | `codepulse_contribute_pr_draft` | OSS Contributor | `repoId`, `findingIds[]` | **Dry-run draft only** — never opens PRs autonomously without user review |
+
+#### Complete Environment Variables Reference (`.env` / CI / Docker / Desktop Vault)
+
+| Variable | Default / Example | Purpose |
+| --- | --- | --- |
+| `CODEPULSE_AI_PROVIDER` | `gemini` | Active AI provider ID across all `15` supported providers |
+| `CODEPULSE_AI_MODEL` | `gemini-2.5-pro` | Primary reasoning model ID |
+| `CODEPULSE_AI_API_KEY` | *(secret)* | Fallback shared API key when provider-specific variable is unset |
+| `CODEPULSE_AI_BASE_URL` | `http://127.0.0.1:11434/v1` | Custom Base URL for Ollama, LM Studio, `llama.cpp`, `Jan.ai`, or Azure/Enterprise proxies |
+| `CODEPULSE_PRIVACY_FIREWALL` | `true` | Redact secrets, emails, URIs, and RFC1918 IPs locally before external LLM calls |
+| `GEMINI_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | *(secret)* | Direct cloud provider keys (isolated cleanly per named profile inside Desktop `safeStorage`) |
+| `GROQ_API_KEY` / `CEREBRAS_API_KEY` / `DEEPSEEK_API_KEY` / `MISTRAL_API_KEY` / `XAI_API_KEY` / `TOGETHER_API_KEY` / `OPENROUTER_API_KEY` | *(secret)* | Dedicated provider API keys resolved automatically by `resolveAiConfigFromEnv()` |
+| `GITHUB_TOKEN` / `GITLAB_TOKEN` / `BITBUCKET_TOKEN` | *(secret)* | Optional Git hosting credentials (also feeds `github-models` provider!) |
+| `GITLAB_BASE_URL` | `https://gitlab.com` | Self-managed GitLab Enterprise instance URL |
+| `CODEPULSE_FALLBACK_PROVIDER` / `CODEPULSE_FALLBACK_MODEL` | `ollama` / `qwen2.5-coder:14b` | Automatic 429/5xx failover provider & model |
+| `CODEPULSE_PORT` / `CODEPULSE_HOST` | `4310` / `127.0.0.1` | Cockpit & MCP HTTP server listener address |
+| `CODEPULSE_AUTH_TOKEN` | *(empty locally; recommended Docker)* | Bearer token required for remote Web/MCP access (`timingSafeEqual` verified) |
+| `CODEPULSE_DB_PATH` | `~/.codepulse/codepulse.db` | Custom SQLite database storage file path |
+| `CODEPULSE_EXPORT_ROOT` | `./reports` | Safe destination directory boundary for saved reports |
+| `CODEPULSE_TELEMETRY_ENDPOINT` | *(unset / Cloudflare Worker URL)* | Optional anonymous opt-in metrics collector URL |
+
+</details>
+
+<details>
+<summary><strong>Click to expand Monorepo Packages, 36 Tree-sitter WASM Languages, SEO/GEO Thresholds & Compliance Mapping Matrix</strong></summary>
+
+#### Monorepo Packages & Capabilities Map (`workspaces`)
+
+| Workspace / Package | npm Package Name | License | Primary Responsibilities |
+| --- | --- | --- | --- |
+| `packages/core` | `@codepulse-oss/core` | `AGPL-3.0-only` | `TreeSitterGraphIndexer` (36 WASMs), 4-Stage Cross-Linked Pipeline + Agent-2 Verifier, `ByokAiClient` (15 providers), `PrivacyFirewall`, `osv-scanner`, `threat-intel` (`EPSS`/`KEV`/`CVE.org`/`deps.dev`/Scorecard), `web-intel` (Google DoH/RDAP/W3C Nu), `seo-geo-scanner`, `live-accessibility`, `iac-scanner`, `dead-code-analyzer`, `worktree-autofix`, `CodePulseDatabase` (SQLite + WAL) |
+| `packages/github` | `@codepulse-oss/github` | `AGPL-3.0-only` | GitHub Device Flow & GitHub App (`CodePulsebot`), GitLab & Bitbucket Cloud/Server adapters, `parsePublicRepoInput`, managed shallow clone cache (`repo-cache`), Check Runs, CI Medic, PR Effort & Feedback draft builder, Fork → Verified Fix → PR workflow |
+| `packages/mcp` | `@codepulse-oss/mcp` | `AGPL-3.0-only` | `17`-tool MCP server (`StdioServerTransport` & Streamable HTTP `/mcp`), Zod schemas, `ScanQueue` async coordinator with per-profile AI resolution |
+| `packages/mcp-client-sdk` | `@codepulse-oss/mcp-client-sdk` | `MIT` | Lightweight programmatic TypeScript/ESM SDK to automate CodePulse over MCP or HTTP inside agent pipelines |
+| `packages/cli` | `@codepulse-oss/cli` | `AGPL-3.0-only` | Unified `codepulse` CLI (`scan`, `seo-geo`, `sbom`, `hook`, `doctor`, `mcp`, `audit`, `serve`) with exit-code quality gate and pre-flight `--estimate` |
+| `apps/web` | `@codepulse-oss/web` | `AGPL-3.0-only` | Fastify API server + WebSocket live logs + Offline Calm 2-Column Cockpit (`@pierre/diffs`, `@pierre/trees`, `Shiki`, `Monaco`, `ECharts`, `@xyflow/system`, `@xterm/xterm`, `@tanstack/virtual-core`, `Mermaid`, `20` themes, `4` languages) |
+| `apps/desktop` | `@codepulse-oss/desktop` | `AGPL-3.0-only` | Electron `45.x` hardened shell (`contextIsolation`, `nodeIntegration: false`, `sandbox: true`, OS `safeStorage` vault, tray, native OS menus, `codepulse://` deep links, `SingleInstanceLock`, `electron-updater`) |
+| `extensions/vscode-codepulse` | `codepulse-oss` | `AGPL-3.0-only` | Inline IDE diagnostics, quick-fix code actions, and deep links into Desktop Cockpit |
+| `infra/telemetry-worker` | `@codepulse/telemetry-worker` | `AGPL-3.0-only` | Cloudflare Workers + D1 opt-in anonymous usage/crash collector with HTTP `400` PII firewall |
+
+#### All 36 Bundled Offline Tree-sitter `.wasm` Grammars
+
+Every grammar ships locally inside `resources/wasm/` with zero network downloads at runtime:
+- **Systems & Compiled:** `c` (`.c`, `.h`), `cpp` (`.cpp`, `.cc`, `.hpp`), `rust` (`.rs`), `go` (`.go`), `zig` (`.zig`), `c_sharp` (`.cs`), `java` (`.java`), `kotlin` (`.kt`, `.kts`), `scala` (`.scala`), `swift` (`.swift`), `objc` (`.m`, `.mm`), `dart` (`.dart`)
+- **Web, Scripting & Enterprise:** `typescript` (`.ts`), `tsx` (`.tsx`), `javascript` (`.js`, `.mjs`, `.cjs`), `python` (`.py`), `ruby` (`.rb`), `php` (`.php`), `lua` (`.lua`), `elixir` (`.ex`, `.exs`), `ocaml` (`.ml`), `elm` (`.elm`), `haskell` (`.hs`), `clojure` (`.clj`)
+- **Markup, Config, Infra & Shells:** `html` (`.html`), `css` (`.css`, `.scss`), `json` (`.json`), `yaml` (`.yml`, `.yaml`), `toml` (`.toml`), `bash` (`.sh`, `.bash`), `powershell` (`.ps1`), `dockerfile` (`Dockerfile`), `hcl` (`.tf`, `.tfvars`), `sql` (`.sql`), `markdown` (`.md`), `graphql` (`.graphql`, `.gql`)
+
+#### SEO, GEO AI & Core Web Vitals Scoring Thresholds
+
+| Metric / Signal | Viewport / Scope | Good (Green) | Needs Work (Amber) | Poor / Actionable Finding (Red) |
+| --- | --- | --- | --- | --- |
+| **Largest Contentful Paint (`LCP`)** | Desktop (`1440×900`) & Mobile (`390×844`) | `<= 2500 ms` | `2501–4000 ms` | `> 4000 ms` (`CP-LIVE-SLOW-LCP`) |
+| **Cumulative Layout Shift (`CLS`)** | Desktop & Mobile | `<= 0.10` | `0.11–0.25` | `> 0.25` (`CP-LIVE-HIGH-CLS`) |
+| **INP / TBT Responsiveness** | Desktop & Mobile | `<= 200 ms` | `201–500 ms` | `> 500 ms` (`CP-LIVE-HIGH-TBT`) |
+| **First Contentful Paint (`FCP`)** | Desktop & Mobile | `<= 1800 ms` | `1801–3000 ms` | `> 3000 ms` |
+| **Time to First Byte (`TTFB`)** | Initial document fetch | `<= 800 ms` | `801–1800 ms` | `> 1800 ms` |
+| **SSR vs Hydrated DOM Visibility** | Raw HTML vs JS Hydration | `>= 70%` SSR text | `35%–69%` | `< 35%` (`High CSR Dependency Risk`) |
+| **Domain Registration Expiry (`RDAP`)** | Non-local public domains | `>= 30 days` remaining | `N/A` | `< 30 days` (`CP-DOMAIN-EXPIRY` High alert) |
+| **DNS Email/Cert Hygiene (`DoH`)** | Non-local public domains | `SPF` + `DMARC` + `CAA` valid | Partial records | Missing `DMARC` (`CP-DNS-SECURITY`) |
+
+#### Built-In Compliance Pack Rule Mapping Overview
+
+| Compliance Pack ID | Primary Domain Focus | Example CodePulse Rules & Controls Mapped Automatically |
+| --- | --- | --- |
+| `owasp-asvs` | Web & API Application Security | SQLi (`CWE-89`), XSS (`CWE-79`), SSRF (`CWE-918`), Path Traversal (`CWE-22`), Hardcoded Secrets (`155+` patterns), Weak Crypto |
+| `pci-dss` | Payment Processing & Cardholder Data | Financial Float Precision Drift, PII/PAN logging (`REACH-PCI`), Missing TLS/HSTS, Secret History Leaks |
+| `hipaa` | Healthcare & Protected Health Information (`PHI`) | Unmasked `PHI` Dataflows (`reachability.ts`), Unencrypted DB URIs, Open S3/IaC Buckets, Audit Trail gaps |
+| `nca-ecc-gdpr` | Saudi NCA Essential Cybersecurity & EU GDPR | Data Residency & Telemetry Privacy Firewall enforcement, RBAC Matrix verification, Cookie/Email exposure alerts |
+
+#### Multi-OS Deployment & Package Channels
+
+| Distribution Channel | Command / Download Source | Best Use Case |
+| --- | --- | --- |
+| **Windows Installer & Portable** | `CodePulse-Setup-3.1.7-x64.exe` · `CodePulse-Portable-3.1.7-x64.exe` | Local workstation GUI with DPAPI vault & OS tray notifications |
+| **Windows Package Managers** | `winget install ymorningstar.CodePulse` · `scoop bucket add ... && scoop install codepulse` | Automated developer machine provisioning |
+| **macOS Universal (`arm64` / `x64`)** | `brew install --cask codepulse` or GitHub Release `.dmg`/`.zip` | Apple Silicon & Intel Mac workstations with Keychain vault |
+| **Linux Packages** | `.AppImage`, `.deb`, `.rpm`, `.tar.gz` | Ubuntu, Debian, Fedora, Arch & air-gapped enterprise desktops |
+| **Global CLI / Ephemeral Runner** | `npm i -g @codepulse-oss/cli` · `npx @codepulse-oss/cli scan` | Local terminal & CI/CD build pipelines |
+| **Docker Multi-Arch (`amd64`/`arm64`)** | `docker run -p 4310:4310 -e CODEPULSE_AUTH_TOKEN=... ghcr.io/ymorningstar/codepulse:latest` | Self-hosted team cockpit + `/mcp` HTTP endpoint |
+| **IDE Extensions** | [`extensions/vscode-codepulse`](./extensions/vscode-codepulse) | Real-time VS Code & Cursor squiggles + Cockpit deep links |
+
+</details>
+
+<details>
+<summary><strong>Click to expand End-to-End 4-Stage Pipeline Dataflow & Architecture Troubleshooting FAQ</strong></summary>
+
+#### 4-Stage Cross-Linked AI & Deterministic Audit Flow
+
+```text
+  Workspace Files ──▶ Stage 0: Deterministic Pre-Pass (0 Tokens)
+                        ├─ 36 Tree-sitter WASM Grammars → AST Call Graph + PageRank Map
+                        ├─ 155+ Secrets + Shannon Entropy + Git History Time-Machine
+                        ├─ @ast-grep/napi + oxlint + IaC (Terraform/K8s/Docker) + Knip Dead Code
+                        └─ Lockfiles → Google OSV CVEs ─▶ FIRST EPSS + CISA KEV Promotion
+                               │
+                               ▼
+                      Stage 1 & 2: Token-Budgeted Semantic Slices (No slice truncation!)
+                        ├─ Dynamic Sub-Batching (~28 KB–45 KB / batch) + Cross-Layer Radar
+                        ├─ 15-Provider BYOK Engine (+ PrivacyFirewall Tokenization & Masking)
+                        └─ Debate / Adversarial Red-Team Findings + Temporal Git Churn Context
+                               │
+                               ▼
+                      Stage 3: Independent Tool-Using Agent-2 Verifier
+                        ├─ Inspects exact referenced lines + AST callers + test coverage
+                        └─ Marks findings ✓ Verified by Agent-2, Contested, or Refuted
+                               │
+                               ▼
+                      Outputs: Cockpit VirtualList · Split Diff · SARIF v2.1 · Standalone .html · PR Check Runs
+```
+
+#### Comprehensive Troubleshooting & Operational FAQ
+
+1. **Why did `Pollinations.ai` reject or prompt for confirmation before scanning?**
+   `pollinations-free` uses public keyless community inference (`https://text.pollinations.ai`). Because no personal billing API key binds an account SLA, CodePulse intentionally requires a 1-time UI acknowledgement checkbox (`I understand snippets sent to Pollinations.ai use community public inference`) and **forcibly locks PrivacyFirewall ON plus path anonymization**. Never disable redaction or route unreleased proprietary algorithms to public endpoints—use local **Ollama** or your own enterprise BYOK key for confidential IP.
+2. **Does Strict Air-Gap Mode guarantee zero external HTTP requests?**
+   Yes. Toggling **Strict Air-Gap Mode** in **Settings → Engine, Storage & Desktop** enforces `isLocalOrLanHost()` inside `ByokAiClient.assertAirGapPermitted()` AND returns cached-only / skip status inside `osv-scanner.ts`, `threat-intel.ts` (`EPSS`, `KEV`, `CVE.org`, `deps.dev`, `OpenSSF Scorecard`), and `web-intel.ts` (`Google DoH`, `RDAP.org`, `W3C Nu`). Loopback addresses (`127.0.0.1`, `localhost`, `::1`) and private RFC1918 LAN IPs (`10.*`, `192.168.*`, `172.16–31.*`) continue working smoothly for local **Ollama**, **LM Studio**, **llama.cpp**, **Jan.ai**, and internal Playwright dev targets.
+3. **Why did Windows Defender SmartScreen warn on `CodePulse-Setup-3.1.7-x64.exe`?**
+   Windows Defender SmartScreen flags newly released open-source executables until either an EV/Azure Trusted Signing commercial certificate is attached or sufficient download reputation builds. Every CodePulse Windows binary carries clean PE metadata (`requestedExecutionLevel: asInvoker`), zero packers, cryptographic **SLSA Build Provenance** (`gh attestation verify`), full **`SHA256SUMS.txt`**, and automated **VirusTotal API v3** release scan badges. Click **More info → Verify SHA-256 → Run anyway** once checksums match.
+4. **My SQLite database (`codepulse.db`) grew large after months of full-spectrum scans—how do I shrink it?**
+   Open **Settings → Engine, Storage & Desktop → Local SQLite Storage & Temp Clones Health**. Click **`Prune Old Jobs (>50)`** (optionally tick *Auto-clean temporary public shallow clones*) and click **`Optimize DB (VACUUM)`** to flush expired `api_cache` rows, checkpoint WAL journals, and reclaim free disk pages instantaneously.
+5. **Can I mix free local models for fast triage with cloud models for complex architectural debates?**
+   Yes! Create two named profiles inside **Settings → AI Providers & Profiles** (e.g., `"Local Qwen Fast"` on `Ollama :11434` and `"Deep Security Claude"` on `Anthropic` or `Gemini`) and flip between them in 1 click directly inside the **AI Assistant Drawer (`Ctrl+L`)**—or configure **Fallback Provider** for automatic `429`/rate-limit failover mid-scan!
+6. **How do I disable GPU acceleration on remote RDP/VM environments with graphical glitches?**
+   Open **Settings → Engine, Storage & Desktop**, uncheck **`Enable Chromium GPU Hardware Acceleration (Restart required)`**, click **Save Preferences**, and quit/relaunch CodePulse from the system tray. Main process reads `hwAccel: false` before `app.whenReady()` and invokes `app.disableHardwareAcceleration()`.
+7. **Why do local dev scans (`http://localhost:3000`) skip DoH DNS & RDAP domain expiry checks?**
+   Public DNS (`dns.google/resolve`), RDAP domain registration (`rdap.org`), and external W3C validators only apply to public domains reachable on the open internet. Scanning `localhost`, `127.0.0.1`, or private IP literals intentionally skips public DNS/RDAP lookups cleanly with a neutral notice while still running full Playwright Desktop & Mobile Core Web Vitals, accessibility (`axe-core`), robots/sitemap, SSR delta, and GEO structured data audits!
+
+</details>
+
+### 6. Production Workflows, Exit Codes & Diagnostic Reference (`v3.1.7`)
+
+<details>
+<summary><strong>Click to expand Production CI Recipes, Exit Codes & Common Diagnostic Codes</strong></summary>
+
+#### Practical Developer & CI/CD Recipes
+
+1. **Zero-Cost Air-Gapped Local Review Workflow:**
+   ```bash
+   # Start local Ollama & run Full Spectrum Audit with PrivacyFirewall + Air-Gap isolation
+   ollama pull qwen2.5-coder:14b
+   CODEPULSE_AI_PROVIDER=ollama CODEPULSE_AI_MODEL=qwen2.5-coder:14b \
+     codepulse scan --repo . --target main_full --mode comprehensive --air-gap
+   ```
+2. **GitHub Actions SARIF + Quality Gate Upload:**
+   ```yaml
+   - uses: ymorningstar/CodePulse@v3.1.7
+     with:
+       mode: comprehensive
+       fail_on_blocker: "true"
+       sarif_output: codepulse.sarif
+   - uses: github/codeql-action/upload-sarif@v3
+     if: always()
+     with:
+       sarif_file: codepulse.sarif
+   ```
+3. **Resilient Cloud-to-Local Multi-Profile Failover Strategy:**
+   - Save Primary Profile `"Groq LPU"` (`groq / llama-3.3-70b-versatile`, `timeoutSec: 45`).
+   - Save Fallback Provider `"Ollama"` (`ollama / qwen2.5-coder:14b`).
+   - If Groq hits HTTP `429` or temporary outage mid-scan, `ByokAiClient` retries with exponential backoff and then fails over transparently without discarding already-processed semantic slices.
+4. **Quarterly Public Supply-Chain & Website Posture Audit:**
+   ```bash
+   # Exports interactive offline HTML report covering Desktop+Mobile Vitals, AI Crawlers, DoH DNS, RDAP & W3C HTML5
+   codepulse seo-geo --live-url https://your-production-domain.com --crawl-sitemap --w3c --html ./reports/web-audit.html
+   ```
+
+#### CLI Exit Codes & Server Diagnostic Reference
+
+| Exit / Error Code | Meaning | Recommended Resolution |
+| --- | --- | --- |
+| Exit `0` | Clean pass — zero un-suppressed Critical/High blockers triggered | Safe to merge or deploy |
+| Exit `1` | Merge Gate Blocked — open verified `critical` / `high` finding(s) detected | Inspect **Findings** or SARIF artifact; fix via Split Diff or Worktree Auto-Fix |
+| Exit `2` | Invalid arguments, unsafe repository path, or SSRF-blocked `--live-url` | Run `codepulse doctor` and verify URL targets public `https://` or explicit local dev port |
+| `AIR_GAP_BLOCKED` | Outbound call attempted while **Strict Air-Gap Mode** is enabled | Switch to a local server (`127.0.0.1` / LAN) or disable Air-Gap in Settings |
+| `POLLINATIONS_CONSENT_REQUIRED` | Keyless `pollinations-free` selected prior to explicit privacy notice click | Review amber warning in **Settings → AI Providers** and tick acknowledgement |
+| `TOKEN_BUDGET_EXCEEDED` | Dynamic or user-set `maxTokensPerJob` limit reached mid-scan | Raise ceiling (`0` = auto) or switch to **Fast** / `fastModel` triage |
+| `UNCAUGHT_EXCEPTION` | Sanitized crash recorded in `~/.codepulse/crash.log` | Attach redacted snippet from `~/.codepulse/crash.log` to a GitHub Issue |
+
+#### Bundled Offline Font & Visualization Verification Checklist
+
+| Asset Group | Local Disk Directory (`apps/desktop/resources` / `apps/web/public`) | External CDN Calls |
+| --- | --- | --- |
+| Typefaces (`Cairo`, `Plus Jakarta Sans`, `JetBrains Mono`) | `/fonts/*.woff2` (`20` files copied offline) | `0` |
+| Tree-sitter Language Grammars (`36` languages) | `/wasm/tree-sitter-*.wasm` | `0` |
+| Diff, Tree, Graph, Charts, Terminal & Syntax | `/dist/app.bundle.js`, `/dist/monaco-diff.bundle.js`, `/vendor/*` | `0` |
+
+#### Annotated `.codepulse.yml`, Deep Links (`codepulse://`) & Benchmarks Reproduction
+
+```yaml
+# .codepulse.yml — Architecture Layer Boundaries, Custom AST Rules & Quality Gate
+version: 1
+mode: comprehensive
+layers:
+  - name: ui
+    patterns: ["apps/web/src/ui/**", "src/components/**"]
+    disallowImportsFrom: ["packages/core/src/db/**", "src/db/**"]
+  - name: api
+    patterns: ["apps/web/src/server.ts", "src/routes/**"]
+    allowImportsFrom: ["packages/core/**", "src/services/**"]
+gate:
+  failOnSeverity: high
+  requireAgent2Verification: true
+  compliancePacks: ["owasp-asvs", "pci-dss"]
+```
+
+```bash
+# Reproduce AST, Secret, SAST & Public CVE F1 Benchmarks + Playwright E2E Suite locally
+npm run build && npm run benchmark && npm run benchmark:public && npm test && npm run test:e2e
+```
+
+</details>
 
 ---
 

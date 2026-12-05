@@ -116,7 +116,7 @@ export async function scanMainBranch(
 
   // Zero-token OSV Dependency CVE scan (gracefully offline-safe)
   if (options.enableOsv !== false) {
-    const osvRes = await scanDependenciesWithOsv({ repoPath });
+    const osvRes = await scanDependenciesWithOsv({ repoPath, db });
     for (const d of osvRes.diagnostics) {
       const blast = indexer.queryBlastRadius(repoId, [d.file]);
       findings.push({
@@ -132,6 +132,11 @@ export async function scanMainBranch(
         line_end: d.lineEnd,
         source: 'sast',
         rule_id: d.ruleId,
+        cwe: d.cwe,
+        cveId: d.cveId,
+        epssScore: d.epssScore,
+        epssPercentile: d.epssPercentile,
+        cisaKev: d.cisaKev,
         blast_radius: {
           risk_score: blast.riskScore,
           direct_callers: blast.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`),

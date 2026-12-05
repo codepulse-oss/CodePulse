@@ -188,17 +188,32 @@ export async function renderSelectedJob(): Promise<void> {
   const out = job.resultJson;
   const groupBy = (document.getElementById('findingsGroupBy') as HTMLSelectElement | null)?.value || 'category';
   const sevFilter = (document.getElementById('findingsSeverityFilter') as HTMLSelectElement | null)?.value || 'all';
+  const sortMode = (document.getElementById('findingsSortSelect') as HTMLSelectElement | null)?.value || 'severity';
   const diffMode = (document.getElementById('diffViewMode') as HTMLSelectElement | null)?.value || 'unified';
   const query = ((document.getElementById('findingsSearchInput') as HTMLInputElement | null)?.value || '').toLowerCase().trim();
 
-  const visible = out.findings.filter((f) => {
-    if (sevFilter === 'blockers' && f.severity !== 'critical' && f.severity !== 'high') return false;
-    if (query) {
-      const hay = `${f.file} ${f.title} ${f.rule_id || ''} ${f.category}`.toLowerCase();
-      if (!hay.includes(query)) return false;
-    }
-    return true;
-  });
+  const sevRank: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 };
+  const visible = out.findings
+    .filter((f) => {
+      if (sevFilter === 'blockers' && f.severity !== 'critical' && f.severity !== 'high') return false;
+      if (query) {
+        const hay = `${f.file} ${f.title} ${f.rule_id || ''} ${f.category} ${f.cveId || ''}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortMode === 'kev_epss') {
+        const kevDiff = Number(Boolean(b.cisaKev)) - Number(Boolean(a.cisaKev));
+        if (kevDiff !== 0) return kevDiff;
+        const epssDiff = (b.epssScore ?? 0) - (a.epssScore ?? 0);
+        if (Math.abs(epssDiff) > 0.0001) return epssDiff;
+      } else if (sortMode === 'blast') {
+        const blastDiff = (b.blast_radius?.risk_score ?? 0) - (a.blast_radius?.risk_score ?? 0);
+        if (blastDiff !== 0) return blastDiff;
+      }
+      return (sevRank[b.severity] ?? 0) - (sevRank[a.severity] ?? 0);
+    });
 
   state.visibleFindingIds = visible.map((f) => f.id);
   if (state.activeFindingIndex >= state.visibleFindingIds.length) state.activeFindingIndex = 0;
@@ -369,12 +384,27 @@ export async function renderSelectedJob(): Promise<void> {
                 ? `<span class="pill pill-warn" title="${escapeHtml(f.debate?.resolution_note || 'Contested by Agent-2 verifier')}">Contested (Agent-2)</span>`
                 : '';
 
+          const cveBtn = f.cveId
+            ? `<button type="button" class="pill pill-accent clickable" onclick="event.stopPropagation(); openCveModal('${escapeHtml(f.cveId)}')" title="Inspect official CVE.org advisory">${escapeHtml(f.cveId)}</button>`
+            : '';
+          const kevTag = f.cisaKev
+            ? `<span class="pill pill-kev" title="CISA Known Exploited Vulnerability (Actively Exploited)">CISA KEV</span>`
+            : '';
+          const epssTag =
+            typeof f.epssScore === 'number'
+              ? `<span class="pill ${f.epssScore >= 0.35 ? 'pill-warn' : 'pill-muted'}" title="FIRST EPSS 30-day exploitation probability (percentile ${Math.round((f.epssPercentile ?? 0) * 100)}%)">EPSS ${(f.epssScore * 100).toFixed(1)}%</span>`
+              : '';
+          const autoExpand =
+            (f.severity === 'critical' || f.severity === 'high') &&
+            (document.getElementById('settingsAutoExpandHigh') as HTMLInputElement | null)?.checked === true;
+
           const isChecked = state.selectedFindingIds.includes(f.id);
           return `
-      <details class="finding-acc sev-${f.severity} ${rowIdx === state.activeFindingIndex ? 'kbd-active' : ''}" data-fidx="${rowIdx}" data-fid="${escapeHtml(f.id)}">
+      <details class="finding-acc sev-${f.severity} ${rowIdx === state.activeFindingIndex ? 'kbd-active' : ''}" data-fidx="${rowIdx}" data-fid="${escapeHtml(f.id)}" ${autoExpand ? 'open' : ''}>
         <summary class="finding-row">
           <input type="checkbox" class="finding-select-cb" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleFindingSelected('${escapeHtml(f.id)}', this.checked)" title="Select finding for PR Feedback / Contribution" />
           <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>
+          ${kevTag}${epssTag}${cveBtn}
           <span class="finding-row-loc">${escapeHtml(f.file)}:${f.line_start}</span>
           <span class="finding-row-title">${escapeHtml(f.title)}</span>
           <span class="row-gap">${agent2Tag}${archTag}${reachPill}<span class="pill pill-muted">${Math.round(f.confidence * 100)}% · Blast ${f.blast_radius.risk_score} · ${escapeHtml(f.status)}</span></span>

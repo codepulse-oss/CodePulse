@@ -59,6 +59,26 @@ interface SbomAuditSummary {
   licenseConflicts?: Array<{ packageName: string; license: string; reason: string; severity: string }>;
 }
 
+interface SupplyChainTrustResponse {
+  trust?: {
+    repoScorecard?: {
+      repoSlug: string;
+      score: number;
+      date?: string;
+      checks: Record<string, number>;
+    } | null;
+    packageInsights?: Array<{
+      ecosystem: string;
+      name: string;
+      version: string;
+      license?: string;
+      deprecated?: boolean;
+      githubRepo?: string;
+      scorecardScore?: number;
+    }>;
+  };
+}
+
 export async function exportTrendsChartPng(boxId: string, filename = 'chart.png'): Promise<void> {
   const svgEl = document.getElementById(boxId)?.querySelector('svg');
   if (!svgEl) {
@@ -114,9 +134,10 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
     disposeCharts();
     const daysEl = document.getElementById('trendsDaysSelect') as HTMLSelectElement | null;
     const days = Number(daysEl?.value || 90);
-    const [data, sbom] = await Promise.all([
+    const [data, sbom, supplyChain] = await Promise.all([
       api<TrendsResponse>(`/api/trends/${encodeURIComponent(state.selectedRepoId!)}?days=${days}`),
-      api<SbomAuditSummary>(`/api/sbom/${encodeURIComponent(state.selectedRepoId!)}`).catch(() => null)
+      api<SbomAuditSummary>(`/api/sbom/${encodeURIComponent(state.selectedRepoId!)}`).catch(() => null),
+      api<SupplyChainTrustResponse>(`/api/supply-chain/${encodeURIComponent(state.selectedRepoId!)}`).catch(() => null)
     ]);
     const tr = data.trends;
     const isRtl = document.documentElement.dir === 'rtl';
@@ -187,6 +208,47 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
         </div>`
       : '';
 
+    const scRepo = supplyChain?.trust?.repoScorecard;
+    const scPackages = supplyChain?.trust?.packageInsights || [];
+    const scPkgRows = scPackages
+      .map((p) => {
+        const scPill =
+          typeof p.scorecardScore === 'number'
+            ? `<span class="pill ${p.scorecardScore >= 6.5 ? 'pill-ok' : p.scorecardScore >= 4.5 ? 'pill-warn' : 'pill-danger'}">${p.scorecardScore.toFixed(1)}/10</span>`
+            : '<span class="muted">—</span>';
+        const statusPill = p.deprecated
+          ? '<span class="pill pill-danger">Deprecated</span>'
+          : '<span class="pill pill-ok">Active</span>';
+        return `<tr><td class="mono">${escapeHtml(p.name)}@${escapeHtml(p.version)}</td><td>${escapeHtml(p.ecosystem)}</td><td>${escapeHtml(p.license || 'n/a')}</td><td>${statusPill}</td><td>${scPill}</td></tr>`;
+      })
+      .join('');
+    const supplyChainTrustHtml =
+      scRepo || scPackages.length > 0
+        ? `<div class="card form-stack">
+            <div class="card-header">
+              <strong>OpenSSF Scorecard &amp; Google deps.dev Supply Chain Trust</strong>
+              ${
+                scRepo
+                  ? `<span class="pill ${scRepo.score >= 6.5 ? 'pill-ok' : scRepo.score >= 4.5 ? 'pill-warn' : 'pill-danger'}">Repo Scorecard: ${scRepo.score.toFixed(1)} / 10</span>`
+                  : '<span class="pill pill-muted">Zero-Key 24h Cache</span>'
+              }
+            </div>
+            ${
+              scRepo
+                ? `<div class="row-gap">${Object.entries(scRepo.checks || {})
+                    .slice(0, 6)
+                    .map(([k, v]) => `<span class="pill pill-muted mono">${escapeHtml(k)}: ${v}/10</span>`)
+                    .join('')}</div>`
+                : ''
+            }
+            ${
+              scPkgRows
+                ? `<div style="overflow:auto"><table class="mini-table"><thead><tr><th>Dependency</th><th>Ecosystem</th><th>License</th><th>Status</th><th>OpenSSF Scorecard</th></tr></thead><tbody>${scPkgRows}</tbody></table></div>`
+                : '<div class="muted">No manifest dependencies resolved (or Strict Air-Gap Mode is enabled).</div>'
+            }
+          </div>`
+        : '';
+
     wrap.innerHTML = `
       <div class="trends-kpis">
         <div class="card"><div class="muted">Pulse Score</div><div class="pulse-score-big">${tr.latestPulseScore}</div><div class="muted mono">Delta: ${tr.scoreDelta >= 0 ? '+' : ''}${tr.scoreDelta}</div></div>
@@ -222,6 +284,7 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
       </div>
 
       ${licenseAuditHtml}
+      ${supplyChainTrustHtml}
 
       <div class="card form-stack">
         <div class="card-header"><strong>Codebase Risk Hotspots Table</strong></div>

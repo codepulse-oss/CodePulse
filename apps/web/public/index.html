@@ -36,7 +36,7 @@
         <span data-i18n="btnAiDrawer">AI Assistant</span>
         <span class="kbd-hint">Ctrl+L</span>
       </button>
-      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v3.1.6</button>
+      <button id="versionPill" class="pill pill-version clickable" title="Check for updates">v3.1.7</button>
       <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -223,7 +223,7 @@
 
       <div id="tab-findings" class="tab-content active">
         <div class="toolbar" id="findingsToolbar">
-          <input type="text" id="findingsSearchInput" placeholder="Filter findings (/)..." oninput="renderSelectedJob()" style="max-width:190px" />
+          <input type="text" id="findingsSearchInput" placeholder="Filter findings (/)..." oninput="debouncedRenderSelectedJob()" style="max-width:185px" />
           <select id="findingsGroupBy" onchange="renderSelectedJob()">
             <option value="category" data-i18n="optGroupCategory">Group: By Category</option>
             <option value="severity" data-i18n="optGroupSeverity">Group: By Severity</option>
@@ -231,6 +231,11 @@
           <select id="findingsSeverityFilter" onchange="renderSelectedJob()">
             <option value="all" data-i18n="optAllSeverities">All Severities</option>
             <option value="blockers" data-i18n="optBlockersOnly">Critical &amp; High Blockers</option>
+          </select>
+          <select id="findingsSortSelect" onchange="renderSelectedJob()" title="Sort findings priority">
+            <option value="severity" data-i18n="optSortSeverity">Sort: Severity</option>
+            <option value="kev_epss" data-i18n="optSortKevEpss">Sort: Actively Exploited First (KEV+EPSS)</option>
+            <option value="blast" data-i18n="optSortBlast">Sort: Blast Radius Risk</option>
           </select>
           <select id="diffViewMode" onchange="renderSelectedJob()">
             <option value="unified" data-i18n="optDiffUnified">Diff View: Unified</option>
@@ -536,6 +541,11 @@
           </div>
         </div>
         <div class="dials-grid">
+          <label style="font-size:11px"><span data-i18n="lblActiveAiProfile">Active AI Profile</span>
+            <select id="drawerProfileSelect" onchange="activateAiProfileUi(this.value)">
+              <option value="">Default Settings Profile</option>
+            </select>
+          </label>
           <div id="vaultStatus" class="muted mono">Checking local vault...</div>
           <div class="pill-toggles">
             <label class="toggle-pill"><input type="checkbox" id="toggleDebate" checked /> <span data-i18n="toggleDebate">Debate</span></label>
@@ -612,18 +622,46 @@
   <!-- Spacious Two-Pane Preferences Modal -->
   <dialog id="settingsModal" class="modal settings-modal">
     <div class="settings-header">
-      <h3 data-i18n="settingsTitle">CodePulse Preferences</h3>
-      <button class="btn btn-sm btn-ghost" onclick="document.getElementById('settingsModal').close()" data-i18n="btnClose">Close</button>
+      <div class="row-gap">
+        <h3 data-i18n="settingsTitle">CodePulse Preferences</h3>
+        <span id="settingsUnsavedPill" class="pill pill-warn hidden" data-i18n="lblUnsavedChanges">Unsaved Changes</span>
+      </div>
+      <div class="row-gap">
+        <button type="button" id="resetSettingsSectionBtn" class="btn btn-sm btn-ghost" onclick="resetCurrentSettingsSection()" data-i18n="btnResetSection">Reset Section</button>
+        <button class="btn btn-sm btn-ghost" onclick="document.getElementById('settingsModal').close()" data-i18n="btnClose">Close</button>
+      </div>
     </div>
     <div class="settings-shell">
       <nav class="settings-nav" id="settingsNav">
-        <button class="settings-nav-btn active" data-spane="general" onclick="showSettingsPane('general')" data-i18n="setTabGeneral">General & Appearance</button>
-        <button class="settings-nav-btn" data-spane="desktop" onclick="showSettingsPane('desktop')" data-i18n="setTabDesktop">Desktop Behavior</button>
-        <button class="settings-nav-btn" data-spane="updates" onclick="showSettingsPane('updates')" data-i18n="setTabUpdates">Updates</button>
-        <button class="settings-nav-btn" data-spane="ai" onclick="showSettingsPane('ai')" data-i18n="setTabAi">AI Providers & Cost</button>
-        <button class="settings-nav-btn" data-spane="github" onclick="showSettingsPane('github')" data-i18n="setTabGithub">GitHub & Scan Policies</button>
-        <button class="settings-nav-btn" data-spane="privacy" onclick="showSettingsPane('privacy')" data-i18n="setTabPrivacy">Privacy & Telemetry</button>
-        <button class="settings-nav-btn" data-spane="legal" onclick="showSettingsPane('legal')" data-i18n="setTabLegal">About & Legal</button>
+        <input type="search" id="settingsSearchInput" class="settings-search-box" data-i18n-placeholder="phSearchSettings" placeholder="Search settings..." oninput="filterSettingsUi(this.value)" />
+        <button class="settings-nav-btn active" data-spane="general" onclick="showSettingsPane('general')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M4.9 4.9l2.1 2.1m10 10l2.1 2.1M2 12h3m14 0h3M4.9 19.1l2.1-2.1m10-10l2.1-2.1"/></svg>
+          <span data-i18n="setTabGeneral">General &amp; Appearance</span>
+        </button>
+        <button class="settings-nav-btn" data-spane="desktop" onclick="showSettingsPane('desktop')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span data-i18n="setTabDesktop">Engine, Storage &amp; Desktop</span>
+        </button>
+        <button class="settings-nav-btn" data-spane="updates" onclick="showSettingsPane('updates')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
+          <span data-i18n="setTabUpdates">Updates</span>
+        </button>
+        <button class="settings-nav-btn" data-spane="ai" onclick="showSettingsPane('ai')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a4 4 0 0 1 4 4v2h2a4 4 0 0 1 0 8h-2v2a4 4 0 0 1-8 0v-2H6a4 4 0 0 1 0-8h2V6a4 4 0 0 1 4-4z"/></svg>
+          <span data-i18n="setTabAi">AI Providers &amp; Profiles</span>
+        </button>
+        <button class="settings-nav-btn" data-spane="github" onclick="showSettingsPane('github')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+          <span data-i18n="setTabGithub">GitHub &amp; Scan Policies</span>
+        </button>
+        <button class="settings-nav-btn" data-spane="privacy" onclick="showSettingsPane('privacy')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span data-i18n="setTabPrivacy">Privacy &amp; Telemetry</span>
+        </button>
+        <button class="settings-nav-btn" data-spane="legal" onclick="showSettingsPane('legal')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span data-i18n="setTabLegal">About &amp; Legal</span>
+        </button>
       </nav>
       <div class="settings-body">
         <!-- Pane 1: General & Appearance -->
@@ -670,20 +708,71 @@
             <div id="themeSwatchGrid" class="theme-swatch-grid"></div>
           </div>
           <div class="setting-section">
+            <h4 class="setting-section-title" data-i18n="setSecDiffReading">UI Scaling, Diff Viewer &amp; Reading Comfort</h4>
+            <div class="grid2" style="gap:10px">
+              <label><span>UI Scale (90% – 115%)</span>
+                <select id="settingsUiScale" onchange="markSettingsDirty(); applyAppearancePrefs()">
+                  <option value="0.9">90% Compact</option>
+                  <option value="0.95">95% Cohesive</option>
+                  <option value="1" selected>100% Default</option>
+                  <option value="1.05">105% Comfort</option>
+                  <option value="1.1">110% Large</option>
+                  <option value="1.15">115% Extra Large</option>
+                </select>
+              </label>
+              <label><span>Diff &amp; Code Font Size (px)</span>
+                <input type="number" id="settingsDiffFontSize" min="11" max="18" value="13" oninput="markSettingsDirty(); applyAppearancePrefs()" />
+              </label>
+              <label><span>Code Tab Width</span>
+                <select id="settingsDiffTabSize" onchange="markSettingsDirty(); applyAppearancePrefs()">
+                  <option value="2" selected>2 spaces</option>
+                  <option value="4">4 spaces</option>
+                  <option value="8">8 spaces</option>
+                </select>
+              </label>
+              <label><span>Default Diff Layout</span>
+                <select id="settingsDiffDefaultMode" onchange="markSettingsDirty()">
+                  <option value="split" selected>Side-by-Side (Split)</option>
+                  <option value="unified">Unified Patch</option>
+                </select>
+              </label>
+              <label><span>Diff Context Lines (1–15)</span>
+                <input type="number" id="settingsDiffContextLines" min="1" max="15" value="4" oninput="markSettingsDirty()" />
+              </label>
+            </div>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title">Reduced Motion (disable animations &amp; transitions)</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsReducedMotion" onchange="markSettingsDirty(); applyAppearancePrefs()" /><span class="switch-slider"></span></span>
+            </label>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title">Soft-wrap long diff lines horizontally</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsDiffWordWrap" onchange="markSettingsDirty(); applyAppearancePrefs()" /><span class="switch-slider"></span></span>
+            </label>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title">Auto-expand Critical &amp; High findings on load</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsAutoExpandHigh" onchange="markSettingsDirty()" /><span class="switch-slider"></span></span>
+            </label>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title">Auto-collapse Low &amp; Info findings</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsCollapseLow" checked onchange="markSettingsDirty()" /><span class="switch-slider"></span></span>
+            </label>
+          </div>
+          <div class="setting-section">
             <h4 class="setting-section-title" data-i18n="setSecOnboarding">Guided Setup</h4>
             <p class="muted" style="margin:0" data-i18n="onboardingRerunHint">Need to change your AI provider, reconnect GitHub, or add another workspace step-by-step?</p>
-            <div>
+            <div class="row-gap">
               <button type="button" class="btn btn-secondary" onclick="document.getElementById('settingsModal').close(); openOnboardingWizard(0);" data-i18n="btnRerunOnboarding">Re-run Guided Onboarding</button>
+              <button type="button" class="btn btn-primary" onclick="saveGeneralPreferences(this)" data-i18n="btnSavePrefs">Save Preferences</button>
             </div>
           </div>
         </div>
 
-        <!-- Pane 2: Desktop Behavior -->
+        <!-- Pane 2: Engine, Storage & Desktop -->
         <div id="spane-desktop" class="settings-pane form-stack hidden">
           <div class="setting-section">
-            <h4 class="setting-section-title" data-i18n="setTabDesktop">Desktop Behavior</h4>
+            <h4 class="setting-section-title" data-i18n="setTabDesktop">Desktop Behavior &amp; Performance</h4>
             <label><span data-i18n="lblCloseAction">Window Close (X) Action</span>
-              <select id="settingsCloseAction">
+              <select id="settingsCloseAction" onchange="markSettingsDirty()">
                 <option value="tray" data-i18n="optCloseTray">Minimize to System Tray (Background Mode)</option>
                 <option value="quit" data-i18n="optCloseQuit">Quit App Completely</option>
               </select>
@@ -692,17 +781,59 @@
               <span class="switch-meta">
                 <span class="switch-title" data-i18n="lblOpenAtLogin">Launch CodePulse automatically on Windows startup</span>
               </span>
-              <span class="switch-control"><input type="checkbox" id="settingsOpenAtLogin" /><span class="switch-slider"></span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsOpenAtLogin" onchange="markSettingsDirty()" /><span class="switch-slider"></span></span>
             </label>
             <label class="switch-row">
               <span class="switch-meta">
                 <span class="switch-title">Mute native OS scan-completion notifications</span>
                 <span class="switch-desc">Disables desktop toast notifications when scans complete or fail.</span>
               </span>
-              <span class="switch-control"><input type="checkbox" id="settingsMuteNotifications" /><span class="switch-slider"></span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsMuteNotifications" onchange="markSettingsDirty()" /><span class="switch-slider"></span></span>
             </label>
-            <label><span data-i18n="lblConcurrency">Max Parallel Queue Workers (1–16)</span>
-              <input type="number" id="settingsConcurrency" min="1" max="16" value="4" />
+            <label class="switch-row">
+              <span class="switch-meta">
+                <span class="switch-title">Enable Chromium GPU Hardware Acceleration (Restart required)</span>
+                <span class="switch-desc">Disable if running inside software-rendered VMs or RDP sessions.</span>
+              </span>
+              <span class="switch-control"><input type="checkbox" id="settingsHwAccel" checked onchange="markSettingsDirty()" /><span class="switch-slider"></span></span>
+            </label>
+            <div class="grid2" style="gap:10px">
+              <label><span data-i18n="lblConcurrency">Max Parallel Queue Workers (1–16)</span>
+                <input type="number" id="settingsConcurrency" min="1" max="16" value="4" oninput="markSettingsDirty()" />
+              </label>
+              <label><span>Max Scanned File Size (KB, 64–10240)</span>
+                <input type="number" id="settingsMaxFileKb" min="64" max="10240" step="64" value="512" oninput="markSettingsDirty()" />
+              </label>
+            </div>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title">Auto-clean temporary public shallow clones on maintenance</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsAutoCleanTemp" checked onchange="markSettingsDirty()" /><span class="switch-slider"></span></span>
+            </label>
+          </div>
+          <div class="setting-section">
+            <h4 class="setting-section-title">Local SQLite Storage &amp; Temp Clones Health</h4>
+            <div id="storageHealthBox" class="card muted mono">Loading SQLite health metrics...</div>
+            <div class="row-gap">
+              <button type="button" id="vacuumStorageBtn" class="btn btn-sm btn-secondary" onclick="vacuumStorageUi(this)" data-i18n="btnVacuumDb">Optimize DB (VACUUM)</button>
+              <button type="button" id="pruneStorageBtn" class="btn btn-sm btn-ghost" onclick="pruneStorageUi(this)" data-i18n="btnPruneJobs">Prune Old Jobs (&gt;50)</button>
+            </div>
+          </div>
+          <div class="setting-section">
+            <h4 class="setting-section-title">Network Proxy, Timeout &amp; Strict Air-Gap Mode</h4>
+            <div class="grid2" style="gap:10px">
+              <label><span>HTTP / SOCKS Proxy URL (Optional)</span>
+                <input type="text" id="settingsProxyUrl" placeholder="http://127.0.0.1:7890" oninput="markSettingsDirty()" />
+              </label>
+              <label><span>AI Request Timeout (seconds, 10–300)</span>
+                <input type="number" id="settingsAiTimeoutSec" min="10" max="300" value="90" oninput="markSettingsDirty()" />
+              </label>
+            </div>
+            <label class="switch-row">
+              <span class="switch-meta">
+                <span class="switch-title">Strict Air-Gap Mode (Offline Only)</span>
+                <span class="switch-desc">Blocks all external AI, OSV, EPSS, KEV, deps.dev, DoH/RDAP, and telemetry HTTP calls — permits only localhost/LAN servers.</span>
+              </span>
+              <span class="switch-control"><input type="checkbox" id="settingsAirGapMode" onchange="markSettingsDirty()" /><span class="switch-slider"></span></span>
             </label>
           </div>
           <div class="modal-actions">
@@ -722,7 +853,7 @@
               <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
             </label>
-            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.1.6</div>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.1.7</div>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow">Check Now</button>
@@ -730,47 +861,91 @@
           </div>
         </div>
 
-        <!-- Pane 4: AI Providers & Cost -->
+        <!-- Pane 4: AI Providers & Multi-Profile Vault -->
         <div id="spane-ai" class="settings-pane form-stack hidden">
           <div class="setting-section">
-            <h4 class="setting-section-title" data-i18n="setTabAi">BYOK AI Provider &amp; Vault</h4>
+            <h4 class="setting-section-title" data-i18n="setSecAiProfiles">Named AI Profiles Vault (1-Click Switch)</h4>
+            <div class="profile-bar">
+              <select id="aiProfileSelect" onchange="onSelectAiProfileInSettings(this.value)" style="flex:1;min-width:170px">
+                <option value="">Default Global Configuration</option>
+              </select>
+              <button type="button" id="activateAiProfileBtn" class="btn btn-xs btn-secondary" onclick="activateAiProfileUi(document.getElementById('aiProfileSelect').value, this)" data-i18n="btnActivateProfile">Activate</button>
+              <button type="button" id="cloneAiProfileBtn" class="btn btn-xs btn-ghost" onclick="cloneAiProfileUi()">Clone</button>
+              <button type="button" id="deleteAiProfileBtn" class="btn btn-xs btn-ghost" onclick="deleteAiProfileUi(this)">Delete</button>
+            </div>
+            <label><span>Profile Label (Optional — creates/updates a named saved profile with isolated key)</span>
+              <input type="text" id="dialProfileName" placeholder="e.g. Work Gemini Pro, Free Pollinations, Offline Qwen" />
+            </label>
             <div class="row-gap">
-              <button type="button" id="detectLocalModelsBtn" class="btn btn-sm btn-secondary" onclick="detectLocalModelsUi(this)" data-i18n="btnDetectLocalModels">Detect Local Models (Ollama / LM Studio)</button>
-              <span class="muted">Zero-config auto-discovery on <code>11434</code> &amp; <code>1234</code></span>
+              <button type="button" id="detectLocalModelsBtn" class="btn btn-sm btn-secondary" onclick="detectLocalModelsUi(this)" data-i18n="btnDetectLocalModels">Detect Local Models (Ollama / LM Studio / llama.cpp / Jan)</button>
+              <span class="muted">Zero-config auto-discovery on <code>11434 · 1234 · 8080 · 1337</code></span>
             </div>
             <div id="localModelsDetectBox" class="row-gap"></div>
-            <label><span data-i18n="lblAiProvider">AI Provider (Single Key)</span>
-              <select id="dialProvider" onchange="populateModelDropdown('dialProvider','dialModel','dialCustomModel')">
+            <label><span data-i18n="lblAiProvider">AI Provider (15 Cloud, Free Keyless &amp; Local Engines)</span>
+              <select id="dialProvider" onchange="onProviderSelectionChanged('dialProvider','dialModel','dialCustomModel','dialBaseUrl')">
+                <option value="pollinations-free">Pollinations.ai (Built-In Free · No Key Required)</option>
                 <option value="gemini">Google Gemini</option>
                 <option value="openai">OpenAI</option>
                 <option value="anthropic">Anthropic Claude</option>
-                <option value="openrouter">OpenRouter</option>
-                <option value="ollama">Ollama (Local)</option>
-                <option value="openai-compatible">Custom OpenAI-Compatible</option>
+                <option value="groq">Groq (Fast LPU Inference)</option>
+                <option value="cerebras">Cerebras (Ultra-Fast Wafer)</option>
+                <option value="deepseek">DeepSeek (Coder / Reasoner)</option>
+                <option value="mistral">Mistral AI / Codestral</option>
+                <option value="xai">xAI (Grok)</option>
+                <option value="together">Together AI</option>
+                <option value="github-models">GitHub Models (Free Tier w/ PAT)</option>
+                <option value="openrouter">OpenRouter (100+ Models)</option>
+                <option value="ollama">Ollama (Local 127.0.0.1:11434)</option>
+                <option value="lmstudio">LM Studio (Local 127.0.0.1:1234)</option>
+                <option value="openai-compatible">Custom OpenAI-Compatible Endpoint</option>
               </select>
             </label>
-            <label><span data-i18n="lblModel">Model</span>
-              <select id="dialModel" onchange="toggleCustomModel('dialModel','dialCustomModel')"></select>
-              <input type="text" id="dialCustomModel" class="hidden" data-i18n-placeholder="phCustomModel" placeholder="Enter custom model id..." />
-            </label>
-            <label><span data-i18n="lblBaseUrl">Base URL (Optional for Ollama / Proxy)</span>
+            <div id="pollinationsPrivacyBox" class="pollinations-warn-banner hidden">
+              <strong>⚠️ Built-In Keyless Community Inference Notice (<code>text.pollinations.ai</code>)</strong>
+              <span class="muted">Zero API key required for open-source/non-sensitive demos. Privacy Firewall + Secret Redaction + Path Anonymization are <b>strictly locked ON</b>. Avoid sending proprietary closed-source secrets.</span>
+              <label class="toggle-pill" style="align-self:flex-start"><input type="checkbox" id="settingsPollinationsAck" /> <span data-i18n="lblPollinationsAck">I understand snippets sent to Pollinations.ai use community public inference (redacted locally first).</span></label>
+            </div>
+            <div class="grid2" style="gap:10px">
+              <label><span data-i18n="lblModel">Primary Reasoning Model</span>
+                <select id="dialModel" onchange="toggleCustomModel('dialModel','dialCustomModel')"></select>
+                <input type="text" id="dialCustomModel" class="hidden" data-i18n-placeholder="phCustomModel" placeholder="Enter custom model id..." />
+              </label>
+              <label><span>Fast / Triage Model (Optional)</span>
+                <input type="text" id="dialFastModel" placeholder="e.g. gemini-2.5-flash or openai-fast" />
+              </label>
+            </div>
+            <label><span data-i18n="lblBaseUrl">Base URL (Optional for Local / Gateway)</span>
               <input type="text" id="dialBaseUrl" placeholder="http://127.0.0.1:11434/v1" />
             </label>
-            <label><span data-i18n="lblApiKeyEnc">API Key (Encrypted Locally)</span>
+            <label><span data-i18n="lblApiKeyEnc">API Key (Encrypted Locally — not needed for Pollinations / Ollama / LM Studio)</span>
               <input type="password" id="dialApiKey" data-i18n-placeholder="phApiKey" placeholder="Paste single AI API key..." />
             </label>
-            <label><span data-i18n="lblBudgetWarn">Cost Warning Threshold (USD)</span>
-              <input type="number" id="dialBudgetWarn" step="0.25" min="0" value="2.00" />
-            </label>
+            <div class="grid3" style="gap:10px">
+              <label><span>Temperature (0.0–1.5)</span>
+                <input type="number" id="dialTemperature" step="0.05" min="0" max="1.5" value="0.15" />
+              </label>
+              <label><span>Max Output Tokens</span>
+                <input type="number" id="dialMaxOutputTokens" step="512" min="512" max="65536" value="8192" />
+              </label>
+              <label><span data-i18n="lblBudgetWarn">Cost Warning Threshold (USD)</span>
+                <input type="number" id="dialBudgetWarn" step="0.25" min="0" value="2.00" />
+              </label>
+            </div>
             <label><span>Max AI Token Budget per Job (<code>0</code> = Dynamic Auto 250k+ for Comprehensive/Deep)</span>
               <input type="number" id="settingsMaxTokensPerJob" step="50000" min="0" value="0" />
+            </label>
+            <label><span>Custom HTTP Headers JSON (Optional Enterprise Proxy Headers, Encrypted)</span>
+              <input type="text" id="dialCustomHeaders" class="mono" placeholder='{"X-Org-Gateway":"team-sec"}' />
             </label>
             <label><span>Fallback Provider (Optional 429/5xx Auto-Failover)</span>
               <div class="row-gap">
                 <select id="settingsFallbackProvider" style="flex:1">
                   <option value="">Disabled (Retries Only)</option>
+                  <option value="pollinations-free">Pollinations.ai (Free Keyless Fallback)</option>
                   <option value="ollama">Ollama (Local $0)</option>
                   <option value="gemini">Google Gemini Flash</option>
+                  <option value="groq">Groq</option>
+                  <option value="deepseek">DeepSeek</option>
                   <option value="openai">OpenAI Mini</option>
                   <option value="anthropic">Anthropic Haiku</option>
                   <option value="openrouter">OpenRouter</option>
@@ -780,8 +955,9 @@
             </label>
           </div>
           <div class="row-gap">
-            <button type="button" class="btn btn-primary" onclick="saveAndTestAi(this)" data-i18n="btnSaveTestAi">Save &amp; Test Connection</button>
-            <button type="button" class="btn btn-secondary" onclick="saveGeneralPreferences(this)" data-i18n="btnSavePrefs">Save Fallback</button>
+            <button type="button" id="saveAndTestAiBtn" class="btn btn-primary" onclick="saveAndTestAi(this)" data-i18n="btnSaveTestAi">Save &amp; Test Connection</button>
+            <button type="button" id="saveNamedProfileBtn" class="btn btn-secondary" onclick="saveAiProfileUi(this)" data-i18n="btnSaveProfile">Save Named Profile</button>
+            <button type="button" class="btn btn-ghost" onclick="saveGeneralPreferences(this)" data-i18n="btnSavePrefs">Save Fallback</button>
             <span id="aiTestBadge" class="pill pill-muted">Idle</span>
           </div>
         </div>
@@ -937,7 +1113,7 @@
       <!-- Stage 0: Flagship Welcome Screen -->
       <div id="wizStep0" class="form-stack">
         <div class="wizard-hero">
-          <div class="wizard-hero-badge">v3.1.6 · Local-First AI Intelligence</div>
+          <div class="wizard-hero-badge">v3.1.7 · Local-First AI Intelligence</div>
           <h2 style="margin:6px 0 4px" data-i18n="wizHeroTitle">Ship Safer Code, Docs &amp; Visibility — Privately on Your Machine</h2>
           <p class="muted" style="margin:0" data-i18n="wizHeroSub">Zero cloud lock-in. Tree-sitter AST graphs across 36+ languages, multi-agent SAST review, and Dual SEO/GEO/Core Web Vitals in one calm cockpit.</p>
           <div class="wizard-trust-strip">
@@ -980,11 +1156,20 @@
         <div id="wizLocalAiBox" class="row-gap"></div>
         <label><span data-i18n="lblProvider">AI Provider</span>
           <select id="wizProvider" onchange="populateModelDropdown('wizProvider','wizModel','wizCustomModel')">
+            <option value="pollinations-free">Pollinations.ai (Built-In Free · Zero Key)</option>
             <option value="gemini">Google Gemini</option>
             <option value="openai">OpenAI</option>
             <option value="anthropic">Anthropic Claude</option>
+            <option value="groq">Groq</option>
+            <option value="cerebras">Cerebras</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="mistral">Mistral AI</option>
+            <option value="xai">xAI (Grok)</option>
+            <option value="together">Together AI</option>
+            <option value="github-models">GitHub Models</option>
             <option value="openrouter">OpenRouter</option>
             <option value="ollama">Ollama (Local)</option>
+            <option value="lmstudio">LM Studio (Local)</option>
             <option value="openai-compatible">Custom OpenAI-Compatible</option>
           </select>
         </label>
@@ -1350,6 +1535,19 @@
       </div>
       <div id="savedReportMeta" class="muted mono">Supports .md, standalone .html, .sarif v2.1.0, CycloneDX/SPDX .json, and .pdf.</div>
       <div id="savedReportBody" style="max-height:66vh;overflow:auto"></div>
+    </div>
+  </dialog>
+
+  <!-- Authoritative CVE.org Record Details Modal -->
+  <dialog id="cveDetailModal" class="modal modal-lg">
+    <div class="form-stack">
+      <div class="card-header">
+        <strong id="cveModalTitle" class="mono">CVE Advisory Details (CVE.org)</strong>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('cveDetailModal').close()" data-i18n="btnClose">Close</button>
+      </div>
+      <div id="cveModalBody" class="form-stack">
+        <div class="muted">Loading authoritative CVE.org record...</div>
+      </div>
     </div>
   </dialog>
 

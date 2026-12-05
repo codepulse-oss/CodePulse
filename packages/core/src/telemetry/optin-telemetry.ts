@@ -178,7 +178,7 @@ export class TelemetryManager {
     const payload: OptInTelemetryPayload = {
       eventType: input.eventType,
       installUuid: this.getOrCreateInstallUuid(),
-      appVersion: String(input.appVersion || '3.1.6').slice(0, 32),
+      appVersion: String(input.appVersion || '3.1.7').slice(0, 32),
       osPlatform: process.platform,
       uiLanguage: String(input.uiLanguage || this.db.getSetting<string>('ui.language') || 'en').slice(0, 8),
       aiProvider,

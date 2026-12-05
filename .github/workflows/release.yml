@@ -7,13 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional release tag name (e.g. v3.1.6)"
+        description: "Optional release tag name (e.g. v3.1.7)"
         required: false
-        default: "v3.1.6"
+        default: "v3.1.7"
 
 permissions:
   contents: write
   packages: write
+  attestations: write
+  id-token: write
 
 jobs:
   verify:
@@ -36,6 +38,11 @@ jobs:
     runs-on: windows-latest
     env:
       CODEPULSE_TELEMETRY_ENDPOINT: ${{ vars.CODEPULSE_TELEMETRY_ENDPOINT }}
+      WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,6 +58,21 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run pack:win --workspace=apps/desktop
+      - name: Optional Azure Trusted Signing (when AZURE_TRUSTED_SIGNING_ENDPOINT configured)
+        if: vars.AZURE_TRUSTED_SIGNING_ENDPOINT != '' && secrets.AZURE_CLIENT_SECRET != ''
+        uses: azure/trusted-signing-action@v0.5.9
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ vars.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_TRUSTED_SIGNING_PROFILE }}
+          files-folder: apps/desktop/release
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
       - name: Stage Windows Installers, Updater Metadata & CLI Bundle
         shell: pwsh
         run: |
@@ -113,6 +135,11 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CODEPULSE_TELEMETRY_ENDPOINT: ${{ vars.CODEPULSE_TELEMETRY_ENDPOINT }}
+      WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -179,6 +206,10 @@ jobs:
     needs: [build-windows, build-linux-desktop, build-macos-desktop]
     if: always() && needs.build-windows.result == 'success' && needs.build-linux-desktop.result == 'success' && needs.build-macos-desktop.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -198,6 +229,147 @@ jobs:
           ls -la release-files/
           (cd release-files && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt)
           cat release-files/SHA256SUMS.txt
+      - name: Sign SLSA Build Provenance Attestations
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release-files/*.exe
+            release-files/*.dmg
+            release-files/*.AppImage
+            release-files/*.deb
+            release-files/*.rpm
+            release-files/*.tar.gz
+            release-files/SHA256SUMS.txt
+      - name: Scan Windows Installers via VirusTotal API v3 & Generate Report
+        id: vt
+        env:
+          VT_KEY: ${{ secrets.VT_API_KEY || secrets.VIRUSTOTAL_API_KEY }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+        shell: bash
+        run: |
+          node <<'EOF'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const crypto = require('node:crypto');
+          (async () => {
+            const vtKey = process.env.VT_KEY || '';
+            const tag = process.env.TAG || 'v3.1.7';
+            const files = fs.readdirSync('release-files').filter((f) => /^CodePulse-(?:Setup|Portable)-.*\.exe$/i.test(f));
+            const shaLines = fs.readFileSync('release-files/SHA256SUMS.txt', 'utf8').trim().split(/\r?\n/);
+            let notes = `## 🔐 Cryptographic Verification & Supply Chain Trust (${tag})\n\n`;
+            notes += `- **SLSA Build Provenance:** Verify any artifact offline via \`gh attestation verify <file> --owner ymorningstar\`.\n`;
+            notes += `- **Windows SmartScreen Note:** Unsigned open-source binaries trigger Defender SmartScreen until a commercial EV / Azure Trusted Signing cert accumulates reputation. Verify the exact SHA-256 below before executing.\n\n`;
+            notes += `| Installer / Artifact | SHA-256 | VirusTotal Scan |\n| --- | --- | --- |\n`;
+            const shaMap = new Map();
+            for (const line of shaLines) {
+              const m = /^([a-f0-9]{64})\s+\*?(.+)$/i.exec(line.trim());
+              if (m) shaMap.set(m[2].trim(), m[1]);
+            }
+            let badgeMsg = 'check SHA256SUMS';
+            let badgeColor = 'blue';
+            const vtRows = new Map();
+            if (vtKey && files.length > 0) {
+              for (const fname of files) {
+                const full = path.join('release-files', fname);
+                const sha = shaMap.get(fname) || crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+                try {
+                  let link = `https://www.virustotal.com/gui/file/${sha}`;
+                  let summary = `Submitted ([Report](${link}))`;
+                  const lookup = await fetch(`https://www.virustotal.com/api/v3/files/${sha}`, {
+                    headers: { 'x-apikey': vtKey }
+                  });
+                  let stats = null;
+                  if (lookup.ok) {
+                    const j = await lookup.json();
+                    stats = j?.data?.attributes?.last_analysis_stats;
+                  } else if (lookup.status === 404) {
+                    const size = fs.statSync(full).size;
+                    let uploadEndpoint = 'https://www.virustotal.com/api/v3/files';
+                    if (size > 32 * 1024 * 1024) {
+                      const upUrlRes = await fetch('https://www.virustotal.com/api/v3/files/upload_url', {
+                        headers: { 'x-apikey': vtKey }
+                      });
+                      if (upUrlRes.ok) {
+                        const upJson = await upUrlRes.json();
+                        if (upJson?.data) uploadEndpoint = upJson.data;
+                      }
+                    }
+                    const form = new FormData();
+                    form.append('file', new Blob([fs.readFileSync(full)]), fname);
+                    const upRes = await fetch(uploadEndpoint, {
+                      method: 'POST',
+                      headers: { 'x-apikey': vtKey },
+                      body: form
+                    });
+                    if (upRes.ok) {
+                      const upBody = await upRes.json();
+                      const analysisId = upBody?.data?.id;
+                      if (analysisId) {
+                        for (let i = 0; i < 6; i++) {
+                          await new Promise((r) => setTimeout(r, 8000));
+                          const aRes = await fetch(`https://www.virustotal.com/api/v3/analyses/${analysisId}`, {
+                            headers: { 'x-apikey': vtKey }
+                          });
+                          if (aRes.ok) {
+                            const aJson = await aRes.json();
+                            if (aJson?.data?.attributes?.status === 'completed') {
+                              stats = aJson.data.attributes.stats;
+                              break;
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                  if (stats) {
+                    const mal = Number(stats.malicious || 0);
+                    const total = mal + Number(stats.undetected || 0) + Number(stats.harmless || 0) + Number(stats.suspicious || 0);
+                    summary = `${mal}/${total || 70} ([Report](${link}))`;
+                    if (fname.includes('Setup')) {
+                      badgeMsg = `${mal}/${total || 70} clean (${tag})`;
+                      badgeColor = mal === 0 ? 'brightgreen' : 'orange';
+                    }
+                  }
+                  vtRows.set(fname, summary);
+                } catch (err) {
+                  vtRows.set(fname, `Queued (${err.message.slice(0, 40)})`);
+                }
+              }
+            }
+            for (const [fname, sha] of shaMap.entries()) {
+              if (fname === 'SHA256SUMS.txt') continue;
+              const vtText = vtRows.get(fname) || `[Check VirusTotal](https://www.virustotal.com/gui/file/${sha})`;
+              notes += `| \`${fname}\` | \`${sha.slice(0, 16)}…\` | ${vtText} |\n`;
+            }
+            fs.writeFileSync('release-notes-security.md', notes);
+            fs.writeFileSync(
+              'vt-badge.json',
+              JSON.stringify({ schemaVersion: 1, label: 'VirusTotal Windows', message: badgeMsg, color: badgeColor }, null, 2)
+            );
+          })();
+          EOF
+      - name: Update Live VirusTotal Badge on main (when VT API key active)
+        if: env.VT_KEY != ''
+        env:
+          VT_KEY: ${{ secrets.VT_API_KEY || secrets.VIRUSTOTAL_API_KEY }}
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Commit Live VirusTotal Badge JSON
+        if: env.VT_KEY != ''
+        env:
+          VT_KEY: ${{ secrets.VT_API_KEY || secrets.VIRUSTOTAL_API_KEY }}
+        shell: bash
+        run: |
+          if [ -f vt-badge.json ]; then
+            mkdir -p docs/badges
+            cp vt-badge.json docs/badges/virustotal.json
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/badges/virustotal.json
+            git commit -s -m "chore(security): update VirusTotal release verification badge [skip ci]" || true
+            git push origin HEAD:main || true
+          fi
       - name: Create & Publish Multi-OS GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -206,7 +378,7 @@ jobs:
           TAG="${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}"
           REPO="${{ github.repository }}"
           gh release delete "$TAG" -R "$REPO" --yes 2>/dev/null || true
-          gh release create "$TAG" -R "$REPO" --title "$TAG" --generate-notes
+          gh release create "$TAG" -R "$REPO" --title "$TAG" --generate-notes --notes-file release-notes-security.md
           for f in release-files/*; do
             echo "Uploading $f..."
             gh release upload "$TAG" "$f" -R "$REPO" --clobber

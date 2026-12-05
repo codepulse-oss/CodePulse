@@ -1,6 +1,6 @@
 # CodePulse Privacy Policy
 
-_Effective Date: December 5, 2026_ · _Applies to CodePulse `v3.1.6` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Image, VS Code Extension, and `CodePulsebot`)_
+_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.1.7` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Image, VS Code Extension, and `CodePulsebot`)_
 
 CodePulse (**"CodePulse"**, **"the Software"**, **"we"**, or **"our"**) is architected from the ground up as a **100% local-first, self-hostable developer platform**. Protecting your source code, proprietary intellectual property, API credentials, and audit records is the core engineering principle of CodePulse.
 
@@ -36,10 +36,11 @@ All operational state created by CodePulse stays strictly inside your OS user da
 
 CodePulse only initiates outbound network requests to external endpoints when you configure an integration or invoke an explicit command:
 
-### A. BYOK AI Providers (Optional — Zero CodePulse Relay)
-- Supported providers: **Google Gemini**, **OpenAI**, **Anthropic Claude**, **OpenRouter**, **Ollama (`127.0.0.1`)**, or your own OpenAI-compatible self-hosted proxy.
-- When AI review modes (`debate`, `ultrareview`, `adversarial`, `comprehensive`, AI Auto-Fix, or Chat) are triggered, AST-sliced code hunks and symbol summaries are transmitted **directly** from your device to your chosen AI endpoint using **your own API key**. CodePulse maintainers never proxy, intercept, or view your prompts or completions.
-- **Zero-Leak Local Privacy Firewall (`Privacy Firewall` · Enabled by Default):** Prior to leaving localhost, `PrivacyFirewall` deterministically scans outgoing code slices and replaces detected API keys, cloud secrets (`155+` patterns + Shannon entropy), JWTs, database connection URIs, private keys, email addresses, and internal RFC1918/private IPs with reversible synthetic placeholders (e.g., `<<CP_SECRET_1>>`). You may run completely air-gapped with zero external AI network traffic using **`Fast`** mode, **`codepulse hook run`**, or a local **Ollama** model.
+### A. BYOK AI Providers & Built-In Keyless Mode (Zero CodePulse Relay)
+- Supported **15 providers** + named **Multi-Profile Encrypted Vault**: **Pollinations.ai** *(Built-In Free Keyless)*, **Google Gemini**, **OpenAI**, **Anthropic Claude**, **Groq**, **Cerebras**, **DeepSeek**, **Mistral AI**, **xAI**, **Together AI**, **GitHub Models**, **OpenRouter**, **Ollama (`127.0.0.1:11434`)**, **LM Studio (`127.0.0.1:1234`)**, and custom OpenAI-compatible local/enterprise gateways (`llama.cpp :8080`, `Jan.ai :1337`).
+- When AI review modes (`debate`, `ultrareview`, `adversarial`, `comprehensive`, AI Auto-Fix, or Chat) are triggered, AST-sliced code hunks and symbol summaries are transmitted **directly** from your device to your chosen AI endpoint using **your own API key** (or directly to `text.pollinations.ai` only after your explicit 1-time privacy acknowledgement). CodePulse maintainers never proxy, intercept, or view your prompts or completions.
+- **Zero-Leak Local Privacy Firewall (`Privacy Firewall` · Enabled by Default & Mandatory for `pollinations-free`):** Prior to leaving localhost, `PrivacyFirewall` deterministically scans outgoing code slices and replaces detected API keys, cloud secrets (`155+` patterns + Shannon entropy), JWTs, database connection URIs, private keys, email addresses, and internal RFC1918/private IPs with reversible synthetic placeholders (e.g., `<<CP_SECRET_1>>`). When **`pollinations-free`** is active, `PrivacyFirewall` is locked ON and local OS filesystem paths are additionally anonymized (`<workspace>/...`).
+- **Strict Air-Gap Mode (`network.airGapMode`):** When enabled inside **Settings → Engine, Storage & Desktop**, CodePulse deterministically blocks **all** outbound cloud AI, OSV, EPSS, KEV, `deps.dev`, OpenSSF Scorecard, `CVE.org`, Google DoH, RDAP, W3C Nu, and telemetry network calls—permitting strictly loopback/RFC1918 LAN local model servers.
 
 ### B. Git Hosting Integrations & Open-Source Contributor Mode
 - **GitHub (`Device Flow`, `PAT`, `gh` CLI, or `CodePulsebot`):** Used strictly when reading repositories, fetching Pull Request diffs/comments, posting check runs (`check-runs.ts`), or submitting PR reviews / forks after your explicit action.
@@ -47,11 +48,11 @@ CodePulse only initiates outbound network requests to external endpoints when yo
 - **Anonymous Public URL Cloning (`+ Git URL` / `codepulse scan <url>`):** Fetches public Git refs over `https://` directly from GitHub/GitLab/Bitbucket without requiring sign-in.
 - **Human-in-the-Loop Guardrails:** Draft PR Feedback (`Copy Markdown` or `Post Review via My GitHub Account`) and **Contribute Fix via PR** (`createFork` → feature branch → `pulls.create`) **never execute automatically**; every PR review comment or upstream Pull Request requires explicit human review and confirmation click.
 
-### C. Dependency Vulnerability Lookups (`api.osv.dev`)
-- When OSV vulnerability auditing runs during `security` / `comprehensive` scans, CodePulse queries Google's public Open Source Vulnerabilities database (`https://api.osv.dev/v1/querybatch`) sending **strictly ecosystem package names and version numbers** parsed from lockfiles (`package-lock.json`, `requirements.txt`, `go.mod`, `Cargo.toml`, etc.) — **zero proprietary source code, file paths, or repository identifiers**. OSV lookup may be disabled in Settings or omitted by using `Fast` / `codepulse hook` modes.
+### C. Zero-Key Public Threat, Supply-Chain & Web Intelligence APIs (`24h` Local SQLite Cached)
+- **Dependency & Threat Lookups (`api.osv.dev`, `api.first.org` EPSS, CISA KEV Feed, `cveawg.mitre.org` CVE.org, `api.deps.dev`, `api.scorecard.dev`):** Send **strictly** ecosystem package names/versions, public CVE IDs (e.g., `CVE-2024-3094`), or public GitHub `owner/repo` slugs parsed from manifests—**zero proprietary source code, private file paths, or secrets**. Responses are cached locally in SQLite (`api_cache`) for `24h` and can be halted completely by turning on **Strict Air-Gap Mode**.
 
-### D. Live Web Accessibility & SEO/GEO Browser Audit (`--live-url`)
-- When invoked manually (`codepulse seo-geo --live-url <url>` or **Live Browser Audit** button), your local headless Playwright Chromium browser connects **only** to the exact `http://` or `https://` URL you specify (for example, `http://localhost:3000`).
+### D. Live Web Accessibility, DNS & SEO/GEO Browser Audit (`--live-url`)
+- When invoked manually (`codepulse seo-geo --live-url <url>` or **Live Browser Audit** button), your local headless Playwright Chromium browser connects **only** to the exact `http://` or `https://` URL you specify (for example, `http://localhost:3000`). For non-localhost public domains (when **Strict Air-Gap Mode** is off), CodePulse also queries public Google DoH (`dns.google/resolve` for SPF/DMARC/CAA/IPv6), `rdap.org` (domain expiry alerts), and optionally the W3C Nu HTML5 validator (`validator.w3.org/nu/`) if explicitly toggled on by you.
 
 ### E. In-App Update Checks
 - Desktop auto-update checks query GitHub Releases metadata (`github.com/ymorningstar/CodePulse/releases`) to compare your installed version cleanly against published installers. Automatic checking and downloading can be disabled in **Settings → Desktop & Startup**.

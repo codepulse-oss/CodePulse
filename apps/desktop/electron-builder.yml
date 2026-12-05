@@ -35,6 +35,10 @@ win:
       arch:
         - x64
   icon: build/icon.ico
+  requestedExecutionLevel: asInvoker
+  signtoolOptions:
+    publisherName:
+      - "ymorningstar (CodePulse Open-Source)"
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

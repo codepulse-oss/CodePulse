@@ -1,7 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { CodePulseDatabase } from '../db/database.js';
 import type { NormalizedDiagnostic } from '../types/review.js';
 import { toPosixPath } from '../utils/platform.js';
+import { enrichCvesWithExploitRisk } from '../audit/threat-intel.js';
 
 export interface DependencyQuery {
   ecosystem: 'npm' | 'PyPI' | 'Go' | 'crates.io';
@@ -168,19 +170,25 @@ export async function collectDependenciesForOsv(repoPath: string): Promise<Depen
  */
 export async function scanDependenciesWithOsv(options: {
   repoPath: string;
+  db?: CodePulseDatabase;
+  airGapMode?: boolean;
   fetchImpl?: typeof fetch;
   maxBatch?: number;
 }): Promise<{ diagnostics: NormalizedDiagnostic[]; checkedCount: number; offlineFallback: boolean }> {
-  const { repoPath, fetchImpl = globalThis.fetch, maxBatch = 200 } = options;
+  const { repoPath, db, airGapMode, fetchImpl = globalThis.fetch, maxBatch = 200 } = options;
   const deps = (await collectDependenciesForOsv(repoPath)).slice(0, maxBatch);
   if (deps.length === 0) {
     return { diagnostics: [], checkedCount: 0, offlineFallback: false };
+  }
+  if (airGapMode || db?.getSetting<boolean>('network.airGapMode', false) === true) {
+    return { diagnostics: [], checkedCount: deps.length, offlineFallback: true };
   }
 
   try {
     const res = await fetchImpl('https://api.osv.dev/v1/querybatch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(6000),
       body: JSON.stringify({
         queries: deps.map((d) => ({
           package: { ecosystem: d.ecosystem, name: d.name },
@@ -222,6 +230,7 @@ export async function scanDependenciesWithOsv(options: {
 
         diagnostics.push({
           ruleId: cve,
+          cveId: cve.startsWith('CVE-') ? cve : undefined,
           tool: 'osv-cve',
           severity: 'high',
           category: 'security',
@@ -235,6 +244,32 @@ export async function scanDependenciesWithOsv(options: {
         });
       }
     });
+
+    // Enrich CVE diagnostics with FIRST.org EPSS probability + CISA KEV active exploitation status
+    const cveIds = diagnostics.map((d) => d.cveId).filter((c): c is string => Boolean(c));
+    if (cveIds.length > 0) {
+      const riskMap = await enrichCvesWithExploitRisk({
+        cves: cveIds,
+        db,
+        fetchImpl,
+        airGapMode
+      }).catch(() => new Map());
+      for (const d of diagnostics) {
+        if (!d.cveId) continue;
+        const intel = riskMap.get(d.cveId);
+        if (!intel) continue;
+        d.epssScore = intel.epssScore;
+        d.epssPercentile = intel.epssPercentile;
+        d.cisaKev = intel.cisaKev;
+        const epssPct = `${(intel.epssScore * 100).toFixed(1)}%`;
+        if (intel.cisaKev) {
+          d.severity = 'critical';
+          d.message = `[🔥 CISA KEV: Actively Exploited | EPSS ${epssPct}] ${d.message}`;
+        } else if (intel.epssScore >= 0.1) {
+          d.message = `[EPSS ${epssPct}] ${d.message}`;
+        }
+      }
+    }
 
     const licenseConflicts = await detectDependencyLicenseConflicts(repoPath);
     for (const conflict of licenseConflicts) {

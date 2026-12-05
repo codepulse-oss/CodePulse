@@ -69,6 +69,13 @@ interface LiveSeoGeoResponse {
   liveSeoScore: number;
   axeUsed?: boolean;
   brokenInternalLinks?: Array<{ url: string; status: number }>;
+  domainIntel?: {
+    skippedReason?: string;
+    domain: string;
+    dns?: { hasSpf: boolean; hasDmarc: boolean; hasCaa: boolean; hasIpv6: boolean; caaCount: number };
+    rdap?: { registeredAt?: string; expiresAt?: string; ageDays?: number; daysUntilExpiry?: number; expiringSoon: boolean; registrar?: string };
+    w3c?: { checked: boolean; errorCount: number; warningCount: number };
+  };
   findings: Array<{ severity: string; category: string; rule_id?: string; title: string; body: string; recommendation: string }>;
   error?: string;
 }
@@ -128,6 +135,7 @@ export function renderSeoVitalsStudioShell(): void {
         <div class="row-gap">
           <input type="url" id="seoLiveUrlInput" placeholder="https://example.com or http://localhost:3000 (works with ZERO repo!)" style="flex:1;min-width:240px" />
           <label class="toggle-pill"><input type="checkbox" id="seoCrawlSitemapChk" /> <span>Crawl Sitemap (Top 5 Pages)</span></label>
+          <label class="toggle-pill"><input type="checkbox" id="seoW3cValidatorChk" /> <span>W3C HTML5 Check</span></label>
           <button type="button" id="runLiveSeoBtn" class="btn btn-sm btn-primary" onclick="runLiveSeoVitalsStudioUi(this)">Scan URL &amp; Desktop/Mobile Vitals</button>
           <button type="button" id="exportSeoHtmlBtn" class="btn btn-sm btn-secondary hidden" onclick="exportLastSeoHtmlReport()">Export Interactive HTML</button>
         </div>
@@ -207,6 +215,37 @@ function renderLiveAuditResult(res: LiveSeoGeoResponse): void {
         .join('')}</div>`
     : '';
 
+  const domainIntelHtml = res.domainIntel
+    ? res.domainIntel.skippedReason
+      ? `<div class="card muted mono">Domain Intel (${escapeHtml(res.domainIntel.domain)}): ${escapeHtml(res.domainIntel.skippedReason)}</div>`
+      : `<div class="card form-stack">
+          <div class="card-header">
+            <strong>Domain DNS Security (Google DoH) &amp; RDAP Registration (${escapeHtml(res.domainIntel.domain)})</strong>
+            ${
+              res.domainIntel.rdap?.expiringSoon
+                ? `<span class="pill pill-danger">EXPIRES IN ${res.domainIntel.rdap.daysUntilExpiry ?? '<30'}d!</span>`
+                : `<span class="pill pill-ok">Domain Active</span>`
+            }
+          </div>
+          <div class="row-gap">
+            <span class="pill ${res.domainIntel.dns?.hasSpf ? 'pill-ok' : 'pill-warn'}">SPF: ${res.domainIntel.dns?.hasSpf ? 'Valid' : 'Missing'}</span>
+            <span class="pill ${res.domainIntel.dns?.hasDmarc ? 'pill-ok' : 'pill-warn'}">DMARC: ${res.domainIntel.dns?.hasDmarc ? 'Valid' : 'Missing'}</span>
+            <span class="pill ${res.domainIntel.dns?.hasCaa ? 'pill-ok' : 'pill-muted'}">CAA: ${res.domainIntel.dns?.hasCaa ? `${res.domainIntel.dns.caaCount} record(s)` : 'None'}</span>
+            <span class="pill ${res.domainIntel.dns?.hasIpv6 ? 'pill-ok' : 'pill-muted'}">IPv6 AAAA: ${res.domainIntel.dns?.hasIpv6 ? 'Yes' : 'No'}</span>
+            ${
+              res.domainIntel.w3c?.checked
+                ? `<span class="pill ${(res.domainIntel.w3c.errorCount ?? 0) === 0 ? 'pill-ok' : 'pill-warn'}">W3C HTML5: ${res.domainIntel.w3c.errorCount} err / ${res.domainIntel.w3c.warningCount} warn</span>`
+                : ''
+            }
+          </div>
+          ${
+            res.domainIntel.rdap
+              ? `<div class="muted mono" style="font-size:11px">Registrar: ${escapeHtml(res.domainIntel.rdap.registrar || 'unknown')} · Age: ${res.domainIntel.rdap.ageDays ?? '?'}d · Expires: ${escapeHtml(res.domainIntel.rdap.expiresAt || 'n/a')} (${res.domainIntel.rdap.daysUntilExpiry ?? '?'}d remaining)</div>`
+              : ''
+          }
+        </div>`
+    : '';
+
   outEl.innerHTML = `
     <div class="trends-kpis">
       <div class="card"><div class="muted">Technical SEO</div><div class="pulse-score-big">${res.liveSeoScore}/100</div><div class="muted mono">HTTP ${res.httpStatus ?? 200} · Canonical ${escapeHtml(res.canonicalStatus || 'n/a')}</div></div>
@@ -219,6 +258,8 @@ function renderLiveAuditResult(res: LiveSeoGeoResponse): void {
       ${renderVitalsCard(res.desktopVitals)}
       ${renderVitalsCard(res.mobileVitals)}
     </div>
+
+    ${domainIntelHtml}
 
     <div class="graph-split">
       <div class="card form-stack">
@@ -278,12 +319,13 @@ function renderLiveAuditResult(res: LiveSeoGeoResponse): void {
 export async function runLiveSeoVitalsStudioUi(btnEl?: HTMLElement | null): Promise<void> {
   const url = (document.getElementById('seoLiveUrlInput') as HTMLInputElement | null)?.value.trim() || '';
   const crawlSitemap = Boolean((document.getElementById('seoCrawlSitemapChk') as HTMLInputElement | null)?.checked);
+  const runW3cValidator = Boolean((document.getElementById('seoW3cValidatorChk') as HTMLInputElement | null)?.checked);
   if (!url) return void showToast('err', 'Enter a full http:// or https:// website URL first.');
 
   await withButtonLoading(btnEl, async () => {
     const res = await api<LiveSeoGeoResponse>('/api/seo-geo/live', {
       method: 'POST',
-      body: JSON.stringify({ url, repoId: state.selectedRepoId || undefined, crawlSitemap, saveRun: true })
+      body: JSON.stringify({ url, repoId: state.selectedRepoId || undefined, crawlSitemap, runW3cValidator, saveRun: true })
     });
     if (res.error) {
       const outEl = document.getElementById('seoLiveOutput');

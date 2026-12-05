@@ -55,7 +55,7 @@ export class JobQueueManager {
   constructor(
     public readonly db: CodePulseDatabase,
     public concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4),
-    public readonly appVersion: string = '3.1.6'
+    public readonly appVersion: string = '3.1.7'
   ) {
     this.engine = new CodePulseReviewEngine(db);
     this.telemetry = new TelemetryManager(db);
@@ -205,25 +205,66 @@ export class JobQueueManager {
   }
 
   private createAiClientFromSettings(): ByokAiClient {
-    const savedProvider = this.db.getSetting<string>('ai.provider');
-    const savedModel = this.db.getSetting<string>('ai.model');
-    const savedFastModel = this.db.getSetting<string>('ai.fastModel');
-    const savedBaseUrl = this.db.getSetting<string>('ai.baseUrl');
-    const privacyFirewall = this.db.getSetting<boolean>('ai.privacyFirewall', true) !== false;
+    const profiles = this.db.getSetting<Array<{
+      id: string;
+      provider: string;
+      model: string;
+      fastModel?: string;
+      baseUrl?: string;
+      temperature?: number;
+      maxOutputTokens?: number;
+      timeoutSec?: number;
+      privacyFirewall?: boolean;
+    }>>('ai.profiles', []) ?? [];
+    const activeProfileId = this.db.getSetting<string>('ai.activeProfileId', '');
+    const activeProfile = profiles.find((p) => p.id === activeProfileId);
+
+    const savedProvider = activeProfile?.provider ?? this.db.getSetting<string>('ai.provider');
+    const savedModel = activeProfile?.model ?? this.db.getSetting<string>('ai.model');
+    const savedFastModel = activeProfile?.fastModel ?? this.db.getSetting<string>('ai.fastModel');
+    const savedBaseUrl = activeProfile?.baseUrl ?? this.db.getSetting<string>('ai.baseUrl');
+    const privacyFirewall = activeProfile?.privacyFirewall ?? (this.db.getSetting<boolean>('ai.privacyFirewall', true) !== false);
+    const timeoutSec = activeProfile?.timeoutSec ?? this.db.getSetting<number>('ai.timeoutSec', 90) ?? 90;
+    const airGapMode = this.db.getSetting<boolean>('network.airGapMode', false) === true;
+    const proxyUrl = this.db.getSetting<string>('network.proxyUrl', '') || undefined;
     const savedFallbackProvider = this.db.getSetting<string>('ai.fallbackProvider');
     const savedFallbackModel = this.db.getSetting<string>('ai.fallbackModel');
+
+    let profileApiKey: string | undefined;
+    let customHeaders: Record<string, string> | undefined;
+    if (activeProfile) {
+      const envPrefix = `CODEPULSE_PROFILE_${activeProfile.id.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}`;
+      profileApiKey = process.env[`${envPrefix}_KEY`] || undefined;
+      const rawHeaders = process.env[`${envPrefix}_HEADERS`];
+      if (rawHeaders) {
+        try {
+          customHeaders = JSON.parse(rawHeaders) as Record<string, string>;
+        } catch {
+          // Ignore malformed custom headers
+        }
+      }
+    }
+
     const config = resolveAiConfigFromEnv({
       ...(savedProvider ? { provider: savedProvider as ReturnType<typeof resolveAiConfigFromEnv>['provider'] } : {}),
       ...(savedModel ? { model: savedModel } : {}),
       ...(savedFastModel ? { fastModel: savedFastModel } : {}),
       ...(savedBaseUrl ? { baseUrl: savedBaseUrl } : {}),
+      ...(profileApiKey ? { apiKey: profileApiKey } : {}),
+      ...(activeProfile?.temperature !== undefined ? { temperature: activeProfile.temperature } : {}),
+      ...(activeProfile?.maxOutputTokens ? { maxOutputTokens: activeProfile.maxOutputTokens } : {}),
+      ...(customHeaders ? { customHeaders } : {}),
+      timeoutMs: timeoutSec * 1000,
+      airGapMode,
+      proxyUrl,
       privacyFirewall,
       ...(savedFallbackProvider
         ? {
             fallbackProvider: {
               provider: savedFallbackProvider as ReturnType<typeof resolveAiConfigFromEnv>['provider'],
               model: savedFallbackModel ?? savedModel ?? 'gemini-2.5-flash',
-              privacyFirewall
+              privacyFirewall,
+              airGapMode
             }
           }
         : {})

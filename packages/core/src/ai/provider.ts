@@ -3,12 +3,38 @@ import { PrivacyFirewall } from './privacy-firewall.js';
 import type { ReviewMode } from '../types/review.js';
 
 export type AiProviderKind =
+  | 'pollinations-free'
   | 'gemini'
   | 'openai'
   | 'anthropic'
+  | 'groq'
+  | 'cerebras'
+  | 'deepseek'
+  | 'mistral'
+  | 'xai'
+  | 'together'
+  | 'github-models'
   | 'openrouter'
   | 'ollama'
+  | 'lmstudio'
   | 'openai-compatible';
+
+export interface AiProfileRecord {
+  id: string;
+  name: string;
+  provider: AiProviderKind;
+  model: string;
+  fastModel?: string;
+  baseUrl?: string;
+  temperature: number;
+  maxOutputTokens: number;
+  timeoutSec: number;
+  privacyFirewall: boolean;
+  hasApiKey?: boolean;
+  maskedKey?: string;
+  hasCustomHeaders?: boolean;
+  updatedAt: string;
+}
 
 export interface AiProviderConfig {
   provider: AiProviderKind;
@@ -16,6 +42,12 @@ export interface AiProviderConfig {
   model: string;
   fastModel?: string;
   baseUrl?: string;
+  temperature?: number;
+  maxOutputTokens?: number;
+  timeoutMs?: number;
+  customHeaders?: Record<string, string>;
+  airGapMode?: boolean;
+  proxyUrl?: string;
   maxRetries?: number;
   maxTokensPerJob?: number;
   privacyFirewall?: boolean;
@@ -57,26 +89,112 @@ export interface ScanBudgetEstimate {
   fastModel?: string;
 }
 
+export const DEFAULT_MODELS_BY_PROVIDER: Record<AiProviderKind, string> = {
+  'pollinations-free': 'openai-fast',
+  gemini: 'gemini-2.5-pro',
+  openai: 'gpt-4.1',
+  anthropic: 'claude-sonnet-4-20250514',
+  groq: 'llama-3.3-70b-versatile',
+  cerebras: 'llama-3.3-70b',
+  deepseek: 'deepseek-chat',
+  mistral: 'codestral-latest',
+  xai: 'grok-3-beta',
+  together: 'Qwen/Qwen2.5-Coder-32B-Instruct',
+  'github-models': 'gpt-4.1',
+  openrouter: 'anthropic/claude-sonnet-4',
+  ollama: 'qwen2.5-coder:14b',
+  lmstudio: 'local-model',
+  'openai-compatible': 'gpt-4o-mini'
+};
+
+export const OPENAI_COMPATIBLE_BASE_URLS: Partial<Record<AiProviderKind, string>> = {
+  'pollinations-free': 'https://text.pollinations.ai',
+  openai: 'https://api.openai.com/v1',
+  groq: 'https://api.groq.com/openai/v1',
+  cerebras: 'https://api.cerebras.ai/v1',
+  deepseek: 'https://api.deepseek.com/v1',
+  mistral: 'https://api.mistral.ai/v1',
+  xai: 'https://api.x.ai/v1',
+  together: 'https://api.together.xyz/v1',
+  'github-models': 'https://models.inference.ai.azure.com',
+  openrouter: 'https://openrouter.ai/api/v1',
+  ollama: 'http://127.0.0.1:11434/v1',
+  lmstudio: 'http://127.0.0.1:1234/v1',
+  'openai-compatible': 'http://127.0.0.1:11434/v1'
+};
+
+export const CURATED_AI_MODELS: Record<AiProviderKind, string[]> = {
+  'pollinations-free': ['openai-fast', 'openai', 'gpt-oss'],
+  gemini: ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'],
+  openai: ['gpt-4.1', 'gpt-4.1-mini', 'o4-mini'],
+  anthropic: ['claude-sonnet-4-20250514', 'claude-3-5-haiku-20241022'],
+  groq: ['llama-3.3-70b-versatile', 'deepseek-r1-distill-llama-70b'],
+  cerebras: ['llama-3.3-70b', 'qwen-3-32b'],
+  deepseek: ['deepseek-chat', 'deepseek-reasoner'],
+  mistral: ['codestral-latest', 'mistral-large-latest'],
+  xai: ['grok-3-beta', 'grok-3-mini-beta'],
+  together: ['Qwen/Qwen2.5-Coder-32B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct-Turbo'],
+  'github-models': ['gpt-4.1', 'gpt-4o', 'DeepSeek-R1'],
+  openrouter: ['anthropic/claude-sonnet-4', 'google/gemini-2.5-pro', 'openai/gpt-4.1', 'deepseek/deepseek-chat:free'],
+  ollama: ['qwen2.5-coder:14b', 'qwen2.5-coder:7b', 'llama3.3:70b'],
+  lmstudio: ['local-model'],
+  'openai-compatible': ['gpt-4o-mini']
+};
+
 export const MODEL_PRICING_USD_PER_1M: Record<string, { input: number; output: number }> = {
+  'openai-fast': { input: 0, output: 0 },
+  'gpt-oss': { input: 0, output: 0 },
   'gemini-2.5-pro': { input: 1.25, output: 10.0 },
   'gemini-2.5-flash': { input: 0.15, output: 0.6 },
+  'gemini-3.8-flash': { input: 0.15, output: 0.6 },
   'gpt-4.1': { input: 2.0, output: 8.0 },
   'gpt-4.1-mini': { input: 0.4, output: 1.6 },
   'gpt-4o-mini': { input: 0.15, output: 0.6 },
   'claude-sonnet-4-20250514': { input: 3.0, output: 15.0 },
   'claude-3-5-haiku-20241022': { input: 0.8, output: 4.0 },
   'anthropic/claude-sonnet-4': { input: 3.0, output: 15.0 },
+  'deepseek-chat': { input: 0.27, output: 1.1 },
+  'deepseek-reasoner': { input: 0.55, output: 2.19 },
+  'codestral-latest': { input: 0.3, output: 0.9 },
   ollama: { input: 0, output: 0 }
 };
 
+export function isKeylessProvider(provider: AiProviderKind): boolean {
+  return provider === 'pollinations-free' || provider === 'ollama' || provider === 'lmstudio';
+}
+
+export function isLocalOrLanHost(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    const h = u.hostname.toLowerCase();
+    return (
+      h === 'localhost' ||
+      h === '127.0.0.1' ||
+      h === '::1' ||
+      h === '[::1]' ||
+      /^10\./.test(h) ||
+      /^192\.168\./.test(h) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function resolveModelPricing(provider: AiProviderKind, model: string): { input: number; output: number } {
-  if (provider === 'ollama' || /ollama|local|qwen|llama/i.test(model)) {
+  if (
+    provider === 'ollama' ||
+    provider === 'lmstudio' ||
+    provider === 'pollinations-free' ||
+    /:free$/i.test(model) ||
+    /ollama|local/i.test(model)
+  ) {
     return { input: 0, output: 0 };
   }
   const exact = MODEL_PRICING_USD_PER_1M[model];
   if (exact) return exact;
   const m = model.toLowerCase();
-  if (m.includes('flash') || m.includes('mini') || m.includes('haiku')) {
+  if (m.includes('flash') || m.includes('mini') || m.includes('haiku') || m.includes('fast')) {
     return { input: 0.25, output: 0.9 };
   }
   return { input: 2.0, output: 8.0 };
@@ -116,7 +234,12 @@ export function estimateScanBudget(params: {
   const estimatedOutputTokens = Math.round(estimatedSliceCount * 420 * (mode === 'fast' ? 0.6 : 1));
   const estimatedTotalTokens = estimatedInputTokens + estimatedOutputTokens;
 
-  const isLocalFree = provider === 'ollama' || mode === 'fast';
+  const isLocalFree =
+    provider === 'ollama' ||
+    provider === 'lmstudio' ||
+    provider === 'pollinations-free' ||
+    /:free$/i.test(model) ||
+    mode === 'fast';
   const rates = isLocalFree ? { input: 0, output: 0 } : resolveModelPricing(provider, model);
   const estimatedCostUsd = isLocalFree
     ? 0
@@ -191,11 +314,12 @@ export class TokenBudgeter {
 
   estimateCostUsd(model: string): number {
     const m = model.toLowerCase();
-    const ratePerMillion = m.includes('flash') || m.includes('mini') || m.includes('haiku')
-      ? 0.35
-      : m.includes('ollama') || m.includes('local')
+    const ratePerMillion =
+      m.includes('ollama') || m.includes('local') || m === 'openai-fast' || m.includes(':free')
         ? 0
-        : 3.0;
+        : m.includes('flash') || m.includes('mini') || m.includes('haiku')
+          ? 0.35
+          : 3.0;
     return Number(((this.usedTokens / 1_000_000) * ratePerMillion).toFixed(6));
   }
 }
@@ -203,43 +327,43 @@ export class TokenBudgeter {
 export function resolveAiConfigFromEnv(overrides: Partial<AiProviderConfig> = {}): AiProviderConfig {
   const envProvider = (overrides.provider ?? process.env.CODEPULSE_AI_PROVIDER ?? 'gemini') as AiProviderKind;
 
+  const providerKeyEnv: Record<AiProviderKind, string[]> = {
+    'pollinations-free': [],
+    gemini: ['GEMINI_API_KEY', 'CODEPULSE_AI_API_KEY'],
+    openai: ['OPENAI_API_KEY', 'CODEPULSE_AI_API_KEY'],
+    anthropic: ['ANTHROPIC_API_KEY', 'CODEPULSE_AI_API_KEY'],
+    groq: ['GROQ_API_KEY', 'CODEPULSE_AI_API_KEY'],
+    cerebras: ['CEREBRAS_API_KEY', 'CODEPULSE_AI_API_KEY'],
+    deepseek: ['DEEPSEEK_API_KEY', 'CODEPULSE_AI_API_KEY'],
+    mistral: ['MISTRAL_API_KEY', 'CODEPULSE_AI_API_KEY'],
+    xai: ['XAI_API_KEY', 'CODEPULSE_AI_API_KEY'],
+    together: ['TOGETHER_API_KEY', 'CODEPULSE_AI_API_KEY'],
+    'github-models': ['GITHUB_TOKEN', 'CODEPULSE_AI_API_KEY'],
+    openrouter: ['OPENROUTER_API_KEY', 'CODEPULSE_AI_API_KEY'],
+    ollama: ['CODEPULSE_AI_API_KEY', 'OPENAI_API_KEY'],
+    lmstudio: ['CODEPULSE_AI_API_KEY', 'OPENAI_API_KEY'],
+    'openai-compatible': ['CODEPULSE_AI_API_KEY', 'OPENAI_API_KEY']
+  };
+
   let apiKey = overrides.apiKey;
   if (!apiKey) {
-    switch (envProvider) {
-      case 'gemini':
-        apiKey = process.env.GEMINI_API_KEY || process.env.CODEPULSE_AI_API_KEY;
+    for (const envVar of providerKeyEnv[envProvider] ?? ['CODEPULSE_AI_API_KEY']) {
+      if (process.env[envVar]) {
+        apiKey = process.env[envVar];
         break;
-      case 'openai':
-        apiKey = process.env.OPENAI_API_KEY || process.env.CODEPULSE_AI_API_KEY;
-        break;
-      case 'anthropic':
-        apiKey = process.env.ANTHROPIC_API_KEY || process.env.CODEPULSE_AI_API_KEY;
-        break;
-      case 'openrouter':
-        apiKey = process.env.OPENROUTER_API_KEY || process.env.CODEPULSE_AI_API_KEY;
-        break;
-      case 'ollama':
-      case 'openai-compatible':
-        apiKey = process.env.CODEPULSE_AI_API_KEY || process.env.OPENAI_API_KEY || 'ollama';
-        break;
+      }
+    }
+    if (!apiKey && (envProvider === 'ollama' || envProvider === 'lmstudio' || envProvider === 'openai-compatible')) {
+      apiKey = 'local';
     }
   }
-
-  const defaultModels: Record<AiProviderKind, string> = {
-    gemini: 'gemini-2.5-pro',
-    openai: 'gpt-4.1',
-    anthropic: 'claude-sonnet-4-20250514',
-    openrouter: 'anthropic/claude-sonnet-4',
-    ollama: 'qwen2.5-coder:14b',
-    'openai-compatible': 'gpt-4o-mini'
-  };
 
   let fallbackProvider = overrides.fallbackProvider;
   if (!fallbackProvider && process.env.CODEPULSE_FALLBACK_PROVIDER) {
     const fbKind = process.env.CODEPULSE_FALLBACK_PROVIDER as AiProviderKind;
     fallbackProvider = {
       provider: fbKind,
-      model: process.env.CODEPULSE_FALLBACK_MODEL ?? defaultModels[fbKind],
+      model: process.env.CODEPULSE_FALLBACK_MODEL ?? DEFAULT_MODELS_BY_PROVIDER[fbKind] ?? 'gemini-2.5-flash',
       apiKey: process.env.CODEPULSE_FALLBACK_API_KEY,
       baseUrl: process.env.CODEPULSE_FALLBACK_BASE_URL,
       maxRetries: 2,
@@ -250,15 +374,33 @@ export function resolveAiConfigFromEnv(overrides: Partial<AiProviderConfig> = {}
   return {
     provider: envProvider,
     apiKey,
-    model: overrides.model ?? process.env.CODEPULSE_AI_MODEL ?? defaultModels[envProvider],
+    model: overrides.model ?? process.env.CODEPULSE_AI_MODEL ?? DEFAULT_MODELS_BY_PROVIDER[envProvider] ?? 'gemini-2.5-pro',
     fastModel: overrides.fastModel ?? (process.env.CODEPULSE_AI_FAST_MODEL || undefined),
-    baseUrl: overrides.baseUrl ?? process.env.CODEPULSE_AI_BASE_URL,
+    baseUrl: overrides.baseUrl ?? (process.env.CODEPULSE_AI_BASE_URL || undefined),
+    temperature: overrides.temperature ?? 0.15,
+    maxOutputTokens: overrides.maxOutputTokens ?? 8192,
+    timeoutMs: overrides.timeoutMs ?? 90_000,
+    customHeaders: overrides.customHeaders,
+    airGapMode: overrides.airGapMode ?? process.env.CODEPULSE_AIR_GAP === 'true',
+    proxyUrl: overrides.proxyUrl ?? (process.env.HTTPS_PROXY || process.env.HTTP_PROXY || undefined),
     maxRetries: overrides.maxRetries ?? Number(process.env.CODEPULSE_AI_MAX_RETRIES ?? 5),
     maxTokensPerJob: overrides.maxTokensPerJob ?? Number(process.env.CODEPULSE_MAX_TOKENS_PER_JOB ?? 120_000),
-    privacyFirewall: overrides.privacyFirewall ?? process.env.CODEPULSE_PRIVACY_FIREWALL !== 'false',
+    privacyFirewall:
+      envProvider === 'pollinations-free'
+        ? true
+        : (overrides.privacyFirewall ?? process.env.CODEPULSE_PRIVACY_FIREWALL !== 'false'),
     fallbackProvider,
     fetchImpl: overrides.fetchImpl
   };
+}
+
+/**
+ * Strip Windows/POSIX home paths before sending code slices to public community endpoints like Pollinations.
+ */
+function anonymizePublicFreeAiText(text: string): string {
+  return text
+    .replace(/[A-Za-z]:\\(?:[^\\\s:'")]+\\)+/g, 'src/')
+    .replace(/\/(?:Users|home)\/[^/\s]+\/[^\s:'"]+/g, 'src/module');
 }
 
 export class ByokAiClient {
@@ -273,7 +415,7 @@ export class ByokAiClient {
   }
 
   isConfigured(): boolean {
-    if (this.config.provider === 'ollama') return true;
+    if (isKeylessProvider(this.config.provider)) return true;
     return Boolean(this.config.apiKey && this.config.apiKey.trim().length > 0);
   }
 
@@ -282,7 +424,8 @@ export class ByokAiClient {
   }
 
   private sanitizePrompts(req: AiCompletionRequest): { system: string; user: string; redactedCount: number } {
-    const fwEnabled = this.config.privacyFirewall !== false;
+    const isFreePublic = this.config.provider === 'pollinations-free';
+    const fwEnabled = isFreePublic || this.config.privacyFirewall !== false;
     if (!fwEnabled) {
       return {
         system: maskSecrets(req.systemPrompt),
@@ -292,17 +435,32 @@ export class ByokAiClient {
     }
     const sysRes = this.firewall.redact(req.systemPrompt);
     const usrRes = this.firewall.redact(req.userPrompt);
+    let system = maskSecrets(sysRes.redacted);
+    let user = maskSecrets(usrRes.redacted);
+    if (isFreePublic) {
+      system = anonymizePublicFreeAiText(system);
+      user = anonymizePublicFreeAiText(user);
+    }
     return {
-      system: maskSecrets(sysRes.redacted),
-      user: maskSecrets(usrRes.redacted),
+      system,
+      user,
       redactedCount: sysRes.entries.length + usrRes.entries.length
     };
+  }
+
+  private assertAirGapPermitted(cfg: AiProviderConfig, targetUrl: string): void {
+    if (!cfg.airGapMode) return;
+    if (!isLocalOrLanHost(targetUrl)) {
+      throw new Error(
+        `Strict Air-Gap Mode is active: blocked outbound AI request to "${new URL(targetUrl).hostname}". Use Ollama, LM Studio, LocalAI, or Jan on localhost.`
+      );
+    }
   }
 
   async complete(req: AiCompletionRequest): Promise<AiCompletionResponse> {
     if (!this.isConfigured()) {
       throw new Error(
-        `AI provider "${this.config.provider}" has no API key configured. Set the corresponding API key in .env or Settings.`
+        `AI provider "${this.config.provider}" has no API key configured. Set a key in Settings or switch to Pollinations Free / Ollama.`
       );
     }
 
@@ -311,7 +469,13 @@ export class ByokAiClient {
     this.budgeter.assertCanAfford(estimatedInput);
 
     const model = req.useFastModel && this.config.fastModel ? this.config.fastModel : this.config.model;
-    const sanitizedReq = { ...req, systemPrompt: safeSystem, userPrompt: safeUser };
+    const sanitizedReq = {
+      ...req,
+      systemPrompt: safeSystem,
+      userPrompt: safeUser,
+      temperature: req.temperature ?? this.config.temperature,
+      maxOutputTokens: req.maxOutputTokens ?? this.config.maxOutputTokens
+    };
 
     try {
       const response = await this.withRateLimitRetry(() =>
@@ -337,10 +501,6 @@ export class ByokAiClient {
     }
   }
 
-  /**
-   * Stream LLM completion chunks over SSE-friendly callback; falls back cleanly to single-chunk `complete()`
-   * when provider streaming or mocked fetch returns standard JSON.
-   */
   async completeStream(req: AiCompletionRequest, onChunk: (chunk: string) => void): Promise<AiCompletionResponse> {
     if (!this.isConfigured()) {
       throw new Error(`AI provider "${this.config.provider}" is not configured.`);
@@ -350,20 +510,21 @@ export class ByokAiClient {
     const estimatedInput = TokenBudgeter.estimateTokens(safeSystem + safeUser);
     this.budgeter.assertCanAfford(estimatedInput);
     const model = req.useFastModel && this.config.fastModel ? this.config.fastModel : this.config.model;
-    const sanitizedReq = { ...req, systemPrompt: safeSystem, userPrompt: safeUser };
+    const sanitizedReq = {
+      ...req,
+      systemPrompt: safeSystem,
+      userPrompt: safeUser,
+      temperature: req.temperature ?? this.config.temperature,
+      maxOutputTokens: req.maxOutputTokens ?? this.config.maxOutputTokens
+    };
 
-    if (
-      this.config.provider === 'openai' ||
-      this.config.provider === 'openrouter' ||
-      this.config.provider === 'ollama' ||
-      this.config.provider === 'openai-compatible'
-    ) {
+    if (this.config.provider !== 'gemini' && this.config.provider !== 'anthropic' && this.config.provider !== 'pollinations-free') {
       try {
         const res = await this.streamOpenAiCompatible(this.config, sanitizedReq, model, onChunk);
         this.budgeter.recordUsage(res.totalTokens);
         return { ...res, redactedItemsCount: redactedCount, usedFallback: false };
       } catch {
-        // Fallback smoothly to buffered completion
+        // Fallback cleanly to buffered completion
       }
     }
 
@@ -377,25 +538,34 @@ export class ByokAiClient {
     return full;
   }
 
+  private resolveChatCompletionsEndpoint(cfg: AiProviderConfig): string {
+    const rawBase = (cfg.baseUrl || OPENAI_COMPATIBLE_BASE_URLS[cfg.provider] || 'https://api.openai.com/v1').replace(/\/$/, '');
+    if (cfg.provider === 'pollinations-free') {
+      return rawBase.endsWith('/openai') ? rawBase : `${rawBase}/openai`;
+    }
+    if (rawBase.endsWith('/chat/completions')) return rawBase;
+    return `${rawBase}/chat/completions`;
+  }
+
   private async streamOpenAiCompatible(
     cfg: AiProviderConfig,
     req: AiCompletionRequest,
     model: string,
     onChunk: (chunk: string) => void
   ): Promise<AiCompletionResponse> {
-    const defaultBases: Record<string, string> = {
-      openai: 'https://api.openai.com/v1',
-      openrouter: 'https://openrouter.ai/api/v1',
-      ollama: 'http://localhost:11434/v1',
-      'openai-compatible': 'http://localhost:11434/v1'
+    const endpoint = this.resolveChatCompletionsEndpoint(cfg);
+    this.assertAirGapPermitted(cfg, endpoint);
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(cfg.customHeaders ?? {})
     };
-    const base = (cfg.baseUrl ?? defaultBases[cfg.provider] ?? 'https://api.openai.com/v1').replace(/\/$/, '');
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
+    if (cfg.apiKey && cfg.provider !== 'pollinations-free') headers.Authorization = `Bearer ${cfg.apiKey}`;
 
-    const res = await this.fetchImpl(`${base}/chat/completions`, {
+    const timeoutMs = Math.max(5000, Math.min(300_000, cfg.timeoutMs ?? 90_000));
+    const res = await this.fetchImpl(endpoint, {
       method: 'POST',
       headers,
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model,
         stream: true,
@@ -479,10 +649,7 @@ export class ByokAiClient {
         return this.callGemini(cfg, req, model);
       case 'anthropic':
         return this.callAnthropic(cfg, req, model);
-      case 'openai':
-      case 'openrouter':
-      case 'ollama':
-      case 'openai-compatible':
+      default:
         return this.callOpenAiCompatible(cfg, req, model);
     }
   }
@@ -502,7 +669,9 @@ export class ByokAiClient {
 
   private async callGemini(cfg: AiProviderConfig, req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
     const base = (cfg.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
+    this.assertAirGapPermitted(cfg, base);
     const url = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey ?? '')}`;
+    const timeoutMs = Math.max(5000, Math.min(300_000, cfg.timeoutMs ?? 90_000));
 
     const body: Record<string, unknown> = {
       systemInstruction: { parts: [{ text: req.systemPrompt }] },
@@ -516,7 +685,8 @@ export class ByokAiClient {
 
     const res = await this.fetchImpl(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(cfg.customHeaders ?? {}) },
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify(body)
     });
     if (!res.ok) await this.handleErrorResponse(res, 'Gemini');
@@ -541,13 +711,17 @@ export class ByokAiClient {
 
   private async callAnthropic(cfg: AiProviderConfig, req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
     const base = (cfg.baseUrl ?? 'https://api.anthropic.com/v1').replace(/\/$/, '');
+    this.assertAirGapPermitted(cfg, base);
+    const timeoutMs = Math.max(5000, Math.min(300_000, cfg.timeoutMs ?? 90_000));
     const res = await this.fetchImpl(`${base}/messages`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': cfg.apiKey ?? '',
-        'anthropic-version': '2023-06-01'
+        'anthropic-version': '2023-06-01',
+        ...(cfg.customHeaders ?? {})
       },
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model,
         system: req.systemPrompt,
@@ -577,29 +751,29 @@ export class ByokAiClient {
   }
 
   private async callOpenAiCompatible(cfg: AiProviderConfig, req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
-    const defaultBases: Record<string, string> = {
-      openai: 'https://api.openai.com/v1',
-      openrouter: 'https://openrouter.ai/api/v1',
-      ollama: 'http://localhost:11434/v1',
-      'openai-compatible': 'http://localhost:11434/v1'
-    };
-    const base = (cfg.baseUrl ?? defaultBases[cfg.provider] ?? 'https://api.openai.com/v1').replace(/\/$/, '');
+    const endpoint = this.resolveChatCompletionsEndpoint(cfg);
+    this.assertAirGapPermitted(cfg, endpoint);
+    const timeoutMs = Math.max(5000, Math.min(300_000, cfg.timeoutMs ?? 90_000));
 
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      ...(cfg.customHeaders ?? {})
     };
-    if (cfg.apiKey) {
+    if (cfg.apiKey && cfg.provider !== 'pollinations-free') {
       headers.Authorization = `Bearer ${cfg.apiKey}`;
     }
 
-    const res = await this.fetchImpl(`${base}/chat/completions`, {
+    const res = await this.fetchImpl(endpoint, {
       method: 'POST',
       headers,
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model,
         temperature: req.temperature ?? 0.15,
         max_tokens: req.maxOutputTokens ?? 8192,
-        ...(req.jsonMode && cfg.provider !== 'ollama' ? { response_format: { type: 'json_object' } } : {}),
+        ...(req.jsonMode && cfg.provider !== 'ollama' && cfg.provider !== 'lmstudio' && cfg.provider !== 'pollinations-free'
+          ? { response_format: { type: 'json_object' } }
+          : {}),
         messages: [
           { role: 'system', content: req.systemPrompt },
           { role: 'user', content: req.userPrompt }

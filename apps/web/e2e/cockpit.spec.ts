@@ -145,13 +145,27 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   expect(settingsBox).not.toBeNull();
   expect(settingsBox!.width).toBeGreaterThanOrEqual(750);
 
-  // Switch through AI (incl. Detect Local Models button) & Privacy (incl. Backup/Restore) panes inside Settings
+  // Switch through AI (incl. 15 providers, Named Profile Vault, Pollinations notice & Detect Local Models) & Privacy panes
   await page.click('[data-spane="ai"]');
+  await expect(page.locator('#aiProfileSelect')).toBeVisible();
   await expect(page.locator('#settingsFallbackProvider')).toBeVisible();
   await expect(page.locator('#detectLocalModelsBtn')).toBeVisible();
+  await page.selectOption('#dialProvider', 'pollinations-free');
+  await expect(page.locator('#pollinationsPrivacyBox')).toBeVisible();
+  await page.selectOption('#dialProvider', 'gemini');
+  await expect(page.locator('#pollinationsPrivacyBox')).toBeHidden();
+  await page.click('[data-spane="desktop"]');
+  await expect(page.locator('#storageHealthBox')).toBeVisible();
+  await expect(page.locator('#settingsAirGapMode')).toBeVisible();
   await page.click('[data-spane="privacy"]');
   await expect(page.locator('#settingsPrivacyFirewall')).toBeVisible();
   await expect(page.locator('#exportBackupBtn')).toBeVisible();
+
+  // Check theme-synced #versionPill uses .pill-version (not hardcoded green .pill-ok) and Settings Live Search works
+  await expect(page.locator('#versionPill')).toHaveClass(/pill-version/);
+  await page.fill('#settingsSearchInput', 'Air-Gap');
+  await expect(page.locator('#spane-desktop')).toBeVisible();
+  await page.fill('#settingsSearchInput', '');
 
   // 2b. Test all 20 Visual Themes via Swatch Picker + All/Dark/Light filters (including Sakura Pink & Blush Rose Light)
   await page.click('[data-spane="general"]');
@@ -185,7 +199,7 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 
   // Close Settings
-  await page.locator('#settingsModal .settings-header button').click();
+  await page.locator('#settingsModal .settings-header button:has-text("Close")').click();
 
   // 4. Resume Onboarding via sidebar pill -> Privacy Step 4 -> Interactive Tour Step 5 -> Complete
   await page.click('#onboardingResumePill .sidebar-setup-btn');
@@ -305,6 +319,9 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await page.click('button[data-tab="findings"]');
   await expect(page.locator('#draftPrFeedbackBtn')).toBeVisible();
   await expect(page.locator('#contributePrBtn')).toBeVisible();
+  await expect(page.locator('#findingsSortSelect option[value="kev_epss"]')).toHaveCount(1);
+  await page.selectOption('#findingsSortSelect', 'kev_epss');
+  await page.selectOption('#findingsSortSelect', 'severity');
   await page.click('#moreActionsBtn');
   await page.click('#moreActionsMenu button:has-text("Open Saved Report")');
   await expect(page.locator('#savedReportModal')).toBeVisible();

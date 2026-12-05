@@ -33,16 +33,23 @@ import {
   exportLastSeoHtmlReport
 } from './seo-vitals-studio';
 import {
+  applyAppearancePrefs,
   applyLang,
   applyTheme,
+  clearSettingsDirty,
   detectLocalModelsUi,
   exportWorkspaceBackupUi,
+  filterSettingsUi,
   getSelectedModelValue,
   loadLegalDoc,
   loadSettings,
   loadTelemetryPreview,
+  markSettingsDirty,
+  onSelectAiProfileInSettings,
   pollDeviceOnce,
   populateModelDropdown,
+  pruneStorageUi,
+  renderAiProfileSelectors,
   restoreWorkspaceBackupUi,
   saveGeneralPreferences,
   setLanguage,
@@ -50,7 +57,9 @@ import {
   setThemeFilter,
   stopDevicePolling,
   testTelemetryConnectionUi,
-  toggleCustomModel
+  toggleCustomModel,
+  togglePollinationsNoticeUi,
+  vacuumStorageUi
 } from './settings';
 import {
   clearRunnerTerminal,
@@ -81,15 +90,18 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   const bannerActions = document.getElementById('updateBannerActions');
   if (!pill || !banner || !bannerText || !bannerActions) return;
 
-  const ver = String(u.currentVersion || '3.1.6');
+  const ver = String(u.currentVersion || '3.1.7');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
+  const checkedAt = new Date().toLocaleTimeString();
   if (status === 'checking') {
     pill.textContent = `v${ver} ⟳`;
-    pill.className = 'pill pill-accent clickable';
+    pill.className = 'pill pill-version clickable';
+    pill.title = 'Checking GitHub Releases for updates...';
   } else if (status === 'available') {
     pill.textContent = `Update v${latest} Available`;
-    pill.className = 'pill pill-warn clickable';
+    pill.className = 'pill pill-update-available clickable';
+    pill.title = `Update v${latest} available (checked ${checkedAt})`;
     banner.classList.remove('hidden');
     bannerText.textContent = t('updAvailableText', { version: latest });
     const dlBtn = u.manualDownloadOnly
@@ -99,19 +111,22 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   } else if (status === 'downloading') {
     const pct = Number(u.downloadPercent ?? 0);
     pill.textContent = `Downloading ${pct}%`;
-    pill.className = 'pill pill-accent clickable';
+    pill.className = 'pill pill-update-available clickable';
+    pill.title = `Downloading CodePulse v${latest} (${pct}%)`;
     banner.classList.remove('hidden');
     bannerText.textContent = t('updDownloadingText', { version: latest, percent: pct });
     bannerActions.innerHTML = '';
   } else if (status === 'downloaded') {
     pill.textContent = `Restart for v${latest}`;
-    pill.className = 'pill pill-warn clickable';
+    pill.className = 'pill pill-update-available clickable';
+    pill.title = `v${latest} ready — click to restart and install`;
     banner.classList.remove('hidden');
     bannerText.textContent = t('updDownloadedText', { version: latest });
     bannerActions.innerHTML = `<button class="btn btn-sm btn-primary" onclick="installAppUpdate()">${escapeHtml(t('updBtnInstall'))}</button><button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnOnQuit'))}</button>`;
   } else {
-    pill.textContent = `v${ver} ✓`;
-    pill.className = 'pill pill-ok clickable';
+    pill.textContent = `v${ver}`;
+    pill.className = 'pill pill-version clickable';
+    pill.title = `CodePulse v${ver} (up-to-date · checked ${checkedAt})`;
     banner.classList.add('hidden');
   }
 }
@@ -120,7 +135,9 @@ async function refreshHealth(): Promise<void> {
   const h = await api('/api/health');
   const aiEl = document.getElementById('aiStatusPill');
   if (aiEl) {
-    aiEl.innerHTML = `<span class="status-dot ${h.aiConfigured ? 'ok' : 'warn'}"></span><span>AI: ${escapeHtml(h.aiProvider)}/${escapeHtml(h.aiModel)} ${h.aiConfigured ? 'Ready' : '(Setup)'}</span>`;
+    const profLabel = h.activeProfileName ? `[${h.activeProfileName}] ` : '';
+    const airTag = h.airGapMode ? ' · Air-Gap' : '';
+    aiEl.innerHTML = `<span class="status-dot ${h.aiConfigured ? 'ok' : 'warn'}"></span><span>AI: ${escapeHtml(profLabel)}${escapeHtml(h.aiProvider)}/${escapeHtml(h.aiModel)}${escapeHtml(airTag)} ${h.aiConfigured ? 'Ready' : '(Setup)'}</span>`;
     aiEl.onclick = () => win.openSettingsModal('ai');
   }
   const ghEl = document.getElementById('ghStatusPill');
@@ -1215,17 +1232,39 @@ win.saveAndTestAi = async (btnEl: HTMLElement | null) => {
   await withButtonLoading(btnEl, async () => {
     const provider = (document.getElementById('dialProvider') as HTMLSelectElement).value;
     const model = getSelectedModelValue('dialModel', 'dialCustomModel');
+    const fastModel = (document.getElementById('dialFastModel') as HTMLInputElement | null)?.value.trim() || undefined;
     const baseUrl = (document.getElementById('dialBaseUrl') as HTMLInputElement | null)?.value.trim() || '';
     const apiKey = (document.getElementById('dialApiKey') as HTMLInputElement).value.trim() || undefined;
     const budget = Number((document.getElementById('dialBudgetWarn') as HTMLInputElement | null)?.value || 2);
+    const temperature = Number((document.getElementById('dialTemperature') as HTMLInputElement | null)?.value || 0.15);
+    const maxOutputTokens = Number((document.getElementById('dialMaxOutputTokens') as HTMLInputElement | null)?.value || 8192);
+    const timeoutSec = Number((document.getElementById('settingsAiTimeoutSec') as HTMLInputElement | null)?.value || 90);
+    const pollAck = Boolean((document.getElementById('settingsPollinationsAck') as HTMLInputElement | null)?.checked);
+
+    if (provider === 'pollinations-free' && !pollAck) {
+      showToast('err', 'Please check the Pollinations.ai privacy notice acknowledgement before enabling.');
+      return;
+    }
+
     const badge = document.getElementById('aiTestBadge');
     if (badge) { badge.textContent = 'Testing...'; badge.className = 'pill pill-accent'; }
 
     await api('/api/settings/secrets', { method: 'POST', body: JSON.stringify({ provider, model, baseUrl, apiKey }) });
-    await api('/api/settings', { method: 'PUT', body: JSON.stringify({ tokenBudgetWarnUsd: budget }) });
+    await api('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        tokenBudgetWarnUsd: budget,
+        aiTimeoutSec: timeoutSec,
+        pollinationsPrivacyAcknowledged: pollAck,
+        ...(provider === 'pollinations-free' ? { privacyFirewall: true } : {})
+      })
+    });
     (document.getElementById('dialApiKey') as HTMLInputElement).value = '';
 
-    const testRes = await api('/api/settings/test-ai', { method: 'POST', body: JSON.stringify({ provider, model, baseUrl }) });
+    const testRes = await api('/api/settings/test-ai', {
+      method: 'POST',
+      body: JSON.stringify({ provider, model, fastModel, baseUrl, temperature, timeoutSec })
+    });
     if (testRes.ok) {
       if (badge) { badge.textContent = `Connected ✓ (${testRes.latencyMs}ms)`; badge.className = 'pill pill-ok'; }
       showToast('ok', `Connected to ${provider}/${model} (${testRes.latencyMs}ms).`);
@@ -1235,6 +1274,196 @@ win.saveAndTestAi = async (btnEl: HTMLElement | null) => {
     }
     await Promise.all([refreshHealth(), loadSettings()]);
   });
+};
+
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+win.debouncedRenderSelectedJob = () => {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(() => {
+    void renderSelectedJob();
+  }, 150);
+};
+
+win.markSettingsDirty = markSettingsDirty;
+win.clearSettingsDirty = clearSettingsDirty;
+win.applyAppearancePrefs = applyAppearancePrefs;
+win.filterSettingsUi = filterSettingsUi;
+win.onSelectAiProfileInSettings = onSelectAiProfileInSettings;
+win.vacuumStorageUi = vacuumStorageUi;
+win.pruneStorageUi = pruneStorageUi;
+
+win.onProviderSelectionChanged = (provId: string, modelId: string, customId: string, baseId?: string) => {
+  populateModelDropdown(provId, modelId, customId);
+  const prov = (document.getElementById(provId) as HTMLSelectElement | null)?.value || 'gemini';
+  togglePollinationsNoticeUi(prov);
+  if (baseId) {
+    const baseEl = document.getElementById(baseId) as HTMLInputElement | null;
+    if (baseEl && !baseEl.value.trim()) {
+      if (prov === 'ollama') baseEl.placeholder = 'http://127.0.0.1:11434/v1';
+      else if (prov === 'lmstudio') baseEl.placeholder = 'http://127.0.0.1:1234/v1';
+      else if (prov === 'pollinations-free') baseEl.placeholder = 'https://text.pollinations.ai (Zero Key)';
+      else baseEl.placeholder = 'Optional custom / proxy Base URL';
+    }
+  }
+  markSettingsDirty();
+};
+
+win.resetCurrentSettingsSection = () => {
+  const activePane = document.querySelector<HTMLElement>('.settings-pane:not(.hidden)')?.id || 'spane-general';
+  if (activePane === 'spane-general') {
+    (document.getElementById('settingsUiScale') as HTMLSelectElement).value = '1';
+    (document.getElementById('settingsDiffFontSize') as HTMLInputElement).value = '13';
+    (document.getElementById('settingsDiffTabSize') as HTMLSelectElement).value = '2';
+    (document.getElementById('settingsDiffDefaultMode') as HTMLSelectElement).value = 'split';
+    (document.getElementById('settingsDiffContextLines') as HTMLInputElement).value = '4';
+    (document.getElementById('settingsReducedMotion') as HTMLInputElement).checked = false;
+    (document.getElementById('settingsDiffWordWrap') as HTMLInputElement).checked = false;
+    (document.getElementById('settingsAutoExpandHigh') as HTMLInputElement).checked = false;
+    (document.getElementById('settingsCollapseLow') as HTMLInputElement).checked = true;
+    applyAppearancePrefs();
+  } else if (activePane === 'spane-desktop') {
+    (document.getElementById('settingsCloseAction') as HTMLSelectElement).value = 'tray';
+    (document.getElementById('settingsConcurrency') as HTMLInputElement).value = '4';
+    (document.getElementById('settingsMaxFileKb') as HTMLInputElement).value = '512';
+    (document.getElementById('settingsHwAccel') as HTMLInputElement).checked = true;
+    (document.getElementById('settingsAutoCleanTemp') as HTMLInputElement).checked = true;
+    (document.getElementById('settingsProxyUrl') as HTMLInputElement).value = '';
+    (document.getElementById('settingsAiTimeoutSec') as HTMLInputElement).value = '90';
+    (document.getElementById('settingsAirGapMode') as HTMLInputElement).checked = false;
+  }
+  markSettingsDirty();
+  showToast('info', 'Reset active section inputs to defaults — click Save Preferences to persist.');
+};
+
+win.saveAiProfileUi = async (btnEl?: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => {
+    const provider = (document.getElementById('dialProvider') as HTMLSelectElement).value;
+    const model = getSelectedModelValue('dialModel', 'dialCustomModel');
+    const nameInput = (document.getElementById('dialProfileName') as HTMLInputElement | null)?.value.trim();
+    const existingId = (document.getElementById('aiProfileSelect') as HTMLSelectElement | null)?.value || '';
+    const name = nameInput || `${provider} (${model})`;
+    const pollAck = Boolean((document.getElementById('settingsPollinationsAck') as HTMLInputElement | null)?.checked);
+    if (provider === 'pollinations-free' && !pollAck) {
+      return showToast('err', 'Please acknowledge the Pollinations.ai public inference notice first.');
+    }
+    const res = await api<{
+      ok?: boolean;
+      error?: string;
+      profiles?: typeof state.aiProfiles;
+      activeProfileId?: string;
+    }>('/api/ai/profiles', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...(existingId && !nameInput ? { id: existingId } : {}),
+        name,
+        provider,
+        model,
+        fastModel: (document.getElementById('dialFastModel') as HTMLInputElement | null)?.value.trim() || undefined,
+        baseUrl: (document.getElementById('dialBaseUrl') as HTMLInputElement | null)?.value.trim() || '',
+        temperature: Number((document.getElementById('dialTemperature') as HTMLInputElement | null)?.value || 0.15),
+        maxOutputTokens: Number((document.getElementById('dialMaxOutputTokens') as HTMLInputElement | null)?.value || 8192),
+        timeoutSec: Number((document.getElementById('settingsAiTimeoutSec') as HTMLInputElement | null)?.value || 90),
+        privacyFirewall: (document.getElementById('settingsPrivacyFirewall') as HTMLInputElement | null)?.checked !== false,
+        apiKey: (document.getElementById('dialApiKey') as HTMLInputElement | null)?.value.trim() || undefined,
+        customHeadersJson: (document.getElementById('dialCustomHeaders') as HTMLInputElement | null)?.value.trim() || undefined,
+        activate: true
+      })
+    });
+    if (res.error) return showToast('err', res.error);
+    state.aiProfiles = res.profiles || [];
+    state.activeProfileId = res.activeProfileId || '';
+    (document.getElementById('dialApiKey') as HTMLInputElement).value = '';
+    renderAiProfileSelectors();
+    await Promise.all([refreshHealth(), loadSettings()]);
+    showToast('ok', `Saved & activated AI profile "${name}".`);
+  });
+};
+
+win.cloneAiProfileUi = () => {
+  const curName = (document.getElementById('dialProfileName') as HTMLInputElement | null)?.value.trim() || 'Custom Profile';
+  const sel = document.getElementById('aiProfileSelect') as HTMLSelectElement | null;
+  if (sel) sel.value = '';
+  const nameEl = document.getElementById('dialProfileName') as HTMLInputElement | null;
+  if (nameEl) nameEl.value = `${curName} Copy`;
+  showToast('info', 'Ready to clone — edit settings and click Save Named Profile.');
+};
+
+win.activateAiProfileUi = async (profileId: string, btnEl?: HTMLElement | null) => {
+  if (!profileId) return;
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{ ok?: boolean; error?: string }>(`/api/ai/profiles/${encodeURIComponent(profileId)}/activate`, {
+      method: 'POST',
+      body: '{}'
+    });
+    if (res.error) return showToast('err', res.error);
+    await Promise.all([refreshHealth(), loadSettings()]);
+    showToast('ok', 'Switched active AI profile.');
+  });
+};
+
+win.deleteAiProfileUi = async (btnEl?: HTMLElement | null) => {
+  const id = (document.getElementById('aiProfileSelect') as HTMLSelectElement | null)?.value;
+  if (!id) return showToast('info', 'Select a named profile first.');
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{ profiles?: typeof state.aiProfiles; activeProfileId?: string; error?: string }>(
+      `/api/ai/profiles/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+    if (res.error) return showToast('err', res.error);
+    state.aiProfiles = res.profiles || [];
+    state.activeProfileId = res.activeProfileId || '';
+    renderAiProfileSelectors();
+    await Promise.all([refreshHealth(), loadSettings()]);
+    showToast('ok', 'Deleted AI profile.');
+  });
+};
+
+win.openCveModal = async (cveId: string) => {
+  const dlg = document.getElementById('cveDetailModal') as HTMLDialogElement | null;
+  const titleEl = document.getElementById('cveModalTitle');
+  const bodyEl = document.getElementById('cveModalBody');
+  if (!dlg || !bodyEl) return;
+  if (titleEl) titleEl.textContent = `Authoritative CVE Record — ${cveId}`;
+  bodyEl.innerHTML = '<div class="muted">Querying CVE.org Official Registry (24h cached)...</div>';
+  dlg.showModal();
+  try {
+    const res = await api<{
+      record?: {
+        cveId: string;
+        state: string;
+        description: string;
+        cwes: string[];
+        cvssScore?: number;
+        cvssVector?: string;
+        references: string[];
+        cached?: boolean;
+      };
+      error?: string;
+    }>(`/api/threat-intel/cve/${encodeURIComponent(cveId)}`);
+    if (!res.record) {
+      bodyEl.innerHTML = `<div class="banner warn-banner">${escapeHtml(res.error || 'Record unavailable.')}</div>`;
+      return;
+    }
+    const r = res.record;
+    bodyEl.innerHTML = `
+      <div class="row-gap">
+        <span class="pill pill-accent">${escapeHtml(r.cveId)}</span>
+        <span class="pill pill-muted">${escapeHtml(r.state)}</span>
+        ${typeof r.cvssScore === 'number' ? `<span class="pill ${r.cvssScore >= 7 ? 'pill-danger' : 'pill-warn'}">CVSS ${r.cvssScore}</span>` : ''}
+        ${r.cwes.map((c) => `<span class="pill pill-muted">${escapeHtml(c)}</span>`).join('')}
+      </div>
+      ${r.cvssVector ? `<div class="muted mono" style="font-size:11px">${escapeHtml(r.cvssVector)}</div>` : ''}
+      <p style="margin:6px 0">${escapeHtml(r.description)}</p>
+      <div class="form-stack" style="gap:4px">
+        <strong style="font-size:12px">Official References (${r.references.length})</strong>
+        ${r.references
+          .slice(0, 8)
+          .map((u) => `<a class="mono" style="font-size:11px" href="${escapeHtml(u)}" onclick="openExternalDoc(event, this.href)">${escapeHtml(u)}</a>`)
+          .join('')}
+      </div>`;
+  } catch (err) {
+    bodyEl.innerHTML = `<div class="banner warn-banner">${escapeHtml((err as Error).message)}</div>`;
+  }
 };
 
 win.openGithubConnectModal = () => (document.getElementById('githubConnectModal') as HTMLDialogElement).showModal();

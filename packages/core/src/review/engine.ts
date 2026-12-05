@@ -219,7 +219,7 @@ export class CodePulseReviewEngine {
       /(package\.json|requirements\.txt|Cargo\.toml|go\.mod)$/i.test(f)
     );
     if (req.enableOsv !== false && (manifestChanged || req.mode === 'security' || req.mode === 'deep' || req.mode === 'comprehensive')) {
-      const osv = await scanDependenciesWithOsv({ repoPath: req.repoPath });
+      const osv = await scanDependenciesWithOsv({ repoPath: req.repoPath, db: this.db });
       for (const d of osv.diagnostics) {
         candidates.push(this.diagnosticToFinding(d, blastByFile.get(d.file)));
       }
@@ -501,6 +501,11 @@ export class CodePulseReviewEngine {
       line_end: diag.lineEnd,
       source: 'sast',
       rule_id: diag.ruleId,
+      cwe: diag.cwe,
+      cveId: diag.cveId,
+      epssScore: diag.epssScore,
+      epssPercentile: diag.epssPercentile,
+      cisaKev: diag.cisaKev,
       blast_radius: {
         risk_score: blast?.riskScore ?? 20,
         direct_callers: blast?.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`) ?? [],

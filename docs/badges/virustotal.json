@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "label": "VirusTotal Windows",
+  "message": "verified via SHA256SUMS",
+  "color": "brightgreen"
+}

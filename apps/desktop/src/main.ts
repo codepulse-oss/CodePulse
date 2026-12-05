@@ -356,7 +356,8 @@ let desktopPrefs: DesktopPreferences = {
   openAtLogin: false,
   checkUpdatesOnStartup: true,
   autoDownloadUpdates: false,
-  muteNotifications: false
+  muteNotifications: false,
+  hwAccel: true
 };
 
 function loadDesktopPrefs(prefsPath: string): DesktopPreferences {
@@ -368,7 +369,8 @@ function loadDesktopPrefs(prefsPath: string): DesktopPreferences {
         openAtLogin: Boolean(parsed.openAtLogin ?? app.getLoginItemSettings().openAtLogin),
         checkUpdatesOnStartup: parsed.checkUpdatesOnStartup !== false,
         autoDownloadUpdates: Boolean(parsed.autoDownloadUpdates),
-        muteNotifications: Boolean(parsed.muteNotifications)
+        muteNotifications: Boolean(parsed.muteNotifications),
+        hwAccel: parsed.hwAccel !== false
       };
     }
   } catch {
@@ -379,7 +381,8 @@ function loadDesktopPrefs(prefsPath: string): DesktopPreferences {
     openAtLogin: app.getLoginItemSettings().openAtLogin,
     checkUpdatesOnStartup: true,
     autoDownloadUpdates: false,
-    muteNotifications: false
+    muteNotifications: false,
+    hwAccel: true
   };
 }
 
@@ -843,7 +846,8 @@ async function boot(): Promise<void> {
                 muteNotifications:
                   patch.muteNotifications !== undefined
                     ? Boolean(patch.muteNotifications)
-                    : desktopPrefs.muteNotifications
+                    : desktopPrefs.muteNotifications,
+                hwAccel: patch.hwAccel !== undefined ? Boolean(patch.hwAccel) : desktopPrefs.hwAccel
               };
               autoUpdater.autoDownload = desktopPrefs.autoDownloadUpdates;
               if (patch.openAtLogin !== undefined) {
@@ -909,6 +913,15 @@ async function boot(): Promise<void> {
 const isSmokeMode = process.argv.includes('--smoke-test') || process.env.CODEPULSE_DESKTOP_SMOKE === '1';
 if (isSmokeMode) {
   app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'codepulse-smoke-')));
+} else {
+  try {
+    const bootPrefs = loadDesktopPrefs(path.join(app.getPath('userData'), 'desktop-prefs.json'));
+    if (bootPrefs.hwAccel === false) {
+      app.disableHardwareAcceleration();
+    }
+  } catch {
+    // Ignore early pref read failures
+  }
 }
 const initialDeepLink = process.argv.find((arg) => arg.startsWith('codepulse://'));
 if (initialDeepLink) pendingDeepLinkUrl = initialDeepLink;

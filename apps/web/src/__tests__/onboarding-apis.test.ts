@@ -102,7 +102,7 @@ test('Onboarding APIs: curated models, AI connection test, Device Flow auth + ma
     octokitOverride: mockOctokit,
     skipRemoteSync: true,
     pollIntervalSeconds: 0,
-    appVersion: '3.1.6'
+    appVersion: '3.1.7'
   });
 
   try {
@@ -159,7 +159,7 @@ test('Onboarding APIs: curated models, AI connection test, Device Flow auth + ma
     // 4. Update status endpoint
     const updRes = await fetch(`${srv.url}/api/app/update-status`);
     const updJson = (await updRes.json()) as { currentVersion: string; status: string };
-    assert.equal(updJson.currentVersion, '3.1.6');
+    assert.equal(updJson.currentVersion, '3.1.7');
     assert.equal(updJson.status, 'up-to-date');
   } finally {
     process.env.CODEPULSE_AI_API_KEY = prevAiKey;

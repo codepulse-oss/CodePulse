@@ -148,7 +148,7 @@ export function validateTelemetryPayload(raw: unknown): { ok: true; data: Record
     data: {
       eventType,
       installUuid,
-      appVersion: String(obj.appVersion || '3.1.6').slice(0, 32),
+      appVersion: String(obj.appVersion || '3.1.7').slice(0, 32),
       osPlatform: String(obj.osPlatform || 'unknown').slice(0, 24),
       uiLanguage: obj.uiLanguage ? String(obj.uiLanguage).slice(0, 12) : null,
       aiProvider: obj.aiProvider ? String(obj.aiProvider).slice(0, 32) : null,
@@ -408,7 +408,7 @@ export async function handleWorkerRequest(
   }
 
   if (request.method === 'GET' && url.pathname === '/health') {
-    return Response.json({ ok: true, service: 'codepulse-telemetry', version: '3.1.6' }, { headers: corsHeaders });
+    return Response.json({ ok: true, service: 'codepulse-telemetry', version: '3.1.7' }, { headers: corsHeaders });
   }
 
   if (request.method === 'POST' && (url.pathname === '/' || url.pathname === '/ingest')) {

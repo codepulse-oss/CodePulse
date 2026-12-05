@@ -591,6 +591,24 @@ html[lang="ar"] body {
   white-space: nowrap;
 }
 .pill-accent { background: var(--accent-soft); color: var(--accent); border-color: rgba(94, 106, 210, 0.35); }
+.pill-version {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+.pill-update-available {
+  background: rgba(249, 115, 22, 0.16);
+  color: #f97316;
+  border-color: rgba(249, 115, 22, 0.55);
+  font-weight: 700;
+}
+.pill-kev {
+  background: rgba(244, 63, 94, 0.18);
+  color: #f43f5e;
+  border-color: rgba(244, 63, 94, 0.5);
+  font-weight: 700;
+}
 .pill-muted { background: var(--surface-2); color: var(--muted); }
 .pill-ok { background: rgba(46, 160, 67, 0.13); color: var(--green); border-color: rgba(46, 160, 67, 0.35); }
 .pill-warn { background: rgba(210, 153, 34, 0.13); color: var(--amber); border-color: rgba(210, 153, 34, 0.38); }
@@ -1693,4 +1711,65 @@ dialog.modal::backdrop {
   font-size: 14px;
   line-height: 1;
   padding: 0 3px;
+}
+
+/* v3.1.7 Settings Studio, Multi-Profile AI Vault & Accessibility Scaling */
+html {
+  font-size: calc(14px * var(--ui-scale, 1));
+}
+html.reduced-motion *,
+html.reduced-motion *::before,
+html.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+.patch-box,
+.diff-table,
+pre.code-block,
+.monaco-editor-host {
+  font-size: var(--diff-font-size, 13px);
+  tab-size: var(--diff-tab-size, 2);
+}
+html.diff-wrap .patch-box,
+html.diff-wrap .diff-code {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.settings-search-box {
+  width: 100%;
+  margin-bottom: 8px;
+  font-size: 12px;
+  padding: 6px 9px;
+}
+.settings-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.setting-section.search-hidden {
+  display: none;
+}
+.setting-section.search-hit {
+  border-color: var(--accent);
+}
+.pollinations-warn-banner {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.profile-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }

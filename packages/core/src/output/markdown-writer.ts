@@ -88,7 +88,7 @@ export function renderReviewMarkdown(
       for (const f of group.items) {
         lines.push(`#### [${f.severity.toUpperCase()}] ${f.title}`);
         lines.push(`- **Location:** \`${f.file}:${f.line_start}${f.line_end !== f.line_start ? `-${f.line_end}` : ''}\`${f.symbol ? ` (\`${f.symbol}\`)` : ''}`);
-        lines.push(`- **Category:** \`${f.category}\` | **Confidence:** ${Math.round(f.confidence * 100)}% | **Status:** \`${f.status}\` | **Source:** \`${f.source}\``);
+        lines.push(`- **Category:** \`${f.category}\` | **Confidence:** ${Math.round(f.confidence * 100)}% | **Status:** \`${f.status}\` | **Source:** \`${f.source}\`${f.cveId ? ` | **CVE:** \`${f.cveId}\`` : ''}${f.cisaKev ? ' | **CISA KEV:** `ACTIVELY EXPLOITED`' : ''}${typeof f.epssScore === 'number' ? ` | **EPSS:** ${(f.epssScore * 100).toFixed(1)}%` : ''}`);
         lines.push(`- **Blast Radius Risk:** ${f.blast_radius.risk_score}/100${f.blast_radius.direct_callers.length ? ` | Callers: ${f.blast_radius.direct_callers.slice(0, 4).join(', ')}` : ''}`);
         lines.push('');
         lines.push(f.body);

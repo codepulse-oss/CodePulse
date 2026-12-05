@@ -38,6 +38,10 @@ export interface FindingItem {
   reachability?: string;
   call_path?: string[];
   compliance_tags?: string[];
+  cveId?: string;
+  epssScore?: number;
+  epssPercentile?: number;
+  cisaKev?: boolean;
   archeology?: ArcheologyMeta;
   verification_status?: 'verified' | 'refuted' | 'unverified';
   verification_evidence?: string;
@@ -141,6 +145,24 @@ export interface UiState {
   lastUpdateState: Record<string, unknown> | null;
   starPromptDismissed: boolean;
   consentCompleted: boolean;
+  aiProfiles: Array<{
+    id: string;
+    name: string;
+    provider: string;
+    model: string;
+    fastModel?: string;
+    baseUrl?: string;
+    temperature: number;
+    maxOutputTokens: number;
+    timeoutSec: number;
+    privacyFirewall: boolean;
+    hasApiKey?: boolean;
+    maskedKey?: string;
+    hasCustomHeaders?: boolean;
+  }>;
+  activeProfileId: string;
+  pollinationsAck: boolean;
+  airGapMode: boolean;
   graphData: {
     nodes: Array<{ id: string; file: string; kind: string; name: string; lineStart: number; lineEnd: number }>;
     edges: Array<{ file: string; line: number; targetName: string; kind: string }>;
@@ -220,6 +242,10 @@ export const state: UiState = {
   lastUpdateState: null,
   starPromptDismissed: false,
   consentCompleted: false,
+  aiProfiles: [],
+  activeProfileId: '',
+  pollinationsAck: false,
+  airGapMode: false,
   graphData: { nodes: [], edges: [], slices: [] },
   graphZoom: 1,
   graphPanX: 0,

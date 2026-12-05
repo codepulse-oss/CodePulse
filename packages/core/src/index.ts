@@ -35,6 +35,8 @@ export * from './audit/ignore-manager.js';
 export * from './audit/explain-simple.js';
 export * from './audit/cross-layer-radar.js';
 export * from './audit/seo-geo-scanner.js';
+export * from './audit/threat-intel.js';
+export * from './audit/web-intel.js';
 export * from './audit/extended-detectors.js';
 export * from './audit/iac-scanner.js';
 export * from './audit/dead-code-analyzer.js';

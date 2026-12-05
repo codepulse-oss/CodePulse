@@ -34,7 +34,7 @@ if (!port) {
 
 let serverInstance: CodePulseAppInstance | null = null;
 let cachedUpdateStatus: UpdateStatusPayload = {
-  currentVersion: '3.1.6',
+  currentVersion: '3.1.7',
   status: 'idle',
   isDesktop: true
 };

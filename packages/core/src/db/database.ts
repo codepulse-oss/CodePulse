@@ -1303,7 +1303,7 @@ export class CodePulseDatabase {
       Record<string, unknown>
     >;
     return {
-      schemaVersion: '3.1.6',
+      schemaVersion: '3.1.7',
       exportedAt: new Date().toISOString(),
       repos: this.listRepos(),
       settings: cleanSettings,
@@ -1385,6 +1385,112 @@ export class CodePulseDatabase {
       restoredRules++;
     }
     return { restoredRepos, restoredSettings, restoredRules };
+  }
+
+  // --- 24h SQLite Threat/Web API Response Cache ---
+  getApiCache<T = unknown>(cacheKey: string): T | null {
+    try {
+      const now = Date.now();
+      const row = this.db
+        .prepare('SELECT payload_json, expires_at FROM api_cache WHERE cache_key = ?')
+        .get(cacheKey) as { payload_json?: string; expires_at?: number } | undefined;
+      if (!row || !row.payload_json || Number(row.expires_at ?? 0) <= now) {
+        if (row) {
+          this.db.prepare('DELETE FROM api_cache WHERE cache_key = ?').run(cacheKey);
+        }
+        return null;
+      }
+      return JSON.parse(row.payload_json) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  setApiCache(cacheKey: string, payload: unknown, ttlMs = 86_400_000): void {
+    try {
+      const now = Date.now();
+      const expiresAt = now + ttlMs;
+      this.db
+        .prepare(
+          `INSERT INTO api_cache (cache_key, payload_json, expires_at, updated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(cache_key) DO UPDATE SET
+             payload_json = excluded.payload_json,
+             expires_at = excluded.expires_at,
+             updated_at = excluded.updated_at`
+        )
+        .run(cacheKey, JSON.stringify(payload), expiresAt, new Date(now).toISOString());
+    } catch {
+      // Cache write failure is non-fatal
+    }
+  }
+
+  // --- SQLite Storage Health, Vacuum & Retention ---
+  getStorageHealth(): {
+    dbSizeBytes: number;
+    dbSizeMb: number;
+    jobsCount: number;
+    findingsCount: number;
+    reposCount: number;
+    cacheEntriesCount: number;
+  } {
+    let dbSizeBytes = 0;
+    if (this.dbPath !== ':memory:') {
+      try {
+        dbSizeBytes = fs.statSync(this.dbPath).size;
+      } catch {
+        dbSizeBytes = 0;
+      }
+    }
+    const countOf = (table: string): number => {
+      const r = this.db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get() as { c?: number } | undefined;
+      return Number(r?.c ?? 0);
+    };
+    return {
+      dbSizeBytes,
+      dbSizeMb: Number((dbSizeBytes / (1024 * 1024)).toFixed(2)),
+      jobsCount: countOf('jobs'),
+      findingsCount: countOf('findings'),
+      reposCount: countOf('repos'),
+      cacheEntriesCount: countOf('api_cache')
+    };
+  }
+
+  optimizeDatabase(): { beforeBytes: number; afterBytes: number } {
+    const beforeBytes = this.getStorageHealth().dbSizeBytes;
+    try {
+      this.db.exec('DELETE FROM api_cache WHERE expires_at <= ' + Date.now() + ';');
+      if (this.dbPath !== ':memory:') {
+        this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+        this.db.exec('VACUUM;');
+      }
+    } catch {
+      // Ignore optimize error in restricted handles
+    }
+    const afterBytes = this.getStorageHealth().dbSizeBytes;
+    return { beforeBytes, afterBytes };
+  }
+
+  pruneOldJobs(keepLast = 50): number {
+    const safeKeep = Math.max(0, Math.min(5000, Math.round(keepLast)));
+    const rows = this.db
+      .prepare(
+        `SELECT id FROM jobs
+         WHERE status IN ('completed', 'failed', 'cancelled')
+         ORDER BY created_at DESC
+         LIMIT -1 OFFSET ?`
+      )
+      .all(safeKeep) as Array<{ id?: string }>;
+    if (rows.length === 0) return 0;
+    const del = this.db.prepare('DELETE FROM jobs WHERE id = ?');
+    let deleted = 0;
+    for (const r of rows) {
+      if (r.id) {
+        del.run(r.id);
+        deleted++;
+      }
+    }
+    return deleted;
   }
 }
 

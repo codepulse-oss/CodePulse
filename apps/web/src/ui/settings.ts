@@ -125,18 +125,38 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
 
   setVal('dialProvider', s.provider || 'gemini');
   populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', s.model);
+  setVal('dialFastModel', s.fastModel || '');
   setVal('dialBaseUrl', s.baseUrl || '');
   setVal('dialBudgetWarn', s.tokenBudgetWarnUsd ?? 2);
   setVal('settingsMaxTokensPerJob', s.maxTokensPerJob ?? 0);
   setChk('settingsPrivacyFirewall', s.privacyFirewall !== false);
+  setChk('settingsPollinationsAck', s.pollinationsPrivacyAcknowledged);
   setVal('settingsFallbackProvider', s.fallbackProvider || '');
   setVal('settingsFallbackModel', s.fallbackModel || '');
+
+  state.aiProfiles = Array.isArray(s.profiles) ? s.profiles : [];
+  state.activeProfileId = String(s.activeProfileId || '');
+  state.pollinationsAck = Boolean(s.pollinationsPrivacyAcknowledged);
+  state.airGapMode = Boolean(s.airGapMode);
+  renderAiProfileSelectors();
+  togglePollinationsNoticeUi(s.provider || 'gemini');
 
   setVal('wizProvider', s.provider || 'gemini');
   populateModelDropdown('wizProvider', 'wizModel', 'wizCustomModel', s.model);
 
   setVal('settingsThemeSelect', s.theme || state.theme);
   setVal('settingsLangSelect', s.language || state.lang);
+  setVal('settingsUiScale', s.uiScale ?? 1);
+  setChk('settingsReducedMotion', s.reducedMotion);
+  setVal('settingsDiffFontSize', s.diffFontSize ?? 13);
+  setVal('settingsDiffTabSize', s.diffTabSize ?? 2);
+  setChk('settingsDiffWordWrap', s.diffWordWrap);
+  setVal('settingsDiffContextLines', s.diffContextLines ?? 4);
+  setVal('settingsDiffDefaultMode', s.diffDefaultMode || 'split');
+  setChk('settingsAutoExpandHigh', Boolean(s.autoExpandHighFindings));
+  setChk('settingsCollapseLow', s.collapseLowFindings !== false);
+  applyAppearancePrefs();
+
   setVal('wizLangSelect', s.language || state.lang);
   setChk('wizTelemetryOptIn', s.telemetryOptIn);
   if (s.onboardingState && typeof s.onboardingState === 'object') {
@@ -159,6 +179,12 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   setVal('settingsCloseAction', s.closeAction || 'tray');
   setChk('settingsOpenAtLogin', s.openAtLogin);
   setVal('settingsConcurrency', s.concurrency ?? 4);
+  setVal('settingsMaxFileKb', s.maxFileKb ?? 512);
+  setChk('settingsHwAccel', s.hwAccel !== false);
+  setChk('settingsAutoCleanTemp', s.autoCleanTempClones !== false);
+  setVal('settingsProxyUrl', s.proxyUrl || '');
+  setVal('settingsAiTimeoutSec', s.aiTimeoutSec ?? 90);
+  setChk('settingsAirGapMode', s.airGapMode);
   setChk('settingsCheckUpdatesStartup', s.checkUpdatesOnStartup !== false);
   setChk('settingsAutoDownload', s.autoDownloadUpdates);
   setChk('settingsMuteNotifications', Boolean(s.muteNotifications));
@@ -181,9 +207,141 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
 
   const vaultEl = document.getElementById('vaultStatus');
   if (vaultEl) {
-    vaultEl.textContent = `AI Key: ${s.hasApiKey ? s.maskedKey : 'Not set'} · GitHub: ${s.hasGithubToken ? s.maskedGithubToken : 'Not set'} · Firewall: ${s.privacyFirewall !== false ? 'ON' : 'OFF'}`;
+    vaultEl.textContent = `AI Key: ${s.hasApiKey ? s.maskedKey : 'Not set'} · GitHub: ${s.hasGithubToken ? s.maskedGithubToken : 'Not set'} · Firewall: ${s.privacyFirewall !== false ? 'ON' : 'OFF'}${s.airGapMode ? ' · AIR-GAP' : ''}`;
   }
+  clearSettingsDirty();
+  void loadStorageHealthUi();
   if (onReload) await onReload();
+}
+
+export function markSettingsDirty(): void {
+  document.getElementById('settingsUnsavedPill')?.classList.remove('hidden');
+}
+
+export function clearSettingsDirty(): void {
+  document.getElementById('settingsUnsavedPill')?.classList.add('hidden');
+}
+
+export function applyAppearancePrefs(): void {
+  const scale = (document.getElementById('settingsUiScale') as HTMLSelectElement | null)?.value || '1';
+  const diffFont = (document.getElementById('settingsDiffFontSize') as HTMLInputElement | null)?.value || '13';
+  const tabSize = (document.getElementById('settingsDiffTabSize') as HTMLSelectElement | null)?.value || '2';
+  const reduced = Boolean((document.getElementById('settingsReducedMotion') as HTMLInputElement | null)?.checked);
+  const wrap = Boolean((document.getElementById('settingsDiffWordWrap') as HTMLInputElement | null)?.checked);
+  const root = document.documentElement;
+  root.style.setProperty('--ui-scale', scale);
+  root.style.setProperty('--diff-font-size', `${diffFont}px`);
+  root.style.setProperty('--diff-tab-size', tabSize);
+  root.classList.toggle('reduced-motion', reduced);
+  root.classList.toggle('diff-wrap', wrap);
+}
+
+export function togglePollinationsNoticeUi(provider: string): void {
+  const box = document.getElementById('pollinationsPrivacyBox');
+  if (!box) return;
+  box.classList.toggle('hidden', provider !== 'pollinations-free');
+  if (provider === 'pollinations-free') {
+    const fw = document.getElementById('settingsPrivacyFirewall') as HTMLInputElement | null;
+    if (fw) fw.checked = true;
+  }
+}
+
+export function renderAiProfileSelectors(): void {
+  const optsHtml =
+    '<option value="">Default Global Configuration</option>' +
+    state.aiProfiles
+      .map(
+        (p) =>
+          `<option value="${escapeHtml(p.id)}" ${p.id === state.activeProfileId ? 'selected' : ''}>${escapeHtml(p.name)} (${escapeHtml(p.provider)}/${escapeHtml(p.model)})</option>`
+      )
+      .join('');
+  ['aiProfileSelect', 'drawerProfileSelect'].forEach((id) => {
+    const el = document.getElementById(id) as HTMLSelectElement | null;
+    if (el) {
+      el.innerHTML = optsHtml;
+      el.value = state.activeProfileId || '';
+    }
+  });
+}
+
+export function onSelectAiProfileInSettings(profileId: string): void {
+  const p = state.aiProfiles.find((x) => x.id === profileId);
+  if (!p) return;
+  const setVal = (id: string, v: string | number) => {
+    const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
+    if (el) el.value = String(v);
+  };
+  setVal('dialProfileName', p.name);
+  setVal('dialProvider', p.provider);
+  populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', p.model);
+  setVal('dialFastModel', p.fastModel || '');
+  setVal('dialBaseUrl', p.baseUrl || '');
+  setVal('dialTemperature', p.temperature ?? 0.15);
+  setVal('dialMaxOutputTokens', p.maxOutputTokens ?? 8192);
+  setVal('settingsAiTimeoutSec', p.timeoutSec ?? 90);
+  togglePollinationsNoticeUi(p.provider);
+}
+
+export function filterSettingsUi(rawQuery: string): void {
+  const q = rawQuery.trim().toLowerCase();
+  const sections = document.querySelectorAll<HTMLElement>('.settings-pane .setting-section');
+  let firstMatchPane: string | null = null;
+  sections.forEach((sec) => {
+    const text = (sec.textContent || '').toLowerCase();
+    const hit = !q || text.includes(q);
+    sec.classList.toggle('search-hidden', !hit);
+    sec.classList.toggle('search-hit', Boolean(q && hit));
+    if (q && hit && !firstMatchPane) {
+      const pane = sec.closest<HTMLElement>('.settings-pane');
+      if (pane?.id.startsWith('spane-')) firstMatchPane = pane.id.slice(6);
+    }
+  });
+  if (firstMatchPane) {
+    (window as unknown as { showSettingsPane?: (p: string) => void }).showSettingsPane?.(firstMatchPane);
+  }
+}
+
+export async function loadStorageHealthUi(): Promise<void> {
+  const box = document.getElementById('storageHealthBox');
+  if (!box) return;
+  const res = await api<{
+    storage?: {
+      dbSizeMb?: number;
+      dbSizeBytes?: number;
+      jobsCount?: number;
+      findingsCount?: number;
+      reposCount?: number;
+      cacheEntriesCount?: number;
+    };
+    tempClonesCount?: number;
+    tempClonesMb?: number;
+  } | null>('/api/storage/health').catch(() => null);
+  if (!res || !res.storage) {
+    box.textContent = 'Storage health telemetry unavailable.';
+    return;
+  }
+  const s = res.storage;
+  box.textContent = `SQLite: ${s.dbSizeMb ?? 0} MB · Temp clones: ${res.tempClonesCount ?? 0} (${res.tempClonesMb ?? 0} MB) · repos:${s.reposCount ?? 0} · jobs:${s.jobsCount ?? 0} · findings:${s.findingsCount ?? 0} · cache:${s.cacheEntriesCount ?? 0}`;
+}
+
+export async function vacuumStorageUi(btnEl?: HTMLElement | null): Promise<void> {
+  await withButtonLoading(btnEl, async () => {
+    await api('/api/storage/vacuum', { method: 'POST', body: '{}' });
+    await loadStorageHealthUi();
+    showToast('ok', 'SQLite WAL checkpoint & VACUUM completed.');
+  });
+}
+
+export async function pruneStorageUi(btnEl?: HTMLElement | null): Promise<void> {
+  await withButtonLoading(btnEl, async () => {
+    const cleanTemp = Boolean((document.getElementById('settingsAutoCleanTemp') as HTMLInputElement | null)?.checked);
+    const res = await api<{ removedJobs?: number; removedTempDirs?: number }>('/api/storage/prune', {
+      method: 'POST',
+      body: JSON.stringify({ keepLast: 50, cleanTemp })
+    });
+    await loadStorageHealthUi();
+    showToast('ok', `Pruned ${res.removedJobs ?? 0} old job(s) & ${res.removedTempDirs ?? 0} temp clone(s).`);
+  });
 }
 
 export function populateModelDropdown(providerId: string, selectId: string, customId: string, currentVal?: string): void {
@@ -225,6 +383,22 @@ export async function saveGeneralPreferences(btnEl: HTMLElement | null, refreshA
     const body = {
       theme: getVal('settingsThemeSelect', state.theme),
       language: getVal('settingsLangSelect', state.lang),
+      uiScale: Number(getVal('settingsUiScale', '1')),
+      reducedMotion: getChk('settingsReducedMotion'),
+      diffFontSize: Number(getVal('settingsDiffFontSize', '13')),
+      diffTabSize: Number(getVal('settingsDiffTabSize', '2')),
+      diffWordWrap: getChk('settingsDiffWordWrap'),
+      diffContextLines: Number(getVal('settingsDiffContextLines', '4')),
+      diffDefaultMode: getVal('settingsDiffDefaultMode', 'split'),
+      autoExpandHighFindings: getChk('settingsAutoExpandHigh'),
+      collapseLowFindings: getChk('settingsCollapseLow'),
+      maxFileKb: Number(getVal('settingsMaxFileKb', '512')),
+      hwAccel: getChk('settingsHwAccel'),
+      autoCleanTempClones: getChk('settingsAutoCleanTemp'),
+      proxyUrl: getVal('settingsProxyUrl', '').trim(),
+      aiTimeoutSec: Number(getVal('settingsAiTimeoutSec', '90')),
+      airGapMode: getChk('settingsAirGapMode'),
+      pollinationsPrivacyAcknowledged: getChk('settingsPollinationsAck'),
       concurrency: Number(getVal('settingsConcurrency', '4')),
       pollSeconds: Number(getVal('settingsPollSeconds', '60')),
       closeAction: getVal('settingsCloseAction', 'tray'),
@@ -246,6 +420,8 @@ export async function saveGeneralPreferences(btnEl: HTMLElement | null, refreshA
     };
     const res = await api('/api/settings', { method: 'PUT', body: JSON.stringify(body) });
     if (res.error) return showToast('err', res.error);
+    applyAppearancePrefs();
+    clearSettingsDirty();
     await Promise.all([refreshAllFn(), loadTelemetryPreview()]);
     showToast('ok', 'Preferences saved cleanly.');
   });
@@ -341,32 +517,45 @@ export async function detectLocalModelsUi(btnEl?: HTMLElement | null): Promise<v
     const res = await api<{
       ollama: { running: boolean; baseUrl: string; models: string[] };
       lmStudio: { running: boolean; baseUrl: string; models: string[] };
+      llamaCpp?: { running: boolean; baseUrl: string; models: string[] };
+      janAi?: { running: boolean; baseUrl: string; models: string[] };
+      servers?: Array<{ id: string; label: string; running: boolean; baseUrl: string; models: string[] }>;
     }>('/api/settings/detect-local-models', { method: 'POST', body: '{}' });
     const box = document.getElementById('localModelsDetectBox');
+    const provSel = document.getElementById('dialProvider') as HTMLSelectElement | null;
+    const baseEl = document.getElementById('dialBaseUrl') as HTMLInputElement | null;
+
     if (res.ollama?.running && res.ollama.models.length > 0) {
       state.modelCatalog.ollama = res.ollama.models;
-      const provSel = document.getElementById('dialProvider') as HTMLSelectElement | null;
-      const baseEl = document.getElementById('dialBaseUrl') as HTMLInputElement | null;
       if (provSel) provSel.value = 'ollama';
       if (baseEl) baseEl.value = res.ollama.baseUrl;
       populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', res.ollama.models[0]);
-      if (box) box.innerHTML = `<span class="pill pill-ok">100% Offline Air-Gapped ✓ · Ollama (${res.ollama.models.length} models)</span>`;
+      if (box) box.innerHTML = `<span class="pill pill-ok">100% Offline Air-Gapped ✓ · Ollama (:11434 · ${res.ollama.models.length} models)</span>`;
       showToast('ok', `Detected Ollama with ${res.ollama.models.length} local model(s).`);
       return;
     }
     if (res.lmStudio?.running) {
-      state.modelCatalog['openai-compatible'] = res.lmStudio.models.length > 0 ? res.lmStudio.models : ['local-model'];
-      const provSel = document.getElementById('dialProvider') as HTMLSelectElement | null;
-      const baseEl = document.getElementById('dialBaseUrl') as HTMLInputElement | null;
-      if (provSel) provSel.value = 'openai-compatible';
+      state.modelCatalog.lmstudio = res.lmStudio.models.length > 0 ? res.lmStudio.models : ['local-model'];
+      if (provSel) provSel.value = 'lmstudio';
       if (baseEl) baseEl.value = res.lmStudio.baseUrl;
-      populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', state.modelCatalog['openai-compatible'][0]);
-      if (box) box.innerHTML = `<span class="pill pill-ok">100% Offline Air-Gapped ✓ · LM Studio</span>`;
+      populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', state.modelCatalog.lmstudio[0]);
+      if (box) box.innerHTML = `<span class="pill pill-ok">100% Offline Air-Gapped ✓ · LM Studio (:1234)</span>`;
       showToast('ok', `Detected LM Studio server (${res.lmStudio.models.length} loaded).`);
       return;
     }
-    if (box) box.innerHTML = '<span class="muted">No local Ollama (11434) or LM Studio (1234) server running yet.</span>';
-    showToast('info', 'No local Ollama or LM Studio detected on 127.0.0.1.');
+    const extraRunning = (res.servers || []).find((sv) => sv.running);
+    if (extraRunning) {
+      const models = extraRunning.models.length > 0 ? extraRunning.models : ['local-model'];
+      state.modelCatalog['openai-compatible'] = models;
+      if (provSel) provSel.value = 'openai-compatible';
+      if (baseEl) baseEl.value = extraRunning.baseUrl;
+      populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', models[0]);
+      if (box) box.innerHTML = `<span class="pill pill-ok">100% Offline Air-Gapped ✓ · ${escapeHtml(extraRunning.label)}</span>`;
+      showToast('ok', `Detected ${extraRunning.label} (${models.length} loaded).`);
+      return;
+    }
+    if (box) box.innerHTML = '<span class="muted">No local server found on :11434 (Ollama), :1234 (LM Studio), :8080 (llama.cpp), or :1337 (Jan.ai).</span>';
+    showToast('info', 'No local LLM server detected on 127.0.0.1.');
   });
 }
 

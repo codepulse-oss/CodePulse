@@ -100,6 +100,10 @@ export const ReviewFindingSchema = z.object({
   source: z.enum(['sast', 'ast', 'ai', 'debate', 'adversarial', 'ultrareview', 'hybrid']).default('hybrid'),
   rule_id: z.string().optional(),
   cwe: z.string().optional(),
+  cveId: z.string().optional(),
+  epssScore: z.number().min(0).max(1).optional(),
+  epssPercentile: z.number().min(0).max(1).optional(),
+  cisaKev: z.boolean().optional(),
   blast_radius: BlastRadiusSummarySchema,
   recommendation: z.string().min(1),
   patch_suggestion: z.string().optional(),
@@ -196,6 +200,10 @@ export interface NormalizedDiagnostic {
   columnEnd?: number;
   message: string;
   cwe?: string;
+  cveId?: string;
+  epssScore?: number;
+  epssPercentile?: number;
+  cisaKev?: boolean;
   suggestion?: string;
   snippet?: string;
 }

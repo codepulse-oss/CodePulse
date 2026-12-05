@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_jobs_repo_status ON jobs(repo_id, status);
+CREATE INDEX IF NOT EXISTS idx_jobs_repo_created ON jobs(repo_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS slices (
@@ -247,4 +248,13 @@ CREATE TABLE IF NOT EXISTS repo_schedules (
   next_run_at TEXT,
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS api_cache (
+  cache_key TEXT PRIMARY KEY,
+  payload_json TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_api_cache_key_exp ON api_cache(cache_key, expires_at);
 `;

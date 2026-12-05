@@ -45,7 +45,7 @@ function extractCweTags(f: ReviewFinding): string[] {
  */
 export function renderSarifReport(output: ReviewOutput, options: SarifExportOptions = {}): Record<string, unknown> {
   const toolName = options.toolName ?? 'CodePulse';
-  const toolVersion = options.toolVersion ?? '3.1.6';
+  const toolVersion = options.toolVersion ?? '3.1.7';
   const infoUri = options.informationUri ?? 'https://github.com/ymorningstar/CodePulse';
 
   const ruleMap = new Map<string, Record<string, unknown>>();
@@ -103,6 +103,9 @@ export function renderSarifReport(output: ReviewOutput, options: SarifExportOpti
       properties: {
         confidence: f.confidence,
         source: f.source,
+        ...(f.cveId ? { cveId: f.cveId } : {}),
+        ...(f.epssScore !== undefined ? { epssScore: f.epssScore } : {}),
+        ...(f.cisaKev !== undefined ? { cisaKev: f.cisaKev } : {}),
         category: f.category,
         blastRadiusRisk: f.blast_radius.risk_score,
         ...(f.reachability ? { reachability: f.reachability } : {}),

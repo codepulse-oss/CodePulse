@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import type { CodePulseDatabase } from '../db/database.js';
 import {
   mapSeverityToTier,
   type FindingSeverity,
@@ -9,6 +10,7 @@ import {
   type ReviewFinding
 } from '../types/review.js';
 import { maskSecrets } from '../utils/platform.js';
+import { auditLiveDomainIntel, type LiveDomainIntelResult } from './web-intel.js';
 
 export type VitalRating = 'good' | 'needs-improvement' | 'poor';
 
@@ -111,6 +113,7 @@ export interface LiveAccessibilityResult {
   diagnostics: NormalizedDiagnostic[];
   a11yScore: number;
   liveSeoScore: number;
+  domainIntel?: LiveDomainIntelResult;
 }
 
 interface PlaywrightPageMinimal {
@@ -432,6 +435,9 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
   url: string;
   timeoutMs?: number;
   crawlSitemap?: boolean;
+  runW3cValidator?: boolean;
+  db?: CodePulseDatabase;
+  airGapMode?: boolean;
 }): Promise<LiveAccessibilityResult> {
   const parsedUrl = validateSafeLiveAuditUrl(options.url);
   const timeoutMs = options.timeoutMs ?? 20_000;
@@ -1041,6 +1047,50 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
     rec: 'Fix broken asset requests and console exceptions.'
   });
 
+  const domainIntel = await auditLiveDomainIntel({
+    url: options.url,
+    runW3cValidator: options.runW3cValidator,
+    db: options.db,
+    airGapMode: options.airGapMode
+  }).catch(() => undefined);
+
+  if (domainIntel && !domainIntel.skippedReason) {
+    pushCheck(Boolean(domainIntel.rdap?.expiringSoon), {
+      ruleId: 'CP-DOMAIN-EXPIRY',
+      category: 'reliability',
+      severity: 'high',
+      url: options.url,
+      title: `Domain ${domainIntel.domain} expires in ${domainIntel.rdap?.daysUntilExpiry ?? '<30'} days`,
+      body: `RDAP registration expires on ${domainIntel.rdap?.expiresAt ?? 'soon'} (registrar: ${domainIntel.rdap?.registrar ?? 'unknown'}).`,
+      rec: 'Renew the domain registration immediately and enable registrar auto-renew + transfer lock.'
+    });
+    const missingDnsControls: string[] = [];
+    if (domainIntel.dns && !domainIntel.dns.hasSpf) missingDnsControls.push('SPF TXT');
+    if (domainIntel.dns && !domainIntel.dns.hasDmarc) missingDnsControls.push('DMARC (_dmarc TXT)');
+    if (domainIntel.dns && !domainIntel.dns.hasCaa) missingDnsControls.push('CAA');
+    pushCheck(missingDnsControls.length > 0, {
+      ruleId: 'CP-DNS-SECURITY',
+      category: 'reliability',
+      severity: !domainIntel.dns?.hasDmarc ? 'medium' : 'low',
+      url: options.url,
+      title: `Missing DNS security record(s): ${missingDnsControls.join(', ')}`,
+      body: `Google DoH lookup for ${domainIntel.domain} detected missing ${missingDnsControls.join(', ')} DNS record(s) (IPv6 AAAA: ${domainIntel.dns?.hasIpv6 ? 'present' : 'absent'}).`,
+      rec: 'Publish DMARC (`p=quarantine` or `p=reject`), SPF (`-all`), and CAA records to prevent email spoofing and unauthorized certificate issuance.'
+    });
+    pushCheck(Boolean(domainIntel.w3c?.checked && (domainIntel.w3c?.errorCount ?? 0) > 0), {
+      ruleId: 'CP-W3C-HTML5',
+      category: 'seo',
+      severity: 'medium',
+      url: options.url,
+      title: `W3C Nu HTML5 validator reported ${domainIntel.w3c?.errorCount ?? 0} error(s)`,
+      body: (domainIntel.w3c?.messages ?? [])
+        .slice(0, 3)
+        .map((m) => `L${m.lastLine ?? '?'}: ${m.message}`)
+        .join(' | ') || 'HTML5 validation errors detected.',
+      rec: 'Resolve malformed HTML elements, duplicate IDs, and invalid attributes flagged by W3C Nu.'
+    });
+  }
+
   const a11yPenalty = findings.filter((f) => f.category === 'accessibility').length * 14;
   const seoPenalty = findings.filter((f) => f.category === 'seo').length * 11;
   const geoPenalty = findings.filter((f) => f.category === 'geo').length * 15;
@@ -1144,6 +1194,7 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
     findings,
     diagnostics,
     a11yScore: reachable ? Math.max(0, 100 - a11yPenalty) : 0,
-    liveSeoScore: reachable ? Math.max(0, 100 - seoPenalty) : 0
+    liveSeoScore: reachable ? Math.max(0, 100 - seoPenalty) : 0,
+    domainIntel
   };
 }

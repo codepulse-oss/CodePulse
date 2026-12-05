@@ -278,7 +278,21 @@
       wizTourCard3Desc: 'Ctrl+K Command Palette, Ctrl+L AI Drawer, Ctrl+Shift+Z Zen Focus, Ctrl+Shift+O Open Saved Report.',
       wizResumePill: 'Setup 0/5 · Resume ▸',
       wizResumePillCount: 'Setup {done}/{total} · Resume ▸',
-      btnTestTelemetryConn: 'Test Live Connection'
+      btnTestTelemetryConn: 'Test Live Connection',
+      optSortSeverity: 'Sort: Severity',
+      optSortKevEpss: 'Sort: Actively Exploited First (KEV+EPSS)',
+      optSortBlast: 'Sort: Blast Radius Risk',
+      lblActiveAiProfile: 'Active AI Profile',
+      lblUnsavedChanges: 'Unsaved Changes',
+      btnResetSection: 'Reset Section',
+      phSearchSettings: 'Search settings...',
+      setSecDiffReading: 'UI Scaling, Diff Viewer & Reading Comfort',
+      setSecAiProfiles: 'Named AI Profiles Vault (1-Click Switch)',
+      btnActivateProfile: 'Activate',
+      btnSaveProfile: 'Save Named Profile',
+      btnVacuumDb: 'Optimize DB (VACUUM)',
+      btnPruneJobs: 'Prune Old Jobs (>50)',
+      lblPollinationsAck: 'I understand snippets sent to Pollinations.ai use community public inference (redacted locally first).'
     },
     es: {
       appTitle: 'CodePulse',
@@ -550,7 +564,21 @@
       wizTourCard3Desc: 'Ctrl+K Paleta de Comandos, Ctrl+L Asistente IA, Ctrl+Shift+Z Enfoque Zen, Ctrl+Shift+O Abrir Informe.',
       wizResumePill: 'Config 0/5 · Reanudar ▸',
       wizResumePillCount: 'Config {done}/{total} · Reanudar ▸',
-      btnTestTelemetryConn: 'Probar Conexión en Vivo'
+      btnTestTelemetryConn: 'Probar Conexión en Vivo',
+      optSortSeverity: 'Orden: Severidad',
+      optSortKevEpss: 'Orden: Explotadas Activamente (KEV+EPSS)',
+      optSortBlast: 'Orden: Riesgo Blast Radius',
+      lblActiveAiProfile: 'Perfil IA Activo',
+      lblUnsavedChanges: 'Cambios sin Guardar',
+      btnResetSection: 'Restablecer Sección',
+      phSearchSettings: 'Buscar ajustes...',
+      setSecDiffReading: 'Escala de Interfaz, Visor Diff y Lectura',
+      setSecAiProfiles: 'Bóveda de Perfiles IA (Cambio en 1 Clic)',
+      btnActivateProfile: 'Activar',
+      btnSaveProfile: 'Guardar Perfil',
+      btnVacuumDb: 'Optimizar BD (VACUUM)',
+      btnPruneJobs: 'Limpiar Trabajos Antiguos (>50)',
+      lblPollinationsAck: 'Entiendo que los fragmentos enviados a Pollinations.ai usan inferencia pública comunitaria (censurados localmente).'
     },
     ar: {
       appTitle: 'CodePulse',
@@ -822,7 +850,21 @@
       wizTourCard3Desc: 'Ctrl+K لوحة الأوامر، Ctrl+L المساعد الذكي، Ctrl+Shift+Z وضع التركيز، Ctrl+Shift+O فتح تقرير محفوظ.',
       wizResumePill: 'الإعداد 0/5 · استكمال ◂',
       wizResumePillCount: 'الإعداد {done}/{total} · استكمال ◂',
-      btnTestTelemetryConn: 'اختبار الاتصال المباشر'
+      btnTestTelemetryConn: 'اختبار الاتصال المباشر',
+      optSortSeverity: 'الترتيب: الخطورة',
+      optSortKevEpss: 'الترتيب: المستغلة فعلياً أولاً (KEV+EPSS)',
+      optSortBlast: 'الترتيب: نطاق التأثير',
+      lblActiveAiProfile: 'ملف الذكاء النشط',
+      lblUnsavedChanges: 'تغييرات غير محفوظة',
+      btnResetSection: 'إعادة ضبط القسم',
+      phSearchSettings: 'ابحث في الإعدادات...',
+      setSecDiffReading: 'حجم الواجهة، عارض الفروقات وراحة القراءة',
+      setSecAiProfiles: 'خزنة ملفات الذكاء الاصطناعي (تبديل بنقرة)',
+      btnActivateProfile: 'تفعيل',
+      btnSaveProfile: 'حفظ كملف مسمّى',
+      btnVacuumDb: 'تحسين قاعدة البيانات (VACUUM)',
+      btnPruneJobs: 'تنظيف المهام القديمة (>50)',
+      lblPollinationsAck: 'أفهم أن المقاطع المرسلة إلى Pollinations.ai تستخدم استدلالاً مجتمعياً عاماً (بعد تنقيح الأسرار محلياً).'
     },
     fr: {
       appTitle: 'CodePulse',
@@ -1094,7 +1136,21 @@
       wizTourCard3Desc: 'Ctrl+K Palette de commandes, Ctrl+L Assistant IA, Ctrl+Shift+Z Mode Zen, Ctrl+Shift+O Ouvrir rapport.',
       wizResumePill: 'Config 0/5 · Reprendre ▸',
       wizResumePillCount: 'Config {done}/{total} · Reprendre ▸',
-      btnTestTelemetryConn: 'Tester la connexion'
+      btnTestTelemetryConn: 'Tester la connexion',
+      optSortSeverity: 'Tri : Sévérité',
+      optSortKevEpss: 'Tri : Exploités Actifs (KEV+EPSS)',
+      optSortBlast: 'Tri : Risque Blast Radius',
+      lblActiveAiProfile: 'Profil IA Actif',
+      lblUnsavedChanges: 'Modifications non Enregistrées',
+      btnResetSection: 'Réinitialiser la Section',
+      phSearchSettings: 'Rechercher un paramètre...',
+      setSecDiffReading: 'Échelle UI, Diff & Confort de Lecture',
+      setSecAiProfiles: 'Coffre de Profils IA (1 Clic)',
+      btnActivateProfile: 'Activer',
+      btnSaveProfile: 'Enregistrer le Profil',
+      btnVacuumDb: 'Optimiser la BD (VACUUM)',
+      btnPruneJobs: 'Purger Anciens Jobs (>50)',
+      lblPollinationsAck: 'Je comprends que Pollinations.ai utilise une inférence publique communautaire (expurgée localement au préalable).'
     }
   };
 
