@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { mapSeverityToTier, type AstNodeRecord, type ReviewFinding } from '../types/review.js';
-import { toPosixPath } from '../utils/platform.js';
+import { resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
 
 interface SqlColumnInfo {
   table: string;
@@ -40,12 +40,15 @@ export async function runCrossLayerDriftRadar(
   repoPath: string,
   astNodes: AstNodeRecord[]
 ): Promise<ReviewFinding[]> {
+  const safeRoot = resolveSafeDirectory(repoPath);
   const findings: ReviewFinding[] = [];
   const files = Array.from(new Set(astNodes.map((n) => n.file)));
 
-  const sqlSchemas = await extractSchemas(repoPath, files);
-  const backendRoutes = await extractBackendRoutes(repoPath, astNodes);
-  const frontendFetches = await extractFrontendFetches(repoPath, files);
+  const sqlSchemas = await extractSchemas(safeRoot, files);
+  const backendRoutes = await extractBackendRoutes(safeRoot, astNodes);
+  const frontendFetches = await extractFrontendFetches(safeRoot, files);
+
+  const STANDARD_AUDIT_COLUMNS = new Set(['id', 'created_at', 'updated_at', 'deleted_at']);
 
   // 1. DB Schema <-> Backend Interfaces & Query Payload Drift
   const tsInterfaces = astNodes.filter((n) => n.kind === 'interface');
@@ -55,15 +58,24 @@ export async function runCrossLayerDriftRadar(
       (n) => n.name.toLowerCase() === schema.table.toLowerCase() || n.name.toLowerCase() === singular
     );
     if (iface) {
-      const text = await fs.readFile(path.join(repoPath, iface.file), 'utf8').catch(() => '');
+      let text = '';
+      try {
+        text = await fs.readFile(safeResolveInside(safeRoot, iface.file), 'utf8');
+      } catch {
+        text = '';
+      }
       const block = text.split(/\r?\n/).slice(iface.lineStart - 1, iface.lineEnd).join('\n');
 
       // Detect snake_case vs naming drift (e.g. DB `phone` vs TS `phone_number`)
       for (const col of schema.columns) {
+        if (STANDARD_AUDIT_COLUMNS.has(col.toLowerCase())) continue;
         const camel = col.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
         const hasExact = new RegExp(`\\b(?:${col}|${camel})\\b`).test(block);
-        if (!hasExact) {
-          const similar = new RegExp(`\\b${col}_[a-z0-9_]+\\b|\\b${col.split('_')[0]}[A-Za-z0-9_]*\\b`, 'i').exec(block);
+        if (!hasExact && col.length >= 3) {
+          const head = col.split('_')[0] ?? '';
+          const similar = head.length >= 3
+            ? new RegExp(`\\b${col}_[a-z0-9_]+\\b|\\b${head}_[A-Za-z0-9_]+\\b|\\b${head}[A-Z][A-Za-z0-9_]*\\b`).exec(block)
+            : null;
           if (similar) {
             findings.push({
               id: makeFindingId(`col-drift:${schema.table}:${iface.file}:${col}:${similar[0]}`),
@@ -131,7 +143,7 @@ export async function runCrossLayerDriftRadar(
     );
 
     if (/\/admin\b|\/billing\b|\/refund\b/i.test(route.routePath)) {
-      const hasRoleCheck = /(?:super_admin|isAdmin|requireAdmin|roles?\.includes\(['"]admin|checkPermission|authorize)/i.test(
+      const hasRoleCheck = /(?:super_admin|isAdmin|requireAdmin|requireRole|roles?\.includes\(['"]admin|checkPermission|authorize|preHandler|authMiddleware|verifyAuthToken)/i.test(
         route.handlerWindow
       );
       if (!hasRoleCheck) {

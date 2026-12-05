@@ -11,6 +11,7 @@ import { scanDependenciesWithOsv } from '../sast/osv-scanner.js';
 import { runSastSuite } from '../sast/runner.js';
 import { runCrossLayerDriftRadar } from './cross-layer-radar.js';
 import { runExtendedDetectors } from './extended-detectors.js';
+import { annotateFindingsReachability } from './reachability.js';
 import { scanSeoAndGeo } from './seo-geo-scanner.js';
 import {
   mapSeverityToTier,
@@ -276,7 +277,7 @@ Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low"
     astNodes: nodes
   });
   const memFiltered = await filterFindingsByMemory(repoPath, validatedRaw);
-  const validated = memFiltered.findings;
+  const validated = annotateFindingsReachability(memFiltered.findings, nodes, db.getAstEdgesForRepo(repoId));
 
   if (isGit) {
     const sha = await git.getHeadSha();

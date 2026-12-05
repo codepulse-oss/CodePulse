@@ -5,7 +5,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
-import { runCommand } from '@codepulse/core';
+import { runCommand } from '@codepulse-oss/core';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '../..');
@@ -31,7 +31,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v1.3.0'));
+    assert.ok(res.stdout.includes('v2.0.0'));
   }
 });
 
@@ -100,7 +100,7 @@ test('DesktopUpdaterManager state machine transitions cleanly and handles offlin
       html_url: 'https://github.com/ymorningstar/CodePulse/releases/tag/v9.9.9'
     })
   });
-  const macMgr = new DesktopUpdaterManager('1.3.0', null, true, 'darwin', macMockFetch);
+  const macMgr = new DesktopUpdaterManager('2.0.0', null, true, 'darwin', macMockFetch);
   const macCheck = await macMgr.checkForUpdates();
   assert.equal(macCheck.status, 'available');
   assert.equal(macCheck.manualDownloadOnly, true);

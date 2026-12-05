@@ -3,10 +3,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
+import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import {
   ByokAiClient,
+  COMPLIANCE_PACKS,
   CodePulseDatabase,
   GitAdapter,
   TreeSitterGraphIndexer,
@@ -15,20 +17,24 @@ import {
   estimateScanPreFlight,
   generateProjectDocs,
   generateSmartContextPack,
+  generateUnitTestsForTarget,
   loadCodePulseRepoConfig,
   loadFeedbackMemory,
   maskSecrets,
   persistEnvVariables,
   removeIgnoredPattern,
+  renderExecutiveAuditHtml,
   renderReviewMarkdown,
   resolveAiConfigFromEnv,
   revalidateFindings,
   runControlledAutoFix,
+  runCrossLayerDriftRadar,
   saveMarkdownReport,
   type AiProviderKind,
+  type CompliancePackId,
   type ReviewMode,
   type ReviewTarget
-} from '@codepulse/core';
+} from '@codepulse-oss/core';
 import type { Octokit } from '@octokit/rest';
 import {
   GitHubRepoPoller,
@@ -37,26 +43,30 @@ import {
   buildGitHubAppManifest,
   createOctokitClient,
   createWebhookRouter,
+  detectStackedPrChains,
   ensureManagedRepoClone,
   exchangeGitHubAppManifestCode,
+  listAccessibleBitbucketRepos,
   listAccessibleGitHubRepos,
+  listAccessibleGitLabProjects,
   listOpenPullRequests,
   persistGitHubAppCredentialsToEnv,
   pollGitHubDeviceFlow,
   publishPrReview,
+  pushGuardedCommitFixToPrBranch,
   renderGitHubManifestRedirectHtml,
   resolveGitHubAuth,
   startGitHubDeviceFlow,
   verifyGitHubWebhookSignature,
   type PrEventTrigger
-} from '@codepulse/github';
+} from '@codepulse-oss/github';
 import {
   JobQueueManager,
   detectInstalledPlatforms,
   handleMcpHttpRequest,
   installAgentBridges,
   type AgentPlatform
-} from '@codepulse/mcp';
+} from '@codepulse-oss/mcp';
 
 function verifyAuthToken(provided: string | undefined, expected: string): boolean {
   if (!provided) return false;
@@ -94,6 +104,7 @@ export interface DesktopBridge {
   pickLocalFolder?: () => Promise<string | null>;
   getDesktopPrefs?: () => Promise<DesktopPreferences>;
   setDesktopPrefs?: (patch: Partial<DesktopPreferences>) => Promise<DesktopPreferences>;
+  exportPdf?: (html: string, suggestedFilename: string) => Promise<{ saved: boolean; path?: string }>;
 }
 
 export interface SecretVaultAdapter {
@@ -162,7 +173,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
 
   const db = new CodePulseDatabase(dbPath);
-  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '1.3.0');
+  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '2.0.0');
   const app = Fastify({ logger: false });
 
   let activePoller: GitHubRepoPoller | null = null;
@@ -286,9 +297,34 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const shouldPublishGithub = outputRule ? outputRule.postGithubComments : true;
     const cmd = trigger.command?.command;
 
-    // Handle natural-language PR question, /explain, /describe, or /add_docs directly
-    if (cmd === 'question' || cmd === 'explain' || cmd === 'describe' || cmd === 'add_docs') {
+    // Handle natural-language PR question, /explain, /describe, /add_docs, or /test
+    if (cmd === 'question' || cmd === 'explain' || cmd === 'describe' || cmd === 'add_docs' || cmd === 'test') {
       if (ghClient && shouldPublishGithub) {
+        if (cmd === 'test') {
+          const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+          const latestJob = db.listJobs(10).find((j) => j.repoId === repo.id && j.resultJson?.findings.length);
+          const targetFinding = latestJob?.resultJson?.findings[0];
+          const targetFile =
+            trigger.command?.args?.trim() ||
+            targetFinding?.file ||
+            db.getAstNodesForRepo(repo.id).find((n) => n.kind === 'function')?.file;
+          if (targetFile) {
+            const gen = await generateUnitTestsForTarget({
+              repoPath,
+              targetFile,
+              finding: targetFinding,
+              astNodes: db.getAstNodesForRepo(repo.id),
+              aiClient
+            });
+            await ghClient.octokit.issues.createComment({
+              owner: trigger.owner,
+              repo: trigger.repo,
+              issue_number: trigger.prNumber,
+              body: `### CodePulse Generated Unit Test (\`${gen.suggestedTestPath}\` · ${gen.framework})\n\n\`\`\`\n${gen.testCode.slice(0, 6000)}\n\`\`\``
+            });
+          }
+          return;
+        }
         if (cmd === 'add_docs') {
           const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
           const docs = await generateProjectDocs({
@@ -329,13 +365,15 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const mode: ReviewMode =
       cmd === 'comprehensive'
         ? 'comprehensive'
-        : cmd === 'adversarial'
-          ? 'adversarial'
-          : cmd === 'security'
-            ? 'security'
-            : cmd === 'fast' as unknown as string
-              ? 'fast'
-              : 'debate';
+        : cmd === 'ultrareview'
+          ? 'ultrareview'
+          : cmd === 'adversarial'
+            ? 'adversarial'
+            : cmd === 'security'
+              ? 'security'
+              : cmd === 'fast' as unknown as string
+                ? 'fast'
+                : 'debate';
 
     const usesManagedPrRefs = repoPath.startsWith(path.resolve(reposCacheRoot));
     const job = queue.enqueueScan({
@@ -451,6 +489,12 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
   });
 
+  await app.register(fastifyRateLimit, {
+    global: true,
+    max: 1000,
+    timeWindow: '1 minute'
+  });
+
   await app.register(fastifyWebsocket);
 
   try {
@@ -517,7 +561,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '1.3.0',
+      version: options.appVersion ?? '2.0.0',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -767,6 +811,47 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     return { estimate };
   });
 
+  app.get('/api/jobs/:id/print', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const job = db.getJob(id);
+    if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
+    const repo = db.getRepo(job.repoId);
+    const compliancePacks = db.getSetting<CompliancePackId[]>('audit.compliancePacks', []) ?? [];
+    const html = renderExecutiveAuditHtml(job.resultJson, {
+      repoName: repo?.name ?? 'repo',
+      branch: job.headRef ?? 'HEAD',
+      prNumber: job.prNumber ?? undefined,
+      mode: job.mode,
+      target: job.target,
+      createdAt: job.completedAt ?? job.createdAt,
+      compliancePacks
+    });
+    return reply.type('text/html; charset=utf-8').send(html);
+  });
+
+  app.post('/api/jobs/:id/export-pdf', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const job = db.getJob(id);
+    if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
+    const repo = db.getRepo(job.repoId);
+    const compliancePacks = db.getSetting<CompliancePackId[]>('audit.compliancePacks', []) ?? [];
+    const html = renderExecutiveAuditHtml(job.resultJson, {
+      repoName: repo?.name ?? 'repo',
+      branch: job.headRef ?? 'HEAD',
+      prNumber: job.prNumber ?? undefined,
+      mode: job.mode,
+      target: job.target,
+      createdAt: job.completedAt ?? job.createdAt,
+      compliancePacks
+    });
+    const safeName = `${(repo?.name ?? 'codepulse').replace(/[^A-Za-z0-9._-]+/g, '-')}-${job.mode}-${new Date().toISOString().slice(0, 10)}.pdf`;
+    if (options.desktopBridge?.exportPdf) {
+      const pdfRes = await options.desktopBridge.exportPdf(html, safeName);
+      return { ...pdfRes, printUrl: `/api/jobs/${encodeURIComponent(id)}/print` };
+    }
+    return { saved: false, fallbackPrint: true, printUrl: `/api/jobs/${encodeURIComponent(id)}/print` };
+  });
+
   app.get('/api/jobs/:id/markdown', async (request, reply) => {
     const { id } = request.params as { id: string };
     const job = db.getJob(id);
@@ -873,6 +958,114 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
   });
 
+  app.post('/api/findings/:id/commit-fix', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as { headRef?: string; optInPush?: boolean; commitMessage?: string };
+    const finding = db.getFinding(id);
+    if (!finding) return reply.code(404).send({ error: 'Finding not found' });
+    const repo = db.getRepo(finding.repoId);
+    if (!repo?.localPath) return reply.code(400).send({ error: 'Repo has no localPath' });
+    const job = db.getJob(finding.jobId);
+    const headRef = body.headRef || job?.headRef || '';
+    const res = await pushGuardedCommitFixToPrBranch({
+      repoPath: repo.localPath,
+      headRef,
+      defaultBranch: repo.defaultBranch,
+      findingId: id,
+      commitMessage: body.commitMessage,
+      optInPush: Boolean(body.optInPush)
+    });
+    return res.allowed ? res : reply.code(400).send(res);
+  });
+
+  // --- Linked Multi-Repo Workspace Groups ---
+  app.get('/api/repos/groups', async () => {
+    return { groups: db.listRepoGroups() };
+  });
+
+  app.post('/api/repos/groups', async (request, reply) => {
+    const body = (request.body ?? {}) as { id?: string; name?: string; description?: string; repoIds?: string[] };
+    if (!body.name?.trim()) return reply.code(400).send({ error: 'Group name is required' });
+    const group = db.upsertRepoGroup({
+      id: body.id,
+      name: body.name.trim(),
+      description: body.description?.trim(),
+      repoIds: Array.isArray(body.repoIds) ? body.repoIds : []
+    });
+    return { group };
+  });
+
+  app.delete('/api/repos/groups/:id', async (request) => {
+    const { id } = request.params as { id: string };
+    return { deleted: db.deleteRepoGroup(id) };
+  });
+
+  app.post('/api/repos/groups/:id/radar', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const group = db.listRepoGroups().find((g) => g.id === id);
+    if (!group) return reply.code(404).send({ error: 'Repo group not found' });
+    const memberRepos = group.repoIds
+      .map((rid) => db.getRepo(rid))
+      .filter((r): r is NonNullable<typeof r> => Boolean(r?.localPath));
+    const combinedNodes = memberRepos.flatMap((r) => db.getAstNodesForRepo(r.id));
+    const radarFindings = [];
+    for (const r of memberRepos) {
+      const f = await runCrossLayerDriftRadar(r.localPath!, combinedNodes).catch(() => []);
+      radarFindings.push(...f);
+    }
+    return { groupId: id, memberCount: memberRepos.length, findings: radarFindings };
+  });
+
+  // --- GitLab, Bitbucket & Stacked PR Providers ---
+  app.get('/api/providers/gitlab/repos', async (_request, reply) => {
+    const token = process.env.GITLAB_TOKEN;
+    if (!token) return reply.code(400).send({ error: 'GITLAB_TOKEN not configured' });
+    try {
+      const repos = await listAccessibleGitLabProjects({
+        baseUrl: process.env.GITLAB_BASE_URL || db.getSetting<string>('gitHosting.gitlabBaseUrl') || undefined,
+        token,
+        fetchImpl: options.fetchImpl
+      });
+      return { repos };
+    } catch (err) {
+      return reply.code(502).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/providers/bitbucket/repos', async (_request, reply) => {
+    const token = process.env.BITBUCKET_TOKEN;
+    if (!token) return reply.code(400).send({ error: 'BITBUCKET_TOKEN not configured' });
+    try {
+      const repos = await listAccessibleBitbucketRepos({
+        token,
+        username: process.env.BITBUCKET_USERNAME || undefined,
+        fetchImpl: options.fetchImpl
+      });
+      return { repos };
+    } catch (err) {
+      return reply.code(502).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/github/stacked-prs', async (request, reply) => {
+    const q = request.query as { owner?: string; repo?: string; repoId?: string };
+    let owner = q.owner;
+    let repoName = q.repo;
+    if ((!owner || !repoName) && q.repoId) {
+      const r = db.getRepo(q.repoId);
+      owner = r?.githubOwner ?? undefined;
+      repoName = r?.githubRepo ?? undefined;
+    }
+    if (!owner || !repoName) return reply.code(400).send({ error: 'owner/repo or repoId required' });
+    const gh = await resolveRepoOctokit();
+    if (!gh) return reply.code(400).send({ error: 'GitHub credentials not configured' });
+    const pulls = await listOpenPullRequests(gh.octokit, owner, repoName);
+    const stacked = detectStackedPrChains(
+      pulls.map((p) => ({ number: p.number, title: p.title, headRef: p.headRef, baseRef: p.baseRef }))
+    );
+    return { pulls: stacked };
+  });
+
   app.post('/api/revalidate', async (request, reply) => {
     const body = (request.body ?? {}) as {
       repoId: string;
@@ -909,6 +1102,33 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       aiClient
     });
     return docs;
+  });
+
+  app.post('/api/testing/generate', async (request, reply) => {
+    const body = (request.body ?? {}) as {
+      repoId: string;
+      targetFile: string;
+      findingId?: string;
+      writeToDisk?: boolean;
+    };
+    const repo = db.getRepo(body.repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    if (!body.targetFile) return reply.code(400).send({ error: 'targetFile is required' });
+    const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+    const findingRecord = body.findingId ? db.getFinding(body.findingId) : null;
+    const latestJob = db.listJobs(20).find((j) => j.repoId === repo.id && j.status === 'completed');
+    const fullFinding = findingRecord
+      ? latestJob?.resultJson?.findings.find((f) => f.id === findingRecord.id)
+      : undefined;
+    const res = await generateUnitTestsForTarget({
+      repoPath: repo.localPath,
+      targetFile: body.targetFile,
+      finding: fullFinding,
+      astNodes: db.getAstNodesForRepo(repo.id),
+      aiClient,
+      writeToDisk: Boolean(body.writeToDisk)
+    });
+    return res;
   });
 
   // --- Dismiss / Feedback Memory, Pulse Score & Smart Context Pack ---
@@ -1056,7 +1276,19 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   }
 
   const SUPPORTED_LOCALES = new Set(['en', 'es', 'ar', 'fr']);
-  const SUPPORTED_THEMES = new Set(['obsidian', 'slate', 'light']);
+  const SUPPORTED_THEMES = new Set([
+    'obsidian',
+    'slate',
+    'nord',
+    'tokyo',
+    'emerald',
+    'rose',
+    'dracula',
+    'amber',
+    'light',
+    'paper'
+  ]);
+  const SUPPORTED_PACKS = new Set<CompliancePackId>(['owasp-asvs', 'pci-dss', 'hipaa', 'nca-ecc-gdpr']);
 
   app.get('/api/settings', async () => {
     const cfg = resolveAiConfigFromEnv({
@@ -1083,6 +1315,12 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       maskedKey: maskSecretTail(cfg.apiKey),
       hasGithubToken: Boolean(ghToken && ghToken.length > 0),
       maskedGithubToken: maskSecretTail(ghToken),
+      hasGitlabToken: Boolean(process.env.GITLAB_TOKEN),
+      gitlabBaseUrl: process.env.GITLAB_BASE_URL || db.getSetting<string>('gitHosting.gitlabBaseUrl') || 'https://gitlab.com',
+      hasBitbucketToken: Boolean(process.env.BITBUCKET_TOKEN),
+      compliancePacks: db.getSetting<CompliancePackId[]>('audit.compliancePacks', []) ?? [],
+      availableCompliancePacks: COMPLIANCE_PACKS,
+      starPromptDismissed: db.getSetting<boolean>('ui.starPromptDismissed', false) === true,
       pollSeconds: pollIntervalSeconds,
       pollerActive: Boolean(activePoller),
       autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', false) === true,
@@ -1120,6 +1358,9 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       tokenBudgetWarnUsd?: number;
       telemetryOptIn?: boolean;
       consentCompleted?: boolean;
+      compliancePacks?: string[];
+      starPromptDismissed?: boolean;
+      gitlabBaseUrl?: string;
       closeAction?: 'tray' | 'quit';
       openAtLogin?: boolean;
       checkUpdatesOnStartup?: boolean;
@@ -1128,6 +1369,16 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     if (body.provider) db.setSetting('ai.provider', body.provider);
     if (body.model) db.setSetting('ai.model', body.model);
     if (body.baseUrl !== undefined) db.setSetting('ai.baseUrl', body.baseUrl);
+    if (body.gitlabBaseUrl !== undefined) db.setSetting('gitHosting.gitlabBaseUrl', body.gitlabBaseUrl);
+    if (Array.isArray(body.compliancePacks)) {
+      const cleanPacks = body.compliancePacks.filter((p): p is CompliancePackId =>
+        SUPPORTED_PACKS.has(p as CompliancePackId)
+      );
+      db.setSetting('audit.compliancePacks', cleanPacks);
+    }
+    if (body.starPromptDismissed !== undefined) {
+      db.setSetting('ui.starPromptDismissed', Boolean(body.starPromptDismissed));
+    }
     if (body.language && SUPPORTED_LOCALES.has(body.language)) {
       db.setSetting('ui.language', body.language);
     }
@@ -1189,7 +1440,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.get('/api/telemetry/preview', async () => {
-    const ver = options.appVersion ?? '1.3.0';
+    const ver = options.appVersion ?? '2.0.0';
     return {
       stats: queue.telemetry.getLocalStats(),
       samplePayload: queue.telemetry.buildSanitizedPayload({
@@ -1200,7 +1451,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.post('/api/telemetry/flush', async () => {
-    const ver = options.appVersion ?? '1.3.0';
+    const ver = options.appVersion ?? '2.0.0';
     return queue.telemetry.recordAndFlush({
       eventType: 'app_heartbeat',
       appVersion: ver
@@ -1235,11 +1486,16 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       baseUrl?: string;
       apiKey?: string;
       githubToken?: string;
+      gitlabToken?: string;
+      gitlabBaseUrl?: string;
+      bitbucketToken?: string;
+      bitbucketUsername?: string;
     };
 
     if (body.provider) db.setSetting('ai.provider', body.provider);
     if (body.model) db.setSetting('ai.model', body.model);
     if (body.baseUrl !== undefined) db.setSetting('ai.baseUrl', body.baseUrl);
+    if (body.gitlabBaseUrl !== undefined) db.setSetting('gitHosting.gitlabBaseUrl', body.gitlabBaseUrl);
 
     const activeProvider =
       body.provider ?? db.getSetting<AiProviderKind>('ai.provider') ?? (process.env.CODEPULSE_AI_PROVIDER as AiProviderKind) ?? 'gemini';
@@ -1265,6 +1521,18 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
 
     if (body.githubToken && body.githubToken.trim()) {
       envUpdates.GITHUB_TOKEN = body.githubToken.trim();
+    }
+    if (body.gitlabToken && body.gitlabToken.trim()) {
+      envUpdates.GITLAB_TOKEN = body.gitlabToken.trim();
+    }
+    if (body.gitlabBaseUrl && body.gitlabBaseUrl.trim()) {
+      envUpdates.GITLAB_BASE_URL = body.gitlabBaseUrl.trim();
+    }
+    if (body.bitbucketToken && body.bitbucketToken.trim()) {
+      envUpdates.BITBUCKET_TOKEN = body.bitbucketToken.trim();
+    }
+    if (body.bitbucketUsername && body.bitbucketUsername.trim()) {
+      envUpdates.BITBUCKET_USERNAME = body.bitbucketUsername.trim();
     }
 
     if (Object.keys(envUpdates).length > 0) {
@@ -1434,7 +1702,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '1.3.0';
+  const currentVersion = options.appVersion ?? '2.0.0';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {
@@ -1576,7 +1844,10 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       };
     }
 
-    if (/(?:scan\s*main|افحص.*main|برانش\s*main|audit\s*main)/i.test(msg) && repo?.localPath) {
+    if (
+      (/(?:scan|audit|برانش)\s+main/i.test(msg) || (msg.includes('افحص') && /\bmain\b/i.test(msg))) &&
+      repo?.localPath
+    ) {
       const job = queue.enqueueScan({
         repoId: repo.id,
         repoPath: repo.localPath,
@@ -1594,7 +1865,10 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       };
     }
 
-    if (/(?:revalidate|حلت|تم حل|تحقق.*تعديلات|verify fix)/i.test(msg) && repo?.localPath) {
+    if (
+      (/(?:revalidate|verify fix|حلت|تم حل)/i.test(msg) || (msg.includes('تحقق') && msg.includes('تعديلات'))) &&
+      repo?.localPath
+    ) {
       const lastJob = db.listJobs(10).find((j) => j.repoId === repo.id && j.status === 'completed');
       const res = await revalidateFindings(db, {
         repoId: repo.id,

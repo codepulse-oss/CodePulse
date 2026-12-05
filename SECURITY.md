@@ -3,7 +3,12 @@
 ## Supported Versions
 | Version | Supported |
 | --- | --- |
-| `1.x` | Yes |
+| `2.x` | Yes |
+| `1.x` | Security fixes only |
+
+## Dependency Audit Status
+- **Production runtime (`npm audit --omit=dev`):** **0 vulnerabilities** (`critical: 0`, `high: 0`, `moderate: 0`).
+- **Build-only Electron packaging (`apps/desktop` devDependencies):** `electron-builder@26.x` pulls `app-builder-lib` -> `tar@7.5.24` / `glob` / `minimatch` strictly as **dev-only installer packagers** in CI (never shipped in user-facing runtime scanning or archive parsing). Replacing `tar@7.x` cleanly awaits upstream `electron-builder` / `app-builder-lib` v27+.
 
 ## Secret-Handling & Safety Guarantees
 CodePulse is designed with strict local-first security guarantees:

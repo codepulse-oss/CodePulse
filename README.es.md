@@ -1,9 +1,11 @@
 <div align="center">
 
-<h1>CodePulse</h1>
+<img src="./docs/logo.svg" width="96" alt="CodePulse Logo" />
 
-<p><strong>Inteligencia de Código, Seguridad y Visibilidad IA</strong></p>
-<p>Grafo AST Local · Seguridad y Fiabilidad Multicapa · Auditoría Integral · SEO y GEO IA · Verificación en Bucle Cerrado</p>
+<h1>CodePulse <code>v2.0.0</code></h1>
+
+<p><strong>Cabina de Inteligencia de Código, Seguridad, Alcance de Explotación y Verificación Cerrada por IA</strong></p>
+<p>Grafo AST Tree-sitter Local · Rutas de Alcance de Explotación · Cobertura de Parche y Generación de Tests · Ultrareview Agéntico Multi-Turno · Packs de Cumplimiento y Exportación PDF · GitHub, GitLab y Bitbucket</p>
 
 <p>
   <a href="./README.md">English</a> ·
@@ -14,18 +16,29 @@
 
 <p>
   <a href="https://github.com/ymorningstar/CodePulse/actions/workflows/ci.yml"><img src="https://github.com/ymorningstar/CodePulse/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/github/v/release/ymorningstar/CodePulse?display_name=tag" alt="Último Lanzamiento" /></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="Licencia: AGPL-3.0" /></a>
-  <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/SDK%20%26%20Skills-MIT-emerald.svg" alt="SDK y Skills: MIT" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/actions/workflows/codeql.yml"><img src="https://github.com/ymorningstar/CodePulse/actions/workflows/codeql.yml/badge.svg" alt="CodeQL" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/github/v/release/ymorningstar/CodePulse?display_name=tag" alt="Última Versión" /></a>
+  <a href="https://www.npmjs.com/package/@codepulse-oss/cli"><img src="https://img.shields.io/npm/v/@codepulse-oss/cli?label=%40codepulse-oss%2Fcli" alt="npm @codepulse-oss/cli" /></a>
+</p>
+<p>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/Licencia-AGPL--3.0-blue.svg" alt="Licencia AGPL-3.0" /></a>
+  <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/SDK%20y%20Skills-MIT-emerald.svg" alt="SDK y Skills MIT" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/pkgs/container/codepulse"><img src="https://img.shields.io/badge/Docker-ghcr.io%2Fymorningstar%2Fcodepulse-2496ED?logo=docker&logoColor=white" alt="Imagen Docker" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code-Companion%202.0-007ACC?logo=visualstudiocode&logoColor=white" alt="Extensión VS Code" /></a>
 </p>
 
 <p>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><strong>Descargar App de Escritorio</strong></a> ·
-  <a href="https://github.com/ymorningstar/CodePulse/wiki"><strong>Wiki de Documentación</strong></a> ·
+  <a href="https://github.com/ymorningstar/CodePulse/wiki"><strong>Wiki Oficial</strong></a> ·
   <a href="https://github.com/apps/codepulsebot"><strong>GitHub App</strong></a> ·
-  <a href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md"><strong>Política de Privacidad</strong></a> ·
-  <a href="https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md"><strong>Términos de Uso</strong></a>
+  <a href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md"><strong>Privacidad</strong></a> ·
+  <a href="https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md"><strong>Términos</strong></a> ·
+  <a href="https://github.com/ymorningstar/CodePulse"><strong>Estrella en GitHub ⭐</strong></a>
 </p>
+
+<br />
+
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="Vista General de CodePulse v2.0" />
 
 </div>
 
@@ -33,57 +46,110 @@
 
 ## ¿Por qué CodePulse?
 
-CodePulse combina **Grafos de Dependencia AST (Tree-sitter WASM)**, **Análisis SAST + 7 Familias de Detectores Extendidos**, **Escaneo CVE OSV**, **Radar de Contrato Multicapa (DB ↔ API ↔ UI)**, **Auditoría SEO y Visibilidad GEO IA** y **Debate Adversarial BYOK de Dos Personas** en una aplicación de escritorio nativa, CLI, servidor Docker e integración GitHub.
+La mayoría de herramientas envían diffs de texto sin contexto a servidores SaaS externos, ignorando llamadores del AST, rutas reales de explotación, cobertura de pruebas, esquemas SQL, accesibilidad, políticas de contenedores y visibilidad en buscadores IA. **CodePulse** unifica **análisis estático determinista**, **grafos AST Tree-sitter WASM**, **rutas de alcance (taint)**, **cobertura de parche y generación automática de tests**, **radar de contratos entre capas y repositorios**, y **Ultrareview Agéntico + Debate Adversarial BYOK**.
 
-- **Ejecución Local y Privada:** Tu código fuente y claves cifradas localmente (`safeStorage`) nunca salen hacia servidores de CodePulse.
-- **Un Solo Proveedor BYOK:** Google Gemini, OpenAI, Anthropic Claude, OpenRouter, Ollama local o endpoints compatibles con OpenAI.
-- **95% Ahorro de Tokens y 100% Precisión en Benchmark:** `258` tokens frente a `4,892` en [AACR-Bench](benchmarks/run-eval.ts).
-- **Poller de GitHub Bajo Control:** `autoScanOpenPrsOnPoll` viene **desactivado por defecto**; detecta actualizaciones en PRs y espera tu confirmación **Review Now** para evitar consumo inesperado de tu clave API.
-
----
-
-## Modos de Auditoría y Cobertura Completa
-
-| Modo | Propósito | Tokens AI | Motores Ejecutados |
-| --- | --- | --- | --- |
-| **`comprehensive`** *(Insignia)* | **Auditoría Integral** completa | Adaptativo | AST + SAST + 7 Familias Extendidas + OSV CVE + Radar Multicapa + SEO y GEO + Debate Adversarial |
-| **`debate`** *(PR por defecto)* | Máxima precisión con defensa contra falsos positivos | Medio | AST + SAST + Detectores Extendidos + Debate (`Finder` vs `Skeptic`) + Validador de Coordenadas |
-| **`adversarial`** | Pruebas de estrés de seguridad y concurrencia | Medio–Alto | Auditoría hostil de exploits, condiciones de carrera TOCTOU y precisión financiera |
-| **`security`** | Seguridad OWASP, secretos y CVEs | Bajo–Medio | SAST + Semgrep/Gitleaks (opcional) + OSV + Config/CI + Radar |
-| **`seo-geo`** | Auditoría SEO técnico y visibilidad GEO IA | 0–Bajo | Checks `CP-SEO-*` y `CP-GEO-*` (`llms.txt`, JSON-LD, rastreadores IA) |
-| **`deep`** | Revisión arquitectónica multipasada | Alto | Análisis por paquetes AST + Radar Multicapa + OSV |
-| **`fast`** | Puerta rápida sin consumo de tokens | **0** | Tree-sitter AST + SAST determinista |
-| **`docs`** | Generador vivo de documentación AST | Bajo | `ARCHITECTURE.md`, `API_CATALOG.md`, `DATABASE_ERD.md`, `RBAC_MATRIX.md` + Mermaid |
-
-### Categorías de Detectores (`v1.3.0`)
-- **Seguridad y Autenticación:** Claves expuestas, SQLi, PostgREST `.or()`, XSS/RCE, autenticación abierta (`jwt.decode`), inyección de comandos.
-- **Finanzas y Concurrencia:** Aritmética flotante en moneda (`parseFloat`), estado mutable no atómico, operadores `!` sobre JSON/requests.
-- **Dependencias CVE (`osv.dev`):** Análisis en `package.json`, `requirements.txt`, `Cargo.toml` y `go.mod`.
-- **Radar Multicapa:** Desfase entre tablas SQL/Prisma y tipos TypeScript, rutas `/admin`/`/billing` sin guardias, llamadas API rotas entre frontend y backend.
-- **Rendimiento y N+1:** `await` dentro de `.map()`/bucles, `SELECT *` sin `WHERE`/`LIMIT`, `useEffect` sin limpieza, `fetch()` en servidor sin `AbortSignal`.
-- **Fiabilidad:** Bloques `catch {}` vacíos, guardias permisivas `|| true`, comparaciones de secretos con `===` en lugar de `timingSafeEqual`.
-- **Accesibilidad (`a11y`):** `<img>` sin `alt`, `<div>`/`<span>` clicables sin teclado/rol, `<input>` sin etiqueta, `<html>` sin `lang`.
-- **Entorno, Docker y CI:** Variables `NEXT_PUBLIC_*`/`VITE_*` con nombres secretos, CORS `*` con credenciales, Dockerfiles con `root` o `:latest`, `curl | bash`, workflows con `write-all` o interpolación insegura.
-- **Código Muerto e i18n/RTL:** Imports relativos rotos, `debugger;`, código inalcanzable tras `return`, propiedades CSS direccionales en hojas RTL y claves de idioma faltantes.
+- **100% Local-First y Sin Dependencia SaaS:** Se ejecuta en Windows, macOS (`arm64` / `x64`), Linux (`.deb`, `.rpm`, `.AppImage`, `.tar.gz`) o Docker con bóveda cifrada por el sistema operativo (`safeStorage`).
+- **BYOK con Una Sola Clave:** Compatible con **Google Gemini**, **OpenAI**, **Anthropic Claude**, **OpenRouter**, **Ollama** (local) o cualquier API compatible con OpenAI.
+- **94% de Ahorro en Tokens y 100% F1:** El corte AST reduce los tokens de `8,896` a `556` logrando **100.0% de precisión**, **100.0% de exhaustividad** (`1.00` F1) en **`866 ms`** ([AACR-Bench](benchmarks/run-eval.ts)).
 
 ---
 
-## Instalación (`v1.3.0`)
+## Comparativa Competitiva
 
-Descarga los instaladores desde [**GitHub Releases (`v1.3.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v1.3.0):
+| Capacidad | **CodePulse `v2.0.0`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| **100% Local + Bóveda Cifrada del SO** | **Sí** | No (SaaS) | No (SaaS) | Servidor propio | CLI / SaaS |
+| **BYOK (Gemini / OpenAI / Claude / Ollama)** | **Sí** | Solo Enterprise | No | No | SaaS IA |
+| **Radio de Impacto AST + Alcance de Explotación** | **Sí** | Grafo | Stack graph | Limitado | Pro |
+| **Ultrareview Agéntico Multi-Turno + Debate Dual** | **Sí** | Flujo único | Flujo único | No | No |
+| **Cobertura de Parche + Generador de Tests Unitarios** | **Sí** | De pago | No | Solo cobertura | No |
+| **Radar Multicapa + Grupos Multi-Repositorio** | **Sí** | No | No | No | No |
+| **Packs de Cumplimiento + Exportación PDF Ejecutiva** | **Sí** | Parcial | No | Enterprise | Pro |
+| **Auditoría SEO Técnico + Visibilidad GEO IA** | **Sí** | No | No | No | No |
+| **Servidor MCP Cerrado (11 Herramientas)** | **Sí** | Beta CLI | No | Beta | Beta |
 
-- **Windows (`x64`):** `CodePulse-Setup-1.3.0-x64.exe` (incluye diálogo en el desinstalador para conservar o eliminar datos en `%APPDATA%\CodePulse`), `CodePulse-Portable-1.3.0-x64.exe`, **Scoop** (`scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json`) y **WinGet** (`winget install CodePulse.CodePulse`).
-- **macOS (`arm64` Apple Silicon y `x64` Intel):** `CodePulse-1.3.0-arm64.dmg` / `.zip` y `CodePulse-1.3.0-x64.dmg` / `.zip` (consulta la [guía macOS en la Wiki](https://github.com/ymorningstar/CodePulse/wiki/Installation-and-Setup#macos-troubleshooting) para el primer inicio).
-- **Linux (`x64`):** `CodePulse-1.3.0-amd64.deb`, `CodePulse-1.3.0-x86_64.rpm`, `CodePulse-1.3.0-x86_64.AppImage` y `CodePulse-1.3.0-x64.tar.gz`.
+---
 
-```bash
-npx codepulse install     # Conecta Antigravity, Cursor, Claude Code, Codex, Windsurf, OpenCode
-npx codepulse ui          # Abre el panel local en http://127.0.0.1:4310
-docker compose up -d      # Servidor Docker con endpoint MCP HTTP (/mcp)
+## Arquitectura (`v2.0.0`)
+
+```mermaid
+flowchart LR
+  subgraph Entry["Interfaces de Desarrollo"]
+    UI["Cabina Desktop / Web (10 Temas · EN/ES/AR/FR)"]
+    IDE["Extensión VS Code y Cursor"]
+    CLI["npx @codepulse-oss/cli / GitHub Action"]
+    MCP["MCP Cerrado (11 Herramientas · stdio y /mcp)"]
+  end
+
+  subgraph Core["Motor @codepulse-oss/core"]
+    AST["Grafo AST Tree-sitter y Alcance de Explotación"]
+    COV["Cobertura de Parche (LCOV/Istanbul/Cobertura/Go) y Tests"]
+    SAST["15+ Familias SAST, OSV CVE, Radar, SEO/GEO y Cumplimiento"]
+    ULTRA["Ultrareview Agéntico (5 Turnos) y Debate Adversarial"]
+  end
+
+  subgraph Actions["Verificación y Plataformas Git"]
+    FIX["Auto-Fix en Worktree + Revalidación"]
+    HOSTS["GitHub · GitLab · Bitbucket · Stacked PRs · /commit-fix"]
+    PDF["Informe PDF Ejecutivo y Markdown"]
+  end
+
+  UI --> Core
+  IDE --> Core
+  CLI --> Core
+  MCP --> Core
+  Core --> FIX
+  Core --> HOSTS
+  Core --> PDF
 ```
 
 ---
 
-## Privacidad, Términos y Licencias
-- [**Política de Privacidad (`PRIVACY.md`)**](https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md) · [**Términos de Uso (`TERMS.md`)**](https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md) · [**Configuración de Telemetría Opcional**](./docs/TELEMETRY_SETUP.md)
-- Núcleo bajo [`AGPL-3.0-only`](./LICENSE); `@codepulse/mcp-client-sdk`, `action.yml` y plantillas de skills bajo [`MIT`](./templates/LICENSE).
+## Los 9 Modos de Análisis y Cobertura Completa
+
+- **`comprehensive`** *(Insignia)*: **Auditoría Integral Completa** — AST + Alcance + Cobertura de Parche + SAST + Suite Extendida + OSV CVEs + Radar Multicapa + Packs de Cumplimiento + SEO & GEO (`seoScore` / `geoScore`) + Ultrareview Agéntico + Debate.
+- **`ultrareview`**: Agente autónomo de hasta 5 turnos de solo lectura (`read_file_lines`, `get_symbol_definition`, `find_callers`, `inspect_db_schema`) antes de emitir hallazgos verificados.
+- **`debate`**, **`adversarial`**, **`security`**, **`seo-geo`**, **`deep`**, **`main_full`**, **`fast`** (`0` tokens), y **`docs`**.
+
+### Cobertura de Detectores
+- **Seguridad y Autenticación (`CP-SEC`, `CP-SQL`, `CP-XSS`, `CP-AUTH`, `CP-CMD`, `CP-SSRF`, `CP-PATH`):** Secretos expuestos, inyección SQL/PostgREST, XSS/RCE, auth permisivo, SSRF, traversal sin `safeResolveInside`.
+- **Finanzas, Concurrencia y Nulos (`CP-FIN`, `CP-CONC`, `CP-NPE`):** Precisión decimal monetaria, condiciones de carrera compartidas y aserciones `!` inseguras.
+- **Cobertura y Tests (`CP-COV`):** Lee `lcov.info`, Istanbul JSON, Cobertura XML y Go `cover.out`; genera tests en **Vitest, Jest, `node:test`, pytest y `go test`**.
+- **Cumplimiento (`CP-COMP`):** Packs **`OWASP ASVS`**, **`PCI-DSS`**, **`HIPAA`**, y **`Saudi NCA ECC / GDPR`** + Exportación **PDF Ejecutiva**.
+- **Rendimiento, Fiabilidad, Accesibilidad, Docker/CI, SEO/GEO, Código Muerto e i18n (`CP-PERF`, `CP-REL`, `CP-A11Y`, `CP-ENV`, `CP-IAC`, `CP-SEO`, `CP-GEO`, `CP-DEAD`, `CP-I18N`).**
+
+---
+
+## 10 Temas de Diseño y 4 Idiomas
+
+<div align="center">
+  <img src="./docs/screenshots/themes-showcase.svg" width="90%" alt="10 Temas de CodePulse" />
+</div>
+
+- **10 Paletas WCAG AA/AAA:** `Obsidian`, `Slate`, `Nord Arctic`, `Tokyo Night`, `Emerald`, `Rosé Pine`, `Dracula`, `Solar Amber`, `Clean Light` y `Warm Paper` desde el selector visual en **Ajustes → General** o **`Ctrl+K`**.
+- **4 Idiomas Nativos:** `English`, `Español`, `العربية` (`RTL` con fuente local **`Cairo`**) y `Français`.
+
+---
+
+## Instalación (`v2.0.0`)
+
+Descarga los instaladores desde [**GitHub Releases (`v2.0.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v2.0.0):
+- **Windows (`x64`):** `CodePulse-Setup-2.0.0-x64.exe`, `CodePulse-Portable-2.0.0-x64.exe`, **Scoop** (`scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json`), **WinGet** (`winget install CodePulse.CodePulse`).
+- **macOS (`arm64` / `x64`):** `CodePulse-2.0.0-arm64.dmg` / `.zip` y `CodePulse-2.0.0-x64.dmg` / `.zip` (consulta la [guía macOS](https://github.com/ymorningstar/CodePulse/wiki/Installation-and-Setup#macos-troubleshooting)).
+- **Linux (`x64`):** `.deb`, `.rpm`, `.AppImage`, `.tar.gz`.
+
+```bash
+npx -y @codepulse-oss/cli install
+npx -y @codepulse-oss/cli ui
+npx -y @codepulse-oss/cli review --local --mode comprehensive --save-md
+docker compose up -d
+```
+
+- **Extensión VS Code / Cursor (`extensions/vscode-codepulse`):** Diagnósticos en línea, escaneo completo y generación de tests unitarios.
+- **GitHub + GitLab + Bitbucket + Stacked PRs + `/commit-fix`:** Revisión incremental para PRs apilados y comando `/commit-fix` protegido (nunca empuja a `main`/`master`).
+
+---
+
+## Seguridad, Privacidad y Licencias
+- **Privacidad y Telemetría Opcional (Desactivada por defecto):** Tu código y claves nunca se envían a servidores de CodePulse. Consulta [`PRIVACY.md`](./PRIVACY.md), [`TERMS.md`](./TERMS.md) y [`SECURITY.md`](./SECURITY.md) (`0` vulnerabilidades en producción con `npm audit --omit=dev`).
+- **Licencia Dual:** Núcleo bajo [`AGPL-3.0-only`](./LICENSE); `@codepulse-oss/mcp-client-sdk`, `action.yml` y plantillas bajo [`MIT`](./templates/LICENSE). Términos comerciales: [`COMMERCIAL-LICENSE.md`](./COMMERCIAL-LICENSE.md) · Contribuir: [`CONTRIBUTING.md`](./CONTRIBUTING.md) · Marcas: [`TRADEMARK.md`](./TRADEMARK.md) & [`NOTICE`](./NOTICE).

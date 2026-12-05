@@ -1,9 +1,12 @@
-## CodePulse Wiki
+## CodePulse Wiki (`v2.0.0`)
 
 - [Home](./Home)
 - [Installation & Setup](./Installation-and-Setup)
 - [Scan Modes & Detectors](./Scan-Modes-and-Detectors)
+- [Testing, Coverage & Reachability](./Testing-Coverage-and-Reachability)
 - [SEO & GEO Auditing](./SEO-and-GEO-Auditing)
+- [GitLab, Bitbucket & Multi-Repo](./GitLab-Bitbucket-and-MultiRepo)
+- [Compliance, PDF & VS Code](./Compliance-PDF-and-VSCode)
 - [MCP Bridge & Agent Skills](./MCP-Bridge-and-Agent-Skills)
 - [GitHub App & Org Guide](./GitHub-App-and-Organization-Guide)
 - [Privacy, Terms & Telemetry](./Privacy-Terms-and-Telemetry)

@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { ByokAiClient } from '../ai/provider.js';
 import type { CodePulseDatabase } from '../db/database.js';
 import { TreeSitterGraphIndexer } from '../graph/tree-sitter-indexer.js';
-import { maskSecrets, safeResolveInside, writeFileAtomic } from '../utils/platform.js';
+import { maskSecrets, resolveSafeDirectory, safeResolveInside, writeFileAtomic } from '../utils/platform.js';
 import { buildAndPersistSemanticSlices } from '../audit/semantic-slices.js';
 
 export interface GeneratedProjectDocs {
@@ -154,7 +154,7 @@ export async function generateProjectDocs(options: {
 
   const writtenFiles: string[] = [];
   if (outputDir) {
-    const absOut = path.resolve(outputDir);
+    const absOut = resolveSafeDirectory(outputDir);
     await fs.mkdir(absOut, { recursive: true });
     const docsMap: Array<[string, string]> = [
       ['ARCHITECTURE.md', architectureMd],
@@ -164,7 +164,7 @@ export async function generateProjectDocs(options: {
     ];
     for (const [name, content] of docsMap) {
       const target = safeResolveInside(absOut, name);
-      await writeFileAtomic(target, content);
+      await writeFileAtomic(target, content, absOut);
       writtenFiles.push(target);
     }
   }

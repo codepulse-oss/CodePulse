@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { maskSecrets, runCommand, safeResolveInside } from '@codepulse/core';
+import { maskSecrets, runCommand, safeResolveInside } from '@codepulse-oss/core';
 
 export interface ManagedRepoSyncOptions {
   reposCacheRoot: string;

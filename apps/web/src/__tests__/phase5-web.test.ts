@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { runCommand } from '@codepulse/core';
+import { runCommand } from '@codepulse-oss/core';
 import { createCodePulseServer } from '../index.js';
 
 test('Web Cockpit Fastify API handles repos, parallel jobs, Arabic chat, safe .md export, and bridge detection', async () => {

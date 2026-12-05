@@ -195,4 +195,19 @@ CREATE TABLE IF NOT EXISTS pulse_history (
 );
 
 CREATE INDEX IF NOT EXISTS idx_pulse_history_repo ON pulse_history(repo_id, created_at);
+
+CREATE TABLE IF NOT EXISTS repo_groups (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  description TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS repo_group_members (
+  group_id TEXT NOT NULL REFERENCES repo_groups(id) ON DELETE CASCADE,
+  repo_id TEXT NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'service',
+  PRIMARY KEY (group_id, repo_id)
+);
 `;

@@ -1,0 +1,6 @@
+{
+  "id": "pci-dss",
+  "name": "PCI-DSS v4.0 Payment Security Pack",
+  "version": "2.0.0",
+  "controls": ["Req 3 Protect Account Data", "Req 6 Secure Systems & Software", "Req 8 Strong Access Control"]
+}

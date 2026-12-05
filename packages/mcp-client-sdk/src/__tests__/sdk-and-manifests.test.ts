@@ -47,7 +47,7 @@ test('Licensing, action.yml, server.json, registry manifests, and packaging file
     packages: Array<{ identifier: string; transport: { type: string } }>;
   };
   assert.equal(serverJson.name, 'io.github.ymorningstar/codepulse');
-  assert.equal(serverJson.packages[0]?.identifier, 'codepulse');
+  assert.equal(serverJson.packages[0]?.identifier, '@codepulse-oss/cli');
   assert.equal(serverJson.packages[0]?.transport.type, 'stdio');
 
   const actionYml = await fs.readFile(path.join(ROOT_DIR, 'action.yml'), 'utf8');

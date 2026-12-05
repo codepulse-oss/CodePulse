@@ -10,13 +10,14 @@ import {
   GitAdapter,
   TreeSitterGraphIndexer,
   generateProjectDocs,
+  generateUnitTestsForTarget,
   resolveAiConfigFromEnv,
   revalidateFindings,
   runControlledAutoFix,
   runSastSuite,
   saveMarkdownReport,
   type FindingSeverity
-} from '@codepulse/core';
+} from '@codepulse-oss/core';
 import type { JobQueueManager } from './queue.js';
 
 export interface McpServerDeps {
@@ -34,7 +35,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
 
   const server = new McpServer({
     name: 'codepulse',
-    version: '1.3.0'
+    version: '2.0.0'
   });
 
   const resolveRepo = (repoPath?: string) => {
@@ -48,7 +49,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     'Start an asynchronous CodePulse review/audit job and return its jobId.',
     {
       target: z.enum(['local_uncommitted', 'branch_diff', 'pr', 'main_full', 'directory']).default('local_uncommitted'),
-      mode: z.enum(['comprehensive', 'fast', 'deep', 'debate', 'adversarial', 'security', 'docs', 'seo-geo']).default('debate'),
+      mode: z.enum(['comprehensive', 'ultrareview', 'fast', 'deep', 'debate', 'adversarial', 'security', 'docs', 'seo-geo']).default('debate'),
       repoPath: z.string().optional(),
       baseRef: z.string().optional(),
       headRef: z.string().optional(),
@@ -309,6 +310,44 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
         }
       });
       return { content: [{ type: 'text', text: JSON.stringify({ writtenPath }) }] };
+    }
+  );
+
+  // 11. generate_unit_tests
+  server.tool(
+    'generate_unit_tests',
+    'Generate runnable unit tests (Vitest, Jest, node:test, pytest, or Go test) for a file or finding.',
+    {
+      repoPath: z.string().optional(),
+      targetFile: z.string(),
+      findingId: z.string().optional(),
+      writeToDisk: z.boolean().default(false)
+    },
+    async ({ repoPath, targetFile, findingId, writeToDisk }) => {
+      const repo = resolveRepo(repoPath);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      const astNodes = db.getAstNodesForRepo(repo.id);
+      const aiConfig = resolveAiConfigFromEnv();
+      const aiClient = new ByokAiClient(aiConfig);
+      let finding;
+      if (findingId) {
+        for (const j of db.listJobs(20)) {
+          const hit = j.resultJson?.findings.find((f) => f.id === findingId);
+          if (hit) {
+            finding = hit;
+            break;
+          }
+        }
+      }
+      const generated = await generateUnitTestsForTarget({
+        repoPath: absRepo,
+        targetFile,
+        finding,
+        astNodes,
+        aiClient,
+        writeToDisk
+      });
+      return { content: [{ type: 'text', text: JSON.stringify(generated, null, 2) }] };
     }
   );
 

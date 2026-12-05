@@ -55,7 +55,7 @@ test('GitHub App 1-Click Manifest flow, .env persistence, and timing-safe webhoo
     const manifestHtmlRes = await fetch(`${srv.url}/api/github/app-manifest`);
     assert.equal(manifestHtmlRes.status, 200);
     const html = await manifestHtmlRes.text();
-    assert.ok(html.includes('https://github.com/settings/apps/new'));
+    assert.ok(html.includes('action="https://github.com/settings/apps/new"'));
 
     // 2. GET /api/github/app-callback persists credentials into .env ONLY
     const cbRes = await fetch(`${srv.url}/api/github/app-callback?code=mock-code-123`);

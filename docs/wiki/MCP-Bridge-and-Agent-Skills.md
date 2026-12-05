@@ -2,10 +2,10 @@
 
 CodePulse pairs bi-directionally with Antigravity, Claude Code, Codex, Cursor, Windsurf, OpenCode, and Gemini CLI so coding agents wait cleanly for scan results, inspect Blast Radius callers, fix issues, and verify patches until `merge_gate.passed === true`.
 
-## 10 MCP Tools Exposed
-- `start_scan` (supports `local_uncommitted`, `branch_diff`, `pr`, `main_full`, `directory` and modes `fast`, `deep`, `debate`, `adversarial`, `security`, `docs`, `seo-geo`)
+## 11 MCP Tools Exposed
+- `start_scan` (supports `local_uncommitted`, `branch_diff`, `pr`, `main_full`, `directory` and all 9 modes including `comprehensive` and `ultrareview`)
 - `wait_for_scan` (event-driven blocker — zero polling!)
-- `get_scan_result` (returns verified findings with `file:line`, `blast_radius`, and `patch_suggestion`)
+- `get_scan_result` (returns verified findings with `file:line`, `blast_radius`, `reachability`, `call_path`, `compliance_tags`, and `patch_suggestion`)
 - `revalidate_findings` (promotes fixes from `open`/`still_open` -> `verified_fixed`)
 - `scan_main_branch`
 - `generate_docs`
@@ -13,11 +13,12 @@ CodePulse pairs bi-directionally with Antigravity, Claude Code, Codex, Cursor, W
 - `run_sast`
 - `propose_autofix` (opt-in isolated git worktree fix)
 - `export_markdown`
+- `generate_unit_tests` (Vitest, Jest, Node `node:test`, Pytest, Go `testing` scaffold + optional write to disk)
 
 ## Local Desktop (`--stdio`) vs Docker/Cloud (`/mcp`)
-- **Local Workstation (`npx codepulse install`):**
+- **Local Workstation (`npx -y @codepulse-oss/cli install`):**
   ```json
-  { "mcpServers": { "codepulse": { "command": "npx", "args": ["-y", "codepulse", "mcp", "--stdio"] } } }
+  { "mcpServers": { "codepulse": { "command": "npx", "args": ["-y", "@codepulse-oss/cli", "mcp", "--stdio"] } } }
   ```
 - **Docker / Remote Server (Streamable HTTP `/mcp`):**
   Open **Agent Bridge (MCP) → Copy /mcp HTTP Config** or point any HTTP MCP client to `https://your-host/mcp` with `Authorization: Bearer <CODEPULSE_AUTH_TOKEN>`.

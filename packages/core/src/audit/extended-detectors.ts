@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { FindingCategory, FindingSeverity, NormalizedDiagnostic } from '../types/review.js';
-import { maskSecrets, toPosixPath } from '../utils/platform.js';
+import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
 
 export interface ExtendedDetectorOptions {
   repoPath: string;
@@ -65,7 +65,7 @@ async function resolveRelativeImportExists(fromAbsFile: string, spec: string): P
     const stem = cleanSpec.slice(0, -4);
     candidates.push(path.resolve(dir, `${stem}.mts`), path.resolve(dir, `${stem}.ts`));
   } else if (!path.extname(cleanSpec)) {
-    for (const ext of ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json', '.css', '.scss']) {
+    for (const ext of ['.ts', '.tsx', '.d.ts', '.js', '.jsx', '.mjs', '.cjs', '.json', '.css', '.scss']) {
       candidates.push(`${direct}${ext}`, path.join(direct, `index${ext}`));
     }
   }
@@ -103,8 +103,14 @@ async function loadEnvExampleKeys(repoPath: string): Promise<Set<string> | null>
 const STANDARD_RUNTIME_ENV_KEYS = new Set([
   'NODE_ENV', 'PORT', 'HOST', 'HOME', 'PATH', 'CI', 'PWD', 'TMPDIR', 'TEMP', 'TMP',
   'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'DEBUG', 'GITHUB_ACTIONS', 'GITHUB_TOKEN',
-  'GITHUB_REPOSITORY', 'GITHUB_SHA', 'GITHUB_REF', 'TZ', 'LANG'
+  'GITHUB_REPOSITORY', 'GITHUB_SHA', 'GITHUB_REF', 'TZ', 'LANG', 'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME', 'NPM_TOKEN', 'GH_TOKEN'
 ]);
+
+const STANDARD_ENV_PREFIXES = [
+  'CODEPULSE_', 'GITHUB_', 'GITLAB_', 'BITBUCKET_', 'CF_', 'WRANGLER_',
+  'ELECTRON_', 'POSTHOG_', 'OLLAMA_', 'VITE_', 'NEXT_RUNTIME'
+];
 
 /**
  * Run all 7 extended deterministic & semantic CodePulse detectors:
@@ -119,7 +125,8 @@ const STANDARD_RUNTIME_ENV_KEYS = new Set([
 export async function runExtendedDetectors(options: ExtendedDetectorOptions): Promise<NormalizedDiagnostic[]> {
   const { repoPath, files, signal } = options;
   const diagnostics: NormalizedDiagnostic[] = [];
-  const envExampleKeys = await loadEnvExampleKeys(repoPath);
+  const safeRoot = resolveSafeDirectory(repoPath);
+  const envExampleKeys = await loadEnvExampleKeys(safeRoot);
   const undocumentedSeen = new Set<string>();
 
   for (let idx = 0; idx < files.length; idx++) {
@@ -131,7 +138,12 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
     }
 
     const relFile = toPosixPath(files[idx]!);
-    const absFile = path.join(repoPath, relFile);
+    let absFile: string;
+    try {
+      absFile = safeResolveInside(safeRoot, relFile);
+    } catch {
+      continue;
+    }
     const baseName = path.basename(relFile);
     const ext = path.extname(relFile).toLowerCase();
     const isTest = TEST_PATH_RE.test(relFile);
@@ -466,7 +478,14 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
     if (envExampleKeys) {
       for (const envUse of content.matchAll(/\bprocess\.env\.([A-Z][A-Z0-9_]{2,})\b/g)) {
         const key = envUse[1]!;
-        if (STANDARD_RUNTIME_ENV_KEYS.has(key) || envExampleKeys.has(key) || undocumentedSeen.has(key)) continue;
+        if (
+          STANDARD_RUNTIME_ENV_KEYS.has(key) ||
+          STANDARD_ENV_PREFIXES.some((p) => key.startsWith(p)) ||
+          envExampleKeys.has(key) ||
+          undocumentedSeen.has(key)
+        ) {
+          continue;
+        }
         undocumentedSeen.add(key);
         diagnostics.push(
           makeDiag(
@@ -500,10 +519,19 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
     }
 
     // Line-by-line high-signal checks (debugger, unreachable, for-await N+1, SELECT *, fetch timeout, non-constant secret eq)
+    let inBlockComment = false;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i] ?? '';
       const trimmed = line.trim();
+      if (inBlockComment) {
+        if (trimmed.includes('*/')) inBlockComment = false;
+        continue;
+      }
       if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('#')) continue;
+      if (trimmed.startsWith('/*')) {
+        if (!trimmed.includes('*/')) inBlockComment = true;
+        continue;
+      }
 
       if (/^\s*debugger\s*;?\s*$/.test(line)) {
         diagnostics.push(
@@ -523,6 +551,7 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
       if (
         relFile.includes('/src/') &&
         !CLI_OR_SCRIPT_RE.test(relFile) &&
+        !/(?:logger|telemetry|banner|cli)\./i.test(baseName) &&
         /\bconsole\.log\s*\(/.test(line)
       ) {
         diagnostics.push(
@@ -574,7 +603,8 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
       // Non-constant-time secret comparison
       if (
         /\b(?:secret|token|signature|hmac|apiKey|webhookSecret|authToken)\b\s*={2,3}\s*[A-Za-z0-9_.'"`]/i.test(line) &&
-        !/===?\s*(?:''|""|null|undefined|true|false)\b/.test(line) &&
+        !/===?\s*(?:''|""|``|null|undefined|true|false|'string'|'object')\b/.test(line) &&
+        !/typeof\s+/.test(line) &&
         !/timingSafeEqual/.test(line) &&
         !/^\s*(?:const|let|var)\s/.test(line)
       ) {

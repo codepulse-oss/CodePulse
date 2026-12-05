@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { commandExists, writeFileAtomic, writeJsonAtomic } from '@codepulse/core';
+import { commandExists, resolveSafeDirectory, safeResolveInside, writeFileAtomic, writeJsonAtomic } from '@codepulse-oss/core';
 
 export type AgentPlatform =
   | 'antigravity'
@@ -198,6 +198,28 @@ function getPlatformDescriptors(workspacePath = process.cwd()): Array<{
   ];
 }
 
+function resolveAllowedBridgePath(targetPath: string, workspacePath: string): { root: string; path: string } {
+  const candidates = [
+    resolveSafeDirectory(workspacePath),
+    os.homedir(),
+    process.env.APPDATA,
+    process.env.XDG_CONFIG_HOME
+  ]
+    .filter((v): v is string => Boolean(v && v.trim()))
+    .map((v) => path.resolve(v));
+
+  const resolvedTarget = path.resolve(targetPath);
+  for (const base of candidates) {
+    try {
+      const checked = safeResolveInside(base, resolvedTarget);
+      return { root: base, path: checked };
+    } catch {
+      // try next allowed root
+    }
+  }
+  throw new Error(`Refusing to access bridge path outside user/workspace boundaries: "${resolvedTarget}"`);
+}
+
 async function exists(p: string): Promise<boolean> {
   try {
     await fs.access(p);
@@ -207,9 +229,10 @@ async function exists(p: string): Promise<boolean> {
   }
 }
 
-async function readJsonSafe(p: string): Promise<Record<string, unknown>> {
+async function readJsonSafe(p: string, workspacePath = process.cwd()): Promise<Record<string, unknown>> {
   try {
-    const raw = await fs.readFile(p, 'utf8');
+    const safe = resolveAllowedBridgePath(p, workspacePath);
+    const raw = await fs.readFile(safe.path, 'utf8');
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
   } catch {
@@ -281,19 +304,20 @@ export async function installAgentBridges(options: InstallOptions = {}): Promise
     const filesWritten: string[] = [];
 
     if (!dryRun) {
+      const safeConfig = resolveAllowedBridgePath(desc.configPath, workspacePath);
       if (desc.format === 'codex_toml') {
-        const existing = await fs.readFile(desc.configPath, 'utf8').catch(() => '');
+        const existing = await fs.readFile(safeConfig.path, 'utf8').catch(() => '');
         const tomlArgs = invocation.args.map((a) => JSON.stringify(a)).join(', ');
         const tomlBlock = `\n[mcp_servers.codepulse]\ncommand = ${JSON.stringify(invocation.command)}\nargs = [${tomlArgs}]\n`;
         if (!existing.includes('[mcp_servers.codepulse]')) {
-          await writeFileAtomic(desc.configPath, existing + tomlBlock);
+          await writeFileAtomic(safeConfig.path, existing + tomlBlock, safeConfig.root);
         } else {
           const updated = existing.replace(/\n?\[mcp_servers\.codepulse\][\s\S]*?(?=\n\[|$)/g, tomlBlock);
-          await writeFileAtomic(desc.configPath, updated);
+          await writeFileAtomic(safeConfig.path, updated, safeConfig.root);
         }
-        filesWritten.push(desc.configPath);
+        filesWritten.push(safeConfig.path);
       } else {
-        const json = await readJsonSafe(desc.configPath);
+        const json = await readJsonSafe(safeConfig.path, workspacePath);
         if (desc.format === 'mcpServers') {
           const servers = (json.mcpServers as Record<string, unknown>) ?? {};
           servers.codepulse = {
@@ -315,25 +339,31 @@ export async function installAgentBridges(options: InstallOptions = {}): Promise
           ctx.codepulse = { command: { path: invocation.command, args: invocation.args } };
           json.context_servers = ctx;
         }
-        await writeJsonAtomic(desc.configPath, json);
-        filesWritten.push(desc.configPath);
+        await writeJsonAtomic(safeConfig.path, json, safeConfig.root);
+        filesWritten.push(safeConfig.path);
       }
 
       if (desc.skillPath) {
-        if (desc.skillPath.endsWith('AGENTS.md')) {
-          const existingAgents = await fs.readFile(desc.skillPath, 'utf8').catch(() => '');
+        const safeSkill = resolveAllowedBridgePath(desc.skillPath, workspacePath);
+        if (safeSkill.path.endsWith('AGENTS.md')) {
+          const existingAgents = await fs.readFile(safeSkill.path, 'utf8').catch(() => '');
           if (!existingAgents.includes('CodePulse Closed-Loop')) {
-            await writeFileAtomic(desc.skillPath, `${existingAgents}\n\n${CODEPULSE_SKILL_MD}`.trim() + '\n');
-            filesWritten.push(desc.skillPath);
+            await writeFileAtomic(
+              safeSkill.path,
+              `${existingAgents}\n\n${CODEPULSE_SKILL_MD}`.trim() + '\n',
+              safeSkill.root
+            );
+            filesWritten.push(safeSkill.path);
           }
         } else {
-          await writeFileAtomic(desc.skillPath, CODEPULSE_SKILL_MD);
-          filesWritten.push(desc.skillPath);
+          await writeFileAtomic(safeSkill.path, CODEPULSE_SKILL_MD, safeSkill.root);
+          filesWritten.push(safeSkill.path);
         }
       }
 
       if (includeHooks && desc.hookPath && desc.platform === 'claude-code') {
-        const hookJson = await readJsonSafe(desc.hookPath);
+        const safeHook = resolveAllowedBridgePath(desc.hookPath, workspacePath);
+        const hookJson = await readJsonSafe(safeHook.path, workspacePath);
         const hooks = (hookJson.hooks as Record<string, unknown>) ?? {};
         const gateCmdPrefix =
           invocation.args.length === 3
@@ -351,8 +381,8 @@ export async function installAgentBridges(options: InstallOptions = {}): Promise
           }
         ];
         hookJson.hooks = hooks;
-        await writeJsonAtomic(desc.hookPath, hookJson);
-        filesWritten.push(desc.hookPath);
+        await writeJsonAtomic(safeHook.path, hookJson, safeHook.root);
+        filesWritten.push(safeHook.path);
       }
     }
 
@@ -381,15 +411,16 @@ export async function uninstallAgentBridges(options: {
     if (!(await exists(desc.configPath))) continue;
 
     const filesModified: string[] = [];
+    const safeCfg = resolveAllowedBridgePath(desc.configPath, workspacePath);
     if (desc.format === 'codex_toml') {
-      const text = await fs.readFile(desc.configPath, 'utf8');
+      const text = await fs.readFile(safeCfg.path, 'utf8');
       const cleaned = text.replace(/\n?\[mcp_servers\.codepulse\][\s\S]*?(?=\n\[|$)/g, '');
       if (cleaned !== text) {
-        await writeFileAtomic(desc.configPath, cleaned);
-        filesModified.push(desc.configPath);
+        await writeFileAtomic(safeCfg.path, cleaned, safeCfg.root);
+        filesModified.push(safeCfg.path);
       }
     } else {
-      const json = await readJsonSafe(desc.configPath);
+      const json = await readJsonSafe(safeCfg.path, workspacePath);
       let changed = false;
       for (const key of ['mcpServers', 'mcp', 'context_servers']) {
         const obj = json[key] as Record<string, unknown> | undefined;
@@ -399,8 +430,8 @@ export async function uninstallAgentBridges(options: {
         }
       }
       if (changed) {
-        await writeJsonAtomic(desc.configPath, json);
-        filesModified.push(desc.configPath);
+        await writeJsonAtomic(safeCfg.path, json, safeCfg.root);
+        filesModified.push(safeCfg.path);
       }
     }
 

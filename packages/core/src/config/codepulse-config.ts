@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import path from 'node:path';
+import { resolveSafeDirectory, safeResolveInside } from '../utils/platform.js';
 
 export interface AttributionConfig {
   enabled: boolean;
@@ -30,7 +30,8 @@ export function parseCodePulseYamlConfig(rawYaml: string): CodePulseRepoConfig {
 
   let inAttribution = false;
   for (const rawLine of rawYaml.split(/\r?\n/)) {
-    const line = rawLine.replace(/#.*$/, '');
+    const hashIdx = rawLine.indexOf('#');
+    const line = hashIdx >= 0 ? rawLine.slice(0, hashIdx) : rawLine;
     if (!line.trim()) continue;
 
     if (/^\s*attribution\s*:\s*$/.test(line)) {
@@ -43,10 +44,12 @@ export function parseCodePulseYamlConfig(rawYaml: string): CodePulseRepoConfig {
     }
 
     if (inAttribution) {
-      const m = /^\s+(enabled|show_token_savings|repo_url)\s*:\s*(.+?)\s*$/.exec(line);
-      if (!m) continue;
-      const key = m[1];
-      const val = m[2]!.replace(/^['"]|['"]$/g, '');
+      const trimmed = line.trim();
+      const colonIdx = trimmed.indexOf(':');
+      if (colonIdx <= 0 || line === trimmed) continue;
+      const key = trimmed.slice(0, colonIdx).trim();
+      if (key !== 'enabled' && key !== 'show_token_savings' && key !== 'repo_url') continue;
+      const val = trimmed.slice(colonIdx + 1).trim().replace(/^['"]|['"]$/g, '');
       if (key === 'enabled') cfg.attribution.enabled = val !== 'false';
       if (key === 'show_token_savings') cfg.attribution.showTokenSavings = val !== 'false';
       if (key === 'repo_url' && val) cfg.attribution.repoUrl = val;
@@ -57,9 +60,11 @@ export function parseCodePulseYamlConfig(rawYaml: string): CodePulseRepoConfig {
 }
 
 export async function loadCodePulseRepoConfig(repoPath: string): Promise<CodePulseRepoConfig> {
+  const safeRoot = resolveSafeDirectory(repoPath);
   for (const filename of ['.codepulse.yml', '.codepulse.yaml']) {
     try {
-      const content = await fs.readFile(path.join(repoPath, filename), 'utf8');
+      const cfgPath = safeResolveInside(safeRoot, filename);
+      const content = await fs.readFile(cfgPath, 'utf8');
       return parseCodePulseYamlConfig(content);
     } catch {
       // try next

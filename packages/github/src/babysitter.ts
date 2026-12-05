@@ -6,7 +6,7 @@ import {
   type CodePulseDatabase,
   type PrThreadRecord,
   type ReviewOutput
-} from '@codepulse/core';
+} from '@codepulse-oss/core';
 
 export interface BabysitResult {
   checkedThreads: number;

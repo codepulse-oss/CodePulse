@@ -214,7 +214,16 @@
       descAutoScanPrs: 'When off (recommended), polling notifies you of open PR updates without spending AI tokens automatically.',
       setSecEngines: 'Audit Engines',
       linkPrivacy: 'Privacy Policy',
-      linkTerms: 'Terms of Use'
+      linkTerms: 'Terms of Use',
+      optModeUltrareview: 'Ultrareview (Agentic Multi-Turn)',
+      lblLinkedGroups: 'Linked Multi-Repo Workspace Groups',
+      btnCreateGroup: '+ Link Repos',
+      lblCompliancePacks: 'Compliance Audit Packs',
+      lblMultiHostProviders: 'GitLab & Bitbucket (Optional)',
+      btnSaveTokens: 'Save Tokens',
+      starSupportTitle: 'Support CodePulse ⭐',
+      starSupportDesc: 'Enjoying free local-first AI reviews? Starring on GitHub helps fellow engineers discover CodePulse.',
+      btnStarGithub: 'Star on GitHub ⭐'
     },
     es: {
       appTitle: 'CodePulse',
@@ -422,7 +431,16 @@
       descAutoScanPrs: 'Desactivado por defecto: al detectar cambios te avisa sin consumir tokens automáticamente.',
       setSecEngines: 'Motores de Auditoría',
       linkPrivacy: 'Política de Privacidad',
-      linkTerms: 'Términos de Uso'
+      linkTerms: 'Términos de Uso',
+      optModeUltrareview: 'Ultrareview (Agente Multi-Turno)',
+      lblLinkedGroups: 'Grupos de Repositorios Vinculados',
+      btnCreateGroup: '+ Vincular Repos',
+      lblCompliancePacks: 'Paquetes de Cumplimiento Normativo',
+      lblMultiHostProviders: 'GitLab y Bitbucket (Opcional)',
+      btnSaveTokens: 'Guardar Tokens',
+      starSupportTitle: 'Apoya CodePulse ⭐',
+      starSupportDesc: '¿Te resulta útil CodePulse local y gratuito? Una estrella en GitHub ayuda a que más equipos lo descubran.',
+      btnStarGithub: 'Dar Estrella en GitHub ⭐'
     },
     ar: {
       appTitle: 'CodePulse',
@@ -630,7 +648,16 @@
       descAutoScanPrs: 'عند الإيقاف (موصى به)، يُنبهك التطبيق بوجود تحديثات للـ PR دون استهلاك مفاتيحك تلقائياً.',
       setSecEngines: 'محركات الفحص والتحليل',
       linkPrivacy: 'سياسة الخصوصية',
-      linkTerms: 'شروط الاستخدام'
+      linkTerms: 'شروط الاستخدام',
+      optModeUltrareview: 'Ultrareview (وكيل تحقيق متعدد الخطوات)',
+      lblLinkedGroups: 'مجموعات المستودعات المترابطة',
+      btnCreateGroup: '+ ربط مستودعات',
+      lblCompliancePacks: 'حزم الامتثال والمعايير الأمنية',
+      lblMultiHostProviders: 'GitLab و Bitbucket (اختياري)',
+      btnSaveTokens: 'حفظ المفاتيح',
+      starSupportTitle: 'ادعم CodePulse ⭐',
+      starSupportDesc: 'هل تستفيد من المراجعة المحلية المجانية؟ نجمتك على GitHub تساعد المطورين على اكتشاف المشروع.',
+      btnStarGithub: 'أضف نجمة على GitHub ⭐'
     },
     fr: {
       appTitle: 'CodePulse',
@@ -838,7 +865,16 @@
       descAutoScanPrs: 'Désactivé par défaut : signale les mises à jour PR sans dépenser vos jetons API automatiquement.',
       setSecEngines: 'Moteurs d’Audit',
       linkPrivacy: 'Confidentialité',
-      linkTerms: 'Conditions d’Utilisation'
+      linkTerms: 'Conditions d’Utilisation',
+      optModeUltrareview: 'Ultrareview (Agent Multi-Tours)',
+      lblLinkedGroups: 'Groupes de Dépôts Liés',
+      btnCreateGroup: '+ Lier Dépôts',
+      lblCompliancePacks: 'Packs de Conformité & Sécurité',
+      lblMultiHostProviders: 'GitLab et Bitbucket (Optionnel)',
+      btnSaveTokens: 'Enregistrer Jetons',
+      starSupportTitle: 'Soutenir CodePulse ⭐',
+      starSupportDesc: 'Vous appréciez CodePulse local et gratuit ? Une étoile sur GitHub aide la communauté à le découvrir.',
+      btnStarGithub: 'Étoiler sur GitHub ⭐'
     }
   };
 

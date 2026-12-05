@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620" role="img" aria-label="CodePulse v2.0 Workbench Overview">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0d11"/>
+      <stop offset="100%" stop-color="#11141a"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#5e6ad2"/>
+      <stop offset="100%" stop-color="#7c87f5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1120" height="620" rx="14" fill="url(#bgGrad)" stroke="#232836" stroke-width="2"/>
+  <!-- Topbar -->
+  <rect x="0" y="0" width="1120" height="52" rx="14" fill="#11141a"/>
+  <rect x="0" y="38" width="1120" height="14" fill="#11141a"/>
+  <line x1="0" y1="52" x2="1120" y2="52" stroke="#222735" stroke-width="1"/>
+  <circle cx="28" cy="26" r="10" fill="url(#accentGrad)"/>
+  <text x="48" y="31" fill="#eceff4" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700">CodePulse v2.0.0</text>
+  <rect x="176" y="16" width="88" height="20" rx="10" fill="#1a2e22" stroke="#2ea043"/>
+  <text x="220" y="30" text-anchor="middle" fill="#3fb950" font-family="Consolas, monospace" font-size="11" font-weight="600">Pulse 94/100</text>
+  <rect x="274" y="16" width="108" height="20" rx="10" fill="#1e2238" stroke="#5e6ad2"/>
+  <text x="328" y="30" text-anchor="middle" fill="#a5b4fc" font-family="Consolas, monospace" font-size="11">Patch Cov 86%</text>
+  <rect x="930" y="14" width="168" height="24" rx="6" fill="#171b23" stroke="#2e3546"/>
+  <text x="1014" y="30" text-anchor="middle" fill="#8b95a5" font-family="Segoe UI, Arial, sans-serif" font-size="11">10 Themes · EN/ES/AR/FR</text>
+
+  <!-- Sidebar -->
+  <rect x="16" y="68" width="236" height="534" rx="10" fill="#11141a" stroke="#222735"/>
+  <text x="32" y="96" fill="#8b95a5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700">REPOSITORIES &amp; GROUPS</text>
+  <rect x="28" y="108" width="212" height="36" rx="6" fill="#1e2238" stroke="#5e6ad2"/>
+  <text x="40" y="131" fill="#eceff4" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600">ymorningstar/payments-api</text>
+  <rect x="28" y="152" width="212" height="34" rx="6" fill="#171b23"/>
+  <text x="40" y="173" fill="#8b95a5" font-family="Segoe UI, Arial, sans-serif" font-size="12">checkout-web (Linked Group)</text>
+  <text x="32" y="218" fill="#8b95a5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700">SCAN MODES (9)</text>
+  <rect x="28" y="230" width="212" height="30" rx="6" fill="url(#accentGrad)"/>
+  <text x="134" y="250" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600">Full Spectrum Audit</text>
+  <rect x="28" y="268" width="212" height="28" rx="6" fill="#171b23" stroke="#2a3142"/>
+  <text x="134" y="286" text-anchor="middle" fill="#c7d2fe" font-family="Segoe UI, Arial, sans-serif" font-size="11">Ultrareview (Agentic 5-Turn)</text>
+  <rect x="28" y="304" width="102" height="28" rx="6" fill="#171b23" stroke="#2a3142"/>
+  <text x="79" y="322" text-anchor="middle" fill="#eceff4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Debate</text>
+  <rect x="138" y="304" width="102" height="28" rx="6" fill="#171b23" stroke="#2a3142"/>
+  <text x="189" y="322" text-anchor="middle" fill="#eceff4" font-family="Segoe UI, Arial, sans-serif" font-size="11">SEO &amp; GEO</text>
+
+  <text x="32" y="366" fill="#8b95a5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700">COMPLIANCE PACKS</text>
+  <rect x="28" y="378" width="98" height="22" rx="11" fill="#171b23" stroke="#5e6ad2"/>
+  <text x="77" y="393" text-anchor="middle" fill="#a5b4fc" font-family="Consolas, monospace" font-size="10">OWASP ASVS</text>
+  <rect x="132" y="378" width="98" height="22" rx="11" fill="#171b23" stroke="#2ea043"/>
+  <text x="181" y="393" text-anchor="middle" fill="#3fb950" font-family="Consolas, monospace" font-size="10">PCI-DSS v4</text>
+  <rect x="28" y="408" width="98" height="22" rx="11" fill="#171b23" stroke="#2a3142"/>
+  <text x="77" y="423" text-anchor="middle" fill="#8b95a5" font-family="Consolas, monospace" font-size="10">HIPAA</text>
+  <rect x="132" y="408" width="98" height="22" rx="11" fill="#171b23" stroke="#2a3142"/>
+  <text x="181" y="423" text-anchor="middle" fill="#8b95a5" font-family="Consolas, monospace" font-size="10">NCA ECC/GDPR</text>
+
+  <!-- Main Workspace -->
+  <rect x="268" y="68" width="836" height="534" rx="10" fill="#11141a" stroke="#222735"/>
+  <!-- Banner -->
+  <rect x="286" y="86" width="800" height="72" rx="8" fill="#171b23" stroke="#2a3142"/>
+  <text x="304" y="114" fill="#eceff4" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">Verdict: NEEDS-ATTENTION · Merge Gate: BLOCKED (1 Critical, 1 High) · Patch Cov: 86%</text>
+  <text x="304" y="138" fill="#8b95a5" font-family="Segoe UI, Arial, sans-serif" font-size="11">Exploit Reachability Verified · AST Blast Radius + 10-Domain Audit + Compliance Mapping</text>
+  <rect x="860" y="102" width="100" height="28" rx="6" fill="#222735" stroke="#363e54"/>
+  <text x="910" y="120" text-anchor="middle" fill="#eceff4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Export PDF</text>
+  <rect x="970" y="102" width="102" height="28" rx="6" fill="url(#accentGrad)"/>
+  <text x="1021" y="120" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600">Copy Agent Prompt</text>
+
+  <!-- Finding Card 1 -->
+  <rect x="286" y="176" width="800" height="176" rx="8" fill="#151922" stroke="#f85149" stroke-opacity="0.55"/>
+  <rect x="304" y="192" width="68" height="20" rx="10" fill="#3a1618"/>
+  <text x="338" y="206" text-anchor="middle" fill="#f85149" font-family="Consolas, monospace" font-size="10" font-weight="700">CRITICAL</text>
+  <rect x="380" y="192" width="128" height="20" rx="10" fill="#3a1618" stroke="#f85149"/>
+  <text x="444" y="206" text-anchor="middle" fill="#fca5a5" font-family="Consolas, monospace" font-size="10">external_reachable</text>
+  <rect x="516" y="192" width="114" height="20" rx="10" fill="#1e2238" stroke="#5e6ad2"/>
+  <text x="573" y="206" text-anchor="middle" fill="#a5b4fc" font-family="Consolas, monospace" font-size="10">OWASP ASVS V5</text>
+  <text x="646" y="206" fill="#8b95a5" font-family="Consolas, monospace" font-size="11">src/db/orders.ts:42</text>
+  <text x="304" y="232" fill="#eceff4" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">[CP-SQL-001] Parameterized query bypassed via template literal interpolation</text>
+  <text x="304" y="256" fill="#94a3b8" font-family="Consolas, monospace" font-size="11">Call Path: POST /api/orders (routes/orders.ts:18) -&gt; createInvoice() -&gt; db.query(`...${req.body.id}`)</text>
+  <rect x="304" y="274" width="764" height="32" rx="6" fill="#0d1117" stroke="#222735"/>
+  <text x="316" y="294" fill="#3fb950" font-family="Consolas, monospace" font-size="11">+ return db.query('SELECT * FROM orders WHERE id = $1', [req.body.id]);</text>
+  <rect x="304" y="316" width="118" height="24" rx="5" fill="#1e2238" stroke="#5e6ad2"/>
+  <text x="363" y="332" text-anchor="middle" fill="#eceff4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Generate Tests</text>
+  <rect x="430" y="316" width="136" height="24" rx="5" fill="#1e2238" stroke="#2ea043"/>
+  <text x="498" y="332" text-anchor="middle" fill="#3fb950" font-family="Segoe UI, Arial, sans-serif" font-size="11">Auto-Fix (Worktree)</text>
+  <rect x="574" y="316" width="94" height="24" rx="5" fill="#222735"/>
+  <text x="621" y="332" text-anchor="middle" fill="#eceff4" font-family="Segoe UI, Arial, sans-serif" font-size="11">Revalidate</text>
+
+  <!-- Finding Card 2 -->
+  <rect x="286" y="368" width="800" height="106" rx="8" fill="#151922" stroke="#d29922" stroke-opacity="0.5"/>
+  <rect x="304" y="384" width="54" height="20" rx="10" fill="#33250c"/>
+  <text x="331" y="398" text-anchor="middle" fill="#d29922" font-family="Consolas, monospace" font-size="10" font-weight="700">HIGH</text>
+  <rect x="366" y="384" width="118" height="20" rx="10" fill="#282315" stroke="#d29922"/>
+  <text x="425" y="398" text-anchor="middle" fill="#fde68a" font-family="Consolas, monospace" font-size="10">internal_callable</text>
+  <rect x="492" y="384" width="106" height="20" rx="10" fill="#1a2e22" stroke="#2ea043"/>
+  <text x="545" y="398" text-anchor="middle" fill="#3fb950" font-family="Consolas, monospace" font-size="10">PCI-DSS Req 6</text>
+  <text x="612" y="398" fill="#8b95a5" font-family="Consolas, monospace" font-size="11">src/billing/tax.ts:19</text>
+  <text x="304" y="424" fill="#eceff4" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">[CP-FIN-001] Floating-point currency math causes 100x / penny drift</text>
+  <text x="304" y="448" fill="#8b95a5" font-family="Segoe UI, Arial, sans-serif" font-size="11">Blast Risk: 82/100 · Patch Coverage: 20% (4/5 lines uncovered in LCOV) · Fix: Convert to integer cents.</text>
+
+  <!-- Bottom MCP Status Strip -->
+  <rect x="286" y="492" width="800" height="90" rx="8" fill="#0d1117" stroke="#222735"/>
+  <text x="304" y="518" fill="#eceff4" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">Closed-Loop MCP &amp; IDE Bridge (11 Tools Ready)</text>
+  <text x="304" y="542" fill="#8b95a5" font-family="Consolas, monospace" font-size="11">Antigravity ✓ · Cursor ✓ · Claude Code (Stop Hook ✓) · Codex ✓ · VS Code Companion ✓ · Docker /mcp ✓</text>
+  <text x="304" y="564" fill="#5e6ad2" font-family="Consolas, monospace" font-size="11">npx -y @codepulse-oss/cli ui   |   git worktree revalidate -&gt; verified_fixed</text>
+</svg>

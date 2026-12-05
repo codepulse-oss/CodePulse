@@ -6,3 +6,7 @@ export * from './commands.js';
 export * from './babysitter.js';
 export * from './poller.js';
 export * from './repo-cache.js';
+export * from './stacked-pr.js';
+export * from './commit-fix.js';
+export * from './providers/gitlab.js';
+export * from './providers/bitbucket.js';

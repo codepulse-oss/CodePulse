@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { runCommand } from '@codepulse/core';
+import { runCommand } from '@codepulse-oss/core';
 import { createCodePulseServer } from '../index.js';
 
 test('In-App Key Vault persists secrets to .env only, masks GET /api/settings, and Zero-Port Poller auto-publishes PR review', async () => {

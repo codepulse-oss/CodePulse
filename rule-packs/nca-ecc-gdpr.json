@@ -1,0 +1,6 @@
+{
+  "id": "nca-ecc-gdpr",
+  "name": "Saudi NCA ECC & GDPR Data Protection Pack",
+  "version": "2.0.0",
+  "controls": ["NCA ECC 2-2 Cyber Resilience", "GDPR Art. 5 Minimization", "GDPR Art. 32 Security of Processing"]
+}

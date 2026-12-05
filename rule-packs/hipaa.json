@@ -1,0 +1,6 @@
+{
+  "id": "hipaa",
+  "name": "HIPAA Security Rule ePHI Pack",
+  "version": "2.0.0",
+  "controls": ["164.312(a) Access Control", "164.312(b) Audit Controls", "164.312(e) Transmission Security"]
+}

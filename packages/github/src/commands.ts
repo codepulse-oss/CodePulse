@@ -1,8 +1,9 @@
-import { maskSecrets, type AstNodeRecord, type ByokAiClient } from '@codepulse/core';
+import { maskSecrets, type AstNodeRecord, type ByokAiClient } from '@codepulse-oss/core';
 
 export type SlashCommandName =
   | 'review'
   | 'comprehensive'
+  | 'ultrareview'
   | 'deep-review'
   | 'debate'
   | 'adversarial'
@@ -11,8 +12,10 @@ export type SlashCommandName =
   | 'docs'
   | 'describe'
   | 'add_docs'
+  | 'test'
   | 'improve'
   | 'autofix'
+  | 'commit-fix'
   | 'revalidate'
   | 'explain'
   | 'question';
@@ -31,6 +34,8 @@ const SLASH_ALIASES: Record<string, SlashCommandName> = {
   '/codepulse comprehensive': 'comprehensive',
   '/full-audit': 'comprehensive',
   '/codepulse full-audit': 'comprehensive',
+  '/ultrareview': 'ultrareview',
+  '/codepulse ultrareview': 'ultrareview',
   '/deep-review': 'deep-review',
   '/codepulse deep-review': 'deep-review',
   '/debate': 'debate',
@@ -49,10 +54,17 @@ const SLASH_ALIASES: Record<string, SlashCommandName> = {
   '/codepulse add_docs': 'add_docs',
   '/add-docs': 'add_docs',
   '/codepulse add-docs': 'add_docs',
+  '/test': 'test',
+  '/codepulse test': 'test',
+  '/add_tests': 'test',
+  '/codepulse add_tests': 'test',
+  '/add-tests': 'test',
   '/improve': 'improve',
   '/codepulse improve': 'improve',
   '/autofix': 'autofix',
   '/codepulse autofix': 'autofix',
+  '/commit-fix': 'commit-fix',
+  '/codepulse commit-fix': 'commit-fix',
   '/revalidate': 'revalidate',
   '/codepulse revalidate': 'revalidate',
   '/explain': 'explain',

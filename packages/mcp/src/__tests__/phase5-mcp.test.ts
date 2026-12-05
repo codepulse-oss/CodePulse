@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { CodePulseDatabase, runCommand } from '@codepulse/core';
+import { CodePulseDatabase, runCommand } from '@codepulse-oss/core';
 import {
   JobQueueManager,
   createCodePulseMcpServer,

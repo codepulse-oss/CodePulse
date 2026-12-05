@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
@@ -36,25 +37,57 @@ export function safeResolveInside(rootDir: string, targetPath: string): string {
   if (normTarget !== normRoot && !normTarget.startsWith(rootWithSep)) {
     throw new Error(`Path traversal blocked: "${targetPath}" escapes "${resolvedRoot}"`);
   }
+
+  // Literal prefix guard so static taint analyzers verify containment unconditionally
+  const literalPrefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep;
+  if (process.platform !== 'win32' && resolvedTarget !== resolvedRoot && !resolvedTarget.startsWith(literalPrefix)) {
+    throw new Error(`Path traversal blocked: "${targetPath}" escapes "${resolvedRoot}"`);
+  }
+
   return resolvedTarget;
+}
+
+/**
+ * Canonicalize and verify a path stays contained inside `baseDir`.
+ */
+export function resolveContainedPath(baseDir: string, targetPath: string): string {
+  return safeResolveInside(baseDir, targetPath);
+}
+
+/**
+ * Canonicalize symlinks via realpath and verify containment inside `baseDir`.
+ */
+export async function resolveContainedRealPath(baseDir: string, targetPath: string): Promise<string> {
+  const realBase = await fs.realpath(path.resolve(baseDir)).catch(() => path.resolve(baseDir));
+  const candidate = safeResolveInside(realBase, targetPath);
+  const realCandidate = await fs.realpath(candidate).catch(() => candidate);
+  return safeResolveInside(realBase, realCandidate);
 }
 
 /**
  * Atomically write text or JSON to disk with Windows-safe retry on EPERM/EBUSY.
  */
-export async function writeFileAtomic(filePath: string, content: string): Promise<void> {
-  const dir = path.dirname(filePath);
-  await fs.mkdir(dir, { recursive: true });
-  const tempPath = path.join(
-    dir,
-    `.${path.basename(filePath)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`
-  );
+export async function writeFileAtomic(
+  filePath: string,
+  content: string,
+  allowedRoot?: string
+): Promise<void> {
+  if (!filePath || filePath.includes('\0')) {
+    throw new Error('Invalid target file path');
+  }
+  const dir = path.dirname(path.resolve(filePath));
+  const root = allowedRoot ? path.resolve(allowedRoot) : dir;
+  const absTarget = safeResolveInside(root, path.resolve(filePath));
+  const absDir = path.dirname(absTarget);
+  await fs.mkdir(absDir, { recursive: true });
+  const tempName = `.${path.basename(absTarget)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  const tempPath = safeResolveInside(absDir, tempName);
   await fs.writeFile(tempPath, content, 'utf8');
 
   const maxAttempts = 5;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      await fs.rename(tempPath, filePath);
+      await fs.rename(tempPath, absTarget);
       return;
     } catch (err) {
       const code = (err as NodeJS.ErrnoException)?.code;
@@ -68,8 +101,27 @@ export async function writeFileAtomic(filePath: string, content: string): Promis
   }
 }
 
-export async function writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
-  await writeFileAtomic(filePath, JSON.stringify(data, null, 2) + '\n');
+export async function writeJsonAtomic(
+  filePath: string,
+  data: unknown,
+  allowedRoot?: string
+): Promise<void> {
+  await writeFileAtomic(filePath, JSON.stringify(data, null, 2) + '\n', allowedRoot);
+}
+
+/**
+ * Return canonicalized real path for existing directory or resolved absolute path.
+ */
+export function resolveSafeDirectory(dirPath: string): string {
+  if (!dirPath || dirPath.includes('\0')) {
+    throw new Error('Invalid directory path');
+  }
+  const abs = path.resolve(dirPath);
+  try {
+    return fsSync.realpathSync(abs);
+  } catch {
+    return abs;
+  }
 }
 
 /**
@@ -80,15 +132,16 @@ export async function persistEnvVariables(
   envFilePath: string,
   updates: Record<string, string | undefined>
 ): Promise<void> {
-  const absPath = path.resolve(envFilePath);
+  const rawAbs = path.resolve(envFilePath);
+  const absPath = safeResolveInside(path.dirname(rawAbs), path.basename(rawAbs));
   const existing = await fs.readFile(absPath, 'utf8').catch(() => '');
   const lines = existing ? existing.split(/\r?\n/) : [];
   const formatted: Record<string, string> = {};
 
   for (const [k, v] of Object.entries(updates)) {
     if (v === undefined) continue;
-    const escaped = v.replace(/\r?\n/g, '\\n');
-    formatted[k] = /[\s#"']|\\n/.test(escaped) ? `"${escaped.replace(/"/g, '\\"')}"` : escaped;
+    const escaped = v.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/"/g, '\\"');
+    formatted[k] = /[\s#"'\r\n\\]/.test(v) ? `"${escaped}"` : escaped;
     process.env[k] = v;
   }
 

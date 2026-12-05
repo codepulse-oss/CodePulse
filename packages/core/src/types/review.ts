@@ -58,6 +58,24 @@ export const BlastRadiusSummarySchema = z.object({
   impacted_files: z.array(z.string()).default([])
 });
 
+export const ReachabilitySchema = z.enum([
+  'external_reachable',
+  'internal_callable',
+  'isolated_unreachable'
+]);
+export type FindingReachability = z.infer<typeof ReachabilitySchema>;
+
+export const PatchCoverageSummarySchema = z.object({
+  detected: z.boolean(),
+  format: z.string().optional(),
+  detectedFile: z.string().optional(),
+  changedLinesTotal: z.number().int().min(0),
+  changedLinesCovered: z.number().int().min(0),
+  patchCoveragePercent: z.number().min(0).max(100),
+  repoLineCoveragePercent: z.number().min(0).max(100).optional()
+});
+export type PatchCoverageSummary = z.infer<typeof PatchCoverageSummarySchema>;
+
 export const ReviewFindingSchema = z.object({
   id: z.string().min(1),
   severity: FindingSeveritySchema,
@@ -70,12 +88,15 @@ export const ReviewFindingSchema = z.object({
   line_start: z.number().int().min(1),
   line_end: z.number().int().min(1),
   symbol: z.string().optional(),
-  source: z.enum(['sast', 'ast', 'ai', 'debate', 'adversarial', 'hybrid']).default('hybrid'),
+  source: z.enum(['sast', 'ast', 'ai', 'debate', 'adversarial', 'ultrareview', 'hybrid']).default('hybrid'),
   rule_id: z.string().optional(),
   blast_radius: BlastRadiusSummarySchema,
   recommendation: z.string().min(1),
   patch_suggestion: z.string().optional(),
   evidence: z.string().optional(),
+  reachability: ReachabilitySchema.optional(),
+  call_path: z.array(z.string()).optional(),
+  compliance_tags: z.array(z.string()).optional(),
   debate: DebatePositionSchema.optional(),
   status: FindingStatusSchema.default('open')
 });
@@ -95,7 +116,9 @@ export const ReviewOutputSchema = z.object({
   findings: z.array(ReviewFindingSchema),
   next_steps: z.array(z.string()),
   seoScore: z.number().min(0).max(100).optional(),
-  geoScore: z.number().min(0).max(100).optional()
+  geoScore: z.number().min(0).max(100).optional(),
+  patchCoveragePercent: z.number().min(0).max(100).optional(),
+  coverageSummary: PatchCoverageSummarySchema.optional()
 });
 export type ReviewOutput = z.infer<typeof ReviewOutputSchema>;
 
@@ -110,6 +133,7 @@ export type ReviewTarget = z.infer<typeof ReviewTargetSchema>;
 
 export const ReviewModeSchema = z.enum([
   'comprehensive',
+  'ultrareview',
   'fast',
   'deep',
   'debate',
@@ -249,7 +273,7 @@ export const REVIEW_OUTPUT_JSON_SCHEMA = {
           line_start: { type: 'integer', minimum: 1 },
           line_end: { type: 'integer', minimum: 1 },
           symbol: { type: 'string' },
-          source: { type: 'string', enum: ['sast', 'ast', 'ai', 'debate', 'adversarial', 'hybrid'] },
+          source: { type: 'string', enum: ['sast', 'ast', 'ai', 'debate', 'adversarial', 'ultrareview', 'hybrid'] },
           rule_id: { type: 'string' },
           blast_radius: {
             type: 'object',
@@ -264,6 +288,9 @@ export const REVIEW_OUTPUT_JSON_SCHEMA = {
           recommendation: { type: 'string' },
           patch_suggestion: { type: 'string' },
           evidence: { type: 'string' },
+          reachability: { type: 'string', enum: ['external_reachable', 'internal_callable', 'isolated_unreachable'] },
+          call_path: { type: 'array', items: { type: 'string' } },
+          compliance_tags: { type: 'array', items: { type: 'string' } },
           status: {
             type: 'string',
             enum: ['open', 'uncertain', 'verified_fixed', 'still_open', 'dismissed']
@@ -276,7 +303,8 @@ export const REVIEW_OUTPUT_JSON_SCHEMA = {
       items: { type: 'string' }
     },
     seoScore: { type: 'number', minimum: 0, maximum: 100 },
-    geoScore: { type: 'number', minimum: 0, maximum: 100 }
+    geoScore: { type: 'number', minimum: 0, maximum: 100 },
+    patchCoveragePercent: { type: 'number', minimum: 0, maximum: 100 }
   }
 } as const;
 

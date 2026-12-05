@@ -9,11 +9,16 @@ import { filterDiagnosticsToDiff } from '../sast/normalizer.js';
 import { scanDependenciesWithOsv } from '../sast/osv-scanner.js';
 import { runSastSuite } from '../sast/runner.js';
 import { runCrossLayerDriftRadar } from '../audit/cross-layer-radar.js';
+import { applyCompliancePackTags, runCompliancePackChecks, type CompliancePackId } from '../audit/compliance.js';
 import { runExtendedDetectors } from '../audit/extended-detectors.js';
+import { annotateFindingsReachability } from '../audit/reachability.js';
 import { scanSeoAndGeo } from '../audit/seo-geo-scanner.js';
+import { analyzeDiffCoverage } from '../testing/coverage-analyzer.js';
 import { filterFindingsByMemory } from './memory.js';
 import {
   mapSeverityToTier,
+  type AstEdgeRecord,
+  type AstNodeRecord,
   type BlastRadiusQueryResult,
   type FindingCategory,
   type FindingSeverity,
@@ -23,7 +28,7 @@ import {
   type ReviewOutput,
   type ReviewTarget
 } from '../types/review.js';
-import { maskSecrets, toPosixPath } from '../utils/platform.js';
+import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
 import { buildReviewBundles, type ReviewBundle } from './bundler.js';
 import { buildValidatedReviewOutput, validateAndFilterFindings } from './validator.js';
 
@@ -228,10 +233,26 @@ export class CodePulseReviewEngine {
       }
     }
 
+    // 2e. Diff / Patch Test Coverage Analysis (LCOV / Istanbul / Cobertura / Go cover.out)
+    const coverageRes = await analyzeDiffCoverage(req.repoPath, diffFiles);
+    if (coverageRes.findings.length > 0) {
+      candidates.push(...coverageRes.findings);
+    }
+
     // 3. Smart File Bundling & Concurrent Multi-Lane AI Review (if AI key configured)
     const bundles = buildReviewBundles(diffFiles, nodes, edges);
     if (req.signal?.aborted) throw new DOMException('Review aborted', 'AbortError');
-    if (req.aiClient?.isConfigured() && req.mode !== 'fast') {
+    if (req.aiClient?.isConfigured() && (req.mode === 'ultrareview' || req.mode === 'comprehensive')) {
+      this.emit(
+        req,
+        'ai',
+        'ultrareview_agent',
+        60,
+        `Running agentic multi-turn Ultrareview across ${bundles.length} cohesive bundle(s)...`
+      );
+      const ultraFindings = await this.runBundlesConcurrently(req, bundles, filteredDiags, blastByFile, nodes, edges);
+      candidates.push(...ultraFindings);
+    } else if (req.aiClient?.isConfigured() && req.mode !== 'fast') {
       this.emit(
         req,
         'ai',
@@ -239,20 +260,21 @@ export class CodePulseReviewEngine {
         62,
         `Running ${req.mode} AI review across ${bundles.length} cohesive bundle(s)...`
       );
-      const aiFindings = await this.runBundlesConcurrently(req, bundles, filteredDiags, blastByFile);
+      const aiFindings = await this.runBundlesConcurrently(req, bundles, filteredDiags, blastByFile, nodes, edges);
       candidates.push(...aiFindings);
     } else if (req.aiClient?.isConfigured() && req.mode === 'fast') {
       this.emit(req, 'ai', 'fast_review', 62, `Running fast AI pass across ${bundles.length} bundle(s)...`);
-      const aiFindings = await this.runBundlesConcurrently(req, bundles.slice(0, 4), filteredDiags, blastByFile);
+      const aiFindings = await this.runBundlesConcurrently(req, bundles.slice(0, 4), filteredDiags, blastByFile, nodes, edges);
       candidates.push(...aiFindings);
     } else {
       this.emit(req, 'ai', 'deterministic_only', 72, 'No AI key configured — using deterministic AST + SAST results.');
     }
 
-    // 4. Deterministic Position-Drift Validation, Memory Suppression & Reflection Filter
-    this.emit(req, 'validator', 'position_validation', 86, 'Validating file coordinates, symbols, and reflection filter...');
+    // 4. Deterministic Position-Drift Validation, Memory Suppression, Reachability & Reflection Filter
+    this.emit(req, 'validator', 'position_validation', 86, 'Validating file coordinates, exploit reachability, and reflection filter...');
     const restrictToChangedFiles =
       req.mode !== 'comprehensive' &&
+      req.mode !== 'ultrareview' &&
       req.target !== 'directory' &&
       req.target !== 'main_full';
     const { findings: validatedFindings, stats } = await validateAndFilterFindings(req.repoPath, candidates, {
@@ -261,10 +283,19 @@ export class CodePulseReviewEngine {
       ...(restrictToChangedFiles ? { validFiles: new Set(changedPaths) } : {})
     });
     const memFiltered = await filterFindingsByMemory(req.repoPath, validatedFindings);
-    const findings = memFiltered.findings;
+    const activePacks = this.db.getSetting<CompliancePackId[]>('audit.compliancePacks', []) ?? [];
+    if (activePacks.length > 0) {
+      const compFindings = await runCompliancePackChecks(req.repoPath, changedPaths, activePacks);
+      memFiltered.findings.push(...compFindings);
+    }
+    const reachabilityAnnotated = annotateFindingsReachability(memFiltered.findings, nodes, edges);
+    const findings = applyCompliancePackTags(reachabilityAnnotated, activePacks);
 
     const summary = [
       `Scanned ${changedPaths.length} file(s) across ${bundles.length} cohesive bundle(s) in \`${req.mode}\` mode.`,
+      coverageRes.summary.detected
+        ? `Patch Coverage: ${coverageRes.summary.patchCoveragePercent}% (${coverageRes.summary.changedLinesCovered}/${coverageRes.summary.changedLinesTotal} lines).`
+        : '',
       seoScore !== undefined ? `SEO ${seoScore}/100 · GEO ${geoScore}/100.` : '',
       `Tools: ${sastRes.toolsExecuted.join(', ')}.`,
       `Findings: ${findings.length} verified (${stats.droppedDrift} coordinate-drift dropped, ${stats.deduplicated} deduplicated, ${memFiltered.suppressedCount} muted by team memory).`
@@ -275,7 +306,8 @@ export class CodePulseReviewEngine {
     this.emit(req, 'core', 'completed', 100, 'Review complete.');
     return buildValidatedReviewOutput(summary, findings, [], {
       ...(seoScore !== undefined ? { seoScore } : {}),
-      ...(geoScore !== undefined ? { geoScore } : {})
+      ...(geoScore !== undefined ? { geoScore } : {}),
+      ...(coverageRes.summary.detected ? { coverageSummary: coverageRes.summary } : {})
     });
   }
 
@@ -379,7 +411,9 @@ export class CodePulseReviewEngine {
     req: ReviewRunRequest,
     bundles: ReviewBundle[],
     sastDiags: NormalizedDiagnostic[],
-    blastByFile: Map<string, BlastRadiusQueryResult>
+    blastByFile: Map<string, BlastRadiusQueryResult>,
+    nodes: AstNodeRecord[],
+    edges: AstEdgeRecord[]
   ): Promise<ReviewFinding[]> {
     const concurrency = Math.max(1, Math.min(req.concurrency ?? 3, 5));
     const results: ReviewFinding[] = [];
@@ -392,7 +426,7 @@ export class CodePulseReviewEngine {
         }
         const bundle = bundles[cursor++]!;
         try {
-          const bundleFindings = await this.reviewSingleBundle(req, bundle, sastDiags, blastByFile);
+          const bundleFindings = await this.reviewSingleBundle(req, bundle, sastDiags, blastByFile, nodes, edges);
           results.push(...bundleFindings);
         } catch (err) {
           if (req.signal?.aborted) throw err;
@@ -405,11 +439,50 @@ export class CodePulseReviewEngine {
     return results;
   }
 
+  private async executeAgentToolCall(
+    repoPath: string,
+    nodes: AstNodeRecord[],
+    edges: AstEdgeRecord[],
+    toolCall: { tool: string; file?: string; line_start?: number; line_end?: number; symbol?: string; query?: string }
+  ): Promise<string> {
+    const safeRoot = resolveSafeDirectory(repoPath);
+    try {
+      if (toolCall.tool === 'read_file_lines' && toolCall.file) {
+        const abs = safeResolveInside(safeRoot, toolCall.file);
+        const raw = await fs.readFile(abs, 'utf8');
+        const lines = raw.split(/\r?\n/);
+        const start = Math.max(1, Number(toolCall.line_start ?? 1));
+        const end = Math.min(lines.length, Math.max(start, Number(toolCall.line_end ?? start + 60)));
+        return lines
+          .slice(start - 1, end)
+          .map((l, idx) => `${start + idx}: ${maskSecrets(l)}`)
+          .join('\n');
+      }
+      if (toolCall.tool === 'get_symbol_definition' && toolCall.symbol) {
+        const matches = nodes.filter((n) => n.name === toolCall.symbol || n.qualifiedName.includes(toolCall.symbol!)).slice(0, 6);
+        return JSON.stringify(matches.map((m) => ({ file: m.file, kind: m.kind, name: m.name, lineStart: m.lineStart, lineEnd: m.lineEnd, signature: m.signature })));
+      }
+      if (toolCall.tool === 'find_callers' && toolCall.symbol) {
+        const callers = edges.filter((e) => e.targetName === toolCall.symbol).slice(0, 12);
+        return JSON.stringify(callers.map((c) => ({ file: c.file, line: c.line, kind: c.kind })));
+      }
+      if (toolCall.tool === 'inspect_db_schema') {
+        const tables = nodes.filter((n) => n.kind === 'sql_table');
+        return JSON.stringify(tables.slice(0, 20).map((t) => ({ table: t.name, file: t.file, lineStart: t.lineStart })));
+      }
+    } catch (err) {
+      return `Tool error: ${(err as Error).message}`;
+    }
+    return 'Unsupported or incomplete tool call.';
+  }
+
   private async reviewSingleBundle(
     req: ReviewRunRequest,
     bundle: ReviewBundle,
     sastDiags: NormalizedDiagnostic[],
-    blastByFile: Map<string, BlastRadiusQueryResult>
+    blastByFile: Map<string, BlastRadiusQueryResult>,
+    nodes: AstNodeRecord[],
+    edges: AstEdgeRecord[]
   ): Promise<ReviewFinding[]> {
     const ai = req.aiClient!;
     const bundleFiles = new Set(bundle.files.map((f) => toPosixPath(f.newPath)));
@@ -453,19 +526,51 @@ Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low"
       verified_sast_facts: bundleSast
     }) + `\n\nDIFFS:\n${diffContext}`;
 
-    const passA = await ai.complete({
-      systemPrompt: personaAPrompt,
-      userPrompt: userContext,
-      temperature: 0.15,
-      jsonMode: true,
-      useFastModel: req.mode === 'fast'
-    });
+    let rawFindings: AiRawFinding[] = [];
+    if (req.mode === 'ultrareview' || req.mode === 'comprehensive') {
+      // Multi-turn agentic read-only investigation loop (up to 5 turns)
+      const transcript: string[] = [];
+      for (let turn = 0; turn < 5; turn++) {
+        const agentPrompt = `${personaAPrompt}
+AGENTIC ULTRAREVIEW TURN ${turn + 1}/5:
+You may inspect cross-file callers/callees via read-only tools BEFORE finishing:
+- To run tools first, reply with: { "tool_calls": [ { "tool": "read_file_lines"|"get_symbol_definition"|"find_callers"|"inspect_db_schema", "file": "...", "line_start": 1, "line_end": 60, "symbol": "..." } ], "findings": [] }
+- When ready to finalize, reply with { "findings": [...] }.`;
+        const turnRes = await ai.complete({
+          systemPrompt: agentPrompt,
+          userPrompt: transcript.length > 0 ? `${userContext}\n\nPREVIOUS_TOOL_RESULTS:\n${transcript.join('\n')}` : userContext,
+          temperature: 0.15,
+          jsonMode: true
+        });
+        const turnObj = extractJsonObject<{
+          tool_calls?: Array<{ tool: string; file?: string; line_start?: number; line_end?: number; symbol?: string; query?: string }>;
+          findings?: AiRawFinding[];
+        }>(turnRes.text);
+        if (turnObj?.tool_calls && turnObj.tool_calls.length > 0 && turn < 4) {
+          for (const tc of turnObj.tool_calls.slice(0, 3)) {
+            const out = await this.executeAgentToolCall(req.repoPath, nodes, edges, tc);
+            transcript.push(`TOOL(${tc.tool} ${tc.file || tc.symbol || ''}):\n${out.slice(0, 3500)}`);
+          }
+          continue;
+        }
+        rawFindings = Array.isArray(turnObj?.findings) ? turnObj.findings : [];
+        break;
+      }
+    } else {
+      const passA = await ai.complete({
+        systemPrompt: personaAPrompt,
+        userPrompt: userContext,
+        temperature: 0.15,
+        jsonMode: true,
+        useFastModel: req.mode === 'fast'
+      });
 
-    const parsedA = extractJsonObject<{ findings?: AiRawFinding[] }>(passA.text);
-    const rawFindings = Array.isArray(parsedA?.findings) ? parsedA.findings : [];
+      const parsedA = extractJsonObject<{ findings?: AiRawFinding[] }>(passA.text);
+      rawFindings = Array.isArray(parsedA?.findings) ? parsedA.findings : [];
+    }
 
-    // Single-Key Two-Persona Debate (`debate`, `adversarial`, or `comprehensive` mode)
-    if ((req.mode === 'debate' || req.mode === 'adversarial' || req.mode === 'comprehensive') && rawFindings.length > 0) {
+    // Single-Key Two-Persona Debate (`debate`, `adversarial`, `ultrareview`, or `comprehensive` mode)
+    if ((req.mode === 'debate' || req.mode === 'adversarial' || req.mode === 'ultrareview' || req.mode === 'comprehensive') && rawFindings.length > 0) {
       const personaBPrompt = `You are Persona B (Skeptic / Verifier).
 Critically test every candidate finding against the diff and AST blast radius.
 Refute false positives, confirm real bugs, and surface any missed high-severity risk.
@@ -526,7 +631,14 @@ Each item must keep the finding fields plus "reviewer_argument", "skeptic_argume
       line_start: Math.max(1, Number(item.line_start ?? 1)),
       line_end: Math.max(1, Number(item.line_end ?? item.line_start ?? 1)),
       symbol: item.symbol,
-      source: mode === 'debate' ? 'debate' : mode === 'adversarial' ? 'adversarial' : 'ai',
+      source:
+        mode === 'debate'
+          ? 'debate'
+          : mode === 'adversarial'
+            ? 'adversarial'
+            : mode === 'ultrareview'
+              ? 'ultrareview'
+              : 'ai',
       blast_radius: {
         risk_score: blast?.riskScore ?? 25,
         direct_callers: blast?.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`) ?? [],

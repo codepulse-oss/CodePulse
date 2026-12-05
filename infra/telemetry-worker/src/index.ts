@@ -96,7 +96,7 @@ export function validateTelemetryPayload(raw: unknown): { ok: true; data: Record
     data: {
       eventType,
       installUuid,
-      appVersion: String(obj.appVersion || '1.3.0').slice(0, 32),
+      appVersion: String(obj.appVersion || '2.0.0').slice(0, 32),
       osPlatform: String(obj.osPlatform || 'unknown').slice(0, 24),
       uiLanguage: obj.uiLanguage ? String(obj.uiLanguage).slice(0, 12) : null,
       aiProvider: obj.aiProvider ? String(obj.aiProvider).slice(0, 32) : null,
@@ -188,7 +188,8 @@ export async function handleWorkerRequest(
     let posthogForwarded = false;
     if (env.POSTHOG_API_KEY) {
       try {
-        const host = (env.POSTHOG_HOST || 'https://us.i.posthog.com').replace(/\/+$/, '');
+        let host = env.POSTHOG_HOST || 'https://us.i.posthog.com';
+        while (host.endsWith('/')) host = host.slice(0, -1);
         await fetchImpl(`${host}/capture/`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

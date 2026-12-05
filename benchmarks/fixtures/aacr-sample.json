@@ -85,5 +85,73 @@
     "expectedBug": false,
     "code": "export const apiKey = process.env.STRIPE_API_KEY || '';\n",
     "noiseLines": 40
+  },
+  {
+    "id": "aacr-11-ssrf-req-query",
+    "category": "security",
+    "file": "src/proxy/fetch-url.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-SSRF",
+    "code": "export async function proxyFetch(req: any) {\n  return fetch(req.query.url);\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-12-path-traversal",
+    "category": "security",
+    "file": "src/files/download.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-PATH",
+    "code": "import fs from 'node:fs/promises';\nimport path from 'node:path';\nexport async function readAsset(req: any) {\n  return fs.readFile(path.join('/srv/assets', req.query.name), 'utf8');\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-13-cmd-injection",
+    "category": "security",
+    "file": "src/ops/convert.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-CMD",
+    "code": "import { execSync } from 'node:child_process';\nexport function runJob(file: string) {\n  return execSync(`convert ${file} out.png`);\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-14-concurrency-balance",
+    "category": "concurrency",
+    "file": "src/wallet/debit.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-CONC",
+    "code": "let balance = 100;\nexport async function debit(amt: number) {\n  balance = balance - amt;\n  return balance;\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-15-clean-comment-ignored",
+    "category": "security",
+    "file": "src/docs/notes.ts",
+    "expectedBug": false,
+    "code": "/* Example doc only:\n   db.query(`SELECT * FROM users WHERE id = ${id}`);\n   element.innerHTML = userInput;\n*/\nexport const docReady = true;\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-16-clean-loop-counter",
+    "category": "concurrency",
+    "file": "src/stats/sum.ts",
+    "expectedBug": false,
+    "code": "export function countPositives(nums: number[]): number {\n  let count = 0;\n  for (let i = 0; i < nums.length; i++) {\n    if (nums[i]! > 0) count++;\n  }\n  return count;\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-17-clean-safe-path",
+    "category": "security",
+    "file": "src/files/safe-download.ts",
+    "expectedBug": false,
+    "code": "import fs from 'node:fs/promises';\nexport async function readAssetSafe(safeResolveInside: any, req: any) {\n  return fs.readFile(safeResolveInside('/srv/assets', req.query.name), 'utf8');\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-18-clean-ui-ratio",
+    "category": "finance",
+    "file": "src/ui/layout-math.ts",
+    "expectedBug": false,
+    "code": "export function scaleWidth(px: number, ratio: number): number {\n  return parseFloat((px * ratio).toFixed(2));\n}\n",
+    "noiseLines": 40
   }
 ]

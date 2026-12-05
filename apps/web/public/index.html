@@ -25,7 +25,7 @@
         <span data-i18n="btnCmdPalette">Search / Commands</span>
         <span class="kbd-hint">Ctrl+K</span>
       </button>
-      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v1.3.0</button>
+      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v2.0.0</button>
       <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -131,6 +131,7 @@
             <label><span data-i18n="lblScanMode">Scan Mode</span>
               <select id="launchMode" onchange="refreshPreFlightEstimate()">
                 <option value="comprehensive" data-i18n="optModeComprehensive">Full Spectrum Audit (All Engines)</option>
+                <option value="ultrareview" data-i18n="optModeUltrareview">Ultrareview (Agentic Multi-Turn)</option>
                 <option value="debate" data-i18n="optModeDebate">Debate Review (Best Accuracy)</option>
                 <option value="adversarial" data-i18n="optModeAdversarial">Adversarial (Security & Races)</option>
                 <option value="security" data-i18n="optModeSecurity">Security SAST & CVEs</option>
@@ -210,6 +211,13 @@
             <div id="pulseBreakdown" class="muted mono" style="margin-top:4px">0 Critical · 0 High</div>
           </div>
           <div id="pulseSparklineWrap"></div>
+        </div>
+        <div class="card form-stack" style="margin-top:10px">
+          <div class="card-header">
+            <h4 style="margin:0;font-size:12px" data-i18n="lblLinkedGroups">Linked Multi-Repo Workspace Groups</h4>
+            <button type="button" class="btn btn-sm btn-secondary" onclick="createRepoGroupPrompt(this)" data-i18n="btnCreateGroup">+ Link Repos</button>
+          </div>
+          <div id="repoGroupsList" class="muted">No linked repo groups yet.</div>
         </div>
         <div id="slicesContainer" class="slices-grid"></div>
       </div>
@@ -382,9 +390,17 @@
               <select id="settingsThemeSelect" onchange="setTheme(this.value)">
                 <option value="obsidian" data-i18n="themeObsidian">Obsidian Dark (Default)</option>
                 <option value="slate" data-i18n="themeSlate">Midnight Slate</option>
+                <option value="nord">Nord Arctic</option>
+                <option value="tokyo">Tokyo Night</option>
+                <option value="emerald">Emerald Terminal</option>
+                <option value="rose">Rosé Pine</option>
+                <option value="dracula">Dracula Violet</option>
+                <option value="amber">Solar Amber</option>
                 <option value="light" data-i18n="themeLight">Clean Light</option>
+                <option value="paper">Warm Paper</option>
               </select>
             </label>
+            <div id="themeSwatchGrid" class="theme-swatch-grid"></div>
           </div>
           <div class="setting-section">
             <h4 class="setting-section-title" data-i18n="setSecOnboarding">Guided Setup</h4>
@@ -432,7 +448,7 @@
               <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
             </label>
-            <div id="settingsUpdateStatus" class="card muted mono">Current version: v1.3.0</div>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v2.0.0</div>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow">Check Now</button>
@@ -511,6 +527,27 @@
               <span class="switch-control"><input type="checkbox" id="settingsAutofixDefault" /><span class="switch-slider"></span></span>
             </label>
           </div>
+          <div class="setting-section">
+            <h4 class="setting-section-title" data-i18n="lblCompliancePacks">Compliance Audit Packs</h4>
+            <div class="compliance-grid">
+              <label class="toggle-pill"><input type="checkbox" class="compliance-pack-chk" value="owasp-asvs" /> <span>OWASP ASVS v4</span></label>
+              <label class="toggle-pill"><input type="checkbox" class="compliance-pack-chk" value="pci-dss" /> <span>PCI-DSS v4</span></label>
+              <label class="toggle-pill"><input type="checkbox" class="compliance-pack-chk" value="hipaa" /> <span>HIPAA Security</span></label>
+              <label class="toggle-pill"><input type="checkbox" class="compliance-pack-chk" value="nca-ecc-gdpr" /> <span>Saudi NCA ECC / GDPR</span></label>
+            </div>
+          </div>
+          <div class="setting-section">
+            <h4 class="setting-section-title" data-i18n="lblMultiHostProviders">GitLab &amp; Bitbucket (Optional)</h4>
+            <div class="row-gap">
+              <input type="text" id="settingsGitlabUrl" placeholder="https://gitlab.com" style="flex:1" />
+              <input type="password" id="settingsGitlabToken" placeholder="GitLab PAT (glpat-...)" style="flex:1" />
+            </div>
+            <div class="row-gap">
+              <input type="text" id="settingsBitbucketUser" placeholder="Bitbucket username (optional)" style="flex:1" />
+              <input type="password" id="settingsBitbucketToken" placeholder="Bitbucket App Password / Token" style="flex:1" />
+              <button type="button" class="btn btn-sm btn-secondary" onclick="saveMultiHostTokens(this)" data-i18n="btnSaveTokens">Save Tokens</button>
+            </div>
+          </div>
           <div class="modal-actions">
             <button type="button" class="btn btn-primary" onclick="saveGeneralPreferences(this)" data-i18n="btnSavePrefs">Save Preferences</button>
           </div>
@@ -540,6 +577,13 @@
 
         <!-- Pane 7: About & Legal -->
         <div id="spane-legal" class="settings-pane form-stack hidden">
+          <div class="star-card">
+            <div>
+              <strong data-i18n="starSupportTitle">Support CodePulse ⭐</strong>
+              <div class="muted" data-i18n="starSupportDesc">Enjoying free local-first AI reviews? Starring on GitHub helps fellow engineers discover CodePulse.</div>
+            </div>
+            <a class="btn btn-sm btn-primary" href="https://github.com/ymorningstar/CodePulse" onclick="openExternalDoc(event, this.href); dismissStarPrompt(false)" data-i18n="btnStarGithub">Star on GitHub ⭐</a>
+          </div>
           <div class="setting-section">
             <div class="row-gap">
               <a class="btn btn-sm btn-primary" href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy (GitHub)</a>

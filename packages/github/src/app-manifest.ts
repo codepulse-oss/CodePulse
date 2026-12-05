@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { writeFileAtomic } from '@codepulse/core';
+import { writeFileAtomic } from '@codepulse-oss/core';
 
 export interface GitHubAppManifestOptions {
   appName?: string;

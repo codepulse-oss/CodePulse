@@ -1,6 +1,6 @@
 import { App } from '@octokit/app';
 import { Octokit } from '@octokit/rest';
-import { commandExists, runCommand } from '@codepulse/core';
+import { commandExists, runCommand } from '@codepulse-oss/core';
 
 export interface GitHubAuthConfig {
   mode: 'pat' | 'github_app' | 'gh_cli';

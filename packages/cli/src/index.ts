@@ -15,7 +15,7 @@ import {
   scanMainBranch,
   type ReviewMode,
   type ReviewTarget
-} from '@codepulse/core';
+} from '@codepulse-oss/core';
 import {
   JobQueueManager,
   detectInstalledPlatforms,
@@ -23,8 +23,8 @@ import {
   startStdioMcpServer,
   uninstallAgentBridges,
   type AgentPlatform
-} from '@codepulse/mcp';
-import { createCodePulseServer } from '@codepulse/web';
+} from '@codepulse-oss/mcp';
+import { createCodePulseServer } from '@codepulse-oss/web';
 
 function parseArgs(argv: string[]) {
   const positionals: string[] = [];
@@ -384,7 +384,7 @@ async function main() {
       await cmdGithubApp(rest, flags);
       break;
     default:
-      console.log(`CodePulse CLI v1.3.0
+      console.log(`CodePulse CLI v2.0.0
 Usage:
   codepulse ui [--port 4310]                  Launch Web Cockpit + WebSocket queue
   codepulse install [--dry-run] [--platform]  Connect installed AI coding agents (MCP + skills + hooks)

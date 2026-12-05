@@ -168,18 +168,18 @@ export function parseErrorFormat(
   const patterns: RegExp[] = customRegex
     ? [customRegex]
     : preset === 'tsc'
-      ? [/^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.+)$/]
+      ? [/^([^\s(][^(]*)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+([^\r\n]+)$/]
       : preset === 'eslint-compact'
-        ? [/^(.+?):\s+line\s+(\d+),\s+col\s+(\d+),\s+(Error|Warning)\s+-\s+(.+?)(?:\s+\(([^)]+)\))?$/]
+        ? [/^([^\s:][^:]*):\s+line\s+(\d+),\s+col\s+(\d+),\s+(Error|Warning)\s+-\s+([^\r\n]+)$/]
         : [
-            /^(.+?):(\d+):(\d+):\s+(error|warning|note|info)?[:\s]*(.+)$/i,
-            /^(.+?):(\d+):\s+(error|warning|note|info)?[:\s]*(.+)$/i,
-            /^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+([A-Za-z0-9_-]+):\s+(.+)$/
+            /^([^\s:][^:]*):(\d+):(\d+):\s*(error|warning|note|info)?[:\s]*([^\r\n]+)$/i,
+            /^([^\s:][^:]*):(\d+):\s*(error|warning|note|info)?[:\s]*([^\r\n]+)$/i,
+            /^([^\s(][^(]*)\((\d+),(\d+)\):\s+(error|warning)\s+([A-Za-z0-9_-]+):\s+([^\r\n]+)$/
           ];
 
   for (const line of lines) {
     const trimmed = line.trim();
-    if (!trimmed) continue;
+    if (!trimmed || trimmed.length > 4096) continue;
 
     for (const pattern of patterns) {
       const m = pattern.exec(trimmed);

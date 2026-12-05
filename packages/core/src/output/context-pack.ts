@@ -5,7 +5,7 @@ import type { CodePulseDatabase } from '../db/database.js';
 import { GitAdapter } from '../git/git-adapter.js';
 import { TreeSitterGraphIndexer } from '../graph/tree-sitter-indexer.js';
 import type { ReviewTarget } from '../types/review.js';
-import { maskSecrets, toPosixPath } from '../utils/platform.js';
+import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
 
 export interface PreFlightEstimate {
   fileCount: number;
@@ -29,7 +29,8 @@ export async function estimateScanPreFlight(options: {
   model?: string;
 }): Promise<PreFlightEstimate> {
   const { db, repoId, repoPath, target, baseRef, headRef, model = 'gemini-2.5-pro' } = options;
-  const git = new GitAdapter(repoPath);
+  const safeRoot = resolveSafeDirectory(repoPath);
+  const git = new GitAdapter(safeRoot);
   const isGit = await git.isGitRepo();
 
   let files: string[] = [];
@@ -48,14 +49,14 @@ export async function estimateScanPreFlight(options: {
       files = await git.listTrackedFiles();
     } else {
       if (db.getRepo(repoId) && db.getAstNodesForRepo(repoId).length === 0) {
-        await new TreeSitterGraphIndexer(db).indexRepository(repoId, repoPath);
+        await new TreeSitterGraphIndexer(db).indexRepository(repoId, safeRoot);
       }
       files = db.getAstNodesForRepo(repoId).map((n) => n.file);
       if (files.length === 0) {
-        const entries = await fs.readdir(repoPath, { withFileTypes: true, recursive: true }).catch(() => []);
+        const entries = await fs.readdir(safeRoot, { withFileTypes: true, recursive: true }).catch(() => []);
         files = entries
           .filter((e) => e.isFile() && /\.(ts|tsx|js|jsx|py|go|rs|sql|java|cs|rb|php)$/i.test(e.name))
-          .map((e) => toPosixPath(path.relative(repoPath, path.join(e.parentPath ?? repoPath, e.name))));
+          .map((e) => toPosixPath(path.relative(safeRoot, safeResolveInside(safeRoot, path.join(e.parentPath ?? safeRoot, e.name)))));
       }
     }
     files = Array.from(new Set(files)).slice(0, 200);
@@ -64,7 +65,8 @@ export async function estimateScanPreFlight(options: {
   let rawChars = 0;
   for (const f of files) {
     try {
-      const content = await fs.readFile(path.join(repoPath, f), 'utf8');
+      const targetPath = safeResolveInside(safeRoot, f);
+      const content = await fs.readFile(targetPath, 'utf8');
       rawChars += content.length;
     } catch {
       // ignore missing/deleted

@@ -12,7 +12,12 @@ export interface MarkdownRenderContext {
 }
 
 function sanitizeToken(value: string): string {
-  return value.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'default';
+  const replaced = value.replace(/[^A-Za-z0-9._-]+/g, '-');
+  let start = 0;
+  let end = replaced.length;
+  while (start < end && replaced[start] === '-') start++;
+  while (end > start && replaced[end - 1] === '-') end--;
+  return replaced.slice(start, end) || 'default';
 }
 
 /**
@@ -154,4 +159,94 @@ export async function saveMarkdownReport(options: {
   const markdown = renderReviewMarkdown(output, context);
   await writeFileAtomic(absTarget, markdown);
   return absTarget;
+}
+
+function escapeHtmlSafe(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Render a print-ready HTML Executive Audit report suitable for Electron `printToPDF`
+ * or browser Print-to-PDF fallback. All secrets are scrubbed via `maskSecrets()`.
+ */
+export function renderExecutiveAuditHtml(
+  output: ReviewOutput,
+  context: MarkdownRenderContext & { compliancePacks?: string[] }
+): string {
+  const counts = {
+    critical: output.findings.filter((f) => f.severity === 'critical' && f.status !== 'dismissed').length,
+    high: output.findings.filter((f) => f.severity === 'high' && f.status !== 'dismissed').length,
+    medium: output.findings.filter((f) => f.severity === 'medium' && f.status !== 'dismissed').length,
+    low: output.findings.filter((f) => f.severity === 'low' && f.status !== 'dismissed').length
+  };
+  const penalty = counts.critical * 22 + counts.high * 10 + counts.medium * 4 + counts.low;
+  const pulseScore = Math.max(0, Math.min(100, 100 - penalty));
+
+  const rows = output.findings
+    .slice(0, 120)
+    .map(
+      (f) => `<tr>
+      <td><span class="sev ${escapeHtmlSafe(f.severity)}">${escapeHtmlSafe(f.severity.toUpperCase())}</span></td>
+      <td><code>${escapeHtmlSafe(maskSecrets(f.file))}:${f.line_start}</code></td>
+      <td>${escapeHtmlSafe(maskSecrets(f.title))}${f.compliance_tags?.length ? `<div class="tags">${escapeHtmlSafe(f.compliance_tags.join(' · '))}</div>` : ''}</td>
+      <td>${escapeHtmlSafe(f.reachability ?? 'internal_callable')}</td>
+      <td>${escapeHtmlSafe(maskSecrets(f.recommendation))}</td>
+    </tr>`
+    )
+    .join('\n');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>CodePulse Executive Audit — ${escapeHtmlSafe(context.repoName)}</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; margin: 32px; line-height: 1.45; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 20px; }
+  h1 { margin: 0; font-size: 22px; }
+  .meta { font-size: 12px; color: #475569; }
+  .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 20px; }
+  .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
+  .card .k { font-size: 11px; text-transform: uppercase; color: #475569; }
+  .card .v { font-size: 20px; font-weight: 700; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; vertical-align: top; }
+  th { background: #e2e8f0; font-weight: 600; }
+  .sev { font-weight: 700; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
+  .sev.critical { background: #fee2e2; color: #991b1b; }
+  .sev.high { background: #ffedd5; color: #9a3412; }
+  .sev.medium { background: #fef9c3; color: #854d0e; }
+  .sev.low { background: #e0f2fe; color: #075985; }
+  .tags { font-size: 10px; color: #4f46e5; margin-top: 3px; }
+  @media print { body { margin: 14px; } }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>CodePulse Executive Security &amp; Quality Audit</h1>
+      <div class="meta">Repo: <strong>${escapeHtmlSafe(context.repoName)}</strong> · Mode: ${escapeHtmlSafe(context.mode)} · Target: ${escapeHtmlSafe(context.target)} · Date: ${new Date().toISOString().slice(0, 10)}</div>
+    </div>
+    <div class="meta">Merge Gate: <strong>${output.merge_gate.passed ? 'PASSED' : 'NEEDS ATTENTION'}</strong></div>
+  </header>
+  <section class="cards">
+    <div class="card"><div class="k">Pulse Score</div><div class="v">${pulseScore}/100</div></div>
+    <div class="card"><div class="k">Critical</div><div class="v">${counts.critical}</div></div>
+    <div class="card"><div class="k">High</div><div class="v">${counts.high}</div></div>
+    <div class="card"><div class="k">Medium / Low</div><div class="v">${counts.medium + counts.low}</div></div>
+    <div class="card"><div class="k">Patch Coverage</div><div class="v">${output.patchCoveragePercent !== undefined ? `${output.patchCoveragePercent}%` : '—'}</div></div>
+  </section>
+  <p>${escapeHtmlSafe(maskSecrets(output.summary))}</p>
+  ${context.compliancePacks?.length ? `<p class="meta">Compliance Packs: ${escapeHtmlSafe(context.compliancePacks.join(', '))}</p>` : ''}
+  <table>
+    <thead><tr><th>Severity</th><th>Location</th><th>Finding</th><th>Reachability</th><th>Recommendation</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="5">No open findings verified.</td></tr>'}</tbody>
+  </table>
+</body>
+</html>`;
 }

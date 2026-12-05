@@ -1,10 +1,10 @@
-import { persistEnvVariables } from '@codepulse/core';
+import { persistEnvVariables } from '@codepulse-oss/core';
 import {
   createCodePulseServer,
   type CodePulseAppInstance,
   type DesktopPreferences,
   type UpdateStatusPayload
-} from '@codepulse/web';
+} from '@codepulse-oss/web';
 
 interface BootMessage {
   type: 'boot';
@@ -33,7 +33,7 @@ if (!port) {
 
 let serverInstance: CodePulseAppInstance | null = null;
 let cachedUpdateStatus: UpdateStatusPayload = {
-  currentVersion: '1.3.0',
+  currentVersion: '2.0.0',
   status: 'idle',
   isDesktop: true
 };
@@ -85,7 +85,9 @@ async function handleBoot(msg: BootMessage): Promise<void> {
       pickLocalFolder: () => callMain<string | null>('pick-folder'),
       getDesktopPrefs: () => callMain<DesktopPreferences>('get-desktop-prefs'),
       setDesktopPrefs: (patch: Partial<DesktopPreferences>) =>
-        callMain<DesktopPreferences>('set-desktop-prefs', patch)
+        callMain<DesktopPreferences>('set-desktop-prefs', patch),
+      exportPdf: (html: string, suggestedFilename: string) =>
+        callMain<{ saved: boolean; path?: string }>('export-pdf', { html, suggestedFilename })
     }
   };
 

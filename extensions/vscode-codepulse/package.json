@@ -1,0 +1,67 @@
+{
+  "name": "codepulse-companion",
+  "displayName": "CodePulse — AI Code Review, AST & SAST",
+  "description": "Zero-leakage local AI code review, AST blast radius, diff coverage, inline findings diagnostics, unit test generation, and 1-click worktree autofix powered by local CodePulse Cockpit.",
+  "version": "2.0.0",
+  "publisher": "codepulse-oss",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ymorningstar/CodePulse.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Programming Languages",
+    "Testing"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "codepulse.scanWorkspace",
+        "title": "CodePulse: Scan Workspace (Comprehensive)"
+      },
+      {
+        "command": "codepulse.refreshDiagnostics",
+        "title": "CodePulse: Refresh Inline Diagnostics"
+      },
+      {
+        "command": "codepulse.generateUnitTests",
+        "title": "CodePulse: Generate Unit Tests for Active File"
+      },
+      {
+        "command": "codepulse.openCockpit",
+        "title": "CodePulse: Open Cockpit UI"
+      }
+    ],
+    "configuration": {
+      "title": "CodePulse",
+      "properties": {
+        "codepulse.serverUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:4310",
+          "description": "Local or self-hosted CodePulse Cockpit API URL."
+        },
+        "codepulse.authToken": {
+          "type": "string",
+          "default": "",
+          "description": "Optional CODEPULSE_AUTH_TOKEN when connecting to remote/Docker instances."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.8.2"
+  }
+}

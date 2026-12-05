@@ -16,7 +16,16 @@ test('Onboarding APIs: curated models, AI connection test, Device Flow auth + ma
 
   const mockFetch: typeof fetch = async (url) => {
     const u = String(url);
-    if (u.includes('generativelanguage.googleapis.com')) {
+    let parsedHost = '';
+    let parsedPath = '';
+    try {
+      const parsed = new URL(u);
+      parsedHost = parsed.hostname;
+      parsedPath = parsed.pathname;
+    } catch {
+      // ignore non-URL strings
+    }
+    if (parsedHost === 'generativelanguage.googleapis.com') {
       return new Response(
         JSON.stringify({
           candidates: [{ content: { parts: [{ text: 'OK' }] } }],
@@ -93,7 +102,7 @@ test('Onboarding APIs: curated models, AI connection test, Device Flow auth + ma
     octokitOverride: mockOctokit,
     skipRemoteSync: true,
     pollIntervalSeconds: 0,
-    appVersion: '1.3.0'
+    appVersion: '2.0.0'
   });
 
   try {
@@ -150,7 +159,7 @@ test('Onboarding APIs: curated models, AI connection test, Device Flow auth + ma
     // 4. Update status endpoint
     const updRes = await fetch(`${srv.url}/api/app/update-status`);
     const updJson = (await updRes.json()) as { currentVersion: string; status: string };
-    assert.equal(updJson.currentVersion, '1.3.0');
+    assert.equal(updJson.currentVersion, '2.0.0');
     assert.equal(updJson.status, 'up-to-date');
   } finally {
     process.env.CODEPULSE_AI_API_KEY = prevAiKey;

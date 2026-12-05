@@ -5,10 +5,11 @@ import {
   mapSeverityToTier,
   type AstNodeRecord,
   type FindingSeverity,
+  type PatchCoverageSummary,
   type ReviewFinding,
   type ReviewOutput
 } from '../types/review.js';
-import { maskSecrets, toPosixPath } from '../utils/platform.js';
+import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
 
 export interface PositionValidationStats {
   inputCount: number;
@@ -66,6 +67,7 @@ export async function validateAndFilterFindings(
   }
 
   const verified: ReviewFinding[] = [];
+  const safeRoot = resolveSafeDirectory(repoPath);
 
   for (const raw of candidates) {
     const file = toPosixPath(raw.file);
@@ -77,7 +79,8 @@ export async function validateAndFilterFindings(
     let lines = fileLineCache.get(file);
     if (!lines) {
       try {
-        const text = await fs.readFile(path.join(repoPath, file), 'utf8');
+        const absFile = safeResolveInside(safeRoot, file);
+        const text = await fs.readFile(absFile, 'utf8');
         lines = text.split(/\r?\n/);
         fileLineCache.set(file, lines);
       } catch {
@@ -164,7 +167,7 @@ export function buildValidatedReviewOutput(
   summary: string,
   findings: ReviewFinding[],
   nextSteps: string[] = [],
-  extras?: { seoScore?: number; geoScore?: number }
+  extras?: { seoScore?: number; geoScore?: number; coverageSummary?: PatchCoverageSummary }
 ): ReviewOutput {
   const active = findings.filter((f) => f.status !== 'verified_fixed' && f.status !== 'dismissed');
   const blockersCount = active.filter((f) => f.severity === 'critical').length;
@@ -189,7 +192,13 @@ export function buildValidatedReviewOutput(
         ? ['All merge gate checks passed. Ready to merge or continue.']
         : ['Resolve all Critical/High blockers and run `revalidate` to confirm fixes.'],
     ...(extras?.seoScore !== undefined ? { seoScore: extras.seoScore } : {}),
-    ...(extras?.geoScore !== undefined ? { geoScore: extras.geoScore } : {})
+    ...(extras?.geoScore !== undefined ? { geoScore: extras.geoScore } : {}),
+    ...(extras?.coverageSummary?.detected
+      ? {
+          patchCoveragePercent: extras.coverageSummary.patchCoveragePercent,
+          coverageSummary: extras.coverageSummary
+        }
+      : {})
   };
 
   return ReviewOutputSchema.parse(output);

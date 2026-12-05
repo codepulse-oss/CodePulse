@@ -14,7 +14,7 @@ import {
   type ReviewOutput,
   type ReviewProgressEvent,
   type ReviewTarget
-} from '@codepulse/core';
+} from '@codepulse-oss/core';
 
 export interface EnqueueScanInput {
   repoId?: string;
@@ -54,7 +54,7 @@ export class JobQueueManager {
   constructor(
     public readonly db: CodePulseDatabase,
     public concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4),
-    public readonly appVersion: string = '1.3.0'
+    public readonly appVersion: string = '2.0.0'
   ) {
     this.engine = new CodePulseReviewEngine(db);
     this.telemetry = new TelemetryManager(db);

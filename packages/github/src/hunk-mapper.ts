@@ -8,7 +8,7 @@ import {
   type DiffFile,
   type ReviewFinding,
   type ReviewOutput
-} from '@codepulse/core';
+} from '@codepulse-oss/core';
 
 export interface PrTokenMetrics {
   analyzedFiles: number;

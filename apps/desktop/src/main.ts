@@ -15,7 +15,7 @@ import {
   type UtilityProcess
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
-import type { DesktopPreferences } from '@codepulse/web';
+import type { DesktopPreferences } from '@codepulse-oss/web';
 import { DesktopUpdaterManager } from './updater.js';
 
 let mainWindow: BrowserWindow | null = null;
@@ -443,6 +443,35 @@ async function boot(): Promise<void> {
               saveDesktopPrefs(prefsPath, desktopPrefs);
               rebuildTrayMenu();
               result = desktopPrefs;
+              break;
+            }
+            case 'export-pdf': {
+              const pdfPayload = (msg.payload as { html?: string; suggestedFilename?: string }) || {};
+              const saveOpts = {
+                title: 'Export Executive Audit PDF',
+                defaultPath: pdfPayload.suggestedFilename || 'codepulse-audit.pdf',
+                filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
+              };
+              const saveRes = mainWindow
+                ? await dialog.showSaveDialog(mainWindow, saveOpts)
+                : await dialog.showSaveDialog(saveOpts);
+              if (saveRes.canceled || !saveRes.filePath) {
+                result = { saved: false };
+                break;
+              }
+              const printWin = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+              try {
+                await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(pdfPayload.html || '')}`);
+                const pdfBuffer = await printWin.webContents.printToPDF({
+                  printBackground: true,
+                  pageSize: 'A4',
+                  margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 }
+                });
+                fs.writeFileSync(saveRes.filePath, pdfBuffer);
+                result = { saved: true, path: saveRes.filePath };
+              } finally {
+                printWin.destroy();
+              }
               break;
             }
           }

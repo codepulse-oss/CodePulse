@@ -1,5 +1,7 @@
 import spawn from 'cross-spawn';
 import { execFile } from 'node:child_process';
+import fsSync from 'node:fs';
+import path from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -70,9 +72,21 @@ export function runCommand(
     maxOutputBytes = 8 * 1024 * 1024
   } = options;
 
+  if (!command || command.includes('\0')) {
+    return Promise.reject(new Error('Invalid executable command'));
+  }
+  const safeCommand = path.isAbsolute(command) ? path.resolve(command) : command;
+  const resolvedCwdAbs = path.resolve(cwd);
+  let safeCwd = resolvedCwdAbs;
+  try {
+    safeCwd = fsSync.realpathSync(resolvedCwdAbs);
+  } catch {
+    safeCwd = resolvedCwdAbs;
+  }
+
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd,
+    const child = spawn(safeCommand, args, {
+      cwd: safeCwd,
       env,
       windowsHide: true,
       detached: process.platform !== 'win32',

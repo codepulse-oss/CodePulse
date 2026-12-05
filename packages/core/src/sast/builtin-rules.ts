@@ -71,8 +71,8 @@ const BUILTIN_SAST_RULES: BuiltinRule[] = [
     severity: 'high',
     category: 'finance',
     extensions: ['.ts', '.tsx', '.js', '.jsx', '.py'],
-    pattern: /(?:amount|price|total|balance|subtotal|fee|tax|discount|payout|charge)\s*[\+\-\*\/]?=\s*[^;\n]*\b(?:parseFloat|Number)\s*\(|(?:parseFloat|Number)\s*\([^)]*(?:amount|price|total|balance|fee)[^)]*\)\s*[\*\/+\-]|(?:amount|price|balance|total|fee)\s*\*\s*0\.\d+/i,
-    excludePattern: /(?:Math\.round|Decimal|BigNumber|cents|toFixed|Intl\.NumberFormat)/i,
+    pattern: /(?:amount|price|total|balance|subtotal|fee|tax|discount|payout|charge|invoice|salary|refund)\s*[\+\-\*\/]?=\s*[^;\n]*\b(?:parseFloat|Number)\s*\(|(?:parseFloat|Number)\s*\([^)]*(?:amount|price|total|balance|fee|tax|payout|invoice)[^)]*\)\s*[\*\/+\-]|\b(?:amount|price|balance|subtotal|fee|payout|refund)\s*\*\s*0\.\d+/i,
+    excludePattern: /(?:Math\.round|Decimal|BigNumber|cents|Cents|toFixed|Intl\.NumberFormat|ratio|opacity|ms\b|px\b)/i,
     message: 'Floating-point arithmetic on financial/currency values can cause precision drift and penny mismatches.',
     suggestion: 'Store and compute monetary values in integer minor units (cents) or use an arbitrary-precision Decimal library.'
   },
@@ -81,8 +81,8 @@ const BUILTIN_SAST_RULES: BuiltinRule[] = [
     severity: 'high',
     category: 'concurrency',
     extensions: ['.ts', '.tsx', '.js', '.jsx'],
-    pattern: /let\s+[A-Za-z0-9_]+\s*=\s*(?:0|\[\]|\{\}|new\s+Map|new\s+Set).*module|balance\s*=\s*balance\s*[\+\-]|count\s*\+\+/,
-    excludePattern: /(?:for\s*\(|while\s*\()/,
+    pattern: /\b(?:balance|credits|quota|inventory|stock)\s*=\s*(?:balance|credits|quota|inventory|stock)\s*[\+\-]|(?:global|shared|module)[A-Za-z0-9_]*\s*(?:\+\+|--|[\+\-]=)/,
+    excludePattern: /(?:for\s*\(|while\s*\(|^\s*(?:const|let)\s+count\b)/,
     message: 'Potential non-atomic read-modify-write or shared mutable state across async operations.',
     suggestion: 'Use atomic DB transactions/locks (`SELECT ... FOR UPDATE`, atomic increment) or request-scoped state.'
   },
@@ -103,6 +103,26 @@ const BUILTIN_SAST_RULES: BuiltinRule[] = [
     pattern: /(?:execSync|exec)\s*\(\s*`[^`]*\$\{[^}]+\}[^`]*`|subprocess\.(?:run|Popen)\s*\([^)]*shell\s*=\s*True/,
     message: 'Shell command constructed with string interpolation or shell=True (command injection risk).',
     suggestion: 'Pass command and arguments as an array via execFile/spawn/cross-spawn with shell disabled.'
+  },
+  {
+    id: 'CP-SSRF-001',
+    severity: 'high',
+    category: 'security',
+    extensions: ['.ts', '.tsx', '.js', '.jsx'],
+    pattern: /\b(?:fetch|axios\.(?:get|post|put|request))\s*\(\s*(?:req\.(?:query|body|params)\.[A-Za-z0-9_.]+|`\$\{req\.(?:query|body|params)\.[^}]+\}[^`]*`)/,
+    excludePattern: /(?:new\s+URL|allowlist|whitelist|safeResolveUrl|assertAllowedHost)/i,
+    message: 'User-controlled request parameter passed directly to outbound HTTP request (SSRF risk).',
+    suggestion: 'Validate target hostname/protocol against an explicit allowlist and block private/loopback IP ranges.'
+  },
+  {
+    id: 'CP-PATH-001',
+    severity: 'high',
+    category: 'security',
+    extensions: ['.ts', '.tsx', '.js', '.jsx'],
+    pattern: /\bfs\.(?:readFile|readFileSync|writeFile|writeFileSync|rm|unlink)\s*\(\s*path\.join\([^)]*(?:req\.(?:query|body|params)|request\.(?:query|body|params))/,
+    excludePattern: /safeResolveInside|resolveContainedPath/,
+    message: 'Unsanitized request parameter joined directly into filesystem path (path traversal risk).',
+    suggestion: 'Resolve and enforce root containment with `safeResolveInside(rootDir, userPath)` before file I/O.'
   }
 ];
 
@@ -116,14 +136,23 @@ export function runBuiltinSastOnContent(
   const posixPath = toPosixPath(filePath);
   const dotIdx = posixPath.lastIndexOf('.');
   const ext = dotIdx >= 0 ? posixPath.slice(dotIdx).toLowerCase() : '';
-  const isTestFile = /(?:^|\/)(?:__tests__|tests?|spec)\/|(?:\.test\.|\.spec\.|_test\.)/i.test(posixPath);
+  const isTestFile = /(?:^|\/)(?:__tests__|tests?|spec|benchmarks)\/|(?:\.test\.|\.spec\.|_test\.)/i.test(posixPath);
   const lines = content.split(/\r?\n/);
   const diagnostics: NormalizedDiagnostic[] = [];
+  let inBlockComment = false;
 
   for (let idx = 0; idx < lines.length; idx++) {
     const line = lines[idx] ?? '';
     const trimmed = line.trim();
+    if (inBlockComment) {
+      if (trimmed.includes('*/')) inBlockComment = false;
+      continue;
+    }
     if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('#') || trimmed.startsWith('*')) {
+      continue;
+    }
+    if (trimmed.startsWith('/*')) {
+      if (!trimmed.includes('*/')) inBlockComment = true;
       continue;
     }
 

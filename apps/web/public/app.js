@@ -89,13 +89,53 @@ async function api(url, opts = {}) {
   return res.json();
 }
 
+const THEMES_CATALOG = [
+  { id: 'obsidian', label: 'Obsidian', colors: ['#0b0d11', '#11141a', '#5e6ad2'] },
+  { id: 'slate', label: 'Slate', colors: ['#10151e', '#161d29', '#3b82f6'] },
+  { id: 'nord', label: 'Nord Arctic', colors: ['#2e3440', '#3b4252', '#88c0d0'] },
+  { id: 'tokyo', label: 'Tokyo Night', colors: ['#1a1b26', '#1f2335', '#7aa2f7'] },
+  { id: 'emerald', label: 'Emerald', colors: ['#07130f', '#0b1c16', '#10b981'] },
+  { id: 'rose', label: 'Rosé Pine', colors: ['#191724', '#1f1d2e', '#ebbcba'] },
+  { id: 'dracula', label: 'Dracula', colors: ['#1e1f29', '#282a36', '#bd93f9'] },
+  { id: 'amber', label: 'Solar Amber', colors: ['#16110b', '#1f1810', '#f59e0b'] },
+  { id: 'light', label: 'Clean Light', colors: ['#f8f9fb', '#ffffff', '#4f46e5'] },
+  { id: 'paper', label: 'Warm Paper', colors: ['#f7f4ec', '#fffdf8', '#b45309'] }
+];
+
+function renderThemeSwatchGrid() {
+  const wrap = document.getElementById('themeSwatchGrid');
+  if (!wrap) return;
+  wrap.replaceChildren();
+  for (const th of THEMES_CATALOG) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `theme-swatch-card ${state.theme === th.id ? 'active' : ''}`;
+    btn.addEventListener('click', () => window.setTheme(th.id));
+    const dots = document.createElement('div');
+    dots.className = 'theme-swatch-dots';
+    for (const hex of th.colors) {
+      const dot = document.createElement('span');
+      dot.className = 'theme-dot';
+      dot.style.background = hex;
+      dots.appendChild(dot);
+    }
+    const lbl = document.createElement('span');
+    lbl.textContent = th.label;
+    btn.appendChild(dots);
+    btn.appendChild(lbl);
+    wrap.appendChild(btn);
+  }
+}
+
 function applyTheme(theme) {
-  const valid = ['obsidian', 'slate', 'light'].includes(theme) ? theme : 'obsidian';
+  const validIds = THEMES_CATALOG.map((t) => t.id);
+  const valid = validIds.includes(theme) ? theme : 'obsidian';
   state.theme = valid;
   document.documentElement.setAttribute('data-theme', valid);
   localStorage.setItem('codepulse_theme', valid);
   const sel = document.getElementById('settingsThemeSelect');
   if (sel) sel.value = valid;
+  renderThemeSwatchGrid();
 }
 
 window.setTheme = async (nextTheme, persist = true) => {
@@ -157,7 +197,7 @@ window.switchTab = (tabName) => {
     c.classList.toggle('active', c.id === `tab-${tabName}`);
   });
   if (tabName === 'graph') loadGraph();
-  if (tabName === 'mainAudit') loadPulseAndSlices();
+  if (tabName === 'mainAudit') { loadPulseAndSlices(); loadRepoGroups(); }
   if (tabName === 'rules') loadMemoryRules();
   if (tabName === 'bridge') renderMcpConfigBox();
 };
@@ -226,7 +266,8 @@ window.saveGeneralPreferences = async (btnEl) => {
       enableRadar: Boolean(document.getElementById('settingsEnableRadar')?.checked),
       autoScanOpenPrsOnPoll: Boolean(document.getElementById('settingsAutoScanPrs')?.checked),
       autofixDefault: Boolean(document.getElementById('settingsAutofixDefault')?.checked),
-      telemetryOptIn: Boolean(document.getElementById('settingsTelemetryOptIn')?.checked)
+      telemetryOptIn: Boolean(document.getElementById('settingsTelemetryOptIn')?.checked),
+      compliancePacks: Array.from(document.querySelectorAll('.compliance-pack-chk:checked')).map((el) => el.value)
     };
     const res = await api('/api/settings', { method: 'PUT', body: JSON.stringify(body) });
     if (res.error) return showToast('err', res.error);
@@ -243,7 +284,7 @@ window.checkForUpdatesFromSettings = async (btnEl) => {
     if (box) {
       box.textContent = st.status === 'available'
         ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}`
-        : `Status: ${st.status} (Current v${st.currentVersion || '1.3.0'})`;
+        : `Status: ${st.status} (Current v${st.currentVersion || '2.0.0'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -297,6 +338,11 @@ window.renderCommandPaletteResults = () => {
     { label: 'Language: العربية (Arabic · Cairo)', hint: 'Switch UI to Arabic (RTL)', run: () => setLanguage('ar') },
     { label: 'Language: Español', hint: 'Switch UI to Spanish (LTR)', run: () => setLanguage('es') },
     { label: 'Language: Français', hint: 'Switch UI to French (LTR)', run: () => setLanguage('fr') },
+    ...THEMES_CATALOG.map((th) => ({
+      label: `Theme: ${th.label}`,
+      hint: `Switch visual palette (${th.id})`,
+      run: () => setTheme(th.id)
+    })),
     { label: 'Open Blast Radius Graph', hint: 'Tab: Graph', run: () => switchTab('graph') },
     { label: 'Open Main Audit & Pulse Score', hint: 'Tab: Main Audit', run: () => switchTab('mainAudit') },
     { label: 'Open Agent Bridge (/mcp)', hint: 'Tab: Bridge', run: () => switchTab('bridge') },
@@ -341,7 +387,7 @@ function renderUpdateState(u) {
   const bannerText = document.getElementById('updateBannerText');
   const bannerActions = document.getElementById('updateBannerActions');
 
-  const ver = u.currentVersion || '1.3.0';
+  const ver = u.currentVersion || '2.0.0';
   if (u.status === 'checking') {
     pill.textContent = `v${ver} ⟳`;
     pill.className = 'pill pill-accent clickable';
@@ -381,7 +427,7 @@ function renderUpdateState(u) {
 document.getElementById('versionPill').onclick = async () => {
   const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
   renderUpdateState(st);
-  showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '1.3.0'} is up to date.`);
+  showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '2.0.0'} is up to date.`);
 };
 
 window.downloadAppUpdate = async () => {
@@ -1090,6 +1136,9 @@ async function renderSelectedJob() {
   const seoGeoHtml = (out.seoScore !== undefined || out.geoScore !== undefined)
     ? `<span class="pill pill-accent">SEO: ${out.seoScore ?? 100}/100</span> <span class="pill pill-ok">GEO AI: ${out.geoScore ?? 100}/100</span>`
     : '';
+  const covHtml = out.patchCoveragePercent !== undefined
+    ? `<span class="pill ${out.patchCoveragePercent >= 60 ? 'pill-ok' : 'pill-warn'}">Patch Cov: ${out.patchCoveragePercent}%</span>`
+    : '';
 
   banner.innerHTML = `
     <div class="finding-top">
@@ -1097,11 +1146,12 @@ async function renderSelectedJob() {
         <strong>Verdict:</strong> ${escapeHtml(out.verdict.toUpperCase())} |
         <strong>Merge Gate:</strong> <span class="pill ${out.merge_gate.passed ? 'pill-ok' : 'pill-danger'}">${out.merge_gate.passed ? 'PASS' : 'BLOCKED'}</span>
         <span class="muted mono">(${out.merge_gate.blockers_count} Critical, ${out.merge_gate.high_count} High)</span>
-        ${seoGeoHtml}
+        ${seoGeoHtml} ${covHtml}
       </div>
       <div class="finding-actions" style="margin-top:0">
         <button class="btn btn-sm btn-secondary" onclick="copyReportMd('${job.id}', this)">Copy MD</button>
         <button class="btn btn-sm btn-secondary" onclick="exportJobMd('${job.id}', this)">Save .md</button>
+        <button class="btn btn-sm btn-secondary" onclick="exportJobPdf('${job.id}', this)">Export PDF</button>
         <button class="btn btn-sm btn-primary" onclick="copyAgentPrompt('${job.id}', this)">Copy Prompt for AI Agent</button>
       </div>
     </div>
@@ -1146,27 +1196,34 @@ async function renderSelectedJob() {
           </div>
         </details>` : '';
 
+      const reachCls = f.reachability === 'external_reachable' ? 'reach-external' : f.reachability === 'isolated_unreachable' ? 'reach-isolated' : 'reach-internal';
+      const reachPill = f.reachability ? `<span class="reach-pill ${reachCls}">${escapeHtml(f.reachability)}</span>` : '';
+      const compPills = (f.compliance_tags || []).slice(0, 3).map((tag) => `<span class="pill pill-accent">${escapeHtml(tag)}</span>`).join(' ');
+
       return `
       <details class="finding-acc sev-${f.severity}">
         <summary class="finding-row">
           <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>
           <span class="finding-row-loc">${escapeHtml(f.file)}:${f.line_start}</span>
           <span class="finding-row-title">${escapeHtml(f.title)}</span>
-          <span class="pill pill-muted">${Math.round(f.confidence * 100)}% · Blast ${f.blast_radius.risk_score} · ${escapeHtml(f.status)}</span>
+          <span class="row-gap">${reachPill}<span class="pill pill-muted">${Math.round(f.confidence * 100)}% · Blast ${f.blast_radius.risk_score} · ${escapeHtml(f.status)}</span></span>
         </summary>
         <div class="finding-detail">
           <div class="finding-meta">
             <code>${escapeHtml(f.file)}:${f.line_start}${f.line_end !== f.line_start ? '-' + f.line_end : ''}</code>
             · Rule: <b>${escapeHtml(f.rule_id || f.source)}</b> · Blast Risk: <b>${f.blast_radius.risk_score}/100</b>
-            ${f.blast_radius.direct_callers.length ? `· Callers: ${escapeHtml(f.blast_radius.direct_callers.slice(0, 3).join(', '))}` : ''}
+            ${f.call_path?.length ? `· Call Path: <code>${escapeHtml(f.call_path.join(' → '))}</code>` : ''}
+            ${compPills ? ` <span class="row-gap">${compPills}</span>` : ''}
           </div>
           <div>${escapeHtml(f.body)}</div>
           <div style="font-size:12px;margin-top:6px;color:var(--accent)"><b>Fix Recommendation:</b> ${escapeHtml(f.recommendation)}</div>
           ${f.patch_suggestion ? renderPatchLines(f.patch_suggestion, diffMode) : ''}
           ${debateHtml}
           <div id="ctx-${f.id}"></div>
+          <div id="testgen-${f.id}"></div>
           <div class="finding-actions">
             <button class="btn btn-sm btn-ghost" onclick="toggleFindingContext('${f.id}', this)">Inspect Source Lines</button>
+            <button class="btn btn-sm btn-secondary" onclick="generateTestsForFinding('${escapeHtml(f.file)}', '${f.id}', this)">Generate Tests</button>
             <button class="btn btn-sm btn-secondary" onclick="autofixFinding('${f.id}', this)">Auto-Fix (Worktree)</button>
             <button class="btn btn-sm btn-ghost" onclick="revalidateAction(['${f.id}'], this)">Revalidate</button>
             <button class="btn btn-sm btn-ghost" onclick="dismissFindingToMemory('${f.id}', this)">${escapeHtml(t('btnDismissFalsePositive'))}</button>
@@ -1273,6 +1330,67 @@ window.exportJobMd = async (jobId, btnEl) => {
     const exportDir = document.getElementById('ruleExportDir').value || './reports';
     const res = await api(`/api/jobs/${jobId}/export-md`, { method: 'POST', body: JSON.stringify({ exportDir }) });
     showToast(res.writtenPath ? 'ok' : 'err', res.writtenPath ? `Saved to ${res.writtenPath}` : (res.error || 'Export failed'));
+  });
+};
+
+window.exportJobPdf = async (jobId, btnEl) => {
+  await withButtonLoading(btnEl, async () => {
+    const res = await api(`/api/jobs/${jobId}/export-pdf`, { method: 'POST', body: '{}' });
+    if (res.saved && res.path) {
+      showToast('ok', `Executive PDF saved to ${res.path}`);
+      return;
+    }
+    if (res.printUrl) {
+      window.open(res.printUrl, '_blank');
+      showToast('info', 'Opened print-ready Executive Audit report (Print -> Save as PDF).');
+    } else if (res.error) {
+      showToast('err', res.error);
+    }
+  });
+};
+
+window.generateTestsForFinding = async (targetFile, findingId, btnEl) => {
+  if (!state.selectedRepoId) return;
+  const slot = document.getElementById(`testgen-${findingId}`);
+  if (slot && slot.childElementCount > 0) {
+    slot.replaceChildren();
+    return;
+  }
+  await withButtonLoading(btnEl, async () => {
+    const res = await api('/api/testing/generate', {
+      method: 'POST',
+      body: JSON.stringify({ repoId: state.selectedRepoId, targetFile, findingId, writeToDisk: false })
+    });
+    if (res.error) return showToast('err', res.error);
+    if (slot) {
+      slot.replaceChildren();
+      const box = document.createElement('div');
+      box.className = 'card form-stack';
+      box.style.marginTop = '8px';
+      const hdr = document.createElement('div');
+      hdr.className = 'card-header';
+      const title = document.createElement('strong');
+      title.textContent = `${res.framework} -> ${res.suggestedTestPath}`;
+      const writeBtn = document.createElement('button');
+      writeBtn.type = 'button';
+      writeBtn.className = 'btn btn-sm btn-primary';
+      writeBtn.textContent = 'Write Test File';
+      writeBtn.addEventListener('click', async () => {
+        const wRes = await api('/api/testing/generate', {
+          method: 'POST',
+          body: JSON.stringify({ repoId: state.selectedRepoId, targetFile, findingId, writeToDisk: true })
+        });
+        showToast(wRes.writtenPath ? 'ok' : 'err', wRes.writtenPath ? `Saved test: ${wRes.writtenPath}` : 'Write failed');
+      });
+      hdr.appendChild(title);
+      hdr.appendChild(writeBtn);
+      const pre = document.createElement('pre');
+      pre.className = 'code-block';
+      pre.textContent = res.testCode || '';
+      box.appendChild(hdr);
+      box.appendChild(pre);
+      slot.appendChild(box);
+    }
   });
 };
 
@@ -1605,10 +1723,137 @@ window.loadSettings = async () => {
   setChk('settingsAutofixDefault', s.autofixDefault);
   setChk('settingsTelemetryOptIn', s.telemetryOptIn);
   setChk('toggleAutofix', s.autofixDefault);
+  setVal('settingsGitlabUrl', s.gitlabBaseUrl || 'https://gitlab.com');
+
+  const activePacks = new Set(s.compliancePacks || []);
+  document.querySelectorAll('.compliance-pack-chk').forEach((chk) => {
+    chk.checked = activePacks.has(chk.value);
+  });
+  state.starPromptDismissed = Boolean(s.starPromptDismissed || localStorage.getItem('codepulse_star_dismissed'));
+  state.consentCompleted = Boolean(s.consentCompleted);
 
   document.getElementById('vaultStatus').textContent =
     `AI Key: ${s.hasApiKey ? s.maskedKey : 'Not set'} · GitHub: ${s.hasGithubToken ? s.maskedGithubToken : 'Not set'} · Poller: ${s.pollerActive ? 'Active' : 'Idle'}`;
 };
+
+window.saveMultiHostTokens = async (btnEl) => {
+  await withButtonLoading(btnEl, async () => {
+    const gitlabBaseUrl = document.getElementById('settingsGitlabUrl')?.value.trim() || 'https://gitlab.com';
+    const gitlabToken = document.getElementById('settingsGitlabToken')?.value.trim() || undefined;
+    const bitbucketUsername = document.getElementById('settingsBitbucketUser')?.value.trim() || undefined;
+    const bitbucketToken = document.getElementById('settingsBitbucketToken')?.value.trim() || undefined;
+    const res = await api('/api/settings/secrets', {
+      method: 'POST',
+      body: JSON.stringify({ gitlabBaseUrl, gitlabToken, bitbucketUsername, bitbucketToken })
+    });
+    if (res.error) return showToast('err', res.error);
+    if (document.getElementById('settingsGitlabToken')) document.getElementById('settingsGitlabToken').value = '';
+    if (document.getElementById('settingsBitbucketToken')) document.getElementById('settingsBitbucketToken').value = '';
+    showToast('ok', 'GitLab / Bitbucket credentials stored locally in .env Vault.');
+  });
+};
+
+window.loadRepoGroups = async () => {
+  const listEl = document.getElementById('repoGroupsList');
+  if (!listEl) return;
+  const res = await api('/api/repos/groups').catch(() => ({ groups: [] }));
+  const groups = res.groups || [];
+  if (groups.length === 0) {
+    listEl.textContent = 'No linked multi-repo groups yet.';
+    return;
+  }
+  listEl.replaceChildren();
+  for (const g of groups) {
+    const row = document.createElement('div');
+    row.className = 'card row-gap';
+    row.style.justifyContent = 'space-between';
+    row.style.marginBottom = '6px';
+    const info = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = g.name;
+    const meta = document.createElement('span');
+    meta.className = 'muted mono';
+    meta.textContent = ` (${g.repoIds.length} repos)`;
+    info.appendChild(title);
+    info.appendChild(meta);
+    const radarBtn = document.createElement('button');
+    radarBtn.type = 'button';
+    radarBtn.className = 'btn btn-sm btn-secondary';
+    radarBtn.textContent = 'Run Group Drift Radar';
+    radarBtn.addEventListener('click', async () => {
+      const rRes = await api(`/api/repos/groups/${g.id}/radar`, { method: 'POST', body: '{}' });
+      showToast('info', `Group "${g.name}": ${rRes.findings?.length || 0} cross-repo drift finding(s).`);
+    });
+    row.appendChild(info);
+    row.appendChild(radarBtn);
+    listEl.appendChild(row);
+  }
+};
+
+window.createRepoGroupPrompt = async (btnEl) => {
+  if ((state.repos || []).length < 2) {
+    return showToast('info', 'Connect at least 2 repositories first to link them in a workspace group.');
+  }
+  const name = prompt('Enter Multi-Repo Group Name (e.g. fullstack-app):', 'fullstack-stack');
+  if (!name?.trim()) return;
+  await withButtonLoading(btnEl, async () => {
+    const repoIds = state.repos.map((r) => r.id);
+    await api('/api/repos/groups', {
+      method: 'POST',
+      body: JSON.stringify({ name: name.trim(), repoIds })
+    });
+    await loadRepoGroups();
+    showToast('ok', `Linked ${repoIds.length} repositories under "${name.trim()}".`);
+  });
+};
+
+window.dismissStarPrompt = async (showNotice = false) => {
+  state.starPromptDismissed = true;
+  localStorage.setItem('codepulse_star_dismissed', '1');
+  document.getElementById('starToastBanner')?.remove();
+  await api('/api/settings', { method: 'PUT', body: JSON.stringify({ starPromptDismissed: true }) }).catch(() => undefined);
+  if (showNotice) showToast('info', 'Thanks for using CodePulse!', 2000);
+};
+
+function maybeShowFirstScanStarPrompt() {
+  if (state.starPromptDismissed || !state.consentCompleted) return;
+  if (document.getElementById('starToastBanner')) return;
+  const stack = document.getElementById('toastStack');
+  if (!stack) return;
+  const el = document.createElement('div');
+  el.id = 'starToastBanner';
+  el.className = 'toast toast-info';
+  const body = document.createElement('div');
+  body.className = 'form-stack';
+  const strong = document.createElement('strong');
+  strong.textContent = 'First scan complete!';
+  const desc = document.createElement('span');
+  desc.textContent = 'Find CodePulse useful? A quick GitHub star supports open-source development.';
+  const row = document.createElement('div');
+  row.className = 'row-gap';
+  const starLink = document.createElement('a');
+  starLink.className = 'btn btn-sm btn-primary';
+  starLink.href = 'https://github.com/ymorningstar/CodePulse';
+  starLink.target = '_blank';
+  starLink.rel = 'noreferrer';
+  starLink.textContent = 'Star on GitHub ⭐';
+  starLink.addEventListener('click', (ev) => {
+    window.openExternalDoc(ev, starLink.href);
+    void window.dismissStarPrompt(false);
+  });
+  const laterBtn = document.createElement('button');
+  laterBtn.type = 'button';
+  laterBtn.className = 'btn btn-sm btn-ghost';
+  laterBtn.textContent = 'Maybe Later';
+  laterBtn.addEventListener('click', () => window.dismissStarPrompt(false));
+  row.appendChild(starLink);
+  row.appendChild(laterBtn);
+  body.appendChild(strong);
+  body.appendChild(desc);
+  body.appendChild(row);
+  el.appendChild(body);
+  stack.appendChild(el);
+}
 
 function renderPendingPrBanner(pendingPrs) {
   const banner = document.getElementById('pendingPrBanner');
@@ -1624,12 +1869,37 @@ function renderPendingPrBanner(pendingPrs) {
 
   banner.classList.remove('hidden');
   const first = list[0];
-  const repoSlug = `${first.owner}/${first.repo}`;
-  txt.innerHTML = `<strong>${list.length} open PR update(s) detected</strong> on <code>${escapeHtml(repoSlug)}</code>${first.prNumber ? ` (e.g. PR #${first.prNumber}${first.title ? ': ' + escapeHtml(first.title.slice(0, 60)) : ''})` : ''}`;
-  actions.innerHTML = `
-    <button type="button" class="btn btn-sm btn-primary" onclick="reviewPendingPr(this)">Review Now</button>
-    <button type="button" class="btn btn-sm btn-ghost" onclick="dismissPendingPrs(this)">Dismiss</button>
-  `;
+  const repoSlug = `${String(first.owner || '')}/${String(first.repo || '')}`;
+
+  txt.replaceChildren();
+  const strongEl = document.createElement('strong');
+  strongEl.textContent = `${list.length} open PR update(s) detected`;
+  txt.appendChild(strongEl);
+  txt.appendChild(document.createTextNode(' on '));
+  const codeEl = document.createElement('code');
+  codeEl.textContent = repoSlug;
+  txt.appendChild(codeEl);
+  if (first.prNumber) {
+    const prNum = Number.parseInt(String(first.prNumber), 10);
+    const titlePreview = first.title ? `: ${String(first.title).slice(0, 60)}` : '';
+    txt.appendChild(document.createTextNode(` (e.g. PR #${Number.isFinite(prNum) ? prNum : ''}${titlePreview})`));
+  }
+
+  actions.replaceChildren();
+  const reviewBtn = document.createElement('button');
+  reviewBtn.type = 'button';
+  reviewBtn.className = 'btn btn-sm btn-primary';
+  reviewBtn.textContent = 'Review Now';
+  reviewBtn.addEventListener('click', () => window.reviewPendingPr(reviewBtn));
+
+  const dismissBtn = document.createElement('button');
+  dismissBtn.type = 'button';
+  dismissBtn.className = 'btn btn-sm btn-ghost';
+  dismissBtn.textContent = 'Dismiss';
+  dismissBtn.addEventListener('click', () => window.dismissPendingPrs(dismissBtn));
+
+  actions.appendChild(reviewBtn);
+  actions.appendChild(dismissBtn);
 }
 
 async function refreshPendingPrs() {
@@ -1750,9 +2020,15 @@ document.getElementById('chatForm').onsubmit = async (e) => {
   if (!msg) return;
   input.value = '';
   const hist = document.getElementById('chatHistory');
-  hist.innerHTML += `<div class="chat-msg user">${escapeHtml(msg)}</div>`;
+  const userEl = document.createElement('div');
+  userEl.className = 'chat-msg user';
+  userEl.textContent = msg;
+  hist.appendChild(userEl);
   const res = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg, repoId: state.selectedRepoId }) });
-  hist.innerHTML += `<div class="chat-msg bot">${escapeHtml(res.reply || '')}</div>`;
+  const botEl = document.createElement('div');
+  botEl.className = 'chat-msg bot';
+  botEl.textContent = String(res.reply || '');
+  hist.appendChild(botEl);
   hist.scrollTop = hist.scrollHeight;
   await refreshJobs();
 };
@@ -1770,6 +2046,9 @@ function connectWs() {
       }
       if (parsed.type === 'job_completed' || parsed.type === 'job_failed') {
         delete state.fullJobCache[parsed.jobId];
+        if (parsed.type === 'job_completed') {
+          setTimeout(() => maybeShowFirstScanStarPrompt(), 900);
+        }
       }
     } catch {
       // ignore non-json

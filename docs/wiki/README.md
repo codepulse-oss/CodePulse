@@ -8,7 +8,7 @@ cp docs/wiki/*.md CodePulse.wiki/
 cd CodePulse.wiki
 rm -f README.md
 git add .
-git commit -s -m "docs(wiki): publish complete v1.3.0 CodePulse Wiki"
+git commit -s -m "docs(wiki): publish complete v2.0.0 CodePulse Wiki"
 git push origin master
 ```
 

@@ -1,8 +1,20 @@
 {
-  "name": "@codepulse/github",
-  "version": "1.3.0",
+  "name": "@codepulse-oss/github",
+  "version": "2.0.0",
   "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ymorningstar/CodePulse.git",
+    "directory": "packages/github"
+  },
+  "homepage": "https://github.com/ymorningstar/CodePulse",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -17,7 +29,7 @@
     "test": "node --test dist/__tests__/*.test.js"
   },
   "dependencies": {
-    "@codepulse/core": "*",
+    "@codepulse-oss/core": "^2.0.0",
     "@octokit/app": "^15.1.3",
     "@octokit/rest": "^21.1.1",
     "@octokit/webhooks": "^13.7.4"

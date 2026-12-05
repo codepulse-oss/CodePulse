@@ -4,8 +4,9 @@
 
 | Mode | Purpose | AI Tokens | Pipelines Executed |
 | --- | --- | --- | --- |
-| **`comprehensive`** *(Flagship)* | Complete **Full Spectrum Audit** across code, security, ops & visibility | Adaptive | Tree-sitter AST + Built-in SAST + Extended 7-Family Suite + OSV CVEs + Cross-Layer Radar + SEO & GEO (`seoScore` / `geoScore`) + Two-Persona Debate & Adversarial Pressure-Test |
-| **`debate`** *(Default PR)* | Balanced precision with false-positive defense | Medium | AST Blast Radius + Smart Cohesive Bundles + SAST + Extended Suite + Two-Persona Debate (`Finder` vs. `Skeptic` + Judge) + Position-Drift Validator |
+| **`comprehensive`** *(Flagship)* | Complete **Full Spectrum Audit** across code, security, ops & visibility | Adaptive | Tree-sitter AST + Exploit Reachability + Diff Coverage + Built-in SAST + Extended 7-Family Suite + OSV CVEs + Cross-Layer Radar + Compliance Packs + SEO & GEO (`seoScore` / `geoScore`) + Agentic Ultrareview + Debate |
+| **`ultrareview`** *(Agentic)* | Deep autonomous multi-turn verification | Med–High | Up to 5 read-only tool-use turns (`read_file_lines`, `get_symbol_definition`, `find_callers`, `inspect_db_schema`) + Debate Skeptic Verification |
+| **`debate`** *(Default PR)* | Balanced precision with false-positive defense | Medium | AST Blast Radius & Reachability + Smart Cohesive Bundles + SAST + Extended Suite + Two-Persona Debate (`Finder` vs. `Skeptic` + Judge) + Position-Drift Validator |
 | **`adversarial`** | Exploits, race conditions & financial edge cases | Med–High | Red-team hostile payload, TOCTOU concurrency, and fail-open passes across caller slices |
 | **`security`** | Deep OWASP, auth, secrets & CVE hunting | Low–Med | SAST + External Semgrep/Gitleaks/tsc + Cross-Layer Contract Radar + OSV CVEs + AI Verification |
 | **`seo-geo`** | Web search & AI visibility audit | 0–Low | Technical SEO (`CP-SEO-*`) + GEO AI Search Visibility (`CP-GEO-*`) + `seoScore` & `geoScore` |

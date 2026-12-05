@@ -1,6 +1,6 @@
 import { Webhooks } from '@octokit/webhooks';
 import type { Octokit } from '@octokit/rest';
-import type { CodePulseDatabase } from '@codepulse/core';
+import type { CodePulseDatabase } from '@codepulse-oss/core';
 import { parsePrCommentCommand, type ParsedPrCommand } from './commands.js';
 
 export interface PrEventTrigger {

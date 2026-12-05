@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import {
   CodePulseDatabase,
   type ReviewOutput
-} from '@codepulse/core';
+} from '@codepulse-oss/core';
 import {
   GitHubRepoPoller,
   babysitPrThreads,

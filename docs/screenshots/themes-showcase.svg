@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 180" width="1000" height="180" role="img" aria-label="CodePulse v2.0 10 Curated Designer Themes">
+  <rect width="1000" height="180" rx="12" fill="#0b0d11" stroke="#232836"/>
+  <text x="24" y="34" fill="#eceff4" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">10 WCAG-Compliant Designer Themes (Instant Live Switch &amp; Ctrl+K Palette)</text>
+  <!-- 10 cards 90x104 -->
+  <g transform="translate(24,52)">
+    <rect width="88" height="104" rx="8" fill="#11141a" stroke="#5e6ad2" stroke-width="2"/><circle cx="24" cy="30" r="10" fill="#0b0d11"/><circle cx="44" cy="30" r="10" fill="#171b23"/><circle cx="64" cy="30" r="10" fill="#5e6ad2"/><text x="44" y="74" text-anchor="middle" fill="#eceff4" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Obsidian</text>
+  </g>
+  <g transform="translate(120,52)">
+    <rect width="88" height="104" rx="8" fill="#161d29" stroke="#3b82f6"/><circle cx="24" cy="30" r="10" fill="#10151e"/><circle cx="44" cy="30" r="10" fill="#1d2636"/><circle cx="64" cy="30" r="10" fill="#3b82f6"/><text x="44" y="74" text-anchor="middle" fill="#eef2f6" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Slate</text>
+  </g>
+  <g transform="translate(216,52)">
+    <rect width="88" height="104" rx="8" fill="#3b4252" stroke="#88c0d0"/><circle cx="24" cy="30" r="10" fill="#2e3440"/><circle cx="44" cy="30" r="10" fill="#434c5e"/><circle cx="64" cy="30" r="10" fill="#88c0d0"/><text x="44" y="74" text-anchor="middle" fill="#eceff4" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Nord</text>
+  </g>
+  <g transform="translate(312,52)">
+    <rect width="88" height="104" rx="8" fill="#1f2335" stroke="#7aa2f7"/><circle cx="24" cy="30" r="10" fill="#1a1b26"/><circle cx="44" cy="30" r="10" fill="#292e42"/><circle cx="64" cy="30" r="10" fill="#7aa2f7"/><text x="44" y="74" text-anchor="middle" fill="#c0caf5" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Tokyo</text>
+  </g>
+  <g transform="translate(408,52)">
+    <rect width="88" height="104" rx="8" fill="#0b1c16" stroke="#10b981"/><circle cx="24" cy="30" r="10" fill="#07130f"/><circle cx="44" cy="30" r="10" fill="#122921"/><circle cx="64" cy="30" r="10" fill="#10b981"/><text x="44" y="74" text-anchor="middle" fill="#ecfdf5" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Emerald</text>
+  </g>
+  <g transform="translate(504,52)">
+    <rect width="88" height="104" rx="8" fill="#1f1d2e" stroke="#ebbcba"/><circle cx="24" cy="30" r="10" fill="#191724"/><circle cx="44" cy="30" r="10" fill="#26233a"/><circle cx="64" cy="30" r="10" fill="#ebbcba"/><text x="44" y="74" text-anchor="middle" fill="#e0def4" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Rosé Pine</text>
+  </g>
+  <g transform="translate(600,52)">
+    <rect width="88" height="104" rx="8" fill="#282a36" stroke="#bd93f9"/><circle cx="24" cy="30" r="10" fill="#1e1f29"/><circle cx="44" cy="30" r="10" fill="#343746"/><circle cx="64" cy="30" r="10" fill="#bd93f9"/><text x="44" y="74" text-anchor="middle" fill="#f8f8f2" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Dracula</text>
+  </g>
+  <g transform="translate(696,52)">
+    <rect width="88" height="104" rx="8" fill="#1f1810" stroke="#f59e0b"/><circle cx="24" cy="30" r="10" fill="#16110b"/><circle cx="44" cy="30" r="10" fill="#2a2117"/><circle cx="64" cy="30" r="10" fill="#f59e0b"/><text x="44" y="74" text-anchor="middle" fill="#fef3c7" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Amber</text>
+  </g>
+  <g transform="translate(792,52)">
+    <rect width="88" height="104" rx="8" fill="#ffffff" stroke="#4f46e5"/><circle cx="24" cy="30" r="10" fill="#f8f9fb"/><circle cx="44" cy="30" r="10" fill="#f1f3f7"/><circle cx="64" cy="30" r="10" fill="#4f46e5"/><text x="44" y="74" text-anchor="middle" fill="#161922" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Clean Light</text>
+  </g>
+  <g transform="translate(888,52)">
+    <rect width="88" height="104" rx="8" fill="#fffdf8" stroke="#b45309"/><circle cx="24" cy="30" r="10" fill="#f7f4ec"/><circle cx="44" cy="30" r="10" fill="#efeae0"/><circle cx="64" cy="30" r="10" fill="#b45309"/><text x="44" y="74" text-anchor="middle" fill="#2c251d" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600">Warm Paper</text>
+  </g>
+</svg>

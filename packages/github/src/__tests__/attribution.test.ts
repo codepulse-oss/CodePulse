@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { ReviewOutput } from '@codepulse/core';
+import type { ReviewOutput } from '@codepulse-oss/core';
 import { mapFindingsToGitHubPr } from '../index.js';
 
 const SAMPLE_OUTPUT: ReviewOutput = {

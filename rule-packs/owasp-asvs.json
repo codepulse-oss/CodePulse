@@ -1,0 +1,6 @@
+{
+  "id": "owasp-asvs",
+  "name": "OWASP ASVS v4.0 Pack",
+  "version": "2.0.0",
+  "controls": ["V2 Authentication", "V4 Access Control", "V5 Input Validation", "V6 Cryptography", "V9 Communications"]
+}

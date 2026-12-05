@@ -5,7 +5,7 @@ import Parser from 'web-tree-sitter';
 import ignore from 'ignore';
 import type { AstEdgeRecord, AstNodeRecord, BlastRadiusQueryResult } from '../types/review.js';
 import type { CodePulseDatabase } from '../db/database.js';
-import { sha256, toPosixPath } from '../utils/platform.js';
+import { resolveSafeDirectory, safeResolveInside, sha256, toPosixPath } from '../utils/platform.js';
 
 const require = createRequire(import.meta.url);
 
@@ -114,10 +114,12 @@ export class TreeSitterGraphIndexer {
   }
 
   private async loadIgnoreMatcher(repoPath: string): Promise<ReturnType<typeof ignore>> {
+    const safeRoot = resolveSafeDirectory(repoPath);
     const ig = ignore();
     for (const filename of ['.gitignore', '.codepulseignore']) {
       try {
-        const content = await fs.readFile(path.join(repoPath, filename), 'utf8');
+        const target = safeResolveInside(safeRoot, filename);
+        const content = await fs.readFile(target, 'utf8');
         ig.add(content);
       } catch {
         // Optional ignore file
@@ -131,7 +133,8 @@ export class TreeSitterGraphIndexer {
     ig: ReturnType<typeof ignore>,
     subDir = ''
   ): Promise<string[]> {
-    const absDir = subDir ? path.join(repoPath, subDir) : repoPath;
+    const safeRoot = resolveSafeDirectory(repoPath);
+    const absDir = subDir ? safeResolveInside(safeRoot, subDir) : safeRoot;
     const entries = await fs.readdir(absDir, { withFileTypes: true });
     const results: string[] = [];
 
@@ -197,13 +200,14 @@ export class TreeSitterGraphIndexer {
       throw new DOMException('AST indexing aborted', 'AbortError');
     }
 
+    const safeRoot = resolveSafeDirectory(repoPath);
     await TreeSitterGraphIndexer.ensureInit();
-    const ig = await this.loadIgnoreMatcher(repoPath);
+    const ig = await this.loadIgnoreMatcher(safeRoot);
     const cache = this.db.getFileCacheMap(repoId);
 
     const candidateFiles = onlyFiles
       ? onlyFiles.map(toPosixPath)
-      : await this.walkSourceFiles(repoPath, ig);
+      : await this.walkSourceFiles(safeRoot, ig);
 
     const candidateSet = new Set(candidateFiles);
     let reindexedFiles = 0;
@@ -231,9 +235,9 @@ export class TreeSitterGraphIndexer {
         }
 
         const relFile = candidateFiles[i]!;
-        const absFile = path.join(repoPath, relFile);
         let content: string;
         try {
+          const absFile = safeResolveInside(safeRoot, relFile);
           const stat = await fs.stat(absFile);
           if (!stat.isFile() || stat.size > 1_000_000) continue;
           content = await fs.readFile(absFile, 'utf8');

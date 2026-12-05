@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { runCommand } from '../utils/process.js';
-import { toPosixPath } from '../utils/platform.js';
+import { resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
 
 export interface DiffHunk {
   oldStart: number;
@@ -54,9 +54,10 @@ export function parseUnifiedDiff(diffText: string): DiffFile[] {
   for (const line of lines) {
     if (line.startsWith('diff --git ')) {
       flushFile();
-      const match = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
-      const oldPath = toPosixPath(match?.[1] ?? '');
-      const newPath = toPosixPath(match?.[2] ?? '');
+      const rest = line.startsWith('diff --git a/') ? line.slice('diff --git a/'.length) : '';
+      const sepIdx = rest.indexOf(' b/');
+      const oldPath = toPosixPath(sepIdx >= 0 ? rest.slice(0, sepIdx) : '');
+      const newPath = toPosixPath(sepIdx >= 0 ? rest.slice(sepIdx + 3) : '');
       current = {
         oldPath,
         newPath,
@@ -231,10 +232,11 @@ export class GitAdapter {
     const parsed = parseUnifiedDiff(merged);
     const seen = new Set(parsed.map((f) => f.newPath));
 
+    const safeRoot = resolveSafeDirectory(this.repoPath);
     for (const relPath of untracked) {
       if (seen.has(relPath)) continue;
-      const absPath = path.join(this.repoPath, relPath);
       try {
+        const absPath = safeResolveInside(safeRoot, relPath);
         const stat = await fs.stat(absPath);
         if (!stat.isFile() || stat.size > 512_000) continue;
         const text = await fs.readFile(absPath, 'utf8');

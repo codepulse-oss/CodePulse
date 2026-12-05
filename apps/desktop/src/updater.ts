@@ -1,4 +1,4 @@
-import type { UpdateStatusPayload } from '@codepulse/web';
+import type { UpdateStatusPayload } from '@codepulse-oss/web';
 
 export interface AutoUpdaterLike {
   autoDownload: boolean;

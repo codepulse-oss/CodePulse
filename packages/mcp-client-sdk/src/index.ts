@@ -1,5 +1,5 @@
 /**
- * @codepulse/mcp-client-sdk (MIT Licensed)
+ * @codepulse-oss/mcp-client-sdk (MIT Licensed)
  * Lightweight closed-loop client helper for connecting proprietary IDEs, CI scripts,
  * and external AI agents to a local or remote CodePulse server/MCP instance.
  */

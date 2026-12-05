@@ -887,6 +887,76 @@ export class CodePulseDatabase {
       createdAt: String(r.created_at)
     }));
   }
+
+  listRepoGroups(): RepoGroupRecord[] {
+    const groups = this.db
+      .prepare('SELECT * FROM repo_groups ORDER BY updated_at DESC')
+      .all() as Array<Record<string, unknown>>;
+    return groups.map((g) => {
+      const members = this.db
+        .prepare('SELECT repo_id, role FROM repo_group_members WHERE group_id = ?')
+        .all(String(g.id)) as Array<{ repo_id: string; role: string }>;
+      return {
+        id: String(g.id),
+        name: String(g.name),
+        description: g.description ? String(g.description) : undefined,
+        repoIds: members.map((m) => String(m.repo_id)),
+        createdAt: String(g.created_at),
+        updatedAt: String(g.updated_at)
+      };
+    });
+  }
+
+  upsertRepoGroup(input: { id?: string; name: string; description?: string; repoIds: string[] }): RepoGroupRecord {
+    const now = new Date().toISOString();
+    const existing = input.id
+      ? (this.db.prepare('SELECT id, created_at FROM repo_groups WHERE id = ?').get(input.id) as { id: string; created_at: string } | undefined)
+      : (this.db.prepare('SELECT id, created_at FROM repo_groups WHERE name = ?').get(input.name) as { id: string; created_at: string } | undefined);
+
+    const id = existing?.id ?? input.id ?? `grp-${crypto.randomUUID().slice(0, 10)}`;
+    const createdAt = existing?.created_at ?? now;
+
+    if (existing) {
+      this.db
+        .prepare('UPDATE repo_groups SET name = ?, description = ?, updated_at = ? WHERE id = ?')
+        .run(input.name, input.description ?? null, now, id);
+      this.db.prepare('DELETE FROM repo_group_members WHERE group_id = ?').run(id);
+    } else {
+      this.db
+        .prepare('INSERT INTO repo_groups (id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+        .run(id, input.name, input.description ?? null, createdAt, now);
+    }
+
+    const validRepoSet = new Set(this.listRepos().map((r) => r.id));
+    const uniqueRepos = Array.from(new Set(input.repoIds)).filter((rid) => validRepoSet.has(rid));
+    const insertMember = this.db.prepare('INSERT OR IGNORE INTO repo_group_members (group_id, repo_id, role) VALUES (?, ?, ?)');
+    for (const rid of uniqueRepos) {
+      insertMember.run(id, rid, 'service');
+    }
+
+    return {
+      id,
+      name: input.name,
+      ...(input.description ? { description: input.description } : {}),
+      repoIds: uniqueRepos,
+      createdAt,
+      updatedAt: now
+    };
+  }
+
+  deleteRepoGroup(groupId: string): boolean {
+    const res = this.db.prepare('DELETE FROM repo_groups WHERE id = ?').run(groupId);
+    return Number(res.changes ?? 0) > 0;
+  }
+}
+
+export interface RepoGroupRecord {
+  id: string;
+  name: string;
+  description?: string;
+  repoIds: string[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface PulseHistoryRecord {

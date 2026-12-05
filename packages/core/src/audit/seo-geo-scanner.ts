@@ -300,9 +300,12 @@ export async function scanSeoAndGeo(options: SeoGeoScanOptions): Promise<SeoGeoS
   onProgress?.(55, `Inspecting ${webFiles.length} web page(s)/template(s) for SEO metadata, JSON-LD & GEO citability...`);
 
   // 3. Per-file Technical SEO + GEO inspection across page/layout/HTML files
-  const pageLikeFiles = webFiles.filter((f) =>
-    /(index\.html|layout\.(tsx|jsx)|page\.(tsx|jsx|astro|svelte)|src\/pages\/|app\/.*page\.)/i.test(f) || f.endsWith('.html')
-  );
+  const pageLikeFiles = webFiles.filter((f) => {
+    if (f.endsWith('.html') || /(?:^|\/)(?:index\.html|layout\.(?:tsx|jsx)|page\.(?:tsx|jsx|astro|svelte))$/i.test(f)) {
+      return true;
+    }
+    return f.includes('src/pages/') || ((f.startsWith('app/') || f.includes('/app/')) && f.includes('page.'));
+  });
   const inspectedList = (pageLikeFiles.length > 0 ? pageLikeFiles : webFiles).slice(0, 60);
 
   let foundAnyJsonLd = false;

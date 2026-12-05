@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runCommand } from '@codepulse/core';
+import { runCommand } from '@codepulse-oss/core';
 import { parseArgs } from '../index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
