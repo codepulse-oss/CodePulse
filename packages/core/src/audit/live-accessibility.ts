@@ -770,6 +770,35 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
   const ccHdr = headerMap['cache-control'] || '';
   const htmlKb = Math.round(Buffer.byteLength(rawHtml, 'utf8') / 1024);
 
+  const makeHttpVitals = (vp: 'desktop' | 'mobile'): PageVitalsMetrics => {
+    const estTtfb = rawTtfbMs ?? 120;
+    const mult = vp === 'mobile' ? 1.35 : 1;
+    const estLcp = Math.round(estTtfb * 1.8 * mult);
+    return {
+      viewport: vp,
+      lcpMs: estLcp,
+      lcpRating: rateMetric(estLcp, 2500, 4000),
+      lcpElement: '',
+      lcpUrl: '',
+      clsScore: 0,
+      clsRating: 'good',
+      inpOrTbtMs: 0,
+      inpRating: 'good',
+      fcpMs: Math.round(estTtfb * 1.2 * mult),
+      fcpRating: rateMetric(Math.round(estTtfb * 1.2 * mult), 1800, 3000),
+      ttfbMs: estTtfb,
+      ttfbRating: rateMetric(estTtfb, 800, 1800),
+      vitalsScore: computeVitalsScore({ lcpMs: estLcp, clsScore: 0, inpOrTbtMs: 0, fcpMs: estTtfb, ttfbMs: estTtfb }),
+      domNodeCount: domAudit.domNodeCount,
+      maxDomDepth: 8,
+      renderBlockingCount: 0,
+      oversizedImagesCount: 0,
+      payload: { totalKb: htmlKb, jsKb: 0, cssKb: 0, imagesKb: 0, fontsKb: 0, htmlKb },
+      compressionHeader: compHdr || 'none',
+      cacheControlHeader: ccHdr || 'not-set'
+    };
+  };
+
   if (pw?.chromium?.launch) {
     let browser: PlaywrightBrowserMinimal | null = null;
     try {
@@ -843,39 +872,9 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
     } finally {
       await browser?.close().catch(() => undefined);
     }
-  } else {
-    // Graceful HTTP-only Core Web Vitals estimate when Playwright Chromium is absent
-    const makeHttpVitals = (vp: 'desktop' | 'mobile'): PageVitalsMetrics => {
-      const estTtfb = rawTtfbMs ?? 120;
-      const mult = vp === 'mobile' ? 1.35 : 1;
-      const estLcp = Math.round(estTtfb * 1.8 * mult);
-      return {
-        viewport: vp,
-        lcpMs: estLcp,
-        lcpRating: rateMetric(estLcp, 2500, 4000),
-        lcpElement: '',
-        lcpUrl: '',
-        clsScore: 0,
-        clsRating: 'good',
-        inpOrTbtMs: 0,
-        inpRating: 'good',
-        fcpMs: Math.round(estTtfb * 1.2 * mult),
-        fcpRating: rateMetric(Math.round(estTtfb * 1.2 * mult), 1800, 3000),
-        ttfbMs: estTtfb,
-        ttfbRating: rateMetric(estTtfb, 800, 1800),
-        vitalsScore: computeVitalsScore({ lcpMs: estLcp, clsScore: 0, inpOrTbtMs: 0, fcpMs: estTtfb, ttfbMs: estTtfb }),
-        domNodeCount: domAudit.domNodeCount,
-        maxDomDepth: 8,
-        renderBlockingCount: 0,
-        oversizedImagesCount: 0,
-        payload: { totalKb: htmlKb, jsKb: 0, cssKb: 0, imagesKb: 0, fontsKb: 0, htmlKb },
-        compressionHeader: compHdr || 'none',
-        cacheControlHeader: ccHdr || 'not-set'
-      };
-    };
-    desktopVitals = makeHttpVitals('desktop');
-    mobileVitals = makeHttpVitals('mobile');
   }
+  if (!desktopVitals) desktopVitals = makeHttpVitals('desktop');
+  if (!mobileVitals) mobileVitals = makeHttpVitals('mobile');
 
   // 4. Probe up to 15 same-origin internal links cleanly
   const brokenInternalLinks: Array<{ url: string; status: number }> = [];
