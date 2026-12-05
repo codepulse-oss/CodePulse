@@ -309,6 +309,12 @@ function parseRawHtmlFallback(rawHtml: string, pageUrl: string) {
   const imgsWithoutAlt = Array.from(rawHtml.matchAll(/<img\b([^>]*)>/gi)).filter(
     (m) => !/\balt\s*=/i.test(m[1] || '') && !/aria-hidden=["']true["']/i.test(m[1] || '')
   ).length;
+  const unnamedButtons = Array.from(rawHtml.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)).filter((m) => {
+    const attrs = m[1] || '';
+    const inner = stripHtmlToPlainText(m[2] || '');
+    const hasAria = /\b(?:aria-label|title)\s*=\s*["'][^"']+["']/i.test(attrs);
+    return !inner && !hasAria;
+  }).length;
   const bodyTextLen = stripHtmlToPlainText(rawHtml).length;
   return {
     title,
@@ -323,7 +329,7 @@ function parseRawHtmlFallback(rawHtml: string, pageUrl: string) {
     bodyTextLen,
     domNodeCount: (rawHtml.match(/<[a-zA-Z][a-zA-Z0-9-]*/g) || []).length,
     imgsWithoutAlt,
-    unnamedButtons: 0,
+    unnamedButtons,
     unlabeledInputs: 0,
     hasMainLandmark: /<main\b|role=["']main["']/i.test(rawHtml),
     socialCard: {
