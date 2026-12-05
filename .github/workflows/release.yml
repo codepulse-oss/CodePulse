@@ -173,9 +173,10 @@ jobs:
         shell: bash
         run: |
           TAG="${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}"
-          gh release delete "$TAG" --yes 2>/dev/null || true
-          gh release create "$TAG" --title "$TAG" --generate-notes
+          REPO="${{ github.repository }}"
+          gh release delete "$TAG" -R "$REPO" --yes 2>/dev/null || true
+          gh release create "$TAG" -R "$REPO" --title "$TAG" --generate-notes
           for f in release-files/*; do
             echo "Uploading $f..."
-            gh release upload "$TAG" "$f" --clobber
+            gh release upload "$TAG" "$f" -R "$REPO" --clobber
           done
