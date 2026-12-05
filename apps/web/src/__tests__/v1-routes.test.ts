@@ -136,7 +136,7 @@ test('v1.0 APIs: timing-safe auth (/api, /mcp, /ws), pre-flight estimate, retry,
     const mcpHealth = (await mcpHealthRes.json()) as { ok: boolean; endpoint: string; toolsCount: number };
     assert.equal(mcpHealth.ok, true);
     assert.equal(mcpHealth.endpoint, '/mcp');
-    assert.equal(mcpHealth.toolsCount, 10);
+    assert.equal(mcpHealth.toolsCount, 11);
 
     const retryRes = await fetch(`${server.url}/api/jobs/${job.id}/retry`, {
       method: 'POST',

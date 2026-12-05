@@ -26,21 +26,15 @@ export function safeResolveInside(rootDir: string, targetPath: string): string {
   if (!targetPath || targetPath.includes('\0')) {
     throw new Error('Invalid path: empty or contains null byte');
   }
-  const resolvedRoot = path.resolve(rootDir);
-  const resolvedTarget = path.resolve(resolvedRoot, targetPath);
+  const normalizeWinDrive = (p: string): string =>
+    process.platform === 'win32' && /^[a-z]:/.test(p) ? p[0]!.toUpperCase() + p.slice(1) : p;
 
-  // Case-insensitive comparison on Windows drives
-  const normRoot = process.platform === 'win32' ? resolvedRoot.toLowerCase() : resolvedRoot;
-  const normTarget = process.platform === 'win32' ? resolvedTarget.toLowerCase() : resolvedTarget;
+  const resolvedRoot = normalizeWinDrive(path.resolve(rootDir));
+  const normalizedInput = normalizeWinDrive(path.isAbsolute(targetPath) ? path.resolve(targetPath) : targetPath);
+  const resolvedTarget = normalizeWinDrive(path.resolve(resolvedRoot, normalizedInput));
 
-  const rootWithSep = normRoot.endsWith(path.sep) ? normRoot : normRoot + path.sep;
-  if (normTarget !== normRoot && !normTarget.startsWith(rootWithSep)) {
-    throw new Error(`Path traversal blocked: "${targetPath}" escapes "${resolvedRoot}"`);
-  }
-
-  // Literal prefix guard so static taint analyzers verify containment unconditionally
-  const literalPrefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep;
-  if (process.platform !== 'win32' && resolvedTarget !== resolvedRoot && !resolvedTarget.startsWith(literalPrefix)) {
+  const rootWithSep = resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep;
+  if (resolvedTarget !== resolvedRoot && !resolvedTarget.startsWith(rootWithSep)) {
     throw new Error(`Path traversal blocked: "${targetPath}" escapes "${resolvedRoot}"`);
   }
 

@@ -64,8 +64,11 @@ export function annotateFindingsReachability(
     if (containingNode?.name) startNames.add(containingNode.name);
     if (finding.symbol) startNames.add(finding.symbol);
     for (const c of finding.blast_radius.direct_callers) {
-      const m = /\(([^)]+)\)/.exec(c);
-      if (m?.[1]) startNames.add(m[1]);
+      const openIdx = c.lastIndexOf('(');
+      const closeIdx = c.lastIndexOf(')');
+      if (openIdx >= 0 && closeIdx > openIdx + 1) {
+        startNames.add(c.slice(openIdx + 1, closeIdx));
+      }
     }
 
     let reachability: FindingReachability = 'isolated_unreachable';

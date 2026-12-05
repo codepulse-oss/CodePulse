@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -67,6 +68,7 @@ import {
   installAgentBridges,
   type AgentPlatform
 } from '@codepulse-oss/mcp';
+import { safeResolveInside } from '@codepulse-oss/core';
 
 function verifyAuthToken(provided: string | undefined, expected: string): boolean {
   if (!provided) return false;
@@ -175,6 +177,24 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const db = new CodePulseDatabase(dbPath);
   const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '2.0.0');
   const app = Fastify({ logger: false });
+
+  function resolveHttpWorkspacePath(candidate: string | undefined, repoLocalPath?: string | null): string | undefined {
+    if (!candidate) return repoLocalPath ?? undefined;
+    if (candidate.includes('\0')) throw new Error('Invalid workspace path');
+    const resolved = path.resolve(candidate);
+    const allowedRoots: string[] = [process.cwd(), reposCacheRoot, os.tmpdir()];
+    for (const r of db.listRepos()) {
+      if (r.localPath) allowedRoots.push(r.localPath);
+    }
+    for (const rawBase of allowedRoots) {
+      const base = path.resolve(rawBase);
+      const prefix = base.endsWith(path.sep) ? base : base + path.sep;
+      if (resolved === base || resolved.startsWith(prefix)) {
+        return resolved;
+      }
+    }
+    throw new Error('Workspace path must reside within a registered repository, workspace root, cache, or temp directory.');
+  }
 
   let activePoller: GitHubRepoPoller | null = null;
   let isClosing = false;
@@ -650,7 +670,12 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       postToGithub?: boolean;
     };
     let repo = body.repoId ? db.getRepo(body.repoId) : null;
-    let repoPath = body.repoPath ?? repo?.localPath ?? undefined;
+    let repoPath: string | undefined;
+    try {
+      repoPath = resolveHttpWorkspacePath(body.repoPath, repo?.localPath);
+    } catch (err) {
+      return reply.code(403).send({ error: (err as Error).message });
+    }
 
     if (!repoPath && repo?.githubOwner && repo?.githubRepo && !options.skipRemoteSync) {
       const ghClient = await resolveRepoOctokit();
@@ -793,7 +818,12 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       model?: string;
     };
     const repo = body.repoId ? db.getRepo(body.repoId) : null;
-    const repoPath = body.repoPath ?? repo?.localPath;
+    let repoPath: string | undefined;
+    try {
+      repoPath = resolveHttpWorkspacePath(body.repoPath, repo?.localPath);
+    } catch (err) {
+      return reply.code(403).send({ error: (err as Error).message });
+    }
     if (!repoPath) return reply.code(400).send({ error: 'repoId or repoPath required for pre-flight estimate' });
     const aiCfg = resolveAiConfigFromEnv({
       provider: db.getSetting<AiProviderKind>('ai.provider'),
@@ -1093,12 +1123,20 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const repo = db.getRepo(body.repoId);
     if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
     const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+    let safeOutputDir: string | undefined;
+    if (body.outputDir) {
+      try {
+        safeOutputDir = safeResolveInside(repo.localPath, body.outputDir);
+      } catch (err) {
+        return reply.code(403).send({ error: (err as Error).message });
+      }
+    }
     const docs = await generateProjectDocs({
       db,
       repoId: repo.id,
       repoPath: repo.localPath,
       repoName: repo.name,
-      outputDir: body.outputDir,
+      outputDir: safeOutputDir,
       aiClient
     });
     return docs;
@@ -1114,6 +1152,13 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const repo = db.getRepo(body.repoId);
     if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
     if (!body.targetFile) return reply.code(400).send({ error: 'targetFile is required' });
+    let relSafeTarget: string;
+    try {
+      const absTarget = safeResolveInside(repo.localPath, body.targetFile);
+      relSafeTarget = path.relative(path.resolve(repo.localPath), absTarget).replace(/\\/g, '/');
+    } catch (err) {
+      return reply.code(403).send({ error: (err as Error).message });
+    }
     const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
     const findingRecord = body.findingId ? db.getFinding(body.findingId) : null;
     const latestJob = db.listJobs(20).find((j) => j.repoId === repo.id && j.status === 'completed');
@@ -1122,7 +1167,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       : undefined;
     const res = await generateUnitTestsForTarget({
       repoPath: repo.localPath,
-      targetFile: body.targetFile,
+      targetFile: relSafeTarget,
       finding: fullFinding,
       astNodes: db.getAstNodesForRepo(repo.id),
       aiClient,
@@ -1918,9 +1963,15 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Universal Agent Bridge ---
-  app.get('/api/bridge/detect', async (request) => {
+  app.get('/api/bridge/detect', async (request, reply) => {
     const q = request.query as { workspacePath?: string };
-    const platforms = await detectInstalledPlatforms(q.workspacePath ?? process.cwd());
+    let safeWs: string;
+    try {
+      safeWs = resolveHttpWorkspacePath(q.workspacePath) ?? process.cwd();
+    } catch (err) {
+      return reply.code(403).send({ error: (err as Error).message });
+    }
+    const platforms = await detectInstalledPlatforms(safeWs);
     return { platforms };
   });
 
@@ -1929,20 +1980,29 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       ok: true,
       endpoint: '/mcp',
       transport: 'streamable-http',
-      toolsCount: 10,
+      toolsCount: 11,
       authProtected: Boolean(authToken),
       activeJobs: queue.getActiveCount()
     };
   });
 
-  app.post('/api/bridge/install', async (request) => {
+  app.post('/api/bridge/install', async (request, reply) => {
     const body = (request.body ?? {}) as {
       platforms?: AgentPlatform[];
       workspacePath?: string;
       dryRun?: boolean;
       includeHooks?: boolean;
     };
-    const results = await installAgentBridges(body);
+    let safeWs: string | undefined;
+    try {
+      safeWs = resolveHttpWorkspacePath(body.workspacePath);
+    } catch (err) {
+      return reply.code(403).send({ error: (err as Error).message });
+    }
+    const results = await installAgentBridges({
+      ...body,
+      ...(safeWs ? { workspacePath: safeWs } : {})
+    });
     return { results };
   });
 

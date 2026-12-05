@@ -113,7 +113,7 @@ function buildDeterministicTestScaffold(
   const relImport = `../${path.posix.basename(posix).replace(/\.tsx?$/i, '.js')}`;
   const assertCall =
     framework === 'node-test'
-      ? `  assert.ok(targetModule, '${focusNote.replace(/'/g, "\\'")}');`
+      ? `  assert.ok(targetModule, ${JSON.stringify(focusNote)});`
       : `  expect(targetModule).toBeDefined();`;
 
   if (framework === 'node-test') {
