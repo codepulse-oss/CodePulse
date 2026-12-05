@@ -14,12 +14,14 @@ import {
   renderReviewMarkdown,
   renderSarifReport,
   resolveAiConfigFromEnv,
+  resolveTelemetryEndpoint,
   revalidateFindings,
   runControlledAutoFix,
   runLiveRuntimeAccessibilityAndSeoAudit,
   saveMarkdownReport,
   scanGitHistoryForSecrets,
   scanMainBranch,
+  testTelemetryHealth,
   upsertBaselineSuppression,
   verifyTeamBaseline,
   type ReviewMode,
@@ -106,20 +108,45 @@ async function cmdDoctor(flags: Record<string, string | boolean>) {
   const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
   const aiCfg = resolveAiConfigFromEnv();
   const aiClient = new ByokAiClient(aiCfg);
-  const [hasGit, hasSemgrep, hasGitleaks, hasGh, platforms] = await Promise.all([
+  const telemetryEndpoint = resolveTelemetryEndpoint() || 'disabled';
+  const crashLogPath = process.env.CODEPULSE_CRASH_LOG_PATH || path.join(os.homedir(), '.codepulse', 'crash.log');
+  const [hasGit, hasSemgrep, hasGitleaks, hasGh, platforms, telemetryHealth, crashStat] = await Promise.all([
     commandExists('git'),
     commandExists(process.env.CODEPULSE_SEMGREP_BIN ?? 'semgrep'),
     commandExists(process.env.CODEPULSE_GITLEAKS_BIN ?? 'gitleaks'),
     commandExists('gh'),
-    detectInstalledPlatforms(repoPath)
+    detectInstalledPlatforms(repoPath),
+    telemetryEndpoint !== 'disabled'
+      ? testTelemetryHealth(telemetryEndpoint)
+      : Promise.resolve<Awaited<ReturnType<typeof testTelemetryHealth>>>({
+          ok: false,
+          endpoint: 'disabled',
+          status: 0,
+          latencyMs: 0
+        }),
+    fs.stat(crashLogPath).catch(() => null)
   ]);
 
   const report = {
+    version: '3.1.6',
     node: process.version,
     platform: process.platform,
     repoPath,
     tools: { git: hasGit, semgrep: hasSemgrep, gitleaks: hasGitleaks, gh: hasGh },
     ai: { provider: aiCfg.provider, model: aiCfg.model, configured: aiClient.isConfigured() },
+    telemetry: {
+      endpoint: telemetryHealth.endpoint,
+      reachable: telemetryHealth.ok,
+      status: telemetryHealth.status,
+      latencyMs: telemetryHealth.latencyMs,
+      ...(telemetryHealth.service ? { service: telemetryHealth.service } : {}),
+      ...(telemetryHealth.error ? { error: telemetryHealth.error } : {})
+    },
+    crashLog: {
+      path: crashLogPath,
+      exists: Boolean(crashStat),
+      bytes: crashStat?.size ?? 0
+    },
     detectedAgents: platforms.filter((p) => p.detected).map((p) => ({
       platform: p.platform,
       configured: p.configured,
@@ -503,7 +530,7 @@ async function renderOutputByFormat(
   context: { repoName: string; mode: ReviewMode; target: ReviewTarget }
 ): Promise<string> {
   if (format === 'sarif') {
-    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.1.5' }), null, 2);
+    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.1.6' }), null, 2);
   }
   if (format === 'json') {
     return JSON.stringify(output, null, 2);
@@ -690,7 +717,7 @@ async function main() {
       await cmdGithubApp(rest, flags);
       break;
     default:
-      console.log(`CodePulse CLI v3.1.5
+      console.log(`CodePulse CLI v3.1.6
 Usage:
   codepulse scan [<https://github.com/owner/repo>] [--mode fast|comprehensive|security|debate] [--format sarif] [--out file]
   codepulse review [<url>] [--local|--from main] [--mode ...] [--format markdown|json|sarif] [--out file] [--estimate] [--wait]

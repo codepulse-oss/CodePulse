@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="Logo CodePulse" />
 
-<h1>CodePulse <code>v3.1.5</code></h1>
+<h1>CodePulse <code>v3.1.6</code></h1>
 
 <p><strong>Atelier Code Épuré · 20 Thèmes Designer · Studio Dual SEO, GEO &amp; Page Vitals · Plateforme DevSecOps</strong></p>
 <p>Pipeline Croisé en 4 Étapes + Vérificateur Agent-2 · <code>PageRank</code> RepoMap Pondéré · 36 Grammaires Tree-sitter WASM + <code>@ast-grep/napi</code> + <code>oxlint</code> · Audit Code &amp; URL Live + Core Web Vitals Desktop/Mobile · Rapports <code>.html</code> Autonomes · CI Medic · Mode Watch · Gestionnaire <code>.codepulseignore</code> · Sauvegarde SQLite · <code>17</code> Outils MCP</p>
@@ -29,7 +29,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.5-007ACC?logo=visualstudiocode&logoColor=white" alt="Extension VS Code &amp; Cursor" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.6-007ACC?logo=visualstudiocode&logoColor=white" alt="Extension VS Code &amp; Cursor" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Hébergeurs%20Git-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Hébergeurs Git" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="Protocole MCP" /></a>
@@ -54,13 +54,24 @@
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="Vue d'ensemble du Cockpit CodePulse v3.1.5" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="Vue d'ensemble du Cockpit CodePulse v3.1.6" />
 
 </div>
 
 ---
 
-## Nouveautés de CodePulse `v3.1.5`
+## Nouveautés de CodePulse `v3.1.6`
+
+**CodePulse `v3.1.6`** parachève un audit qualité et sécurité couvrant **12 disciplines d'ingénierie**, refond l'assistant d'accueil en **6 étapes** et intègre un **diagnostic de pannes respectueux de la vie privée** :
+
+1. **Parcours d'Accueil Guidé en 6 Étapes (`Accueil → Configuration → Ignorer / Terminer plus tard → Visite`):**
+   - Écran d'accueil avec sélecteur de langue en direct (`EN / AR / ES / FR`) et thèmes rapides (`Obsidian`, `Sakura`, `Blush`, `Light`), boutons **`Ignorer cette étape →`**, **`Terminer plus tard`**, pastille discrète **`Config X/5 · Reprendre ▸`** et visite interactive de l'espace de travail.
+2. **Télémétrie Opt-In Complète & Diagnostics Locaux (`~/.codepulse/crash.log`) :**
+   - Événements `app_heartbeat`, `finding_dismissed`, `report_exported` et `crash_report` purgés de tout chemin/URL/secret ; Cloudflare Worker [`infra/telemetry-worker/`](./infra/telemetry-worker/) enrichi avec migration D1 `0002`, tableau de bord protégé **`/dashboard`** et test de connexion en direct (`codepulse doctor` & Paramètres).
+3. **Durcissement Desktop, SQLite & MCP :**
+   - Activation de `sandbox: true` dans Electron, reprise après `render-process-gone`, `PRAGMA busy_timeout = 5000` + checkpoint WAL à la fermeture et schémas Zod stricts.
+
+### Version Précédente (`v3.1.5`)
 
 **CodePulse `v3.1.5`** transforme le Cockpit vers un espace apaisé à deux colonnes sans perte de fonctionnalités, ajoute 20 thèmes complets et lance un studio dédié SEO, GEO et Core Web Vitals :
 

@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="CodePulse Logo" />
 
-<h1>CodePulse <code>v3.1.5</code></h1>
+<h1>CodePulse <code>v3.1.6</code></h1>
 
 <p><strong>Calm Studio Workbench · 20 Designer Themes · Dual-Engine SEO, GEO &amp; Page Vitals · Enterprise DevSecOps Platform</strong></p>
 <p>4-Stage Cross-Linked Pipeline + Agent-2 Verifier · Weighted <code>PageRank</code> RepoMap · 36 Tree-sitter WASM Grammars + <code>@ast-grep/napi</code> + <code>oxlint</code> · Standalone Live URL &amp; Code SEO/GEO + Desktop/Mobile Core Web Vitals Studio · <code>155+</code> Secret Rules &amp; Time-Machine · Standalone Interactive <code>.html</code> Reports · CI Medic · Watch Mode &amp; Scheduled Sweeps · Visual <code>.codepulseignore</code> · Portable SQLite Backup/Restore · <code>17</code> MCP Tools</p>
@@ -29,7 +29,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.5-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code &amp; Cursor Extension" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.6-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code &amp; Cursor Extension" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Git Hosts" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="MCP Protocol" /></a>
@@ -54,13 +54,26 @@
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="CodePulse v3.1.5 Workbench Overview" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="CodePulse v3.1.6 Workbench Overview" />
 
 </div>
 
 ---
 
-## What's New in CodePulse `v3.1.5`
+## What's New in CodePulse `v3.1.6`
+
+**CodePulse `v3.1.6`** completes an end-to-end **12-Skill Enterprise Quality, Security & UX Audit**, ships a calm **6-Stage Guided Onboarding Studio**, and introduces **Built-In Privacy-First Crash Intelligence**:
+
+1. **6-Stage Guided Onboarding Studio (`Welcome → Setup → Per-Step Skip / Finish Later → Interactive Tour`):**
+   - Hero Welcome card with instant **Language Switcher (`EN / AR RTL / ES / FR`)** and starter theme pills (`Obsidian`, `Sakura Pink`, `Blush Rose Light`, `Clean Light`).
+   - True per-step **`Skip This Step →`** (skips ONLY that stage cleanly) and **`Finish Later`** (persists progress in SQLite without re-popping on startup), plus a subtle dismissible **`Setup X/5 · Resume ▸`** sidebar pill and a **"Know Every Button in 15 Seconds"** interactive Cockpit tour.
+2. **Complete Opt-In Telemetry & Built-In Crash Intelligence (Sentry-Free):**
+   - Automatic `app_heartbeat` (max 1/24h), `finding_dismissed` rule counters, `report_exported` format metrics, `uiTheme`, `localAiRuntime` (`ollama`/`lmstudio`/`cloud-byok`), `a11yScore` & `vitalsGrade` (**zero URLs/paths**), plus sanitized `crash_report` across Electron Main/Renderer, API Queue & Web UI.
+   - Always writes secret-masked local diagnostics to `~/.codepulse/crash.log` (`2 MB` rotation); Cloudflare Worker [`infra/telemetry-worker/`](./infra/telemetry-worker/) enforces D1 schema migrations, HTTP `400` PII rejection, expanded `/stats`, Bearer-protected `/dashboard` HTML analytics, and live **`Test Live Connection`** checks (`codepulse doctor` & Settings).
+3. **12-Skill Enterprise Hardening & A11y Polish:**
+   - Enforced Electron `sandbox: true` + `contextIsolation: true` + HTTPS `setWindowOpenHandler` guard + `render-process-gone` recovery, SQLite `busy_timeout = 5000` + teardown WAL checkpoint, Zod `.min(1)` validation across MCP tools, and `<dialog>` backdrop/ESC polish.
+
+### Prior Release Highlights (`v3.1.5`)
 
 **CodePulse `v3.1.5`** elevates visual craft, live web & SEO performance engineering, native Desktop polish, developer automation, and CI velocity while preserving **100%** of every engine and control:
 

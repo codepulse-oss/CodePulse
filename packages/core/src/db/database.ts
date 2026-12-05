@@ -150,6 +150,13 @@ export class CodePulseDatabase {
   }
 
   close(): void {
+    try {
+      if (this.dbPath !== ':memory:') {
+        this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      }
+    } catch {
+      // Ignore checkpoint errors during teardown
+    }
     this.db.close();
   }
 
@@ -1296,7 +1303,7 @@ export class CodePulseDatabase {
       Record<string, unknown>
     >;
     return {
-      schemaVersion: '3.1.5',
+      schemaVersion: '3.1.6',
       exportedAt: new Date().toISOString(),
       repos: this.listRepos(),
       settings: cleanSettings,

@@ -48,6 +48,7 @@ export * from './audit/baseline.js';
 export * from './audit/main-scanner.js';
 export * from './testing/coverage-analyzer.js';
 export * from './testing/test-generator.js';
+export * from './telemetry/crash-reporter.js';
 export * from './telemetry/optin-telemetry.js';
 export * from './docs/docs-generator.js';
 export * from './autofix/worktree-autofix.js';

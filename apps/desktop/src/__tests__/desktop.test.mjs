@@ -33,7 +33,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v3.1.5'));
+    assert.ok(res.stdout.includes('v3.1.6'));
   }
 });
 
@@ -102,7 +102,7 @@ test('DesktopUpdaterManager state machine transitions cleanly and handles offlin
       html_url: 'https://github.com/ymorningstar/CodePulse/releases/tag/v9.9.9'
     })
   });
-  const macMgr = new DesktopUpdaterManager('3.1.5', null, true, 'darwin', macMockFetch);
+  const macMgr = new DesktopUpdaterManager('3.1.6', null, true, 'darwin', macMockFetch);
   const macCheck = await macMgr.checkForUpdates();
   assert.equal(macCheck.status, 'available');
   assert.equal(macCheck.manualDownloadOnly, true);
@@ -140,7 +140,7 @@ test('Desktop registers codepulse:// deep-link protocol, JumpList/Dock actions, 
   assert.ok(publicFiles.includes('monaco-diff.bundle.js'));
 });
 
-test('Desktop v3.1.5 defines full File/Edit/Scan/View/Window/Help menus, Open Saved Report IPC, 20 themes & OS completion notifications', async () => {
+test('Desktop v3.1.6 defines full File/Edit/Scan/View/Window/Help menus, Open Saved Report IPC, 20 themes & OS completion notifications', async () => {
   const mainTs = await fs.readFile(path.join(desktopRoot, 'src', 'main.ts'), 'utf8');
   const preloadTs = await fs.readFile(path.join(desktopRoot, 'src', 'preload.ts'), 'utf8');
   const workerTs = await fs.readFile(path.join(desktopRoot, 'src', 'worker.ts'), 'utf8');
@@ -157,4 +157,18 @@ test('Desktop v3.1.5 defines full File/Edit/Scan/View/Window/Help menus, Open Sa
   assert.match(preloadTs, /openSavedReportDialog:/);
   assert.match(workerTs, /job_notification/);
   assert.match(workerTs, /recentScans/);
+});
+
+test('Desktop v3.1.6 enforces Electron sandbox hardening, render-process-gone recovery & crash telemetry', async () => {
+  const mainTs = await fs.readFile(path.join(desktopRoot, 'src', 'main.ts'), 'utf8');
+  const workerTs = await fs.readFile(path.join(desktopRoot, 'src', 'worker.ts'), 'utf8');
+
+  assert.match(mainTs, /contextIsolation:\s*true/);
+  assert.match(mainTs, /nodeIntegration:\s*false/);
+  assert.match(mainTs, /sandbox:\s*true/);
+  assert.match(mainTs, /render-process-gone/);
+  assert.match(mainTs, /uncaughtException/);
+  assert.match(mainTs, /writeLocalCrashLogSync/);
+  assert.match(workerTs, /report_crash/);
+  assert.match(workerTs, /reportSanitizedCrash/);
 });

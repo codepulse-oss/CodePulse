@@ -17,6 +17,7 @@ import {
   type UtilityProcess
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
+import { writeLocalCrashLogSync } from '@codepulse-oss/core';
 import type { DesktopPreferences } from '@codepulse-oss/web';
 import { DesktopUpdaterManager } from './updater.js';
 
@@ -469,7 +470,8 @@ function createWindow(url: string): BrowserWindow {
     webPreferences: {
       preload: fs.existsSync(preloadPath) ? preloadPath : undefined,
       nodeIntegration: false,
-      contextIsolation: true
+      contextIsolation: true,
+      sandbox: true
     }
   });
 
@@ -478,17 +480,45 @@ function createWindow(url: string): BrowserWindow {
   });
 
   win.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
-    if (!targetUrl.startsWith(url)) {
+    if (!targetUrl.startsWith(url) && /^https?:\/\//i.test(targetUrl)) {
       void shell.openExternal(targetUrl);
       return { action: 'deny' };
     }
-    return { action: 'allow' };
+    return targetUrl.startsWith(url) ? { action: 'allow' } : { action: 'deny' };
   });
 
   win.webContents.on('will-navigate', (event, targetUrl) => {
     if (!targetUrl.startsWith(url) && /^https?:\/\//i.test(targetUrl)) {
       event.preventDefault();
       void shell.openExternal(targetUrl);
+    }
+  });
+
+  win.webContents.on('render-process-gone', (_event, details) => {
+    const err = new Error(`Renderer process gone: ${details.reason} (exitCode=${details.exitCode})`);
+    writeLocalCrashLogSync({ component: 'desktop-renderer', error: err, detail: `reason=${details.reason}` });
+    workerProc?.postMessage({
+      type: 'report_crash',
+      component: 'desktop-renderer',
+      errorCode: `RENDERER_${String(details.reason || 'GONE').toUpperCase()}`,
+      message: err.message
+    });
+    if (!isQuitting && !win.isDestroyed()) {
+      void dialog
+        .showMessageBox(win, {
+          type: 'warning',
+          title: 'CodePulse Display Recovery',
+          message: 'The CodePulse UI view encountered an unexpected interruption.',
+          detail: 'Diagnostics were saved cleanly to ~/.codepulse/crash.log (with secrets & paths scrubbed).',
+          buttons: ['Reload Cockpit', 'Dismiss'],
+          defaultId: 0
+        })
+        .then((res) => {
+          if (res.response === 0 && !win.isDestroyed()) {
+            void win.loadURL(url);
+          }
+        })
+        .catch(() => undefined);
     }
   });
 
@@ -930,5 +960,25 @@ if (!gotLock) {
   app.on('before-quit', () => {
     isQuitting = true;
     workerProc?.postMessage({ type: 'shutdown' });
+  });
+
+  process.on('uncaughtException', (err) => {
+    writeLocalCrashLogSync({ component: 'desktop-main', error: err });
+    workerProc?.postMessage({
+      type: 'report_crash',
+      component: 'desktop-main',
+      errorCode: 'UNCAUGHT_EXCEPTION',
+      message: err.message
+    });
+  });
+
+  process.on('unhandledRejection', (reason) => {
+    writeLocalCrashLogSync({ component: 'desktop-main', error: reason });
+    workerProc?.postMessage({
+      type: 'report_crash',
+      component: 'desktop-main',
+      errorCode: 'UNHANDLED_REJECTION',
+      message: reason instanceof Error ? reason.message : String(reason)
+    });
   });
 }

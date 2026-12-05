@@ -49,6 +49,7 @@ import {
   setTheme,
   setThemeFilter,
   stopDevicePolling,
+  testTelemetryConnectionUi,
   toggleCustomModel
 } from './settings';
 import {
@@ -80,7 +81,7 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   const bannerActions = document.getElementById('updateBannerActions');
   if (!pill || !banner || !bannerText || !bannerActions) return;
 
-  const ver = String(u.currentVersion || '3.1.5');
+  const ver = String(u.currentVersion || '3.1.6');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
   if (status === 'checking') {
@@ -134,8 +135,18 @@ async function refreshHealth(): Promise<void> {
   if (!state.onboardingChecked) {
     state.onboardingChecked = true;
     const s = await api('/api/settings').catch(() => ({}));
-    if (!h.aiConfigured || h.reposCount === 0 || !s.consentCompleted) {
-      win.openOnboardingWizard(!h.aiConfigured ? 0 : !h.githubConnected ? 1 : h.reposCount === 0 ? 2 : 3);
+    if (s.onboardingState) {
+      state.onboardingState = {
+        ...state.onboardingState,
+        ...s.onboardingState,
+        steps: { ...state.onboardingState.steps, ...(s.onboardingState.steps || {}) }
+      };
+    }
+    renderOnboardingResumePill();
+    const isCompleted = Boolean(state.onboardingState.completed || s.consentCompleted);
+    const isDeferred = Boolean(state.onboardingState.deferred);
+    if (!isCompleted && !isDeferred && (!h.aiConfigured || h.reposCount === 0 || !s.consentCompleted)) {
+      win.openOnboardingWizard(!h.aiConfigured ? 0 : !h.githubConnected ? 2 : h.reposCount === 0 ? 3 : 4);
     }
   }
 }
@@ -1074,7 +1085,7 @@ win.checkForUpdatesFromSettings = async (btnEl: HTMLElement | null) => {
     renderUpdateState(st);
     const box = document.getElementById('settingsUpdateStatus');
     if (box) {
-      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.5'})`;
+      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.6'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -1191,7 +1202,7 @@ if (verPill) {
   verPill.onclick = async () => {
     const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
     renderUpdateState(st);
-    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.5'} is up to date.`);
+    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.6'} is up to date.`);
   };
 }
 win.downloadAppUpdate = async () => renderUpdateState(await api('/api/app/update-download', { method: 'POST', body: '{}' }));
@@ -1279,22 +1290,129 @@ win.savePatFromInput = async (inputId: string, btnEl: HTMLElement | null) => {
     if (!token) return showToast('err', 'Paste a GitHub PAT first.');
     await api('/api/settings/secrets', { method: 'POST', body: JSON.stringify({ githubToken: token }) });
     inp.value = '';
+    state.onboardingState.steps.github = 'done';
+    void persistOnboardingState();
     showToast('ok', 'GitHub token saved securely locally.');
     await Promise.all([refreshHealth(), loadSettings(), win.loadGithubRepos()]);
   });
 };
 
+const WIZ_STEP_KEYS = ['welcome', 'ai', 'github', 'target', 'privacy', 'tour'] as const;
+const WIZ_TRACKED_KEYS = ['ai', 'github', 'target', 'privacy', 'tour'] as const;
+
+async function persistOnboardingState(extra: Record<string, unknown> = {}): Promise<void> {
+  await api('/api/settings', {
+    method: 'PUT',
+    body: JSON.stringify({ onboardingState: state.onboardingState, ...extra })
+  }).catch(() => undefined);
+  renderOnboardingResumePill();
+  updateWizardProgressUi();
+}
+
+function renderOnboardingResumePill(): void {
+  const pill = document.getElementById('onboardingResumePill');
+  const txt = document.getElementById('onboardingResumeText');
+  if (!pill || !txt) return;
+  const doneCount = WIZ_TRACKED_KEYS.filter((k) => state.onboardingState.steps[k] === 'done').length;
+  const hide = Boolean(state.onboardingState.completed || state.onboardingState.pillDismissed);
+  pill.classList.toggle('hidden', hide);
+  txt.textContent = t('wizResumePillCount', { done: doneCount, total: WIZ_TRACKED_KEYS.length }) || `Setup ${doneCount}/5 · Resume ▸`;
+}
+
+function updateWizardProgressUi(): void {
+  const idx = state.onboardingState.currentStep || 0;
+  const prog = document.getElementById('wizProgressText');
+  if (prog) {
+    const stepLabels = ['Welcome', 'AI Engine', 'Git Hosting', 'First Target', 'Privacy', 'Quick Tour'];
+    prog.textContent = `Step ${idx + 1} of 6 · ${stepLabels[idx] || ''}`;
+  }
+  WIZ_TRACKED_KEYS.forEach((key, offset) => {
+    const tabEl = document.getElementById(`wizTab${offset + 1}`);
+    if (!tabEl) return;
+    const st = state.onboardingState.steps[key];
+    tabEl.classList.toggle('wiz-done', st === 'done');
+    tabEl.classList.toggle('wiz-skipped', st === 'skipped');
+  });
+}
+
 win.openOnboardingWizard = (stepIdx = 0) => {
+  state.onboardingState.pillDismissed = false;
   win.showWizardStep(stepIdx);
+  void loadTelemetryPreview();
   (document.getElementById('onboardingModal') as HTMLDialogElement).showModal();
-  if (stepIdx === 2) void win.loadGithubRepos();
+  if (stepIdx === 3) void win.loadGithubRepos();
 };
 
 win.showWizardStep = (idx: number) => {
-  [0, 1, 2, 3].forEach((i) => {
-    document.getElementById(`wizTab${i}`)?.classList.toggle('active', i === idx);
-    document.getElementById(`wizStep${i}`)?.classList.toggle('hidden', i !== idx);
+  const clamped = Math.max(0, Math.min(5, Number(idx) || 0));
+  state.onboardingState.currentStep = clamped;
+  WIZ_STEP_KEYS.forEach((_, i) => {
+    document.getElementById(`wizTab${i}`)?.classList.toggle('active', i === clamped);
+    document.getElementById(`wizStep${i}`)?.classList.toggle('hidden', i !== clamped);
   });
+  updateWizardProgressUi();
+  if (clamped === 3 && state.githubRepos.length === 0) void win.loadGithubRepos();
+  if (clamped === 4) void loadTelemetryPreview();
+};
+
+win.markWizardStepAndGo = async (currentIdx: number, status: 'done' | 'skipped', nextIdx: number) => {
+  const key = WIZ_TRACKED_KEYS[currentIdx - 1];
+  if (key) state.onboardingState.steps[key] = status;
+  win.showWizardStep(nextIdx);
+  await persistOnboardingState();
+};
+
+win.skipCurrentOnboardingStep = async (currentIdx: number, nextIdx: number) => {
+  const key = WIZ_TRACKED_KEYS[currentIdx - 1];
+  if (key && state.onboardingState.steps[key] !== 'done') {
+    state.onboardingState.steps[key] = 'skipped';
+  }
+  win.showWizardStep(nextIdx);
+  showToast('info', 'Step skipped — you can finish it anytime from Settings or the sidebar pill.', 2200);
+  await persistOnboardingState();
+};
+
+win.finishOnboardingLater = async () => {
+  state.onboardingState.deferred = true;
+  state.onboardingState.pillDismissed = false;
+  (document.getElementById('onboardingModal') as HTMLDialogElement | null)?.close();
+  await persistOnboardingState();
+  showToast('info', 'Setup paused — resume anytime via the sidebar pill or Settings.');
+};
+
+win.resumeOnboardingSetup = () => {
+  const firstPendingIdx = WIZ_TRACKED_KEYS.findIndex((k) => state.onboardingState.steps[k] === 'pending');
+  win.openOnboardingWizard(firstPendingIdx >= 0 ? firstPendingIdx + 1 : 0);
+};
+
+win.dismissOnboardingPill = async () => {
+  state.onboardingState.pillDismissed = true;
+  await persistOnboardingState();
+};
+
+win.detectLocalModelsFromWizard = async (btnEl?: HTMLElement | null) => {
+  await detectLocalModelsUi(btnEl);
+  const provSel = document.getElementById('dialProvider') as HTMLSelectElement | null;
+  const wizProv = document.getElementById('wizProvider') as HTMLSelectElement | null;
+  const statusEl = document.getElementById('wizAiStatus');
+  if (provSel && wizProv && (provSel.value === 'ollama' || provSel.value === 'openai-compatible')) {
+    wizProv.value = provSel.value;
+    const dialModel = getSelectedModelValue('dialModel', 'dialCustomModel');
+    populateModelDropdown('wizProvider', 'wizModel', 'wizCustomModel', dialModel);
+    if (statusEl) statusEl.innerHTML = `<span style="color:var(--green)">Local runtime pre-selected (${escapeHtml(provSel.value)}). Click Save &amp; Test Connection →</span>`;
+  } else if (statusEl) {
+    statusEl.textContent = 'No local Ollama (11434) or LM Studio (1234) server running yet.';
+  }
+};
+
+win.startLiveUrlFromOnboarding = () => {
+  state.onboardingState.steps.target = 'done';
+  state.onboardingState.deferred = true;
+  (document.getElementById('onboardingModal') as HTMLDialogElement | null)?.close();
+  void persistOnboardingState();
+  win.switchTab('seoGeo');
+  setSeoStudioSubMode('live');
+  document.getElementById('seoLiveUrlInput')?.focus();
 };
 
 win.wizardSaveAndTestAi = async (btnEl: HTMLElement | null) => {
@@ -1308,9 +1426,11 @@ win.wizardSaveAndTestAi = async (btnEl: HTMLElement | null) => {
     const testRes = await api('/api/settings/test-ai', { method: 'POST', body: JSON.stringify({ provider, model }) });
     if (testRes.ok) {
       if (statusEl) statusEl.innerHTML = `<span style="color:var(--green)">Connected ✓ (${testRes.latencyMs}ms)</span>`;
+      state.onboardingState.steps.ai = 'done';
+      await persistOnboardingState();
       showToast('ok', `AI Connected (${testRes.latencyMs}ms).`);
       await Promise.all([refreshHealth(), loadSettings()]);
-      win.showWizardStep(1);
+      win.showWizardStep(2);
     } else {
       if (statusEl) statusEl.innerHTML = `<span style="color:var(--red)">${escapeHtml(testRes.error || 'Failed')}</span>`;
       showToast('err', testRes.error || 'AI connection failed');
@@ -1324,9 +1444,21 @@ win.finishOnboardingConsent = async (btnEl: HTMLElement | null) => {
   }
   await withButtonLoading(btnEl, async () => {
     const optIn = Boolean((document.getElementById('wizTelemetryOptIn') as HTMLInputElement | null)?.checked);
-    await api('/api/settings', { method: 'PUT', body: JSON.stringify({ telemetryOptIn: optIn, consentCompleted: true }) });
-    (document.getElementById('onboardingModal') as HTMLDialogElement).close();
-    showToast('ok', 'CodePulse setup complete!');
+    state.onboardingState.steps.privacy = 'done';
+    await persistOnboardingState({ telemetryOptIn: optIn, consentCompleted: true });
+    await loadSettings();
+    win.showWizardStep(5);
+  });
+};
+
+win.completeOnboardingTour = async (btnEl?: HTMLElement | null) => {
+  await withButtonLoading(btnEl ?? null, async () => {
+    state.onboardingState.steps.tour = 'done';
+    state.onboardingState.completed = true;
+    state.onboardingState.deferred = false;
+    await persistOnboardingState({ consentCompleted: true });
+    (document.getElementById('onboardingModal') as HTMLDialogElement | null)?.close();
+    showToast('ok', 'CodePulse setup complete! Workspace ready.');
     await loadSettings();
   });
 };
@@ -1367,8 +1499,10 @@ win.connectGithubRepo = async (owner: string, name: string, defaultBranch: strin
   const res = await api('/api/repos', { method: 'POST', body: JSON.stringify({ name: `${owner}/${name}`, githubOwner: owner, githubRepo: name, defaultBranch }) });
   if (res.repo) {
     state.selectedRepoId = res.repo.id;
+    state.onboardingState.steps.target = 'done';
+    void persistOnboardingState();
     showToast('ok', `Connected ${owner}/${name}`);
-    win.showWizardStep(3);
+    win.showWizardStep(4);
     await refreshAll();
   }
 };
@@ -1382,8 +1516,10 @@ win.pickNativeFolderAndConnect = async (btnEl: HTMLElement | null) => {
     const res = await api('/api/repos', { method: 'POST', body: JSON.stringify({ localPath: folder }) });
     if (res.repo) {
       state.selectedRepoId = res.repo.id;
+      state.onboardingState.steps.target = 'done';
+      void persistOnboardingState();
       showToast('ok', `Connected ${res.repo.name}`);
-      win.showWizardStep(3);
+      win.showWizardStep(4);
       await refreshAll();
     }
   });
@@ -1438,7 +1574,7 @@ win.refreshOpenPrs = async (btnEl?: HTMLElement | null) => {
 };
 
 win.launchConfiguredScan = async (btnEl: HTMLElement | null) => {
-  if (!state.selectedRepoId) return win.openOnboardingWizard(2);
+  if (!state.selectedRepoId) return win.openOnboardingWizard(3);
   const target = (document.getElementById('launchTarget') as HTMLSelectElement).value;
   if (target === 'docs') return win.generateDocsAction(btnEl);
   await withButtonLoading(btnEl, async () => {
@@ -1618,7 +1754,10 @@ win.importUrlFromWizard = async (btnEl?: HTMLElement | null) => {
     });
     if (imported.error) return showToast('err', imported.error);
     state.selectedRepoId = imported.repo.id;
-    showToast('ok', `Connected ${imported.repo.name}. Complete Step 4 or launch a scan!`);
+    state.onboardingState.steps.target = 'done';
+    void persistOnboardingState();
+    showToast('ok', `Connected ${imported.repo.name}. Complete Privacy & Tour or launch a scan!`);
+    win.showWizardStep(4);
     await refreshRepos();
   });
 };
@@ -1786,7 +1925,7 @@ win.dismissFindingToMemory = async (findingId: string, btnEl: HTMLElement | null
 };
 
 win.runAction = async (target: string, defaultMode: string, btnEl?: HTMLElement | null) => {
-  if (!state.selectedRepoId) return win.openOnboardingWizard(2);
+  if (!state.selectedRepoId) return win.openOnboardingWizard(3);
   await withButtonLoading(btnEl, async () => {
     let mode = defaultMode;
     if (defaultMode !== 'seo-geo' && defaultMode !== 'comprehensive') {
@@ -1846,7 +1985,7 @@ win.generateTestsForFinding = async (targetFile: string, findingId: string, btnE
 };
 
 win.exportContextPack = async (format = 'markdown', btnEl?: HTMLElement | null) => {
-  if (!state.selectedRepoId) return win.openOnboardingWizard(2);
+  if (!state.selectedRepoId) return win.openOnboardingWizard(3);
   await withButtonLoading(btnEl, async () => {
     const res = await api(`/api/context-pack/${state.selectedRepoId}?format=${encodeURIComponent(format)}`);
     if (res.error) return showToast('err', res.error);
@@ -1951,7 +2090,7 @@ win.selectDocSection = async (sec: string) => {
 };
 
 win.generateDocsAction = async (btnEl?: HTMLElement | null) => {
-  if (!state.selectedRepoId) return win.openOnboardingWizard(2);
+  if (!state.selectedRepoId) return win.openOnboardingWizard(3);
   win.switchTab('docs');
   await withButtonLoading(btnEl, async () => {
     const docs = await api('/api/docs/generate', { method: 'POST', body: JSON.stringify({ repoId: state.selectedRepoId }) });
@@ -2436,9 +2575,10 @@ if (chatForm) {
   };
 }
 
-// --- v3.1.5 Calm UI, SEO/GEO/Vitals Studio, 7 Power Features, Saved Report & Desktop Menu Handlers ---
+// --- v3.1.6 Calm UI, SEO/GEO/Vitals Studio, 7 Power Features, Saved Report & Desktop Menu Handlers ---
 win.setThemeFilter = setThemeFilter;
 win.detectLocalModelsUi = detectLocalModelsUi;
+win.testTelemetryConnectionUi = testTelemetryConnectionUi;
 win.exportWorkspaceBackupUi = exportWorkspaceBackupUi;
 win.restoreWorkspaceBackupUi = restoreWorkspaceBackupUi;
 win.explainSimpleFromDiff = explainSimpleFromDiff;
@@ -2843,5 +2983,37 @@ registerKeyboardShortcuts({
 
 applyTheme(state.theme);
 applyLang(renderUpdateState);
+
+// Nielsen Heuristics: dismiss any open modal ONLY on true backdrop clicks outside the modal box
+document.querySelectorAll<HTMLDialogElement>('dialog.modal').forEach((dlg) => {
+  dlg.addEventListener('click', (ev) => {
+    if (ev.target !== dlg) return;
+    const r = dlg.getBoundingClientRect();
+    const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+    if (!inside) {
+      if (dlg.id === 'onboardingModal') void win.finishOnboardingLater();
+      else dlg.close();
+    }
+  });
+});
+
+// Privacy-First Client Crash Telemetry Hook (throttled, strips paths/PII server-side, opt-in cloud)
+let clientCrashCount = 0;
+const forwardClientError = (component: string, message: string, errorCode?: string) => {
+  if (clientCrashCount >= 5 || !message) return;
+  clientCrashCount++;
+  void api('/api/telemetry/client-error', {
+    method: 'POST',
+    body: JSON.stringify({ component, message: message.slice(0, 400), errorCode })
+  }).catch(() => undefined);
+};
+window.addEventListener('error', (ev) => {
+  forwardClientError('web-ui', ev.message || 'Unhandled window error', 'UI_ERROR');
+});
+window.addEventListener('unhandledrejection', (ev) => {
+  const msg = ev.reason instanceof Error ? ev.reason.message : String(ev.reason || 'Unhandled rejection');
+  forwardClientError('web-ui', msg, 'UI_REJECTION');
+});
+
 void refreshAll();
 connectWs();

@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="Logotipo de CodePulse" />
 
-<h1>CodePulse <code>v3.1.5</code></h1>
+<h1>CodePulse <code>v3.1.6</code></h1>
 
 <p><strong>Estudio Sereno de Código · 20 Temas Curados · SEO, GEO &amp; Page Vitals Dual · DevSecOps Empresarial</strong></p>
 <p>Pipeline Cruzado en 4 Etapas + Agente Verificador Agent-2 · <code>PageRank</code> RepoMap Ponderado · 36 Gramáticas Tree-sitter WASM + <code>@ast-grep/napi</code> + <code>oxlint</code> · Estudio SEO/GEO y Core Web Vitals Desktop/Móvil · Exportación HTML Autocontenida · CI Medic · Modo Watch y Programación · Gestor <code>.codepulseignore</code> · Respaldo SQLite · <code>17</code> Herramientas MCP</p>
@@ -29,7 +29,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extensi%C3%B3n%203.1.5-007ACC?logo=visualstudiocode&logoColor=white" alt="Extensión VS Code y Cursor" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extensi%C3%B3n%203.1.6-007ACC?logo=visualstudiocode&logoColor=white" alt="Extensión VS Code y Cursor" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Hosts Git" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20y%20%2Fmcp%20HTTP-0ea5e9" alt="Protocolo MCP" /></a>
@@ -54,13 +54,24 @@
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="Vista General del Cockpit CodePulse v3.1.5" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="Vista General del Cockpit CodePulse v3.1.6" />
 
 </div>
 
 ---
 
-## Novedades en CodePulse `v3.1.5`
+## Novedades en CodePulse `v3.1.6`
+
+**CodePulse `v3.1.6`** ejecuta una auditoría empresarial de **12 disciplinas de ingeniería**, rediseña el asistente de bienvenida en **6 etapas** e integra **diagnóstico de fallos con privacidad garantizada**:
+
+1. **Onboarding Guiado en 6 Etapas (`Bienvenida → Configuración → Omitir Paso / Terminar Después → Recorrido`):**
+   - Pantalla de bienvenida con selector en vivo de idioma (`EN / AR / ES / FR`) y temas iniciales (`Obsidian`, `Sakura Pink`, `Blush`, `Light`), botón **`Omitir Este Paso →`** por etapa, **`Terminar Después`** sin bloqueos, píldora discreta **`Config X/5 · Reanudar ▸`** y recorrido interactivo en 15 segundos.
+2. **Telemetría Opt-In Completa e Inteligencia de Fallos Local (`~/.codepulse/crash.log`):**
+   - Eventos automáticos `app_heartbeat`, `finding_dismissed`, `report_exported` y `crash_report` sin rutas/códigos/URLs, Worker Cloudflare [`infra/telemetry-worker/`](./infra/telemetry-worker/) con migración D1 `0002`, panel protegido **`/dashboard`**, `/stats` ampliado y prueba en vivo (`codepulse doctor` y Ajustes → Privacidad).
+3. **Endurecimiento Empresarial Desktop, SQLite y MCP:**
+   - Sandbox obligatorio (`sandbox: true`), recuperación `render-process-gone`, `PRAGMA busy_timeout = 5000` + checkpoint WAL al cerrar y validación Zod estricta en herramientas MCP.
+
+### Hito Anterior (`v3.1.5`)
 
 **CodePulse `v3.1.5`** rediseña la calma visual del Workbench sin eliminar ni ocultar ninguna capacidad existente, incorpora 20 paletas visuales y lanza un estudio completo de SEO, GEO y Core Web Vitals:
 

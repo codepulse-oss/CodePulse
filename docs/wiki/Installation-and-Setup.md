@@ -1,19 +1,19 @@
-# Installation & Setup (`v3.1.5`)
+# Installation & Setup (`v3.1.6`)
 
 ## 1. Desktop Installers (Windows, macOS & Linux)
-Download official installers directly from [**GitHub Releases (`v3.1.5`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.5):
+Download official installers directly from [**GitHub Releases (`v3.1.6`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.6):
 
 ### Windows (`x64`)
-- `CodePulse-Setup-3.1.5-x64.exe` (NSIS installer, System Tray, Auto-Updater via `latest.yml`, and native `nsDialogs` Uninstaller checkbox — unchecked by default — allowing you to optionally remove local data under `%APPDATA%\CodePulse` and `%USERPROFILE%\.codepulse`).
-- `CodePulse-Portable-3.1.5-x64.exe`
+- `CodePulse-Setup-3.1.6-x64.exe` (NSIS installer, System Tray, Auto-Updater via `latest.yml`, and native `nsDialogs` Uninstaller checkbox — unchecked by default — allowing you to optionally remove local data under `%APPDATA%\CodePulse` and `%USERPROFILE%\.codepulse`).
+- `CodePulse-Portable-3.1.6-x64.exe`
 ```powershell
 scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json
 winget install CodePulse.CodePulse
 ```
 
 ### macOS (`arm64` Apple Silicon & `x64` Intel)
-- `CodePulse-3.1.5-arm64.dmg` / `CodePulse-3.1.5-arm64.zip` (Apple Silicon)
-- `CodePulse-3.1.5-x64.dmg` / `CodePulse-3.1.5-x64.zip` (Intel)
+- `CodePulse-3.1.6-arm64.dmg` / `CodePulse-3.1.6-arm64.zip` (Apple Silicon)
+- `CodePulse-3.1.6-x64.dmg` / `CodePulse-3.1.6-x64.zip` (Intel)
 - Homebrew Cask formula generated alongside every tagged release (`packaging/homebrew/Casks/codepulse.rb` + attached `codepulse.rb` asset on GitHub Releases):
 ```bash
 brew install --cask ./codepulse.rb --no-quarantine
@@ -21,9 +21,9 @@ brew install --cask ./codepulse.rb --no-quarantine
 - Updates notify you cleanly with a direct **Download .dmg Release** link.
 
 ### Linux (`x64` All Major Distributions)
-- **Debian / Ubuntu / Mint / Pop!_OS:** `sudo apt install ./CodePulse-3.1.5-amd64.deb`
-- **Fedora / RHEL / openSUSE:** `sudo dnf install ./CodePulse-3.1.5-x86_64.rpm`
-- **Universal AppImage / Arch / Portable:** `CodePulse-3.1.5-x86_64.AppImage` (`latest-linux.yml`) or `CodePulse-3.1.5-x64.tar.gz`
+- **Debian / Ubuntu / Mint / Pop!_OS:** `sudo apt install ./CodePulse-3.1.6-amd64.deb`
+- **Fedora / RHEL / openSUSE:** `sudo dnf install ./CodePulse-3.1.6-x86_64.rpm`
+- **Universal AppImage / Arch / Portable:** `CodePulse-3.1.6-x86_64.AppImage` (`latest-linux.yml`) or `CodePulse-3.1.6-x64.tar.gz`
 
 ---
 

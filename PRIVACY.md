@@ -1,6 +1,6 @@
 # CodePulse Privacy Policy
 
-_Effective Date: December 5, 2026_ · _Applies to CodePulse `v3.1.5` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Image, VS Code Extension, and `CodePulsebot`)_
+_Effective Date: December 5, 2026_ · _Applies to CodePulse `v3.1.6` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Image, VS Code Extension, and `CodePulsebot`)_
 
 CodePulse (**"CodePulse"**, **"the Software"**, **"we"**, or **"our"**) is architected from the ground up as a **100% local-first, self-hostable developer platform**. Protecting your source code, proprietary intellectual property, API credentials, and audit records is the core engineering principle of CodePulse.
 
@@ -66,9 +66,10 @@ If — and only if — you explicitly enable telemetry during Guided Onboarding 
 
 - **Included fields (Auditable in [`infra/telemetry-worker/`](./infra/telemetry-worker/) & Settings Preview):**
   - Random anonymous `installId` UUID (stored locally solely to count unique opt-in installations without linking identity)
-  - `appVersion` (e.g., `3.1.5`), `osPlatform` (`win32` / `darwin` / `linux`), `uiLanguage` (`en` / `es` / `ar` / `fr`), `installSurface` (`desktop` / `cli` / `web` / `docker`)
-  - `aiProvider` name (e.g., `gemini` / `ollama` — never key or prompt), `scanTarget`, `scanMode`, `durationMs`, `tokenSavingsPercent`
-  - Aggregate `findingsCounts` by severity (`critical`, `high`, `medium`, `low`), anonymized dismissed rule IDs (`ruleId`), and generic error categories (`rate_limit`, `parse_error`, etc.)
+  - `appVersion` (e.g., `3.1.6`), `osPlatform` (`win32` / `darwin` / `linux`), `uiLanguage` (`en` / `es` / `ar` / `fr`), `uiTheme` (active theme ID), `localAiRuntime` (`ollama` / `lmstudio` / `cloud-byok` / `none`)
+  - `aiProvider` name (e.g., `gemini` / `ollama` — never key or prompt), `scanTarget`, `scanMode`, `durationMs`, `tokenSavingsPercent`, `reportFormat`, optional `seoScore` / `geoScore` / `a11yScore` / `vitalsGrade` (NEVER the scanned URL!)
+  - Aggregate `findingsCounts` by severity (`critical`, `high`, `medium`, `low`), anonymized dismissed rule IDs (`ruleId` via `finding_dismissed`), 24-hour startup `app_heartbeat`, and zero-path sanitized `crash_report` fingerprints (`errorComponent`, `errorCode`, `errorFingerprint` — stripped of all Windows/Unix user paths, URLs, emails, and secrets)
+  - Regardless of opt-in setting, masked local crash diagnostics are written to `~/.codepulse/crash.log` (auto-rotated at 2 MB) for local troubleshooting.
 - **Strictly NEVER Collected or Logged:**
   - Zero source code, comments, diffs, AST symbols, or file snippets
   - Zero file paths, repository names, GitHub usernames/orgs, git URLs, or commit messages

@@ -9,6 +9,7 @@ import {
   resolveAiConfigFromEnv,
   saveMarkdownReport,
   scanMainBranch,
+  writeLocalCrashLog,
   type JobRow,
   type ReviewMode,
   type ReviewOutput,
@@ -54,7 +55,7 @@ export class JobQueueManager {
   constructor(
     public readonly db: CodePulseDatabase,
     public concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4),
-    public readonly appVersion: string = '3.1.5'
+    public readonly appVersion: string = '3.1.6'
   ) {
     this.engine = new CodePulseReviewEngine(db);
     this.telemetry = new TelemetryManager(db);
@@ -64,6 +65,7 @@ export class JobQueueManager {
     if (typeof savedConc === 'number' && savedConc >= 1 && savedConc <= 16) {
       this.concurrency = savedConc;
     }
+    void this.telemetry.sendHeartbeatOncePerDay(this.appVersion).catch(() => undefined);
   }
 
   setConcurrency(next: number): number {
@@ -378,6 +380,7 @@ export class JobQueueManager {
         currentStep: 'Failed',
         errorMessage: (err as Error).message
       });
+      void writeLocalCrashLog({ component: 'scan-queue', error: err, detail: `mode=${input.mode} target=${input.target}` }).catch(() => undefined);
       if (failed) {
         this.emitEvent({ type: 'job_failed', jobId, job: failed });
         void this.telemetry

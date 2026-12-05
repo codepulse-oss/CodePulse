@@ -137,6 +137,25 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
 
   setVal('settingsThemeSelect', s.theme || state.theme);
   setVal('settingsLangSelect', s.language || state.lang);
+  setVal('wizLangSelect', s.language || state.lang);
+  setChk('wizTelemetryOptIn', s.telemetryOptIn);
+  if (s.onboardingState && typeof s.onboardingState === 'object') {
+    state.onboardingState = {
+      completed: Boolean(s.onboardingState.completed ?? s.consentCompleted),
+      deferred: Boolean(s.onboardingState.deferred),
+      pillDismissed: Boolean(s.onboardingState.pillDismissed),
+      currentStep: Number(s.onboardingState.currentStep ?? 0),
+      steps: {
+        ai: s.onboardingState.steps?.ai ?? 'pending',
+        github: s.onboardingState.steps?.github ?? 'pending',
+        target: s.onboardingState.steps?.target ?? 'pending',
+        privacy: s.onboardingState.steps?.privacy ?? 'pending',
+        tour: s.onboardingState.steps?.tour ?? 'pending'
+      }
+    };
+  } else {
+    state.onboardingState.completed = Boolean(s.consentCompleted);
+  }
   setVal('settingsCloseAction', s.closeAction || 'tray');
   setChk('settingsOpenAtLogin', s.openAtLogin);
   setVal('settingsConcurrency', s.concurrency ?? 4);
@@ -237,15 +256,34 @@ export async function loadTelemetryPreview(btnEl?: HTMLElement | null): Promise<
     const res = await api('/api/telemetry/preview').catch(() => ({}));
     const statsEl = document.getElementById('telemetryLocalStats');
     const preEl = document.getElementById('telemetryPayloadPreview');
+    const wizPre = document.getElementById('wizTelemetryPreviewBox');
     if (statsEl && res.stats) {
       statsEl.textContent = `Opt-In: ${res.stats.optIn ? 'ENABLED' : 'DISABLED (Default)'} · Scans: ${res.stats.totalScans} · Findings: ${res.stats.totalFindings}`;
     }
     if (preEl && res.samplePayload) {
       preEl.textContent = JSON.stringify(res.samplePayload, null, 2);
     }
+    if (wizPre && res.samplePayload) {
+      wizPre.textContent = JSON.stringify(res.samplePayload, null, 2);
+    }
   };
   if (btnEl) await withButtonLoading(btnEl, run);
   else await run();
+}
+
+export async function testTelemetryConnectionUi(btnEl?: HTMLElement | null): Promise<void> {
+  await withButtonLoading(btnEl, async () => {
+    const out = document.getElementById('telemetryHealthResult');
+    const res = await api<{ ok: boolean; endpoint: string; status: number; latencyMs: number; service?: string; error?: string }>(
+      '/api/telemetry/health-check'
+    ).catch((err: Error) => ({ ok: false, endpoint: '', status: 0, latencyMs: 0, service: undefined as string | undefined, error: err.message }));
+    if (out) {
+      out.innerHTML = res.ok
+        ? `<span style="color:var(--green)">✓ Connected (${res.status} OK · ${res.latencyMs}ms · ${escapeHtml(res.service || 'codepulse-telemetry')})</span>`
+        : `<span style="color:var(--red)">✗ Unreachable (${escapeHtml(res.error || `HTTP ${res.status}`)})</span>`;
+    }
+    showToast(res.ok ? 'ok' : 'err', res.ok ? `Telemetry endpoint healthy (${res.latencyMs}ms).` : 'Telemetry endpoint unreachable.');
+  });
 }
 
 export async function loadLegalDoc(docKey: string): Promise<void> {

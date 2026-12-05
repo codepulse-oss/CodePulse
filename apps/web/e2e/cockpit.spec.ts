@@ -36,12 +36,7 @@ test.beforeAll(async () => {
   serverUrl = srv.url;
   closeServer = srv.close;
 
-  // Complete onboarding consent & seed repo + job + findings so cockpit opens directly
-  await srv.app.inject({
-    method: 'PUT',
-    url: '/api/settings',
-    payload: { consentCompleted: true, telemetryOptIn: false }
-  });
+  // Seed repo + job + findings cleanly (fresh workspace launches 6-Stage Onboarding automatically)
   const repoRes = await srv.app.inject({
     method: 'POST',
     url: '/api/repos',
@@ -106,13 +101,23 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(serverUrl, { waitUntil: 'networkidle' });
 
-  // 1. Wait deterministically for Auto-launched Onboarding Wizard (AI key not pre-configured), inspect Step 4 & Skip
+  // 1. Wait deterministically for Auto-launched 6-Stage Onboarding (Welcome -> Skip Step -> Finish Later -> Resume Pill)
   const onb = page.locator('#onboardingModal');
   await expect(onb).toBeVisible();
-  await page.click('#wizTab3');
-  await expect(page.locator('#wizAcceptTerms')).toBeVisible();
-  await page.locator('#onboardingModal button:has-text("Skip")').click();
+  await expect(page.locator('#wizStep0')).toBeVisible();
+  await page.click('#wizStartSetupBtn');
+  await expect(page.locator('#wizStep1')).toBeVisible();
+  await page.click('#wizStep1 button:has-text("Skip This Step")');
+  await expect(page.locator('#wizStep2')).toBeVisible();
+  await page.click('#wizStep2 button:has-text("Finish Later")');
   await expect(onb).toBeHidden();
+  await expect(page.locator('#onboardingResumePill')).toBeVisible();
+  await expect(page.locator('#onboardingResumePill')).toContainText('Resume');
+
+  // Verify deferred onboarding stays quiet across reload until user clicks Resume
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(onb).toBeHidden();
+  await expect(page.locator('#onboardingResumePill')).toBeVisible();
 
   // Wait for initial seeded finding and pre-flight estimate
   await expect(page.locator('#findingsList')).toContainText('Interpolated SQL query');
@@ -182,12 +187,18 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   // Close Settings
   await page.locator('#settingsModal .settings-header button').click();
 
-  // 4. Open Onboarding Wizard & verify 4 steps
-  await page.evaluate(() => (window as unknown as { openOnboardingWizard: (i: number) => void }).openOnboardingWizard(0));
+  // 4. Resume Onboarding via sidebar pill -> Privacy Step 4 -> Interactive Tour Step 5 -> Complete
+  await page.click('#onboardingResumePill .sidebar-setup-btn');
   await expect(page.locator('#onboardingModal')).toBeVisible();
-  await page.click('#wizTab3');
+  await page.click('#wizTab4');
   await expect(page.locator('#wizAcceptTerms')).toBeVisible();
-  await page.locator('#onboardingModal button:has-text("Skip")').click();
+  await expect(page.locator('#wizTelemetryPreviewBox')).toBeAttached();
+  await page.click('#wizStep4 button:has-text("Save & Continue to Tour")');
+  await expect(page.locator('#wizStep5')).toBeVisible();
+  await expect(page.locator('#wizStep5')).toContainText('Know Every Button in 15 Seconds');
+  await page.click('#wizLaunchWorkspaceBtn');
+  await expect(page.locator('#onboardingModal')).toBeHidden();
+  await expect(page.locator('#onboardingResumePill')).toBeHidden();
 
   // 5. Expand Finding -> Open Interactive Split Diff Viewer -> Explain Simply + Switch modes
   await page.locator('.finding-row').first().click();

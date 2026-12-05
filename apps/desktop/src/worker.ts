@@ -24,6 +24,7 @@ type WorkerInbound =
   | { type: 'rpc_response'; reqId: string; result?: unknown; error?: string }
   | { type: 'update_status'; status: UpdateStatusPayload }
   | { type: 'enqueue_scan'; repoPath: string; target: 'local_uncommitted'; mode: 'debate' }
+  | { type: 'report_crash'; component: string; errorCode?: string; message?: string }
   | { type: 'shutdown' };
 
 const port = process.parentPort;
@@ -33,7 +34,7 @@ if (!port) {
 
 let serverInstance: CodePulseAppInstance | null = null;
 let cachedUpdateStatus: UpdateStatusPayload = {
-  currentVersion: '3.1.5',
+  currentVersion: '3.1.6',
   status: 'idle',
   isDesktop: true
 };
@@ -164,6 +165,17 @@ port.on('message', (event) => {
       target: msg.target,
       mode: msg.mode
     });
+  } else if (msg.type === 'report_crash') {
+    if (serverInstance) {
+      void serverInstance.queue.telemetry
+        .reportSanitizedCrash({
+          component: msg.component || 'desktop-main',
+          error: new Error(msg.message || 'Desktop runtime crash'),
+          appVersion: serverInstance.queue.appVersion,
+          errorCode: msg.errorCode
+        })
+        .catch(() => undefined);
+    }
   } else if (msg.type === 'shutdown') {
     void (async () => {
       if (serverInstance) {

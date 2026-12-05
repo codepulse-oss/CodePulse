@@ -1,6 +1,6 @@
 {
   "name": "codepulse",
-  "version": "3.1.5",
+  "version": "3.1.6",
   "private": true,
   "description": "Production-grade, self-hostable & Windows-native AI Code Intelligence, Hybrid AST+SAST Review, Full-Repo Audit, Auto-Documentation, Controlled Auto-Fix, and Closed-Loop Agent Verification Platform.",
   "homepage": "https://github.com/ymorningstar/CodePulse",
@@ -22,8 +22,8 @@
   ],
   "scripts": {
     "build": "npm run build --workspace=packages/core && npm run build --workspace=packages/github && npm run build --workspace=packages/mcp && npm run build --workspace=packages/mcp-client-sdk && npm run build --workspace=apps/web && npm run build --workspace=packages/cli && npm run build --workspace=apps/desktop",
-    "test": "npm run test --workspace=packages/core && npm run test --workspace=packages/github && npm run test --workspace=packages/mcp && npm run test --workspace=packages/mcp-client-sdk && npm run test --workspace=apps/web && npm run test --workspace=packages/cli && npm run test --workspace=apps/desktop",
-    "typecheck": "npm run typecheck --workspace=packages/core && npm run typecheck --workspace=packages/github && npm run typecheck --workspace=packages/mcp && npm run typecheck --workspace=packages/mcp-client-sdk && npm run typecheck --workspace=apps/web && npm run typecheck --workspace=packages/cli && npm run typecheck --workspace=apps/desktop",
+    "test": "npm run test --workspace=packages/core && npm run test --workspace=packages/github && npm run test --workspace=packages/mcp && npm run test --workspace=packages/mcp-client-sdk && npm run test --workspace=apps/web && npm run test --workspace=packages/cli && npm run test --workspace=apps/desktop && npm test --prefix infra/telemetry-worker",
+    "typecheck": "npm run typecheck --workspace=packages/core && npm run typecheck --workspace=packages/github && npm run typecheck --workspace=packages/mcp && npm run typecheck --workspace=packages/mcp-client-sdk && npm run typecheck --workspace=apps/web && npm run typecheck --workspace=packages/cli && npm run typecheck --workspace=apps/desktop && npm run typecheck --prefix infra/telemetry-worker",
     "test:e2e": "npm run test:e2e --workspace=apps/web",
     "benchmark": "node benchmarks/run-eval.ts",
     "benchmark:public": "node benchmarks/run-public-cves.ts",

@@ -110,6 +110,14 @@ export interface RepoItem {
   providerUrl?: string | null;
 }
 
+export interface OnboardingState {
+  completed: boolean;
+  deferred: boolean;
+  pillDismissed?: boolean;
+  currentStep: number;
+  steps: Record<'ai' | 'github' | 'target' | 'privacy' | 'tour', 'pending' | 'done' | 'skipped'>;
+}
+
 export interface UiState {
   lang: string;
   theme: string;
@@ -126,6 +134,7 @@ export interface UiState {
   modelCatalog: Record<string, string[]>;
   githubRepos: Array<{ fullName: string; owner: string; name: string; defaultBranch: string; private: boolean; description?: string }>;
   onboardingChecked: boolean;
+  onboardingState: OnboardingState;
   devicePollTimer: ReturnType<typeof setTimeout> | null;
   devicePollActive: boolean;
   deviceSession: { sessionId: string; interval: number } | null;
@@ -198,6 +207,13 @@ export const state: UiState = {
   modelCatalog: {},
   githubRepos: [],
   onboardingChecked: false,
+  onboardingState: {
+    completed: false,
+    deferred: false,
+    pillDismissed: false,
+    currentStep: 0,
+    steps: { ai: 'pending', github: 'pending', target: 'pending', privacy: 'pending', tour: 'pending' }
+  },
   devicePollTimer: null,
   devicePollActive: false,
   deviceSession: null,

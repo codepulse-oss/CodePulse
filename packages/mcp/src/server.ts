@@ -42,7 +42,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
 
   const server = new McpServer({
     name: 'codepulse',
-    version: '3.1.5'
+    version: '3.1.6'
   });
 
   const resolveRepo = (repoPath?: string) => {
@@ -84,7 +84,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     'wait_for_scan',
     'Block cleanly until a CodePulse scan job finishes (no polling loops needed).',
     {
-      jobId: z.string(),
+      jobId: z.string().min(1),
       timeoutMs: z.number().int().min(1000).max(600_000).default(180_000)
     },
     async ({ jobId, timeoutMs }) => {
@@ -112,7 +112,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     'get_scan_result',
     'Retrieve strict review-output.schema.json findings for a completed scan job.',
     {
-      jobId: z.string(),
+      jobId: z.string().min(1),
       minSeverity: z.enum(['critical', 'high', 'medium', 'low']).optional(),
       onlyOpen: z.boolean().default(false)
     },
@@ -271,7 +271,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     'propose_autofix',
     'Opt-in controlled auto-fix in an isolated git worktree (marks finding uncertain until revalidated).',
     {
-      findingId: z.string(),
+      findingId: z.string().min(1),
       repoPath: z.string().optional(),
       optIn: z.boolean().default(false)
     },
@@ -294,8 +294,8 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     'export_markdown',
     'Safely export a completed job review report as Markdown (.md) inside exportDir.',
     {
-      jobId: z.string(),
-      exportDir: z.string(),
+      jobId: z.string().min(1),
+      exportDir: z.string().min(1),
       filename: z.string().optional()
     },
     async ({ jobId, exportDir, filename }) => {
@@ -326,7 +326,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     'Generate runnable unit tests (Vitest, Jest, node:test, pytest, or Go test) for a file or finding.',
     {
       repoPath: z.string().optional(),
-      targetFile: z.string(),
+      targetFile: z.string().min(1),
       findingId: z.string().optional(),
       writeToDisk: z.boolean().default(false)
     },
@@ -420,7 +420,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     'get_symbol_call_hierarchy',
     'Trace callers and callees across up to 5 AST hops for any function, class, route, or method.',
     {
-      symbol: z.string(),
+      symbol: z.string().min(1),
       repoPath: z.string().optional(),
       maxDepth: z.number().int().min(1).max(6).default(3)
     },

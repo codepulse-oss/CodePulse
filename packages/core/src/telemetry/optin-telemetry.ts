@@ -1,12 +1,14 @@
 import crypto from 'node:crypto';
 import type { CodePulseDatabase } from '../db/database.js';
 import type { ReviewFinding, ReviewOutput } from '../types/review.js';
+import { sanitizeCrashReport, testTelemetryHealth, writeLocalCrashLog } from './crash-reporter.js';
 
 declare const __CODEPULSE_TELEMETRY_ENDPOINT__: string | undefined;
 
-const DEFAULT_TELEMETRY_ENDPOINT = 'https://codepulse-telemetry.codepulse-telemetry-ops.workers.dev';
+export const DEFAULT_TELEMETRY_ENDPOINT = 'https://codepulse-telemetry.codepulse-telemetry-ops.workers.dev';
+const HEARTBEAT_INTERVAL_MS = 86_400_000;
 
-function resolveTelemetryEndpoint(explicit?: string): string | undefined {
+export function resolveTelemetryEndpoint(explicit?: string): string | undefined {
   if (explicit) return explicit;
   if (process.env.CODEPULSE_TELEMETRY_ENDPOINT) return process.env.CODEPULSE_TELEMETRY_ENDPOINT;
   if (typeof __CODEPULSE_TELEMETRY_ENDPOINT__ !== 'undefined' && __CODEPULSE_TELEMETRY_ENDPOINT__) {
@@ -15,8 +17,20 @@ function resolveTelemetryEndpoint(explicit?: string): string | undefined {
   return DEFAULT_TELEMETRY_ENDPOINT;
 }
 
+export type TelemetryEventType =
+  | 'scan_completed'
+  | 'scan_failed'
+  | 'finding_dismissed'
+  | 'app_heartbeat'
+  | 'crash_report'
+  | 'report_exported';
+
+export type TelemetryVitalsGrade = 'good' | 'needs_improvement' | 'poor';
+export type TelemetryReportFormat = 'html' | 'pdf' | 'sarif' | 'cyclonedx' | 'spdx' | 'md';
+export type TelemetryLocalAiRuntime = 'ollama' | 'lmstudio' | 'cloud-byok' | 'none';
+
 export interface OptInTelemetryPayload {
-  eventType: 'scan_completed' | 'scan_failed' | 'finding_dismissed' | 'app_heartbeat';
+  eventType: TelemetryEventType;
   installUuid: string;
   appVersion: string;
   osPlatform: string;
@@ -36,6 +50,14 @@ export interface OptInTelemetryPayload {
   tokenSavingsPercent?: number;
   seoScore?: number;
   geoScore?: number;
+  a11yScore?: number;
+  vitalsGrade?: TelemetryVitalsGrade;
+  uiTheme?: string;
+  zenModeUsed?: boolean;
+  reportFormat?: TelemetryReportFormat;
+  localAiRuntime?: TelemetryLocalAiRuntime;
+  errorComponent?: string;
+  errorFingerprint?: string;
   durationMs?: number;
   errorCode?: string;
   sentAt: string;
@@ -101,11 +123,20 @@ export class TelemetryManager {
     };
   }
 
+  private resolveLocalAiRuntime(aiProvider: string): TelemetryLocalAiRuntime {
+    const normalized = aiProvider.toLowerCase();
+    const baseUrl = (this.db.getSetting<string>('ai.baseUrl') || '').toLowerCase();
+    if (normalized === 'ollama') return 'ollama';
+    if (baseUrl.includes('1234') || normalized.includes('lmstudio')) return 'lmstudio';
+    if (!normalized || normalized === 'none') return 'none';
+    return 'cloud-byok';
+  }
+
   /**
    * Construct a strictly sanitized, zero-code/zero-PII telemetry payload.
    */
   buildSanitizedPayload(input: {
-    eventType: OptInTelemetryPayload['eventType'];
+    eventType: TelemetryEventType;
     appVersion: string;
     uiLanguage?: string;
     aiProvider?: string;
@@ -114,6 +145,16 @@ export class TelemetryManager {
     output?: ReviewOutput;
     dismissedRuleIds?: string[];
     tokenSavingsPercent?: number;
+    seoScore?: number;
+    geoScore?: number;
+    a11yScore?: number;
+    vitalsGrade?: TelemetryVitalsGrade;
+    uiTheme?: string;
+    zenModeUsed?: boolean;
+    reportFormat?: TelemetryReportFormat;
+    localAiRuntime?: TelemetryLocalAiRuntime;
+    errorComponent?: string;
+    errorFingerprint?: string;
     durationMs?: number;
     errorCode?: string;
   }): OptInTelemetryPayload {
@@ -129,13 +170,20 @@ export class TelemetryManager {
       cats[f.category] = (cats[f.category] ?? 0) + 1;
     }
 
+    const aiProvider = String(input.aiProvider || this.db.getSetting<string>('ai.provider') || 'none').slice(0, 32);
+    const uiTheme = String(input.uiTheme || this.db.getSetting<string>('ui.theme') || 'obsidian').slice(0, 24);
+    const seoScore = input.seoScore ?? input.output?.seoScore;
+    const geoScore = input.geoScore ?? input.output?.geoScore;
+
     const payload: OptInTelemetryPayload = {
       eventType: input.eventType,
       installUuid: this.getOrCreateInstallUuid(),
-      appVersion: String(input.appVersion || '1.1.0').slice(0, 32),
+      appVersion: String(input.appVersion || '3.1.6').slice(0, 32),
       osPlatform: process.platform,
       uiLanguage: String(input.uiLanguage || this.db.getSetting<string>('ui.language') || 'en').slice(0, 8),
-      aiProvider: String(input.aiProvider || this.db.getSetting<string>('ai.provider') || 'none').slice(0, 32),
+      aiProvider,
+      localAiRuntime: input.localAiRuntime ?? this.resolveLocalAiRuntime(aiProvider),
+      uiTheme,
       ...(input.scanTarget ? { scanTarget: String(input.scanTarget).slice(0, 32) } : {}),
       ...(input.scanMode ? { scanMode: String(input.scanMode).slice(0, 32) } : {}),
       totalFindings: findings.length,
@@ -143,8 +191,14 @@ export class TelemetryManager {
       categoryCounts: cats,
       dismissedRuleIds: (input.dismissedRuleIds ?? []).slice(0, 50).map((r) => String(r).slice(0, 64)),
       ...(input.tokenSavingsPercent !== undefined ? { tokenSavingsPercent: input.tokenSavingsPercent } : {}),
-      ...(input.output?.seoScore !== undefined ? { seoScore: input.output.seoScore } : {}),
-      ...(input.output?.geoScore !== undefined ? { geoScore: input.output.geoScore } : {}),
+      ...(seoScore !== undefined ? { seoScore: Math.max(0, Math.min(100, Math.round(seoScore))) } : {}),
+      ...(geoScore !== undefined ? { geoScore: Math.max(0, Math.min(100, Math.round(geoScore))) } : {}),
+      ...(input.a11yScore !== undefined ? { a11yScore: Math.max(0, Math.min(100, Math.round(input.a11yScore))) } : {}),
+      ...(input.vitalsGrade ? { vitalsGrade: input.vitalsGrade } : {}),
+      ...(input.zenModeUsed !== undefined ? { zenModeUsed: Boolean(input.zenModeUsed) } : {}),
+      ...(input.reportFormat ? { reportFormat: input.reportFormat } : {}),
+      ...(input.errorComponent ? { errorComponent: String(input.errorComponent).slice(0, 32) } : {}),
+      ...(input.errorFingerprint ? { errorFingerprint: String(input.errorFingerprint).slice(0, 32) } : {}),
       ...(input.durationMs !== undefined ? { durationMs: Math.round(input.durationMs) } : {}),
       ...(input.errorCode ? { errorCode: String(input.errorCode).slice(0, 64) } : {}),
       sentAt: new Date().toISOString()
@@ -186,20 +240,102 @@ export class TelemetryManager {
       return { payload, sent: false };
     }
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
     try {
       const fn = options.fetchImpl ?? fetch;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3000);
-      await fn(endpoint, {
+      const res = await fn(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         signal: controller.signal
-      }).finally(() => clearTimeout(timer));
-      return { payload, sent: true };
+      });
+      return { payload, sent: res.ok };
     } catch {
       // Fail silently — telemetry must never disrupt user workflows
       return { payload, sent: false };
+    } finally {
+      clearTimeout(timer);
     }
+  }
+
+  /**
+   * Send at most one anonymized `app_heartbeat` every 24h when telemetry opt-in is active.
+   */
+  async sendHeartbeatOncePerDay(
+    appVersion: string,
+    options: { endpoint?: string; fetchImpl?: typeof fetch; nowMs?: number } = {}
+  ): Promise<{ sent: boolean; skipped?: string }> {
+    if (!this.isOptedIn()) {
+      return { sent: false, skipped: 'opt_out' };
+    }
+    const nowMs = options.nowMs ?? Date.now();
+    const lastIso = this.db.getSetting<string>('telemetry.lastHeartbeatAt', '');
+    if (lastIso) {
+      const lastMs = Date.parse(lastIso);
+      if (Number.isFinite(lastMs) && nowMs - lastMs < HEARTBEAT_INTERVAL_MS) {
+        return { sent: false, skipped: 'recent_heartbeat' };
+      }
+    }
+    const res = await this.recordAndFlush(
+      {
+        eventType: 'app_heartbeat',
+        appVersion
+      },
+      options
+    );
+    if (res.sent) {
+      this.db.setSetting('telemetry.lastHeartbeatAt', new Date(nowMs).toISOString());
+    }
+    return { sent: res.sent };
+  }
+
+  /**
+   * Write a masked diagnostic log to `~/.codepulse/crash.log` (always), and emit a
+   * sanitized zero-path `crash_report` event ONLY if `telemetry.optIn === true`.
+   */
+  async reportSanitizedCrash(
+    input: {
+      component: string;
+      error: unknown;
+      appVersion: string;
+      errorCode?: string;
+      detail?: string;
+      logPath?: string;
+    },
+    options: { endpoint?: string; fetchImpl?: typeof fetch } = {}
+  ): Promise<{ logPath: string; sent: boolean; fingerprint: string }> {
+    const { logPath } = await writeLocalCrashLog({
+      component: input.component,
+      error: input.error,
+      detail: input.detail,
+      logPath: input.logPath
+    });
+    const summary = sanitizeCrashReport(input.error, input.component, input.errorCode);
+    const flushed = await this.recordAndFlush(
+      {
+        eventType: 'crash_report',
+        appVersion: input.appVersion,
+        errorComponent: summary.errorComponent,
+        errorCode: summary.errorCode,
+        errorFingerprint: summary.errorFingerprint
+      },
+      options
+    );
+    return {
+      logPath,
+      sent: flushed.sent,
+      fingerprint: summary.errorFingerprint
+    };
+  }
+
+  async checkEndpointHealth(
+    options: { endpoint?: string; fetchImpl?: typeof fetch } = {}
+  ): Promise<Awaited<ReturnType<typeof testTelemetryHealth>>> {
+    const endpoint = resolveTelemetryEndpoint(options.endpoint);
+    if (!endpoint) {
+      return { ok: false, endpoint: '', status: 0, latencyMs: 0, error: 'Telemetry endpoint disabled' };
+    }
+    return testTelemetryHealth(endpoint, options.fetchImpl);
   }
 }

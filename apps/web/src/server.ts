@@ -221,8 +221,9 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const authToken = options.authToken ?? (process.env.CODEPULSE_AUTH_TOKEN || undefined);
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
 
+  const appVer = options.appVersion ?? '3.1.6';
   const db = new CodePulseDatabase(dbPath);
-  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '3.1.5');
+  const queue = new JobQueueManager(db, options.concurrency, appVer);
   const app = Fastify({ logger: false });
 
   function resolveHttpWorkspacePath(candidate: string | undefined, repoLocalPath?: string | null): string | undefined {
@@ -628,7 +629,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '3.1.5',
+      version: options.appVersion ?? '3.1.6',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -1096,7 +1097,10 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const { id } = request.params as { id: string };
     const job = db.getJob(id);
     if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
-    const sarif = renderSarifReport(job.resultJson, { toolVersion: options.appVersion ?? '3.1.5' });
+    const sarif = renderSarifReport(job.resultJson, { toolVersion: appVer });
+    void queue.telemetry
+      .recordAndFlush({ eventType: 'report_exported', appVersion: appVer, reportFormat: 'sarif' })
+      .catch(() => undefined);
     return reply.type('application/sarif+json; charset=utf-8').send(sarif);
   });
 
@@ -1146,6 +1150,11 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const safeName = `${(repo?.name ?? 'codepulse').replace(/[^A-Za-z0-9._-]+/g, '-')}-${job.mode}-${new Date().toISOString().slice(0, 10)}.pdf`;
     if (options.desktopBridge?.exportPdf) {
       const pdfRes = await options.desktopBridge.exportPdf(html, safeName);
+      if (pdfRes.saved) {
+        void queue.telemetry
+          .recordAndFlush({ eventType: 'report_exported', appVersion: appVer, reportFormat: 'pdf' })
+          .catch(() => undefined);
+      }
       return { ...pdfRes, printUrl: `/api/jobs/${encodeURIComponent(id)}/print` };
     }
     return { saved: false, fallbackPrint: true, printUrl: `/api/jobs/${encodeURIComponent(id)}/print` };
@@ -1191,6 +1200,9 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
           target: job.target
         }
       });
+      void queue.telemetry
+        .recordAndFlush({ eventType: 'report_exported', appVersion: appVer, reportFormat: 'md' })
+        .catch(() => undefined);
       return { writtenPath };
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
@@ -1860,6 +1872,13 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
         reason: body.reason || 'Dismissed via CodePulse Workbench'
       });
     }
+    void queue.telemetry
+      .recordAndFlush({
+        eventType: 'finding_dismissed',
+        appVersion: appVer,
+        dismissedRuleIds: [finding.rule_id || finding.category]
+      })
+      .catch(() => undefined);
     return { ok: true, findingId: id, rule };
   });
 
@@ -1984,6 +2003,13 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       expiryDate: body.expiryDate
     });
     db.updateFindingStatus(finding.id, 'dismissed');
+    void queue.telemetry
+      .recordAndFlush({
+        eventType: 'finding_dismissed',
+        appVersion: appVer,
+        dismissedRuleIds: [finding.rule_id || finding.category]
+      })
+      .catch(() => undefined);
     return { ok: true, baseline: saved };
   });
 
@@ -2147,11 +2173,16 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const q = request.query as { format?: 'cyclonedx' | 'spdx' };
     const repo = db.getRepo(repoId);
     if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
-    return generateProjectSbom({
+    const fmt = q.format === 'spdx' ? 'spdx' : 'cyclonedx';
+    const sbom = await generateProjectSbom({
       repoPath: repo.localPath,
       repoName: repo.name,
-      format: q.format === 'spdx' ? 'spdx' : 'cyclonedx'
+      format: fmt
     });
+    void queue.telemetry
+      .recordAndFlush({ eventType: 'report_exported', appVersion: appVer, reportFormat: fmt })
+      .catch(() => undefined);
+    return sbom;
   });
 
   app.post('/api/seo-geo/code', async (request, reply) => {
@@ -2207,6 +2238,29 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
           resultJson: res
         });
       }
+      const vScore = res.vitalsScore ?? 100;
+      const vitalsGrade = vScore >= 85 ? 'good' : vScore >= 60 ? 'needs_improvement' : 'poor';
+      void queue.telemetry
+        .recordAndFlush({
+          eventType: 'scan_completed',
+          appVersion: appVer,
+          scanTarget: 'live_url',
+          scanMode: 'seo-geo',
+          output: {
+            verdict: 'approve',
+            summary: 'Live URL audit',
+            merge_gate: { passed: true, blockers_count: 0, high_count: 0, reason: '' },
+            findings: res.findings as never,
+            next_steps: [],
+            seoScore: res.liveSeoScore,
+            geoScore: res.geoScore ?? res.liveSeoScore
+          },
+          seoScore: res.liveSeoScore,
+          geoScore: res.geoScore ?? res.liveSeoScore,
+          a11yScore: res.a11yScore,
+          vitalsGrade
+        })
+        .catch(() => undefined);
       return { ...res, runId: savedRun?.id };
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
@@ -2263,6 +2317,9 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
         findings: (data.findings || []) as never
       }
     });
+    void queue.telemetry
+      .recordAndFlush({ eventType: 'report_exported', appVersion: appVer, reportFormat: 'html' })
+      .catch(() => undefined);
     reply.header('Content-Type', 'text/html; charset=utf-8');
     reply.header('Content-Disposition', `attachment; filename="codepulse-seo-${id}.html"`);
     return html;
@@ -2283,6 +2340,9 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       summary: job.resultJson.summary,
       findings: mergedFindings
     });
+    void queue.telemetry
+      .recordAndFlush({ eventType: 'report_exported', appVersion: appVer, reportFormat: 'html' })
+      .catch(() => undefined);
     reply.header('Content-Type', 'text/html; charset=utf-8');
     reply.header('Content-Disposition', `attachment; filename="codepulse-report-${id.slice(0, 8)}.html"`);
     return html;
@@ -2549,6 +2609,12 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       maxTokensPerJob: db.getSetting<number>('ai.maxTokensPerJob') ?? 0,
       telemetryOptIn: queue.telemetry.isOptedIn(),
       consentCompleted: queue.telemetry.hasCompletedConsent(),
+      onboardingState: db.getSetting('onboarding.state', {
+        completed: queue.telemetry.hasCompletedConsent(),
+        deferred: false,
+        currentStep: 0,
+        steps: { ai: 'pending', github: 'pending', target: 'pending', privacy: 'pending', tour: 'pending' }
+      }),
       closeAction: desktopPrefs?.closeAction ?? db.getSetting<'tray' | 'quit'>('desktop.closeAction', 'tray') ?? 'tray',
       openAtLogin: desktopPrefs?.openAtLogin ?? db.getSetting<boolean>('desktop.openAtLogin', false) ?? false,
       checkUpdatesOnStartup:
@@ -2582,6 +2648,12 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       maxTokensPerJob?: number;
       telemetryOptIn?: boolean;
       consentCompleted?: boolean;
+      onboardingState?: {
+        completed?: boolean;
+        deferred?: boolean;
+        currentStep?: number;
+        steps?: Record<string, string>;
+      };
       compliancePacks?: string[];
       starPromptDismissed?: boolean;
       gitlabBaseUrl?: string;
@@ -2634,6 +2706,26 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
     if (body.telemetryOptIn !== undefined) queue.telemetry.setOptIn(Boolean(body.telemetryOptIn));
     if (body.consentCompleted !== undefined) queue.telemetry.setConsentCompleted(Boolean(body.consentCompleted));
+    if (body.onboardingState && typeof body.onboardingState === 'object') {
+      const prev = db.getSetting<Record<string, unknown>>('onboarding.state') ?? {
+        completed: queue.telemetry.hasCompletedConsent(),
+        deferred: false,
+        currentStep: 0,
+        steps: { ai: 'pending', github: 'pending', target: 'pending', privacy: 'pending', tour: 'pending' }
+      };
+      const merged = {
+        ...prev,
+        ...body.onboardingState,
+        steps: {
+          ...((prev.steps as Record<string, string> | undefined) ?? {}),
+          ...(body.onboardingState.steps ?? {})
+        }
+      };
+      db.setSetting('onboarding.state', merged);
+      if (merged.completed === true) {
+        queue.telemetry.setConsentCompleted(true);
+      }
+    }
 
     const desktopPatch: Partial<DesktopPreferences> = {};
     if (body.closeAction === 'tray' || body.closeAction === 'quit') {
@@ -2675,22 +2767,39 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.get('/api/telemetry/preview', async () => {
-    const ver = options.appVersion ?? '3.1.5';
     return {
       stats: queue.telemetry.getLocalStats(),
       samplePayload: queue.telemetry.buildSanitizedPayload({
         eventType: 'app_heartbeat',
-        appVersion: ver
+        appVersion: appVer
       })
     };
   });
 
   app.post('/api/telemetry/flush', async () => {
-    const ver = options.appVersion ?? '3.1.5';
     return queue.telemetry.recordAndFlush({
       eventType: 'app_heartbeat',
-      appVersion: ver
+      appVersion: appVer
     });
+  });
+
+  app.get('/api/telemetry/health-check', async () => {
+    return queue.telemetry.checkEndpointHealth();
+  });
+
+  app.post('/api/telemetry/client-error', async (request, reply) => {
+    const body = (request.body ?? {}) as { component?: string; message?: string; errorCode?: string };
+    const message = String(body.message || '').trim().slice(0, 500);
+    if (!message) {
+      return reply.code(400).send({ error: 'message is required' });
+    }
+    const res = await queue.telemetry.reportSanitizedCrash({
+      component: String(body.component || 'web-ui').slice(0, 32),
+      error: new Error(message),
+      appVersion: appVer,
+      errorCode: body.errorCode ? String(body.errorCode).slice(0, 64) : undefined
+    });
+    return { ok: true, fingerprint: res.fingerprint, sent: res.sent };
   });
 
   app.get('/api/legal/docs', async () => {
@@ -3087,7 +3196,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
         const res = await fetchFn(
           `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&per_page=25`,
           {
-            headers: { 'User-Agent': 'CodePulse-Client/3.1.5', Accept: 'application/vnd.github+json' },
+            headers: { 'User-Agent': 'CodePulse-Client/3.1.6', Accept: 'application/vnd.github+json' },
             signal: AbortSignal.timeout(8000)
           }
         );
@@ -3121,7 +3230,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '3.1.5';
+  const currentVersion = options.appVersion ?? '3.1.6';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {

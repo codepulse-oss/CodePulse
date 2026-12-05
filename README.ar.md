@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="شعار CodePulse" />
 
-<h1>CodePulse <code>v3.1.5</code></h1>
+<h1>CodePulse <code>v3.1.6</code></h1>
 
 <p><strong>واجهة هادئة فائقة الأناقة · 20 ثيماً احترافياً · استوديو SEO وGEO ومؤشرات Page Vitals المزدوج · منصة DevSecOps للمؤسسات</strong></p>
 <p>مسار تحليل مترابط من 4 مراحل + Agent-2 · خريطة <code>PageRank</code> المرجحة · 36 لغة Tree-sitter WASM + <code>@ast-grep/napi</code> + <code>oxlint</code> · فحص مواقع الويب الحية والكود المصدري لمؤشرات LCP/CLS/INP وGEO AI · تقارير <code>.html</code> مستقلة بدون إنترنت · طبيب CI · وضع المراقبة التلقائية · مدير <code>.codepulseignore</code> · النسخ الاحتياطي المحمول · <code>17</code> أداة MCP</p>
@@ -29,7 +29,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.5-007ACC?logo=visualstudiocode&logoColor=white" alt="إضافة VS Code" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.6-007ACC?logo=visualstudiocode&logoColor=white" alt="إضافة VS Code" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="منصات Git" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="بروتوكول MCP" /></a>
@@ -54,7 +54,7 @@
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="نظرة عامة على واجهة CodePulse v3.1.5" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="نظرة عامة على واجهة CodePulse v3.1.6" />
 
 </div>
 
@@ -62,7 +62,18 @@
 
 ---
 
-## ما الجديد في الإصدار `v3.1.5`؟
+## ما الجديد في الإصدار `v3.1.6`؟
+
+يُكمل **CodePulse `v3.1.6`** مراجعة جودة وأمان شاملة وفق **12 معياراً هندسياً للمؤسسات**، ويقدّم معالج تهيئة تفاعلياً من **6 مراحل** مع **تشخيص أعطال ذكي يحترم الخصوصية**:
+
+1. **معالج الإعداد الموجّه من 6 مراحل (`الترحيب ← الإعداد ← تخطّي خطوة / الاستكمال لاحقاً ← جولة تفاعلية`):**
+   - بطاقة ترحيب تتضمن مبدّل اللغة المباشر (`EN / AR RTL / ES / FR`) وأزرار المظاهر السريعة (`Obsidian`, `Sakura`, `Blush`, `Light`)، وأزرار **`تخطّي هذه الخطوة ←`** و**`الاستكمال لاحقاً`** التي تحفظ التقدم في SQLite وتُظهر شارة **`الإعداد X/5 · استكمال ◂`** الهادئة مع جولة سريعة للتعرف على كافة مناطق الواجهة.
+2. **قياس خصوصي متكامل وتشخيص أعطال محلي وسحابي اختياري (`~/.codepulse/crash.log`):**
+   - أحداث تلقائية (`app_heartbeat` كل 24 ساعة، و`finding_dismissed`، و`report_exported`، و`crash_report` منزوع المسارات والأسرار بالكامل)؛ مع ترقية Cloudflare Worker [`infra/telemetry-worker/`](./infra/telemetry-worker/) بمخطط ترحيل `0002_v316_metrics.sql`، ولوحة تحكم محمية **`/dashboard`** وإحصاءات **`/stats`** موسعة، وزر **`اختبار الاتصال المباشر`** وفحص `codepulse doctor`.
+3. **تحصين شامل لسطح المكتب وSQLite وأدوات MCP:**
+   - تفعيل `sandbox: true` في Electron ومعالجة تعافٍ تلقائي عند `render-process-gone`، وضبط `PRAGMA busy_timeout = 5000` ونقطة حفظ WAL عند الإغلاق، وتشديد التحقق عبر Zod في خادم MCP.
+
+### أبرز تحديثات الإصدار السابق (`v3.1.5`)
 
 يرتقي إصدار **CodePulse `v3.1.5`** بالواجهة الهادئة وتجربة سطح المكتب وأدوات الأداء والسيو مع الحفاظ على **100%** من جميع المحركات والمزايا السابقة:
 
