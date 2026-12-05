@@ -170,8 +170,17 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
   const diagnostics: NormalizedDiagnostic[] = [];
   let axeUsed = false;
 
-  const browser = await pw.chromium.launch({ headless: true });
+  let browser: {
+    newPage: () => Promise<{
+      on: (ev: string, fn: (arg: unknown) => void) => void;
+      goto: (url: string, opts?: Record<string, unknown>) => Promise<void>;
+      evaluate: <T>(fn: () => T | Promise<T>) => Promise<T>;
+      close: () => Promise<void>;
+    }>;
+    close: () => Promise<void>;
+  } | null = null;
   try {
+    browser = await pw.chromium.launch({ headless: true });
     const page = await browser.newPage();
     page.on('console', (msg: unknown) => {
       const m = msg as { type?: () => string; text?: () => string };
@@ -401,7 +410,32 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
       a11yScore: Math.max(0, 100 - a11yPenalty),
       liveSeoScore: Math.max(0, 100 - seoPenalty)
     };
+  } catch (err) {
+    const unavailable = makeLiveHit({
+      ruleId: 'CP-LIVE-PLAYWRIGHT',
+      category: 'reliability',
+      severity: 'low',
+      url: options.url,
+      title: 'Live browser runtime unavailable or target unreachable',
+      body: maskSecrets((err as Error).message || 'Failed to launch Chromium or load target URL.'),
+      rec: 'Ensure Playwright Chromium is installed (`npx playwright install chromium`) and the target URL is reachable.'
+    });
+    return {
+      url: options.url,
+      reachable: false,
+      hydratedTitle: '',
+      metaDescription: '',
+      jsonLdCount: 0,
+      ssrTextLength: 0,
+      consoleErrors,
+      networkErrors,
+      axeUsed: false,
+      findings: [unavailable.finding],
+      diagnostics: [unavailable.diag],
+      a11yScore: 0,
+      liveSeoScore: 0
+    };
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
   }
 }
