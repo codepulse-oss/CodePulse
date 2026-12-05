@@ -56,6 +56,10 @@ export function renderReviewMarkdown(
   lines.push('');
   lines.push(`- **Target:** \`${ctx.target}\` | **Mode:** \`${ctx.mode}\` | **Branch:** \`${ctx.branch ?? 'HEAD'}\`${ctx.prNumber ? ` | **PR:** #${ctx.prNumber}` : ''}`);
   lines.push(`- **Verdict:** \`${output.verdict.toUpperCase()}\` | **Merge Gate:** \`${gateBadge}\` (${output.merge_gate.blockers_count} Critical, ${output.merge_gate.high_count} High)`);
+  if (output.pipelineMetrics) {
+    const pm = output.pipelineMetrics;
+    lines.push(`- **4-Stage Pipeline:** \`${pm.stagesCompleted}/4 stages\` | **AI-Audited Files:** \`${pm.filesAuditedByAi}/${pm.totalEligibleFiles}\` | **Tokens Used:** \`${pm.actualTokensUsed.toLocaleString()}\` | **Agent-2 Verified / Refuted:** \`${pm.agent2VerifiedCount} / ${pm.agent2RefutedCount}\`${pm.budgetWarning ? ` | **Budget Notice:** ${pm.budgetWarning}` : ''}`);
+  }
   lines.push(`- **Generated:** ${ctx.createdAt ?? new Date().toISOString()}`);
   lines.push('');
   lines.push('## Summary');

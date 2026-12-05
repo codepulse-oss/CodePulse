@@ -113,6 +113,7 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', s.model);
   setVal('dialBaseUrl', s.baseUrl || '');
   setVal('dialBudgetWarn', s.tokenBudgetWarnUsd ?? 2);
+  setVal('settingsMaxTokensPerJob', s.maxTokensPerJob ?? 0);
   setChk('settingsPrivacyFirewall', s.privacyFirewall !== false);
   setVal('settingsFallbackProvider', s.fallbackProvider || '');
   setVal('settingsFallbackModel', s.fallbackModel || '');
@@ -200,6 +201,7 @@ export async function saveGeneralPreferences(btnEl: HTMLElement | null, refreshA
       enableOsv: getChk('settingsEnableOsv'),
       enableRadar: getChk('settingsEnableRadar'),
       privacyFirewall: getChk('settingsPrivacyFirewall'),
+      maxTokensPerJob: Number(getVal('settingsMaxTokensPerJob', '0')),
       fallbackProvider: getVal('settingsFallbackProvider', ''),
       fallbackModel: getVal('settingsFallbackModel', ''),
       autoScanOpenPrsOnPoll: getChk('settingsAutoScanPrs'),

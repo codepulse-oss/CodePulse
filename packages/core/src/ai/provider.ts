@@ -152,7 +152,15 @@ export class TokenBudgetExceededError extends Error {
 export class TokenBudgeter {
   private usedTokens = 0;
 
-  constructor(public readonly maxTokensPerJob: number = 120_000) {}
+  constructor(public maxTokensPerJob: number = 120_000) {}
+
+  adjustDynamicJobBudget(dynamicMinBudget: number, explicitUserCap?: number): void {
+    if (explicitUserCap && explicitUserCap > 0) {
+      this.maxTokensPerJob = explicitUserCap;
+      return;
+    }
+    this.maxTokensPerJob = Math.max(this.maxTokensPerJob, dynamicMinBudget);
+  }
 
   static estimateTokens(text: string): number {
     if (!text) return 0;

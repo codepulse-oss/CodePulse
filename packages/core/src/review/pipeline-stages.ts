@@ -1,0 +1,562 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {
+  ByokAiClient,
+  TokenBudgetExceededError,
+  TokenBudgeter,
+  estimateScanBudget
+} from '../ai/provider.js';
+import { renderRepoPageRankMap, type RankedFileEntry } from '../graph/pagerank-map.js';
+import {
+  mapSeverityToTier,
+  type AstEdgeRecord,
+  type AstNodeRecord,
+  type BlastRadiusQueryResult,
+  type FindingCategory,
+  type FindingSeverity,
+  type ReviewFinding,
+  type ReviewMode
+} from '../types/review.js';
+import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
+import { runCommand } from '../utils/process.js';
+
+export interface AgentToolCall {
+  tool: string;
+  file?: string;
+  line_start?: number;
+  line_end?: number;
+  symbol?: string;
+  query?: string;
+}
+
+export interface SliceSummaryDigest {
+  name: string;
+  domain: string;
+  fileCount: number;
+  files: string[];
+  riskScore: number;
+}
+
+export interface SubBatchChunk {
+  batchIndex: number;
+  files: Array<{ file: string; snippet: string; tokens: number }>;
+  totalTokens: number;
+}
+
+const SKIP_AI_FILE_RE =
+  /(?:^|\/)(?:node_modules|dist|build|coverage|\.git|\.codepulse|vendor|release|__tests__|tests?|e2e)\/|\.(?:test|spec|min|d)\.[^.]+$|\.(?:wasm|png|jpe?g|gif|webp|ico|woff2?|ttf|eot|pdf|zip|exe|dmg|AppImage|deb|rpm|lock)$|(?:package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/i;
+
+export function isEligibleAiSourceFile(filePath: string): boolean {
+  const posix = toPosixPath(filePath);
+  return !SKIP_AI_FILE_RE.test(posix);
+}
+
+export function extractJsonObjectSafe<T>(text: string): T | null {
+  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1)) as T;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+/**
+ * Dynamically expand `TokenBudgeter` headroom for deep/comprehensive repository audits unless the user configured a custom cap.
+ */
+export function alignBudgetForScanMode(
+  aiClient: ByokAiClient | undefined,
+  options: {
+    mode: ReviewMode;
+    filesCount: number;
+    explicitUserCap?: number;
+  }
+): void {
+  if (!aiClient) return;
+  const est = estimateScanBudget({
+    filesCount: Math.max(1, options.filesCount),
+    totalBytes: Math.max(4096, options.filesCount * 4200),
+    mode: options.mode,
+    provider: aiClient.config.provider,
+    model: aiClient.config.model,
+    fastModel: aiClient.config.fastModel
+  });
+  const isDeepMode =
+    options.mode === 'comprehensive' || options.mode === 'ultrareview' || options.mode === 'deep';
+  const dynamicFloor = isDeepMode
+    ? Math.max(250_000, Math.round(est.estimatedTotalTokens * 1.25))
+    : Math.max(120_000, Math.round(est.estimatedTotalTokens * 1.15));
+  aiClient.budgeter.adjustDynamicJobBudget(dynamicFloor, options.explicitUserCap);
+}
+
+/**
+ * Partition all eligible files in a slice cleanly into token-budgeted AI sub-batches (~6-10 files, ~11k tokens per batch),
+ * ordered by weighted PageRank centrality so ZERO eligible files are silently dropped by fixed index slicing.
+ */
+export async function partitionFilesIntoTokenBatches(
+  repoPath: string,
+  files: string[],
+  rankedEntries: RankedFileEntry[],
+  options: { targetBatchTokens?: number; maxFilesPerBatch?: number; maxCharsPerFile?: number } = {}
+): Promise<{ batches: SubBatchChunk[]; eligibleFilesCount: number }> {
+  const targetBatchTokens = options.targetBatchTokens ?? 11_500;
+  const maxFilesPerBatch = options.maxFilesPerBatch ?? 9;
+  const maxCharsPerFile = options.maxCharsPerFile ?? 10_000;
+
+  const rankScore = new Map(rankedEntries.map((r) => [toPosixPath(r.file), r.normalizedScore]));
+  const eligible = Array.from(new Set(files.map(toPosixPath)))
+    .filter(isEligibleAiSourceFile)
+    .sort((a, b) => (rankScore.get(b) ?? 0) - (rankScore.get(a) ?? 0) || a.localeCompare(b));
+
+  const batches: SubBatchChunk[] = [];
+  let currentFiles: Array<{ file: string; snippet: string; tokens: number }> = [];
+  let currentTokens = 0;
+
+  const safeRoot = resolveSafeDirectory(repoPath);
+  for (const rel of eligible) {
+    let raw = '';
+    try {
+      const abs = safeResolveInside(safeRoot, rel);
+      const st = await fs.stat(abs);
+      if (!st.isFile() || st.size > 350_000) continue;
+      raw = await fs.readFile(abs, 'utf8');
+      if (raw.includes('\0')) continue;
+    } catch {
+      continue;
+    }
+    const content = maskSecrets(raw.slice(0, maxCharsPerFile));
+    const snippet = `### ${rel}\n${content}`;
+    const tokens = Math.max(80, TokenBudgeter.estimateTokens(snippet));
+
+    if (
+      currentFiles.length > 0 &&
+      (currentFiles.length >= maxFilesPerBatch || currentTokens + tokens > targetBatchTokens)
+    ) {
+      batches.push({
+        batchIndex: batches.length + 1,
+        files: currentFiles,
+        totalTokens: currentTokens
+      });
+      currentFiles = [];
+      currentTokens = 0;
+    }
+    currentFiles.push({ file: rel, snippet, tokens });
+    currentTokens += tokens;
+  }
+
+  if (currentFiles.length > 0) {
+    batches.push({
+      batchIndex: batches.length + 1,
+      files: currentFiles,
+      totalTokens: currentTokens
+    });
+  }
+
+  return { batches, eligibleFilesCount: eligible.length };
+}
+
+/**
+ * Shared read-only AST, file-line, SQL schema, and git history tool executor for Persona A and Agent 2 Verifier.
+ */
+export async function executeAgentReadOnlyTool(
+  repoPath: string,
+  nodes: AstNodeRecord[],
+  edges: AstEdgeRecord[],
+  toolCall: AgentToolCall
+): Promise<string> {
+  const safeRoot = resolveSafeDirectory(repoPath);
+  try {
+    if (toolCall.tool === 'read_file_lines' && toolCall.file) {
+      const abs = safeResolveInside(safeRoot, toolCall.file);
+      const raw = await fs.readFile(abs, 'utf8');
+      const lines = raw.split(/\r?\n/);
+      const start = Math.max(1, Number(toolCall.line_start ?? 1));
+      const end = Math.min(lines.length, Math.max(start, Number(toolCall.line_end ?? start + 65)));
+      return lines
+        .slice(start - 1, end)
+        .map((l, idx) => `${start + idx}: ${maskSecrets(l)}`)
+        .join('\n');
+    }
+    if (toolCall.tool === 'get_symbol_definition' && toolCall.symbol) {
+      const matches = nodes
+        .filter((n) => n.name === toolCall.symbol || n.qualifiedName.includes(toolCall.symbol!))
+        .slice(0, 8);
+      return JSON.stringify(
+        matches.map((m) => ({
+          file: m.file,
+          kind: m.kind,
+          name: m.name,
+          lineStart: m.lineStart,
+          lineEnd: m.lineEnd,
+          signature: m.signature
+        }))
+      );
+    }
+    if (toolCall.tool === 'find_callers' && toolCall.symbol) {
+      const callers = edges.filter((e) => e.targetName === toolCall.symbol).slice(0, 14);
+      return JSON.stringify(callers.map((c) => ({ file: c.file, line: c.line, kind: c.kind })));
+    }
+    if (toolCall.tool === 'inspect_db_schema') {
+      const tables = nodes.filter((n) => n.kind === 'sql_table');
+      return JSON.stringify(tables.slice(0, 25).map((t) => ({ table: t.name, file: t.file, lineStart: t.lineStart })));
+    }
+    if (toolCall.tool === 'get_git_history') {
+      const targetArgs = toolCall.file
+        ? ['log', '--stat', '-n', '15', '--', toPosixPath(toolCall.file)]
+        : ['log', '--stat', '-n', '25'];
+      const hist = await runCommand('git', targetArgs, { cwd: safeRoot, timeoutMs: 8000 }).catch(() => ({
+        exitCode: 1,
+        stdout: '',
+        stderr: ''
+      }));
+      return hist.exitCode === 0 && hist.stdout.trim()
+        ? maskSecrets(hist.stdout.trim().slice(0, 4500))
+        : 'Git commit history unavailable.';
+    }
+  } catch (err) {
+    return `Tool error: ${(err as Error).message}`;
+  }
+  return 'Unsupported or incomplete tool call.';
+}
+
+/**
+ * Stage 3: Global Cross-Module & Temporal Synthesis Pass.
+ * Combines weighted PageRank Core Map, DB Schema, recent git commit churn (`git log --stat -n 25`),
+ * all slice/bundle digests, and Stage 2 candidate summaries to uncover compound cross-module bugs & regressions.
+ */
+export async function runGlobalCrossModuleSynthesisPass(options: {
+  aiClient: ByokAiClient;
+  repoId: string;
+  repoPath: string;
+  repoName: string;
+  nodes: AstNodeRecord[];
+  edges: AstEdgeRecord[];
+  sliceSummaries: SliceSummaryDigest[];
+  candidates: ReviewFinding[];
+  blastLookup: (file: string) => BlastRadiusQueryResult | undefined;
+}): Promise<{ findings: ReviewFinding[]; budgetWarning?: string; stoppedEarly?: boolean }> {
+  const { aiClient, repoPath, repoName, nodes, edges, sliceSummaries, candidates, blastLookup } = options;
+  if (!aiClient.isConfigured() || sliceSummaries.length === 0) {
+    return { findings: [] };
+  }
+
+  const pageRankMap = renderRepoPageRankMap(nodes, edges, { maxFiles: 20, maxTokens: 2500 });
+  const sqlTables = nodes
+    .filter((n) => n.kind === 'sql_table')
+    .slice(0, 20)
+    .map((t) => `${t.name} (${t.file}:${t.lineStart})`);
+  const gitHistText = await executeAgentReadOnlyTool(repoPath, nodes, edges, { tool: 'get_git_history' });
+
+  const digestPayload = {
+    repository: repoName,
+    slices: sliceSummaries.slice(0, 24).map((s) => ({
+      domain: s.domain,
+      fileCount: s.fileCount,
+      riskScore: s.riskScore,
+      sampleFiles: s.files.slice(0, 6)
+    })),
+    sqlTables,
+    existingFindingsDigest: candidates.slice(0, 30).map((f) => ({
+      severity: f.severity,
+      category: f.category,
+      file: f.file,
+      line: f.line_start,
+      title: f.title
+    }))
+  };
+
+  try {
+    const res = await aiClient.complete({
+      systemPrompt: `You are the Stage 3 System-Wide Cross-Module & Temporal Synthesis Architect.
+Analyze the condensed module map, Weighted PageRank hubs, SQL tables, recent git commit churn, and Stage 2 findings to detect MULTI-HOP COMPOUND VULNERABILITIES and TEMPORAL REGRESSIONS across modules (e.g., auth middleware relaxation in module A leaving webhook/admin route in module B exposed, or recent migration drift breaking a downstream worker).
+Only report real, concrete file coordinates from the repository map. Avoid duplicating findings already listed in existingFindingsDigest.
+Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low", "confidence": 0.0-1.0, "category": "security|auth|logic|finance|concurrency|migration-drift|architecture|reliability", "title": "...", "body": "...", "file": "exact/path", "line_start": 1, "line_end": 1, "recommendation": "..." } ] }`,
+      userPrompt: `SUMMARY:\n${JSON.stringify(digestPayload, null, 2)}\n\nPAGERANK MAP:\n${pageRankMap.mapText}\n\nRECENT GIT CHURN:\n${gitHistText}`,
+      jsonMode: true,
+      temperature: 0.1
+    });
+
+    const parsed = extractJsonObjectSafe<{ findings?: Array<Partial<ReviewFinding>> }>(res.text);
+    const out: ReviewFinding[] = [];
+    for (const f of parsed?.findings ?? []) {
+      if (!f.file || !f.title) continue;
+      const file = toPosixPath(f.file);
+      const blast = blastLookup(file);
+      out.push({
+        id: `synth-${crypto.createHash('sha1').update(`${file}:${f.line_start ?? 1}:${f.title}`).digest('hex').slice(0, 10)}`,
+        severity: (f.severity as FindingSeverity) ?? 'high',
+        tier: mapSeverityToTier((f.severity as FindingSeverity) ?? 'high'),
+        confidence: Math.max(0.65, Math.min(1, Number(f.confidence ?? 0.84))),
+        category: (f.category as FindingCategory) ?? 'architecture',
+        title: `[Cross-Module Synthesis] ${f.title}`,
+        body: f.body ?? f.title,
+        file,
+        line_start: Math.max(1, Number(f.line_start ?? 1)),
+        line_end: Math.max(1, Number(f.line_end ?? f.line_start ?? 1)),
+        source: 'ai',
+        blast_radius: {
+          risk_score: blast?.riskScore ?? 55,
+          direct_callers: blast?.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`) ?? [],
+          affected_tests: blast?.affectedTests ?? [],
+          impacted_files: blast?.dependents ?? []
+        },
+        recommendation: f.recommendation ?? 'Verify cross-module boundary and add integration tests.',
+        status: 'open'
+      });
+    }
+    return { findings: out };
+  } catch (err) {
+    if (err instanceof TokenBudgetExceededError) {
+      return { findings: [], budgetWarning: err.message, stoppedEarly: true };
+    }
+    return { findings: [] };
+  }
+}
+
+/**
+ * Stage 4: Independent Tool-Using Verifier Agent (Persona B Skeptic).
+ * Uses real read-only AST & git tools (up to 3 turns) to verify candidate findings before finalizing.
+ */
+export async function runIndependentVerifierStage(options: {
+  aiClient: ByokAiClient;
+  repoPath: string;
+  nodes: AstNodeRecord[];
+  edges: AstEdgeRecord[];
+  candidates: ReviewFinding[];
+  contextSummary?: string;
+}): Promise<{
+  verifiedFindings: ReviewFinding[];
+  verifiedCount: number;
+  contestedCount: number;
+  refutedCount: number;
+  budgetWarning?: string;
+  stoppedEarly?: boolean;
+}> {
+  const { aiClient, repoPath, nodes, edges, candidates, contextSummary = '' } = options;
+  if (!aiClient.isConfigured() || candidates.length === 0) {
+    return {
+      verifiedFindings: candidates,
+      verifiedCount: 0,
+      contestedCount: 0,
+      refutedCount: 0
+    };
+  }
+
+  // Review AI / synthesis / high-severity findings thoroughly (cap batch payload cleanly at top 30 priority candidates)
+  const sortedForVerify = [...candidates].sort((a, b) => {
+    const aiDiff = (b.source === 'ai' || b.source === 'debate' || b.source === 'ultrareview' ? 1 : 0) -
+      (a.source === 'ai' || a.source === 'debate' || a.source === 'ultrareview' ? 1 : 0);
+    if (aiDiff !== 0) return aiDiff;
+    const rank: Record<FindingSeverity, number> = { critical: 4, high: 3, medium: 2, low: 1 };
+    return rank[b.severity] - rank[a.severity];
+  });
+  const toVerify = sortedForVerify.slice(0, 30);
+  const untouchedTail = sortedForVerify.slice(30);
+
+  const verifierSystem = `You are Stage 4 Independent Verifier Agent (Persona B Skeptic).
+Your mission is to independently verify every candidate finding against real source code, AST callers, SQL schemas, and git history.
+You have up to 3 read-only tool turns:
+- To inspect files/callers first: { "tool_calls": [ { "tool": "read_file_lines"|"find_callers"|"get_symbol_definition"|"inspect_db_schema"|"get_git_history", "file": "...", "line_start": 1, "line_end": 65, "symbol": "..." } ], "agreed": [], "contested": [], "refuted_ids": [] }
+- When ready with final proof: return ONLY valid JSON:
+{
+  "agreed": [ { "id": "optional_id", "file": "...", "line_start": 1, "title": "...", "severity": "critical|high|medium|low", "confidence": 0.9, "category": "...", "body": "...", "recommendation": "...", "reviewer_argument": "...", "skeptic_argument": "...", "resolution_note": "Verified against file/callers" } ],
+  "contested": [ { "id": "optional_id", "file": "...", "line_start": 1, "title": "...", "severity": "medium|low|high|critical", "confidence": 0.65, "category": "...", "body": "...", "recommendation": "...", "reviewer_argument": "...", "skeptic_argument": "...", "resolution_note": "..." } ],
+  "refuted_ids": ["exact_finding_id_if_false_positive"],
+  "refuted_count": 0
+}`;
+
+  const compactCandidates = toVerify.map((f) => ({
+    id: f.id,
+    severity: f.severity,
+    confidence: f.confidence,
+    category: f.category,
+    source: f.source,
+    file: f.file,
+    line_start: f.line_start,
+    line_end: f.line_end,
+    symbol: f.symbol,
+    title: f.title,
+    body: f.body.slice(0, 500),
+    recommendation: f.recommendation,
+    evidence: f.evidence?.slice(0, 300)
+  }));
+
+  const transcript: string[] = [];
+  let verdictObj: {
+    agreed?: Array<Partial<ReviewFinding> & { id?: string; reviewer_argument?: string; skeptic_argument?: string; resolution_note?: string }>;
+    contested?: Array<Partial<ReviewFinding> & { id?: string; reviewer_argument?: string; skeptic_argument?: string; resolution_note?: string }>;
+    refuted_ids?: string[];
+    refuted_count?: number;
+  } | null = null;
+
+  try {
+    for (let turn = 0; turn < 3; turn++) {
+      const userPrompt = [
+        `CANDIDATE FINDINGS TO VERIFY (${compactCandidates.length}):`,
+        JSON.stringify(compactCandidates, null, 2),
+        contextSummary ? `\nCONTEXT DIGEST:\n${contextSummary.slice(0, 6000)}` : '',
+        transcript.length > 0 ? `\nVERIFIER TOOL OBSERVATIONS:\n${transcript.join('\n\n')}` : ''
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const res = await aiClient.complete({
+        systemPrompt: `${verifierSystem}\n(Agent-2 Turn ${turn + 1}/3)`,
+        userPrompt,
+        temperature: 0.1,
+        jsonMode: true
+      });
+
+      const parsed = extractJsonObjectSafe<{
+        tool_calls?: AgentToolCall[];
+        agreed?: Array<Partial<ReviewFinding> & { id?: string; reviewer_argument?: string; skeptic_argument?: string; resolution_note?: string }>;
+        contested?: Array<Partial<ReviewFinding> & { id?: string; reviewer_argument?: string; skeptic_argument?: string; resolution_note?: string }>;
+        refuted_ids?: string[];
+        refuted_count?: number;
+      }>(res.text);
+
+      if (parsed?.tool_calls && parsed.tool_calls.length > 0 && turn < 2) {
+        for (const tc of parsed.tool_calls.slice(0, 4)) {
+          const out = await executeAgentReadOnlyTool(repoPath, nodes, edges, tc);
+          transcript.push(`TOOL(${tc.tool} ${tc.file || tc.symbol || ''}):\n${out.slice(0, 3200)}`);
+        }
+        continue;
+      }
+      verdictObj = parsed;
+      break;
+    }
+  } catch (err) {
+    if (err instanceof TokenBudgetExceededError) {
+      return {
+        verifiedFindings: candidates,
+        verifiedCount: 0,
+        contestedCount: 0,
+        refutedCount: 0,
+        budgetWarning: err.message,
+        stoppedEarly: true
+      };
+    }
+    return {
+      verifiedFindings: candidates,
+      verifiedCount: 0,
+      contestedCount: 0,
+      refutedCount: 0
+    };
+  }
+
+  if (!verdictObj) {
+    return {
+      verifiedFindings: candidates,
+      verifiedCount: 0,
+      contestedCount: 0,
+      refutedCount: 0
+    };
+  }
+
+  const byId = new Map(toVerify.map((f) => [f.id, f]));
+  const refutedSet = new Set(verdictObj.refuted_ids ?? []);
+  const handledIds = new Set<string>(refutedSet);
+  const reconciled: ReviewFinding[] = [];
+  let verifiedCount = 0;
+  let contestedCount = 0;
+
+  const matchExisting = (item: Partial<ReviewFinding> & { id?: string }): ReviewFinding | undefined => {
+    if (item.id && byId.has(item.id)) return byId.get(item.id);
+    if (item.file && item.title) {
+      const fNorm = toPosixPath(item.file);
+      return toVerify.find((x) => x.file === fNorm && x.title === item.title);
+    }
+    return undefined;
+  };
+
+  for (const item of verdictObj.agreed ?? []) {
+    const base = matchExisting(item);
+    if (base) handledIds.add(base.id);
+    verifiedCount++;
+    const file = toPosixPath(item.file ?? base?.file ?? 'unknown');
+    reconciled.push({
+      ...(base ?? {
+        id: `v2-${crypto.createHash('sha1').update(`${file}:${item.line_start ?? 1}:${item.title ?? ''}`).digest('hex').slice(0, 10)}`,
+        severity: (item.severity as FindingSeverity) ?? 'medium',
+        tier: mapSeverityToTier((item.severity as FindingSeverity) ?? 'medium'),
+        confidence: Number(item.confidence ?? 0.88),
+        category: (item.category as FindingCategory) ?? 'logic',
+        title: String(item.title ?? 'Verified finding'),
+        body: String(item.body ?? item.title ?? 'Verified by Agent-2'),
+        file,
+        line_start: Math.max(1, Number(item.line_start ?? 1)),
+        line_end: Math.max(1, Number(item.line_end ?? item.line_start ?? 1)),
+        source: 'debate',
+        blast_radius: { risk_score: 40, direct_callers: [], affected_tests: [], impacted_files: [] },
+        recommendation: String(item.recommendation ?? 'Fix verified issue.'),
+        status: 'open' as const
+      }),
+      debate: {
+        status: 'agreed',
+        reviewer_argument: item.reviewer_argument ?? 'Flagged during Stage 2/3 deep discovery.',
+        skeptic_argument: item.skeptic_argument ?? 'Independently checked referenced code and callers.',
+        resolution_note: `✓ Verified by Agent-2: ${item.resolution_note ?? 'Confirmed grounded in repository code.'}`
+      }
+    });
+  }
+
+  for (const item of verdictObj.contested ?? []) {
+    const base = matchExisting(item);
+    if (base) handledIds.add(base.id);
+    contestedCount++;
+    const file = toPosixPath(item.file ?? base?.file ?? 'unknown');
+    reconciled.push({
+      ...(base ?? {
+        id: `c2-${crypto.createHash('sha1').update(`${file}:${item.line_start ?? 1}:${item.title ?? ''}`).digest('hex').slice(0, 10)}`,
+        severity: (item.severity as FindingSeverity) ?? 'medium',
+        tier: mapSeverityToTier((item.severity as FindingSeverity) ?? 'medium'),
+        confidence: Number(item.confidence ?? 0.65),
+        category: (item.category as FindingCategory) ?? 'logic',
+        title: String(item.title ?? 'Contested finding'),
+        body: String(item.body ?? item.title ?? 'Contested by Agent-2'),
+        file,
+        line_start: Math.max(1, Number(item.line_start ?? 1)),
+        line_end: Math.max(1, Number(item.line_end ?? item.line_start ?? 1)),
+        source: 'debate',
+        blast_radius: { risk_score: 30, direct_callers: [], affected_tests: [], impacted_files: [] },
+        recommendation: String(item.recommendation ?? 'Inspect runtime conditions.'),
+        status: 'open' as const
+      }),
+      debate: {
+        status: 'contested',
+        reviewer_argument: item.reviewer_argument ?? 'Candidate risk detected.',
+        skeptic_argument: item.skeptic_argument ?? 'Mitigation or precondition may exist upstream.',
+        resolution_note: item.resolution_note ?? 'Requires human confirmation.'
+      }
+    });
+  }
+
+  // Deterministic SAST/AST/OSV findings NOT explicitly refuted remain protected
+  for (const f of toVerify) {
+    if (handledIds.has(f.id)) continue;
+    if (f.source === 'sast' || f.source === 'ast') {
+      reconciled.push(f);
+    }
+  }
+
+  const droppedUnmentionedAi = toVerify.filter(
+    (f) => !handledIds.has(f.id) && f.source !== 'sast' && f.source !== 'ast'
+  ).length;
+  const refutedCount = Math.max(Number(verdictObj.refuted_count ?? 0), refutedSet.size + droppedUnmentionedAi);
+
+  return {
+    verifiedFindings: [...reconciled, ...untouchedTail],
+    verifiedCount,
+    contestedCount,
+    refutedCount
+  };
+}

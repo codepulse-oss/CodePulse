@@ -127,6 +127,19 @@ export const MergeGateSchema = z.object({
   reason: z.string()
 });
 
+export const PipelineMetricsSchema = z.object({
+  stagesCompleted: z.number().int().min(1).max(4),
+  filesAuditedByAi: z.number().int().min(0),
+  totalEligibleFiles: z.number().int().min(0),
+  actualTokensUsed: z.number().int().min(0),
+  agent2VerifiedCount: z.number().int().min(0),
+  agent2RefutedCount: z.number().int().min(0),
+  agent2ContestedCount: z.number().int().min(0).optional(),
+  budgetStoppedEarly: z.boolean().optional(),
+  budgetWarning: z.string().optional()
+});
+export type PipelineMetrics = z.infer<typeof PipelineMetricsSchema>;
+
 export const ReviewOutputSchema = z.object({
   verdict: z.enum(['approve', 'needs-attention']),
   summary: z.string(),
@@ -136,7 +149,8 @@ export const ReviewOutputSchema = z.object({
   seoScore: z.number().min(0).max(100).optional(),
   geoScore: z.number().min(0).max(100).optional(),
   patchCoveragePercent: z.number().min(0).max(100).optional(),
-  coverageSummary: PatchCoverageSummarySchema.optional()
+  coverageSummary: PatchCoverageSummarySchema.optional(),
+  pipelineMetrics: PipelineMetricsSchema.optional()
 });
 export type ReviewOutput = z.infer<typeof ReviewOutputSchema>;
 

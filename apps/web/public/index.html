@@ -26,7 +26,7 @@
         <span data-i18n="btnCmdPalette">Search / Commands</span>
         <span class="kbd-hint">Ctrl+K</span>
       </button>
-      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v3.1.2</button>
+      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v3.1.3</button>
       <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -226,6 +226,13 @@
         </div>
         <div class="card form-stack" style="margin-top:10px">
           <div class="card-header">
+            <h4 style="margin:0;font-size:12px">PageRank Architectural Hubs &amp; Repomix Token Priority</h4>
+            <button type="button" id="refreshPageRankBtn" class="btn btn-sm btn-ghost" onclick="loadMainAuditPageRank(this)">Refresh PageRank</button>
+          </div>
+          <div id="mainAuditPageRankBox" class="list muted">Select a repository or run Main Audit to rank high-centrality architectural modules.</div>
+        </div>
+        <div class="card form-stack" style="margin-top:10px">
+          <div class="card-header">
             <h4 style="margin:0;font-size:12px" data-i18n="lblLinkedGroups">Linked Multi-Repo Workspace Groups</h4>
             <button type="button" class="btn btn-sm btn-secondary" onclick="createRepoGroupPrompt(this)" data-i18n="btnCreateGroup">+ Link Repos</button>
           </div>
@@ -249,18 +256,59 @@
         <div class="toolbar">
           <button class="btn btn-primary" onclick="generateDocsAction(this)" data-i18n="btnGenDocsFull">Generate Project Docs</button>
           <button class="btn btn-secondary" onclick="exportContextPack('xml', this)" data-i18n="btnContextXml">Export XML Context</button>
-          <div class="row-gap">
-            <button class="btn btn-sm btn-ghost" onclick="selectDocSection('architectureMd')">ARCHITECTURE</button>
-            <button class="btn btn-sm btn-ghost" onclick="selectDocSection('sequenceDiagramMd')">SEQUENCE FLOW</button>
-            <button class="btn btn-sm btn-ghost" onclick="selectDocSection('apiCatalogMd')">API CATALOG</button>
-            <button class="btn btn-sm btn-ghost" onclick="selectDocSection('databaseErdMd')">DATABASE ERD</button>
-            <button class="btn btn-sm btn-ghost" onclick="selectDocSection('rbacMatrixMd')">RBAC MATRIX</button>
-          </div>
+          <button type="button" id="copyDocMdBtn" class="btn btn-secondary" onclick="copyActiveDocMarkdown()">Copy Markdown</button>
+          <button type="button" id="downloadDocMdBtn" class="btn btn-ghost" onclick="downloadActiveDocMarkdown()">Download .md</button>
+          <button type="button" id="exportDocsPdfBtn" class="btn btn-ghost" onclick="exportDocsPdf(this)">Export Architecture PDF</button>
+          <button type="button" id="aiExplainDocsBtn" class="btn btn-secondary" onclick="explainArchitectureWithAi(this)">AI Explain Architecture</button>
         </div>
+        <div class="toolbar" style="padding-top:0">
+          <div class="row-gap">
+            <button type="button" class="btn btn-sm btn-primary doc-sec-btn" data-docsec="architectureMd" onclick="selectDocSection('architectureMd')">ARCHITECTURE</button>
+            <button type="button" class="btn btn-sm btn-ghost doc-sec-btn" data-docsec="sequenceDiagramMd" onclick="selectDocSection('sequenceDiagramMd')">SEQUENCE FLOW</button>
+            <button type="button" class="btn btn-sm btn-ghost doc-sec-btn" data-docsec="apiCatalogMd" onclick="selectDocSection('apiCatalogMd')">API CATALOG</button>
+            <button type="button" class="btn btn-sm btn-ghost doc-sec-btn" data-docsec="databaseErdMd" onclick="selectDocSection('databaseErdMd')">DATABASE ERD</button>
+            <button type="button" class="btn btn-sm btn-ghost doc-sec-btn" data-docsec="rbacMatrixMd" onclick="selectDocSection('rbacMatrixMd')">RBAC MATRIX</button>
+          </div>
+          <input type="text" id="docsSearchInput" placeholder="Search in Docs..." oninput="filterDocsContent()" style="max-width:210px" />
+        </div>
+        <div id="docsAiExplainSlot" class="form-stack hidden"></div>
         <div id="docsOutput" class="form-stack"></div>
       </div>
 
       <div id="tab-rules" class="tab-content">
+        <div class="card form-stack">
+          <div class="card-header">
+            <h3>Architecture Layer Guard (<code>.codepulse.yml</code>) &amp; Circular Dependencies</h3>
+            <div class="row-gap">
+              <button type="button" id="runLayerCheckBtn" class="btn btn-sm btn-primary" onclick="checkArchitectureAndCycles(this)">Run Layer &amp; Circular Check</button>
+              <button type="button" class="btn btn-sm btn-secondary" onclick="saveCodePulseYamlConfig(this)">Save .codepulse.yml</button>
+            </div>
+          </div>
+          <textarea id="codepulseYmlEditor" rows="6" class="mono"></textarea>
+          <div id="layerCyclesResult" class="list muted">Click "Run Layer &amp; Circular Check" to inspect circular import cycles and layer violations.</div>
+        </div>
+
+        <div class="card form-stack">
+          <div class="card-header">
+            <h3><code>@ast-grep/napi</code> Structural Rules &amp; 0-Token Auto-Fix</h3>
+            <div class="row-gap">
+              <button type="button" id="runAstGrepBtn" class="btn btn-sm btn-secondary" onclick="runAstGrepUi(false, this)">Run ast-grep Rules</button>
+              <button type="button" id="applyAstGrepFixBtn" class="btn btn-sm btn-primary" onclick="runAstGrepUi(true, this)">Apply 0-Token AST Auto-Fixes</button>
+            </div>
+          </div>
+          <div id="astGrepResultsBox" class="list muted">Scan JS/TS/HTML/CSS files structurally with zero AI token spend.</div>
+        </div>
+
+        <div class="card form-stack">
+          <div class="card-header">
+            <h3>0-Token Git Staged Hook Guard (<code>pre-commit</code>)</h3>
+            <div class="row-gap">
+              <button type="button" id="installHookBtn" class="btn btn-sm btn-primary" onclick="installGitHookUi(this)">Install pre-commit Hook</button>
+              <button type="button" id="uninstallHookBtn" class="btn btn-sm btn-ghost" onclick="uninstallGitHookUi(this)">Uninstall</button>
+            </div>
+          </div>
+          <div id="gitHookStatusBox" class="muted mono">Checking .git/hooks status...</div>
+        </div>
         <div class="card">
           <h3 data-i18n="outputRoutingTitle">Automated Markdown (.md) & GitHub Routing</h3>
           <form id="outputRuleForm" class="form-stack">
@@ -488,7 +536,7 @@
               <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
             </label>
-            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.1.2</div>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.1.3</div>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow">Check Now</button>
@@ -522,6 +570,9 @@
             </label>
             <label><span data-i18n="lblBudgetWarn">Cost Warning Threshold (USD)</span>
               <input type="number" id="dialBudgetWarn" step="0.25" min="0" value="2.00" />
+            </label>
+            <label><span>Max AI Token Budget per Job (<code>0</code> = Dynamic Auto 250k+ for Comprehensive/Deep)</span>
+              <input type="number" id="settingsMaxTokensPerJob" step="50000" min="0" value="0" />
             </label>
             <label><span>Fallback Provider (Optional 429/5xx Auto-Failover)</span>
               <div class="row-gap">

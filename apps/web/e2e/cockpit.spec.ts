@@ -184,11 +184,40 @@ test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Spli
   await page.click('#runnerConsoleToggleBtn');
   await expect(page.locator('#runnerDrawer')).toBeHidden();
 
-  // 6. Security Trends Dashboard Tab (Apache ECharts SVGs)
+  // 6. Security Trends Dashboard Tab (Apache ECharts SVGs + Both SBOM buttons)
   await page.click('button[data-tab="trends"]');
   await expect(page.locator('#trendsContainer')).toContainText('Pulse Score & Vulnerability Velocity');
   await expect(page.locator('#trendsContainer')).toContainText('Mean Time to Remediate');
   await expect(page.locator('#echartsVelocityBox svg')).toBeVisible();
+  await expect(page.locator('#exportSpdxSbomBtn')).toBeVisible();
+
+  // 6a. Main Audit Tab (Pulse + PageRank Hubs)
+  await page.click('button[data-tab="mainAudit"]');
+  await page.click('#refreshPageRankBtn');
+  await expect(page.locator('#mainAuditPageRankBox')).toContainText('pay.ts');
+
+  // 6a-2. Project Docs Studio Tab (all 5 buttons + rendered Markdown + Mermaid SVG + Copy + AI Explain)
+  await page.click('button[data-tab="docs"]');
+  await expect(page.locator('#docsOutput .md-prose').first()).toBeVisible({ timeout: 15000 });
+  const docBtns = page.locator('.doc-sec-btn');
+  await expect(docBtns).toHaveCount(5);
+  await page.click('.doc-sec-btn[data-docsec="sequenceDiagramMd"]');
+  await expect(page.locator('.doc-sec-btn[data-docsec="sequenceDiagramMd"]')).toHaveClass(/btn-primary/);
+  await page.click('.doc-sec-btn[data-docsec="apiCatalogMd"]');
+  await page.click('.doc-sec-btn[data-docsec="databaseErdMd"]');
+  await page.click('.doc-sec-btn[data-docsec="rbacMatrixMd"]');
+  await page.click('.doc-sec-btn[data-docsec="architectureMd"]');
+  await expect(page.locator('#docsOutput .mermaid-box svg').first()).toBeVisible({ timeout: 15000 });
+  await page.click('#aiExplainDocsBtn');
+  await expect(page.locator('#docsAiExplainSlot')).toBeVisible();
+
+  // 6a-3. Rules & Output Routing Tab (Layer Guard, ast-grep, Git Hook status)
+  await page.click('button[data-tab="rules"]');
+  await page.click('#runLayerCheckBtn');
+  await expect(page.locator('#layerCyclesResult')).toContainText('Circular Cycles');
+  await page.click('#runAstGrepBtn');
+  await expect(page.locator('#astGrepResultsBox')).toContainText('AST Diagnostics');
+  await expect(page.locator('#gitHookStatusBox')).not.toBeEmpty();
 
   // 6b. + Git URL Modal (Public Repo / PR URL pre-flight parse + Contributor buttons visible)
   await page.click('button[data-tab="findings"]');

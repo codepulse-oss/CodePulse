@@ -176,6 +176,16 @@ export async function renderSelectedJob(): Promise<void> {
     out.patchCoveragePercent !== undefined
       ? `<span class="pill ${out.patchCoveragePercent >= 60 ? 'pill-ok' : 'pill-warn'}">Patch Cov: ${out.patchCoveragePercent}%</span>`
       : '';
+  const pm = out.pipelineMetrics;
+  const pipelineHtml = pm
+    ? `<div class="row-gap" style="margin-top:6px;font-size:11.5px">
+        <span class="pill pill-accent">Stages: ${pm.stagesCompleted}/4</span>
+        <span class="pill pill-muted mono">AI Files: ${pm.filesAuditedByAi}/${pm.totalEligibleFiles}</span>
+        <span class="pill pill-muted mono">Tokens: ${Number(pm.actualTokensUsed || 0).toLocaleString()}</span>
+        <span class="pill pill-ok">Agent-2 Verified: ${pm.agent2VerifiedCount} · Refuted: ${pm.agent2RefutedCount}</span>
+        ${pm.budgetStoppedEarly ? `<span class="pill pill-warn" title="${escapeHtml(pm.budgetWarning || '')}">Budget Cap Reached Early</span>` : ''}
+      </div>`
+    : '';
 
   banner.innerHTML = `
     <div class="finding-top">
@@ -194,7 +204,8 @@ export async function renderSelectedJob(): Promise<void> {
         <button class="btn btn-sm btn-primary" onclick="copyAgentPrompt('${job.id}', this)">Copy Prompt for AI Agent</button>
       </div>
     </div>
-    <div class="muted" style="margin-top:6px">${escapeHtml(out.summary)}</div>`;
+    <div class="muted" style="margin-top:6px">${escapeHtml(out.summary)}</div>
+    ${pipelineHtml}`;
 
   if (visible.length === 0) {
     activeVirtualizer = null;
@@ -309,6 +320,12 @@ export async function renderSelectedJob(): Promise<void> {
           const archTag = f.archeology
             ? `<span class="pill pill-muted mono" title="${escapeHtml(f.archeology.summary)}">${escapeHtml(f.archeology.commitSha)} · ${f.archeology.ageDays}d</span>`
             : '';
+          const agent2Tag =
+            f.debate?.resolution_note?.includes('✓ Verified by Agent-2') || f.debate?.status === 'agreed'
+              ? `<span class="pill pill-success" title="${escapeHtml(f.debate?.resolution_note || 'Confirmed by Agent-2 verifier')}">✓ Verified by Agent-2</span>`
+              : f.debate?.status === 'contested'
+                ? `<span class="pill pill-warn" title="${escapeHtml(f.debate?.resolution_note || 'Contested by Agent-2 verifier')}">Contested (Agent-2)</span>`
+                : '';
 
           const isChecked = state.selectedFindingIds.includes(f.id);
           return `
@@ -318,7 +335,7 @@ export async function renderSelectedJob(): Promise<void> {
           <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>
           <span class="finding-row-loc">${escapeHtml(f.file)}:${f.line_start}</span>
           <span class="finding-row-title">${escapeHtml(f.title)}</span>
-          <span class="row-gap">${archTag}${reachPill}<span class="pill pill-muted">${Math.round(f.confidence * 100)}% · Blast ${f.blast_radius.risk_score} · ${escapeHtml(f.status)}</span></span>
+          <span class="row-gap">${agent2Tag}${archTag}${reachPill}<span class="pill pill-muted">${Math.round(f.confidence * 100)}% · Blast ${f.blast_radius.risk_score} · ${escapeHtml(f.status)}</span></span>
         </summary>
         <div class="finding-detail">
           <div class="finding-meta">

@@ -34,7 +34,7 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   const bannerActions = document.getElementById('updateBannerActions');
   if (!pill || !banner || !bannerText || !bannerActions) return;
 
-  const ver = String(u.currentVersion || '3.1.2');
+  const ver = String(u.currentVersion || '3.1.3');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
   if (status === 'checking') {
@@ -204,6 +204,7 @@ async function loadPulseAndSlices(btnEl?: HTMLElement | null): Promise<void> {
               )
               .join('');
     }
+    await win.loadMainAuditPageRank();
   };
   if (btnEl) await withButtonLoading(btnEl, run);
   else await run();
@@ -375,7 +376,11 @@ win.exportMermaidDiagram = async (boxId: string, format: 'svg' | 'png' | 'mmd', 
   }
   const svgEl = box?.querySelector('svg');
   if (!svgEl) return showToast('err', 'SVG diagram unavailable to export.');
-  const svgText = new XMLSerializer().serializeToString(svgEl);
+  if (!svgEl.getAttribute('xmlns')) svgEl.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  let svgText = new XMLSerializer().serializeToString(svgEl);
+  if (!svgText.includes('xmlns=')) {
+    svgText = svgText.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
   if (format === 'svg') {
     const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
     const a = document.createElement('a');
@@ -385,14 +390,18 @@ win.exportMermaidDiagram = async (boxId: string, format: 'svg' | 'png' | 'mmd', 
     showToast('ok', 'Exported diagram as SVG.');
     return;
   }
-  // PNG conversion via canvas
+  // PNG conversion via canvas using viewBox / bounding dimensions
+  const vb = svgEl.getAttribute('viewBox')?.trim().split(/\s+/).map(Number) || [];
+  const rect = svgEl.getBoundingClientRect();
+  const baseW = vb.length === 4 && Number.isFinite(vb[2]) && vb[2]! > 0 ? vb[2]! : Math.max(800, rect.width || 800);
+  const baseH = vb.length === 4 && Number.isFinite(vb[3]) && vb[3]! > 0 ? vb[3]! : Math.max(480, rect.height || 480);
   const img = new Image();
   const svgBlob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
   const url = URL.createObjectURL(svgBlob);
   img.onload = () => {
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(800, img.width * 2);
-    canvas.height = Math.max(480, img.height * 2);
+    canvas.width = Math.max(900, Math.round((img.width || baseW) * 2));
+    canvas.height = Math.max(520, Math.round((img.height || baseH) * 2));
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#0f172a';
@@ -410,23 +419,163 @@ win.exportMermaidDiagram = async (boxId: string, format: 'svg' | 'png' | 'mmd', 
     }
     URL.revokeObjectURL(url);
   };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    showToast('err', 'Failed to rasterize SVG diagram to PNG.');
+  };
   img.src = url;
 };
 
-async function renderMarkdownWithMermaid(markdown: string): Promise<void> {
+function renderInlineMarkdown(rawLine: string, searchQuery: string): string {
+  let out = escapeHtml(rawLine)
+    .replace(/`([^`]+)`/g, '<code class="md-code-inline">$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
+  if (searchQuery) {
+    const escapedQ = searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`(${escapedQ})(?![^<]*>)`, 'gi'), '<mark class="md-search-hit">$1</mark>');
+  }
+  return out;
+}
+
+function renderMarkdownChunkToHtml(chunk: string, searchQuery = ''): string {
+  const lines = chunk.replace(/\r\n/g, '\n').split('\n');
+  const html: string[] = [];
+  let inList: 'ul' | 'ol' | null = null;
+  let inCode = false;
+  let codeLang = '';
+  let codeLines: string[] = [];
+
+  const closeList = () => {
+    if (inList) {
+      html.push(inList === 'ul' ? '</ul>' : '</ol>');
+      inList = null;
+    }
+  };
+
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx] ?? '';
+    const trimmed = line.trim();
+
+    if (trimmed.startsWith('```')) {
+      closeList();
+      if (!inCode) {
+        inCode = true;
+        codeLang = trimmed.slice(3).trim();
+        codeLines = [];
+      } else {
+        html.push(
+          `<div class="form-stack" style="margin:8px 0">${codeLang ? `<span class="pill pill-muted mono" style="align-self:flex-start">${escapeHtml(codeLang)}</span>` : ''}<pre class="code-block">${escapeHtml(codeLines.join('\n'))}</pre></div>`
+        );
+        inCode = false;
+        codeLang = '';
+        codeLines = [];
+      }
+      continue;
+    }
+    if (inCode) {
+      codeLines.push(line);
+      continue;
+    }
+
+    if (!trimmed) {
+      closeList();
+      continue;
+    }
+
+    // GFM tables
+    if (trimmed.startsWith('|') && idx + 1 < lines.length && /^\|?[\s:|-]+\|?$/.test((lines[idx + 1] || '').trim())) {
+      closeList();
+      const splitRow = (r: string) =>
+        r
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((c) => c.trim());
+      const headers = splitRow(line);
+      idx += 1; // skip separator
+      const rows: string[][] = [];
+      while (idx + 1 < lines.length && (lines[idx + 1] || '').trim().startsWith('|')) {
+        idx += 1;
+        rows.push(splitRow(lines[idx]!));
+      }
+      html.push(
+        `<div class="md-table-wrap"><table class="md-table"><thead><tr>${headers.map((h) => `<th>${renderInlineMarkdown(h, searchQuery)}</th>`).join('')}</tr></thead><tbody>${rows
+          .map((r) => `<tr>${headers.map((_, cIdx) => `<td>${renderInlineMarkdown(r[cIdx] || '', searchQuery)}</td>`).join('')}</tr>`)
+          .join('')}</tbody></table></div>`
+      );
+      continue;
+    }
+
+    const heading = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (heading) {
+      closeList();
+      const level = heading[1]!.length;
+      html.push(`<h${level}>${renderInlineMarkdown(heading[2]!, searchQuery)}</h${level}>`);
+      continue;
+    }
+
+    if (/^[-*_]{3,}$/.test(trimmed)) {
+      closeList();
+      html.push('<hr style="border:none;border-top:1px solid var(--border);margin:10px 0" />');
+      continue;
+    }
+
+    if (trimmed.startsWith('>')) {
+      closeList();
+      html.push(`<blockquote>${renderInlineMarkdown(trimmed.replace(/^>\s?/, ''), searchQuery)}</blockquote>`);
+      continue;
+    }
+
+    const ulMatch = trimmed.match(/^[-*+]\s+(.+)$/);
+    if (ulMatch) {
+      if (inList !== 'ul') {
+        closeList();
+        inList = 'ul';
+        html.push('<ul>');
+      }
+      html.push(`<li>${renderInlineMarkdown(ulMatch[1]!, searchQuery)}</li>`);
+      continue;
+    }
+
+    const olMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+    if (olMatch) {
+      if (inList !== 'ol') {
+        closeList();
+        inList = 'ol';
+        html.push('<ol>');
+      }
+      html.push(`<li>${renderInlineMarkdown(olMatch[1]!, searchQuery)}</li>`);
+      continue;
+    }
+
+    closeList();
+    html.push(`<p>${renderInlineMarkdown(trimmed, searchQuery)}</p>`);
+  }
+  closeList();
+  return `<div class="md-prose">${html.join('\n')}</div>`;
+}
+
+async function renderMarkdownWithMermaid(markdown: string, searchQuery = ''): Promise<void> {
   const outEl = document.getElementById('docsOutput');
   if (!outEl) return;
-  const parts = String(markdown || '').split(/```mermaid\s*\r?\n([\s\S]*?)```/g);
+  const src = String(markdown || '');
+  if (!src.trim()) {
+    outEl.innerHTML = '<div class="card muted">Select a repository or click "Generate Project Docs" to render living architecture documentation.</div>';
+    return;
+  }
+  const parts = src.split(/```mermaid\s*\r?\n([\s\S]*?)```/g);
   outEl.innerHTML = '';
   const mmd = (globalThis as unknown as { mermaid?: { initialize: (o: unknown) => void; render: (id: string, txt: string) => Promise<{ svg: string }> } }).mermaid;
   for (let i = 0; i < parts.length; i++) {
     const chunk = parts[i] ?? '';
     if (!chunk.trim()) continue;
     if (i % 2 === 0) {
-      const pre = document.createElement('pre');
-      pre.className = 'code-block';
-      pre.textContent = chunk.trim();
-      outEl.appendChild(pre);
+      const proseWrap = document.createElement('div');
+      proseWrap.innerHTML = renderMarkdownChunkToHtml(chunk.trim(), searchQuery);
+      outEl.appendChild(proseWrap);
     } else {
       const boxId = `mmd-box-${Date.now()}-${i}`;
       const wrap = document.createElement('div');
@@ -453,6 +602,12 @@ async function renderMarkdownWithMermaid(markdown: string): Promise<void> {
           });
           const { svg } = await mmd.render(`mmd-${Date.now()}-${i}`, chunk.trim());
           box.innerHTML = svg;
+          box.querySelectorAll<SVGElement>('g.node, g.actor, .nodeLabel').forEach((nodeEl) => {
+            nodeEl.addEventListener('click', () => {
+              const label = (nodeEl.textContent || '').trim().split(/\s+/)[0] || '';
+              if (label && label.length >= 2) win.codepulseOpenFromDiagram(label);
+            });
+          });
         } catch {
           box.innerHTML = `<pre class="code-block">${escapeHtml(chunk)}</pre>`;
         }
@@ -563,9 +718,10 @@ win.switchTab = (tabName: string) => {
     c.classList.toggle('active', c.id === `tab-${tabName}`);
   });
   if (tabName === 'graph') void loadGraph();
-  if (tabName === 'mainAudit') { void loadPulseAndSlices(); void win.loadRepoGroups(); }
+  if (tabName === 'mainAudit') { void loadPulseAndSlices(); void win.loadRepoGroups(); void win.loadMainAuditPageRank(); }
   if (tabName === 'trends') void loadSecurityTrends();
-  if (tabName === 'rules') void win.loadMemoryRules();
+  if (tabName === 'docs') void win.selectDocSection(state.activeDocSection || 'architectureMd');
+  if (tabName === 'rules') { void win.loadMemoryRules(); void win.loadRulesTabData(); }
   if (tabName === 'bridge') renderMcpConfigBox();
 };
 
@@ -615,7 +771,7 @@ win.checkForUpdatesFromSettings = async (btnEl: HTMLElement | null) => {
     renderUpdateState(st);
     const box = document.getElementById('settingsUpdateStatus');
     if (box) {
-      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.2'})`;
+      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.3'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -696,7 +852,7 @@ if (verPill) {
   verPill.onclick = async () => {
     const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
     renderUpdateState(st);
-    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.2'} is up to date.`);
+    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.3'} is up to date.`);
   };
 }
 win.downloadAppUpdate = async () => renderUpdateState(await api('/api/app/update-download', { method: 'POST', body: '{}' }));
@@ -996,7 +1152,7 @@ if (repoForm) {
 }
 
 win.removeRepo = async (repoId: string) => { await api(`/api/repos/${repoId}`, { method: 'DELETE' }); if (state.selectedRepoId === repoId) state.selectedRepoId = null; showToast('info', 'Repository removed.'); await refreshRepos(); };
-win.selectRepo = async (id: string) => { state.selectedRepoId = id; await Promise.all([refreshRepos(), win.loadOutputRule(), win.loadMemoryRules()]); };
+win.selectRepo = async (id: string) => { state.selectedRepoId = id; state.docsCache = null; await Promise.all([refreshRepos(), win.loadOutputRule(), win.loadMemoryRules()]); };
 win.clearCompletedJobs = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api('/api/jobs/history', { method: 'DELETE' }); state.fullJobCache = {}; showToast('info', `Cleared ${res.cleared || 0} completed job(s).`); await refreshJobs(); }); };
 win.clearSelectedFindingsView = () => { state.findingsViewCleared = true; state.selectedJobId = null; state.selectedFindingIds = []; void renderSelectedJob(); };
 
@@ -1415,15 +1571,280 @@ win.revalidateAction = async (findingIds: string[] | undefined, btnEl?: HTMLElem
   });
 };
 
-win.selectDocSection = (sec: string) => { state.activeDocSection = sec; if (state.docsCache?.[sec]) void renderMarkdownWithMermaid(state.docsCache[sec]!); };
+const DOC_SECTION_NAMES: Record<string, string> = {
+  architectureMd: 'ARCHITECTURE.md',
+  sequenceDiagramMd: 'SEQUENCE_FLOW.md',
+  apiCatalogMd: 'API_CATALOG.md',
+  databaseErdMd: 'DATABASE_ERD.md',
+  rbacMatrixMd: 'RBAC_MATRIX.md'
+};
+
+function syncDocSectionButtons(activeSec: string): void {
+  document.querySelectorAll<HTMLElement>('.doc-sec-btn').forEach((btn) => {
+    const isSel = btn.dataset.docsec === activeSec;
+    btn.classList.toggle('btn-primary', isSel);
+    btn.classList.toggle('btn-ghost', !isSel);
+  });
+}
+
+win.selectDocSection = async (sec: string) => {
+  state.activeDocSection = sec || 'architectureMd';
+  syncDocSectionButtons(state.activeDocSection);
+  const outEl = document.getElementById('docsOutput');
+  if (!state.selectedRepoId) {
+    if (outEl) outEl.innerHTML = '<div class="card muted">Select or connect a local repository first to inspect Project Docs.</div>';
+    return;
+  }
+  if (!state.docsCache) {
+    if (outEl) outEl.innerHTML = '<div class="card muted">Loading cached documentation from <code>.codepulse/docs</code>...</div>';
+    const cachedRes = await api(`/api/docs/${state.selectedRepoId}`).catch(() => ({ docs: null }));
+    if (cachedRes.docs) {
+      state.docsCache = cachedRes.docs;
+    } else {
+      if (outEl) outEl.innerHTML = '<div class="card muted">Generating Tree-sitter architecture docs on demand...</div>';
+      const generated = await api('/api/docs/generate', { method: 'POST', body: JSON.stringify({ repoId: state.selectedRepoId }) }).catch((err) => ({ error: String(err) }));
+      if (generated && !generated.error) state.docsCache = generated;
+    }
+  }
+  const md = state.docsCache?.[state.activeDocSection] || state.docsCache?.architectureMd || '';
+  const searchQuery = (document.getElementById('docsSearchInput') as HTMLInputElement | null)?.value.trim() || '';
+  await renderMarkdownWithMermaid(md, searchQuery);
+};
+
 win.generateDocsAction = async (btnEl?: HTMLElement | null) => {
   if (!state.selectedRepoId) return win.openOnboardingWizard(2);
   win.switchTab('docs');
   await withButtonLoading(btnEl, async () => {
     const docs = await api('/api/docs/generate', { method: 'POST', body: JSON.stringify({ repoId: state.selectedRepoId }) });
+    if (docs.error) return showToast('err', docs.error);
     state.docsCache = docs;
-    await renderMarkdownWithMermaid(docs[state.activeDocSection] || docs.architectureMd || '');
-    showToast('ok', `Generated ${docs.writtenFiles?.length || 4} project doc files.`);
+    syncDocSectionButtons(state.activeDocSection);
+    const searchQuery = (document.getElementById('docsSearchInput') as HTMLInputElement | null)?.value.trim() || '';
+    await renderMarkdownWithMermaid(docs[state.activeDocSection] || docs.architectureMd || '', searchQuery);
+    showToast('ok', `Generated ${docs.writtenFiles?.length || 5} project doc files.`);
+  });
+};
+
+win.filterDocsContent = () => {
+  const md = state.docsCache?.[state.activeDocSection] || state.docsCache?.architectureMd || '';
+  if (!md) return;
+  const searchQuery = (document.getElementById('docsSearchInput') as HTMLInputElement | null)?.value.trim() || '';
+  void renderMarkdownWithMermaid(md, searchQuery);
+};
+
+win.copyActiveDocMarkdown = async () => {
+  if (!state.docsCache && state.selectedRepoId) {
+    await win.selectDocSection(state.activeDocSection || 'architectureMd');
+  }
+  const md = state.docsCache?.[state.activeDocSection] || state.docsCache?.architectureMd || '';
+  if (!md) return showToast('warn', 'No generated documentation available to copy yet.');
+  await navigator.clipboard.writeText(md);
+  showToast('ok', `Copied ${DOC_SECTION_NAMES[state.activeDocSection] || 'Markdown'} to clipboard.`);
+};
+
+win.downloadActiveDocMarkdown = async () => {
+  if (!state.docsCache && state.selectedRepoId) {
+    await win.selectDocSection(state.activeDocSection || 'architectureMd');
+  }
+  const md = state.docsCache?.[state.activeDocSection] || state.docsCache?.architectureMd || '';
+  if (!md) return showToast('warn', 'No generated documentation available to download yet.');
+  const filename = DOC_SECTION_NAMES[state.activeDocSection] || 'ARCHITECTURE.md';
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  showToast('ok', `Downloaded ${filename}`);
+};
+
+win.exportDocsPdf = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('warn', 'Select a repository first.');
+  await withButtonLoading(btnEl, async () => {
+    const out = document.getElementById('docsOutput');
+    if (out && out.textContent?.trim()) {
+      window.print();
+      showToast('ok', 'Opened printable PDF view for current architecture documentation.');
+      return;
+    }
+    showToast('info', 'Generating documentation before print export...');
+    await win.selectDocSection(state.activeDocSection || 'architectureMd');
+    window.print();
+  });
+};
+
+win.explainArchitectureWithAi = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('warn', 'Select a repository first.');
+  await withButtonLoading(btnEl, async () => {
+    const res = await api('/api/docs/explain', {
+      method: 'POST',
+      body: JSON.stringify({ repoId: state.selectedRepoId, section: state.activeDocSection || 'architectureMd' })
+    });
+    if (res.error) return showToast('err', res.error);
+    const slot = document.getElementById('docsAiExplainSlot');
+    if (slot) {
+      slot.classList.remove('hidden');
+      slot.innerHTML = `<div class="card form-stack">
+        <div class="card-header">
+          <span class="pill ${res.fallbackUsed ? 'pill-muted' : 'pill-accent'}">${res.fallbackUsed ? 'Structural Fallback Walkthrough' : `AI Architectural Walkthrough · ${res.tokensUsed || 0} tokens`}</span>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="document.getElementById('docsAiExplainSlot').classList.add('hidden')">Dismiss</button>
+        </div>
+        ${renderMarkdownChunkToHtml(String(res.explanation || ''))}
+      </div>`;
+    }
+    showToast('ok', res.fallbackUsed ? 'Generated deterministic architectural walkthrough.' : 'AI architecture walkthrough ready.');
+  });
+};
+
+win.loadMainAuditPageRank = async (btnEl?: HTMLElement | null) => {
+  const box = document.getElementById('mainAuditPageRankBox');
+  if (!box) return;
+  if (!state.selectedRepoId) {
+    box.innerHTML = '<div class="muted">Select a repository to rank high-centrality architectural modules.</div>';
+    return;
+  }
+  const run = async () => {
+    const res = await api(`/api/graph/${state.selectedRepoId}/pagerank?maxTokens=45000`).catch((err) => ({ error: String(err) }));
+    if (res.error) {
+      box.innerHTML = `<div class="muted">${escapeHtml(res.error)}</div>`;
+      return;
+    }
+    const ranked = (res.ranked || []) as Array<{ file: string; score: number; inDegree: number; outDegree: number; exportedSymbols?: string[] }>;
+    if (ranked.length === 0) {
+      box.innerHTML = '<div class="muted">No indexed dependency hubs found yet. Run Scan Main Branch or refresh index.</div>';
+      return;
+    }
+    box.innerHTML = `
+      <div class="muted mono" style="margin-bottom:6px">Repomix Budgeted Selection: ${res.includedFiles || ranked.length} files (~${Number(res.estimatedTokens || 0).toLocaleString()} tokens)</div>
+      <div class="md-table-wrap"><table class="mini-table">
+        <thead><tr><th>Rank</th><th>Module File</th><th>PageRank</th><th>In/Out</th><th>Symbols</th></tr></thead>
+        <tbody>
+          ${ranked.slice(0, 15).map((r, i) => `
+            <tr class="clickable" onclick="codepulseOpenFromDiagram('${escapeHtml(r.file.split('/').pop() || r.file)}')">
+              <td class="mono">#${i + 1}</td>
+              <td class="mono">${escapeHtml(r.file)}</td>
+              <td class="mono">${Number(r.score || 0).toFixed(4)}</td>
+              <td class="mono">${r.inDegree || 0}/${r.outDegree || 0}</td>
+              <td class="muted">${escapeHtml((r.exportedSymbols || []).slice(0, 3).join(', '))}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table></div>`;
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+};
+
+win.refreshGitHookStatusUi = async () => {
+  const box = document.getElementById('gitHookStatusBox');
+  if (!box) return;
+  if (!state.selectedRepoId) {
+    box.textContent = 'Select a local repository to inspect .git/hooks.';
+    return;
+  }
+  const res = await api(`/api/repos/${state.selectedRepoId}/hooks`).catch(() => null);
+  if (!res || res.error) {
+    box.textContent = res?.error || 'Unable to inspect .git/hooks.';
+    return;
+  }
+  if (!res.hasGitDir) {
+    box.textContent = 'No .git directory detected for this repository.';
+    return;
+  }
+  box.textContent = `pre-commit: ${res.preCommitInstalled ? 'INSTALLED (0-token AST/secret guard)' : 'not installed'} | pre-push: ${res.prePushInstalled ? 'installed' : 'not installed'}`;
+};
+
+win.installGitHookUi = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('warn', 'Select a repository first.');
+  await withButtonLoading(btnEl, async () => {
+    const res = await api(`/api/repos/${state.selectedRepoId}/hooks`, { method: 'POST', body: JSON.stringify({ preCommit: true }) });
+    if (res.error) return showToast('err', res.error);
+    showToast('ok', `Installed Git hooks: ${(res.installed || []).join(', ') || 'pre-commit'}`);
+    await win.refreshGitHookStatusUi();
+  });
+};
+
+win.uninstallGitHookUi = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('warn', 'Select a repository first.');
+  await withButtonLoading(btnEl, async () => {
+    const res = await api(`/api/repos/${state.selectedRepoId}/hooks`, { method: 'DELETE' });
+    if (res.error) return showToast('err', res.error);
+    showToast('info', `Removed hooks: ${(res.removed || []).join(', ') || 'none'}`);
+    await win.refreshGitHookStatusUi();
+  });
+};
+
+win.loadRulesTabData = async () => {
+  if (!state.selectedRepoId) return;
+  const [ymlRes] = await Promise.all([
+    api(`/api/repos/${state.selectedRepoId}/codepulse-yml`).catch(() => ({ content: '' })),
+    win.refreshGitHookStatusUi()
+  ]);
+  const editor = document.getElementById('codepulseYmlEditor') as HTMLTextAreaElement | null;
+  if (editor && ymlRes && typeof ymlRes.content === 'string') {
+    editor.value = ymlRes.content;
+  }
+};
+
+win.saveCodePulseYamlConfig = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('warn', 'Select a repository first.');
+  const editor = document.getElementById('codepulseYmlEditor') as HTMLTextAreaElement | null;
+  await withButtonLoading(btnEl, async () => {
+    const res = await api(`/api/repos/${state.selectedRepoId}/codepulse-yml`, {
+      method: 'PUT',
+      body: JSON.stringify({ content: editor?.value || '' })
+    });
+    if (res.error) return showToast('err', res.error);
+    showToast('ok', 'Saved .codepulse.yml architectural boundary rules.');
+  });
+};
+
+win.checkArchitectureAndCycles = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('warn', 'Select a repository first.');
+  const box = document.getElementById('layerCyclesResult');
+  await withButtonLoading(btnEl, async () => {
+    const res = await api(`/api/graph/${state.selectedRepoId}/architecture`).catch((err) => ({ error: String(err) }));
+    if (!box) return;
+    if (res.error) {
+      box.innerHTML = `<div class="muted">${escapeHtml(res.error)}</div>`;
+      return;
+    }
+    const cycles = (res.cycles || []) as Array<{ cycle: string[] }>;
+    const violations = (res.violations || []) as Array<{ file: string; target: string; fromLayer: string; toLayer: string }>;
+    box.innerHTML = `
+      <div class="row-gap" style="margin-bottom:6px">
+        <span class="pill ${cycles.length > 0 ? 'pill-warn' : 'pill-success'}">Circular Cycles: ${cycles.length}</span>
+        <span class="pill ${violations.length > 0 ? 'pill-danger' : 'pill-success'}">Layer Boundary Violations: ${violations.length}</span>
+      </div>
+      ${cycles.length === 0 && violations.length === 0
+        ? '<div class="muted">Zero circular dependencies or layer violations detected!</div>'
+        : `${cycles.slice(0, 10).map((c) => `<div class="list-item mono">Cycle: ${escapeHtml((c.cycle || []).join(' → '))}</div>`).join('')}${violations.slice(0, 10).map((v) => `<div class="list-item mono">Violation (${escapeHtml(v.fromLayer)} → ${escapeHtml(v.toLayer)}): ${escapeHtml(v.file)} imports ${escapeHtml(v.target)}</div>`).join('')}`}`;
+    showToast('ok', `Architecture check: ${cycles.length} cycles, ${violations.length} layer violations.`);
+  });
+};
+
+win.runAstGrepUi = async (applyFixes: boolean, btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('warn', 'Select a repository first.');
+  const box = document.getElementById('astGrepResultsBox');
+  await withButtonLoading(btnEl, async () => {
+    const res = await api(`/api/repos/${state.selectedRepoId}/ast-rules/run`, {
+      method: 'POST',
+      body: JSON.stringify({ applyFixes })
+    }).catch((err) => ({ error: String(err) }));
+    if (!box) return;
+    if (res.error) {
+      box.innerHTML = `<div class="muted">${escapeHtml(res.error)}</div>`;
+      return;
+    }
+    const diags = (res.diagnostics || []) as Array<{ ruleId: string; severity: string; file: string; line: number; title: string; fix?: unknown }>;
+    box.innerHTML = `
+      <div class="row-gap" style="margin-bottom:6px">
+        <span class="pill pill-muted">Scanned Files: ${res.scannedFiles || 0}</span>
+        <span class="pill ${diags.length > 0 ? 'pill-warn' : 'pill-success'}">AST Diagnostics: ${diags.length}</span>
+        ${applyFixes ? `<span class="pill pill-success">Auto-Fixed Files: ${res.fixedFiles || 0}</span>` : ''}
+      </div>
+      ${diags.length === 0
+        ? '<div class="muted">0 structural @ast-grep/napi violations matched.</div>'
+        : diags.slice(0, 20).map((d) => `<div class="list-item"><div class="finding-top"><strong>${escapeHtml(d.title)}</strong><span class="pill pill-muted mono">${escapeHtml(d.ruleId)}</span></div><div class="muted mono">${escapeHtml(d.file)}:${d.line}</div></div>`).join('')}`;
+    showToast('ok', applyFixes ? `Applied 0-token AST auto-fixes to ${res.fixedFiles || 0} file(s).` : `ast-grep scanned ${res.scannedFiles || 0} files (${diags.length} matches).`);
   });
 };
 

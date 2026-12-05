@@ -38,6 +38,8 @@ export interface FindingItem {
   call_path?: string[];
   compliance_tags?: string[];
   archeology?: ArcheologyMeta;
+  verification_status?: 'verified' | 'refuted' | 'unverified';
+  verification_evidence?: string;
   debate?: {
     status?: string;
     reviewer_argument?: string;
@@ -61,6 +63,17 @@ export interface ReviewOutputPayload {
   seoScore?: number;
   geoScore?: number;
   patchCoveragePercent?: number;
+  pipelineMetrics?: {
+    stagesCompleted: number;
+    filesAuditedByAi: number;
+    totalEligibleFiles: number;
+    actualTokensUsed: number;
+    agent2VerifiedCount: number;
+    agent2RefutedCount: number;
+    agent2ContestedCount?: number;
+    budgetStoppedEarly?: boolean;
+    budgetWarning?: string;
+  };
 }
 
 export interface JobItem {

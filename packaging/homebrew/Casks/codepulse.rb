@@ -1,7 +1,7 @@
 cask "codepulse" do
   arch arm: "arm64", intel: "x64"
 
-  version "3.1.2"
+  version "3.1.3"
   sha256 arm: :no_check,
          intel: :no_check
 

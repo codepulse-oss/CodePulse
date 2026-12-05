@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import type { ByokAiClient } from '../ai/provider.js';
+import { TokenBudgetExceededError, type ByokAiClient } from '../ai/provider.js';
 import type { CodePulseDatabase } from '../db/database.js';
 import { GitAdapter, type DiffFile } from '../git/git-adapter.js';
 import { TreeSitterGraphIndexer } from '../graph/tree-sitter-indexer.js';
@@ -18,6 +18,15 @@ import { enrichFindingsArcheology } from '../audit/archeology.js';
 import { scanSeoAndGeo } from '../audit/seo-geo-scanner.js';
 import { analyzeDiffCoverage } from '../testing/coverage-analyzer.js';
 import { filterFindingsByMemory } from './memory.js';
+import {
+  alignBudgetForScanMode,
+  executeAgentReadOnlyTool,
+  extractJsonObjectSafe,
+  isEligibleAiSourceFile,
+  runGlobalCrossModuleSynthesisPass,
+  runIndependentVerifierStage,
+  type AgentToolCall
+} from './pipeline-stages.js';
 import {
   mapSeverityToTier,
   type AstEdgeRecord,
@@ -55,6 +64,7 @@ export interface ReviewRunRequest {
   enableExternalSast?: boolean;
   enableOsv?: boolean;
   minSeverity?: FindingSeverity;
+  explicitUserCap?: number;
   aiClient?: ByokAiClient;
   concurrency?: number;
   signal?: AbortSignal;
@@ -192,7 +202,7 @@ export class CodePulseReviewEngine {
       this.emit(req, 'audit', 'extended_detectors', 48, 'Running extended detectors (A11y, Perf/N+1, Reliability, Env, CI)...');
       const allTrackedOrChanged =
         req.mode === 'comprehensive' && isGit
-          ? Array.from(new Set([...changedPaths, ...(await git.listTrackedFiles()).slice(0, 200)]))
+          ? Array.from(new Set([...changedPaths, ...(await git.listTrackedFiles()).filter(isEligibleAiSourceFile).slice(0, 1500)]))
           : changedPaths;
       const extDiags = await runExtendedDetectors({
         repoPath: req.repoPath,
@@ -252,39 +262,75 @@ export class CodePulseReviewEngine {
       candidates.push(...coverageRes.findings);
     }
 
-    // 3. Smart File Bundling & Concurrent Multi-Lane AI Review (if AI key configured)
+    // 3. Smart File Bundling & Concurrent Multi-Stage AI Pipeline
     const bundles = buildReviewBundles(diffFiles, nodes, edges);
+    const eligibleDiffFiles = changedPaths.filter(isEligibleAiSourceFile);
+    alignBudgetForScanMode(req.aiClient, {
+      mode: req.mode,
+      filesCount: Math.max(1, eligibleDiffFiles.length),
+      explicitUserCap: req.explicitUserCap
+    });
+
     if (req.signal?.aborted) throw new DOMException('Review aborted', 'AbortError');
-    if (req.aiClient?.isConfigured() && (req.mode === 'ultrareview' || req.mode === 'comprehensive')) {
-      this.emit(
-        req,
-        'ai',
-        'ultrareview_agent',
-        60,
-        `Running agentic multi-turn Ultrareview across ${bundles.length} cohesive bundle(s)...`
-      );
-      const ultraFindings = await this.runBundlesConcurrently(req, bundles, filteredDiags, blastByFile, nodes, edges);
-      candidates.push(...ultraFindings);
-    } else if (req.aiClient?.isConfigured() && req.mode !== 'fast') {
-      this.emit(
-        req,
-        'ai',
-        'bundle_review',
-        62,
-        `Running ${req.mode} AI review across ${bundles.length} cohesive bundle(s)...`
-      );
-      const aiFindings = await this.runBundlesConcurrently(req, bundles, filteredDiags, blastByFile, nodes, edges);
-      candidates.push(...aiFindings);
-    } else if (req.aiClient?.isConfigured() && req.mode === 'fast') {
-      this.emit(req, 'ai', 'fast_review', 62, `Running fast AI pass across ${bundles.length} bundle(s)...`);
-      const aiFindings = await this.runBundlesConcurrently(req, bundles.slice(0, 4), filteredDiags, blastByFile, nodes, edges);
-      candidates.push(...aiFindings);
+    let stagesCompleted = 1;
+    let filesAuditedByAi = 0;
+    let budgetStoppedEarly = false;
+    let budgetWarning: string | undefined;
+    let agent2VerifiedCount = 0;
+    let agent2ContestedCount = 0;
+    let agent2RefutedCount = 0;
+
+    if (req.aiClient?.isConfigured()) {
+      stagesCompleted = 2;
+      const stageMsg =
+        req.mode === 'ultrareview' || req.mode === 'comprehensive'
+          ? `Stage 2 Agentic Ultrareview across ${bundles.length} cohesive bundle(s)...`
+          : `Stage 2 ${req.mode} AI review across ${bundles.length} cohesive bundle(s)...`;
+      this.emit(req, 'ai', 'bundle_review', 60, stageMsg);
+      const activeBundles = req.mode === 'fast' ? bundles.slice(0, 4) : bundles;
+      const runRes = await this.runBundlesConcurrently(req, activeBundles, filteredDiags, blastByFile, nodes, edges);
+      candidates.push(...runRes.findings);
+      filesAuditedByAi = runRes.filesAuditedCount;
+      budgetStoppedEarly = runRes.budgetStoppedEarly;
+      budgetWarning = runRes.budgetWarning;
+
+      // Stage 3: Global Cross-Module & Temporal Synthesis Pass (comprehensive / ultrareview / deep across multi-file scope)
+      if (
+        !budgetStoppedEarly &&
+        (req.mode === 'comprehensive' || req.mode === 'ultrareview' || req.mode === 'deep') &&
+        bundles.length > 0
+      ) {
+        stagesCompleted = 3;
+        this.emit(req, 'ai', 'cross_module_synthesis', 76, 'Stage 3 Global Cross-Module & Temporal Synthesis...');
+        const synth = await runGlobalCrossModuleSynthesisPass({
+          aiClient: req.aiClient,
+          repoId: req.repoId,
+          repoPath: req.repoPath,
+          repoName: path.basename(req.repoPath),
+          nodes,
+          edges,
+          sliceSummaries: bundles.map((b) => ({
+            name: b.name,
+            domain: b.domain,
+            fileCount: b.files.length,
+            files: b.files.map((f) => f.newPath),
+            riskScore: 60
+          })),
+          candidates,
+          blastLookup: (file) => blastByFile.get(file) ?? this.indexer.queryBlastRadius(req.repoId, [file])
+        });
+        candidates.push(...synth.findings);
+        if (synth.stoppedEarly && synth.budgetWarning) {
+          budgetStoppedEarly = true;
+          budgetWarning = synth.budgetWarning;
+        }
+      }
     } else {
       this.emit(req, 'ai', 'deterministic_only', 72, 'No AI key configured — using deterministic AST + SAST results.');
     }
 
-    // 4. Deterministic Position-Drift Validation, Memory Suppression, Reachability & Reflection Filter
-    this.emit(req, 'validator', 'position_validation', 86, 'Validating file coordinates, exploit reachability, and reflection filter...');
+    // 4. Deterministic Position-Drift Validation, Memory Suppression & Stage 4 Agent-2 Tool-Using Verification
+    this.emit(req, 'validator', 'position_validation', 84, 'Validating file coordinates, exploit reachability, and baseline filters...');
     const restrictToChangedFiles =
       req.mode !== 'comprehensive' &&
       req.mode !== 'ultrareview' &&
@@ -297,24 +343,55 @@ export class CodePulseReviewEngine {
     });
     const memFiltered = await filterFindingsByMemory(req.repoPath, validatedFindings);
     const baselineFiltered = await filterFindingsByBaseline(req.repoPath, memFiltered.findings);
+
+    let postVerifyFindings = baselineFiltered.findings;
+    if (
+      req.aiClient?.isConfigured() &&
+      !budgetStoppedEarly &&
+      postVerifyFindings.length > 0 &&
+      (req.mode === 'debate' || req.mode === 'adversarial' || req.mode === 'ultrareview' || req.mode === 'comprehensive')
+    ) {
+      stagesCompleted = Math.max(stagesCompleted, req.mode === 'comprehensive' || req.mode === 'ultrareview' ? 4 : 3);
+      this.emit(req, 'validator', 'agent2_verifier', 91, 'Stage 4 Independent Agent-2 verifying findings with AST & git tools...');
+      const verifyRes = await runIndependentVerifierStage({
+        aiClient: req.aiClient,
+        repoPath: req.repoPath,
+        nodes,
+        edges,
+        candidates: postVerifyFindings,
+        contextSummary: `Mode: ${req.mode}, Files: ${changedPaths.slice(0, 15).join(', ')}`
+      });
+      postVerifyFindings = verifyRes.verifiedFindings;
+      agent2VerifiedCount = verifyRes.verifiedCount;
+      agent2ContestedCount = verifyRes.contestedCount;
+      agent2RefutedCount = verifyRes.refutedCount;
+      if (verifyRes.stoppedEarly && verifyRes.budgetWarning) {
+        budgetStoppedEarly = true;
+        budgetWarning = verifyRes.budgetWarning;
+      }
+    }
+
     const activePacks = this.db.getSetting<CompliancePackId[]>('audit.compliancePacks', []) ?? [];
     if (activePacks.length > 0) {
       const compFindings = await runCompliancePackChecks(req.repoPath, changedPaths, activePacks);
-      baselineFiltered.findings.push(...compFindings);
+      postVerifyFindings.push(...compFindings);
     }
-    const reachabilityAnnotated = annotateFindingsReachability(baselineFiltered.findings, nodes, edges);
+    const reachabilityAnnotated = annotateFindingsReachability(postVerifyFindings, nodes, edges);
     const taggedFindings = applyCompliancePackTags(reachabilityAnnotated, activePacks);
     const findings = isGit ? await enrichFindingsArcheology(req.repoPath, taggedFindings) : taggedFindings;
 
+    const actualTokensUsed = req.aiClient?.budgeter.getUsedTokens() ?? 0;
     const totalSuppressed = memFiltered.suppressedCount + baselineFiltered.suppressedCount;
     const summary = [
       `Scanned ${changedPaths.length} file(s) across ${bundles.length} cohesive bundle(s) in \`${req.mode}\` mode.`,
+      req.aiClient?.isConfigured() ? `AI audited ${filesAuditedByAi}/${Math.max(filesAuditedByAi, eligibleDiffFiles.length)} eligible file(s) (${actualTokensUsed.toLocaleString()} tokens, Agent-2 verified: ${agent2VerifiedCount}, refuted: ${agent2RefutedCount}).` : '',
       coverageRes.summary.detected
         ? `Patch Coverage: ${coverageRes.summary.patchCoveragePercent}% (${coverageRes.summary.changedLinesCovered}/${coverageRes.summary.changedLinesTotal} lines).`
         : '',
       seoScore !== undefined ? `SEO ${seoScore}/100 · GEO ${geoScore}/100.` : '',
       `Tools: ${sastRes.toolsExecuted.join(', ')}.`,
-      `Findings: ${findings.length} verified (${stats.droppedDrift} coordinate-drift dropped, ${stats.deduplicated} deduplicated, ${totalSuppressed} muted by memory/baseline).`
+      `Findings: ${findings.length} verified (${stats.droppedDrift} coordinate-drift dropped, ${stats.deduplicated} deduplicated, ${totalSuppressed} muted by memory/baseline).`,
+      budgetWarning ? `Budget Notice: ${budgetWarning}` : ''
     ]
       .filter(Boolean)
       .join(' ');
@@ -323,7 +400,18 @@ export class CodePulseReviewEngine {
     return buildValidatedReviewOutput(summary, findings, [], {
       ...(seoScore !== undefined ? { seoScore } : {}),
       ...(geoScore !== undefined ? { geoScore } : {}),
-      ...(coverageRes.summary.detected ? { coverageSummary: coverageRes.summary } : {})
+      ...(coverageRes.summary.detected ? { coverageSummary: coverageRes.summary } : {}),
+      pipelineMetrics: {
+        stagesCompleted,
+        filesAuditedByAi,
+        totalEligibleFiles: Math.max(filesAuditedByAi, eligibleDiffFiles.length),
+        actualTokensUsed,
+        agent2VerifiedCount,
+        agent2RefutedCount,
+        agent2ContestedCount,
+        ...(budgetStoppedEarly ? { budgetStoppedEarly: true } : {}),
+        ...(budgetWarning ? { budgetWarning } : {})
+      }
     });
   }
 
@@ -339,12 +427,14 @@ export class CodePulseReviewEngine {
       return git.getBranchDiff(req.baseRef, req.headRef ?? 'HEAD');
     }
 
-    // directory / main_full fallback: treat files in target directory as synthetic DiffFiles
+    // directory / main_full fallback: collect ALL eligible files in comprehensive mode without silent truncation
     const root = req.directoryPath ? path.resolve(req.repoPath, req.directoryPath) : req.repoPath;
     const files: DiffFile[] = [];
     const tracked = isGit && !req.directoryPath ? await git.listTrackedFiles() : await this.walkFiles(root, req.repoPath);
+    const eligiblePaths = tracked.filter((rel) => req.mode !== 'comprehensive' || isEligibleAiSourceFile(rel));
+    const pathsToLoad = req.mode === 'comprehensive' ? eligiblePaths : eligiblePaths.slice(0, 400);
 
-    for (const rel of tracked.slice(0, 200)) {
+    for (const rel of pathsToLoad) {
       try {
         const abs = path.join(req.repoPath, rel);
         const stat = await fs.stat(abs);
@@ -430,13 +520,21 @@ export class CodePulseReviewEngine {
     blastByFile: Map<string, BlastRadiusQueryResult>,
     nodes: AstNodeRecord[],
     edges: AstEdgeRecord[]
-  ): Promise<ReviewFinding[]> {
+  ): Promise<{
+    findings: ReviewFinding[];
+    filesAuditedCount: number;
+    budgetStoppedEarly: boolean;
+    budgetWarning?: string;
+  }> {
     const concurrency = Math.max(1, Math.min(req.concurrency ?? 3, 5));
     const results: ReviewFinding[] = [];
+    const auditedFiles = new Set<string>();
+    let budgetStoppedEarly = false;
+    let budgetWarning: string | undefined;
     let cursor = 0;
 
     const worker = async () => {
-      while (cursor < bundles.length) {
+      while (cursor < bundles.length && !budgetStoppedEarly) {
         if (req.signal?.aborted) {
           throw new DOMException('AI bundle review aborted', 'AbortError');
         }
@@ -444,52 +542,22 @@ export class CodePulseReviewEngine {
         try {
           const bundleFindings = await this.reviewSingleBundle(req, bundle, sastDiags, blastByFile, nodes, edges);
           results.push(...bundleFindings);
+          for (const bf of bundle.files) auditedFiles.add(toPosixPath(bf.newPath));
         } catch (err) {
           if (req.signal?.aborted) throw err;
+          if (err instanceof TokenBudgetExceededError) {
+            budgetStoppedEarly = true;
+            budgetWarning = err.message;
+            this.emit(req, 'ai', 'budget_limit', 74, `Budget limit reached at bundle ${bundle.name}: ${err.message}`);
+            break;
+          }
           this.emit(req, 'ai', 'bundle_warning', 70, `Bundle ${bundle.name} AI pass skipped: ${(err as Error).message}`);
         }
       }
     };
 
     await Promise.all(Array.from({ length: Math.min(concurrency, bundles.length) }, () => worker()));
-    return results;
-  }
-
-  private async executeAgentToolCall(
-    repoPath: string,
-    nodes: AstNodeRecord[],
-    edges: AstEdgeRecord[],
-    toolCall: { tool: string; file?: string; line_start?: number; line_end?: number; symbol?: string; query?: string }
-  ): Promise<string> {
-    const safeRoot = resolveSafeDirectory(repoPath);
-    try {
-      if (toolCall.tool === 'read_file_lines' && toolCall.file) {
-        const abs = safeResolveInside(safeRoot, toolCall.file);
-        const raw = await fs.readFile(abs, 'utf8');
-        const lines = raw.split(/\r?\n/);
-        const start = Math.max(1, Number(toolCall.line_start ?? 1));
-        const end = Math.min(lines.length, Math.max(start, Number(toolCall.line_end ?? start + 60)));
-        return lines
-          .slice(start - 1, end)
-          .map((l, idx) => `${start + idx}: ${maskSecrets(l)}`)
-          .join('\n');
-      }
-      if (toolCall.tool === 'get_symbol_definition' && toolCall.symbol) {
-        const matches = nodes.filter((n) => n.name === toolCall.symbol || n.qualifiedName.includes(toolCall.symbol!)).slice(0, 6);
-        return JSON.stringify(matches.map((m) => ({ file: m.file, kind: m.kind, name: m.name, lineStart: m.lineStart, lineEnd: m.lineEnd, signature: m.signature })));
-      }
-      if (toolCall.tool === 'find_callers' && toolCall.symbol) {
-        const callers = edges.filter((e) => e.targetName === toolCall.symbol).slice(0, 12);
-        return JSON.stringify(callers.map((c) => ({ file: c.file, line: c.line, kind: c.kind })));
-      }
-      if (toolCall.tool === 'inspect_db_schema') {
-        const tables = nodes.filter((n) => n.kind === 'sql_table');
-        return JSON.stringify(tables.slice(0, 20).map((t) => ({ table: t.name, file: t.file, lineStart: t.lineStart })));
-      }
-    } catch (err) {
-      return `Tool error: ${(err as Error).message}`;
-    }
-    return 'Unsupported or incomplete tool call.';
+    return { findings: results, filesAuditedCount: auditedFiles.size, budgetStoppedEarly, budgetWarning };
   }
 
   private async reviewSingleBundle(
@@ -529,7 +597,7 @@ export class CodePulseReviewEngine {
             ? 'SECURITY AUDIT MODE: Prioritize injection, auth bypass, SSRF, XSS, privilege escalation, secrets, and unsafe deserialization.'
             : 'Focus on real bugs, security, race conditions, null-safety, financial precision, and architectural regressions. Avoid style nitpicks.';
 
-    // Persona A: Deep Reviewer / Bug Hunter
+    // Persona A: Stage 2 Discovery Agent (with AST/history tool support in ultrareview & comprehensive)
     const personaAPrompt = `You are Persona A (Principal Code Reviewer & Bug Hunter).
 ${adversarialInstruction}
 Verify every claim strictly against the provided diff and AST blast radius. Never invent files or line numbers.
@@ -544,13 +612,17 @@ Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low"
 
     let rawFindings: AiRawFinding[] = [];
     if (req.mode === 'ultrareview' || req.mode === 'comprehensive') {
-      // Multi-turn agentic read-only investigation loop (up to 5 turns)
+      const hasElevatedRisk = blastSummary.some((b) => b.risk_score >= 30 || b.callers.length > 0);
       const transcript: string[] = [];
       for (let turn = 0; turn < 5; turn++) {
+        const nudge =
+          hasElevatedRisk && turn === 0
+            ? 'For medium/high-risk symbols or callers above, first invoke read-only AST/history tools to inspect actual definitions, callers, SQL schemas, or recent commits before finalizing.'
+            : '';
         const agentPrompt = `${personaAPrompt}
 AGENTIC ULTRAREVIEW TURN ${turn + 1}/5:
-You may inspect cross-file callers/callees via read-only tools BEFORE finishing:
-- To run tools first, reply with: { "tool_calls": [ { "tool": "read_file_lines"|"get_symbol_definition"|"find_callers"|"inspect_db_schema", "file": "...", "line_start": 1, "line_end": 60, "symbol": "..." } ], "findings": [] }
+${nudge}
+- To run tools first, reply with: { "tool_calls": [ { "tool": "read_file_lines"|"get_symbol_definition"|"find_callers"|"inspect_db_schema"|"get_git_history", "file": "...", "line_start": 1, "line_end": 65, "symbol": "..." } ], "findings": [] }
 - When ready to finalize, reply with { "findings": [...] }.`;
         const turnRes = await ai.complete({
           systemPrompt: agentPrompt,
@@ -558,13 +630,13 @@ You may inspect cross-file callers/callees via read-only tools BEFORE finishing:
           temperature: 0.15,
           jsonMode: true
         });
-        const turnObj = extractJsonObject<{
-          tool_calls?: Array<{ tool: string; file?: string; line_start?: number; line_end?: number; symbol?: string; query?: string }>;
+        const turnObj = extractJsonObjectSafe<{
+          tool_calls?: AgentToolCall[];
           findings?: AiRawFinding[];
         }>(turnRes.text);
         if (turnObj?.tool_calls && turnObj.tool_calls.length > 0 && turn < 4) {
           for (const tc of turnObj.tool_calls.slice(0, 3)) {
-            const out = await this.executeAgentToolCall(req.repoPath, nodes, edges, tc);
+            const out = await executeAgentReadOnlyTool(req.repoPath, nodes, edges, tc);
             transcript.push(`TOOL(${tc.tool} ${tc.file || tc.symbol || ''}):\n${out.slice(0, 3500)}`);
           }
           continue;
@@ -581,50 +653,17 @@ You may inspect cross-file callers/callees via read-only tools BEFORE finishing:
         useFastModel: req.mode === 'fast'
       });
 
-      const parsedA = extractJsonObject<{ findings?: AiRawFinding[] }>(passA.text);
+      const parsedA = extractJsonObjectSafe<{ findings?: AiRawFinding[] }>(passA.text);
       rawFindings = Array.isArray(parsedA?.findings) ? parsedA.findings : [];
     }
 
-    // Single-Key Two-Persona Debate (`debate`, `adversarial`, `ultrareview`, or `comprehensive` mode)
-    if ((req.mode === 'debate' || req.mode === 'adversarial' || req.mode === 'ultrareview' || req.mode === 'comprehensive') && rawFindings.length > 0) {
-      const personaBPrompt = `You are Persona B (Skeptic / Verifier).
-Critically test every candidate finding against the diff and AST blast radius.
-Refute false positives, confirm real bugs, and surface any missed high-severity risk.
-Return ONLY valid JSON: { "agreed": [...], "contested": [...], "refuted_count": 0 }
-Each item must keep the finding fields plus "reviewer_argument", "skeptic_argument", and "resolution_note".`;
-
-      const passB = await ai.complete({
-        systemPrompt: personaBPrompt,
-        userPrompt: `CANDIDATE FINDINGS:\n${JSON.stringify(rawFindings, null, 2)}\n\nCONTEXT:\n${userContext}`,
-        temperature: 0.1,
-        jsonMode: true
-      });
-
-      const debateParsed = extractJsonObject<DebateReviewOutput>(passB.text);
-      if (debateParsed) {
-        const out: ReviewFinding[] = [];
-        for (const item of debateParsed.agreed ?? []) {
-          out.push(this.toAiFinding(item, req.mode, blastByFile.get(toPosixPath(item.file)), {
-            status: 'agreed',
-            reviewer_argument: item.reviewer_argument,
-            skeptic_argument: item.skeptic_argument,
-            resolution_note: item.resolution_note
-          }));
-        }
-        for (const item of debateParsed.contested ?? []) {
-          out.push(this.toAiFinding(item, req.mode, blastByFile.get(toPosixPath(item.file)), {
-            status: 'contested',
-            reviewer_argument: item.reviewer_argument,
-            skeptic_argument: item.skeptic_argument,
-            resolution_note: item.resolution_note
-          }));
-        }
-        return out;
-      }
-    }
-
     return rawFindings.map((item) =>
-      this.toAiFinding(item, req.mode, blastByFile.get(toPosixPath(item.file)), { status: 'single_pass' })
+      this.toAiFinding(
+        item,
+        req.mode,
+        blastByFile.get(toPosixPath(item.file)),
+        req.mode === 'fast' ? { status: 'single_pass' } : undefined
+      )
     );
   }
 

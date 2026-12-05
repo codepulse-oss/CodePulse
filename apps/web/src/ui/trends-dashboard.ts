@@ -122,7 +122,10 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
       <div class="card">
         <div class="card-header">
           <strong>Pulse Score & Vulnerability Velocity (${tr.days}-Day Time Series · Apache ECharts)</strong>
-          <button type="button" class="btn btn-xs btn-secondary" onclick="exportSbomFromTrendsUi(this)">Export CycloneDX SBOM</button>
+          <div class="row-gap">
+            <button type="button" id="exportCdxSbomBtn" class="btn btn-xs btn-secondary" onclick="exportSbomFromTrendsUi(this, 'cyclonedx')">Export CycloneDX SBOM</button>
+            <button type="button" id="exportSpdxSbomBtn" class="btn btn-xs btn-secondary" onclick="exportSbomFromTrendsUi(this, 'spdx')">Export SPDX SBOM</button>
+          </div>
         </div>
         <div id="echartsVelocityBox" style="width:100%;height:210px"></div>
       </div>
@@ -251,19 +254,22 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
   else await run();
 }
 
-export async function exportSbomFromTrendsUi(btnEl?: HTMLElement | null): Promise<void> {
+export async function exportSbomFromTrendsUi(
+  btnEl?: HTMLElement | null,
+  format: 'cyclonedx' | 'spdx' = 'cyclonedx'
+): Promise<void> {
   if (!state.selectedRepoId) return;
   await withButtonLoading(btnEl, async () => {
     const res = await api<{ componentCount?: number; serializedJson?: string; error?: string }>(
-      `/api/sbom/${encodeURIComponent(state.selectedRepoId!)}?format=cyclonedx`
+      `/api/sbom/${encodeURIComponent(state.selectedRepoId!)}?format=${format}`
     );
     if (res.error || !res.serializedJson) return showToast('err', res.error || 'SBOM generation failed');
     const blob = new Blob([res.serializedJson], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `sbom-${state.selectedRepoId}.cdx.json`;
+    a.download = format === 'spdx' ? `sbom-${state.selectedRepoId}.spdx.json` : `sbom-${state.selectedRepoId}.cdx.json`;
     a.click();
-    showToast('ok', `Exported CycloneDX v1.5 SBOM (${res.componentCount || 0} components).`);
+    showToast('ok', `Exported ${format === 'spdx' ? 'SPDX-2.3' : 'CycloneDX v1.5'} SBOM (${res.componentCount || 0} components).`);
   });
 }
 

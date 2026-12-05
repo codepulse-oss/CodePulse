@@ -86,7 +86,8 @@ test('Main-branch deep scan partitions semantic slices, detects SQL/TS drift + u
       repoName: 'core-api',
       outputDir: docsDir
     });
-    assert.equal(docs.writtenFiles.length, 4);
+    assert.equal(docs.writtenFiles.length, 5);
+    assert.ok(docs.sequenceDiagramMd.includes('sequenceDiagram'));
     assert.ok(docs.architectureMd.includes('mermaid'));
     assert.ok(docs.apiCatalogMd.includes('POST /api/orders/refund'));
     assert.ok(docs.databaseErdMd.includes('orders'));

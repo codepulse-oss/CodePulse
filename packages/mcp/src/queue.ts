@@ -54,7 +54,7 @@ export class JobQueueManager {
   constructor(
     public readonly db: CodePulseDatabase,
     public concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4),
-    public readonly appVersion: string = '3.1.2'
+    public readonly appVersion: string = '3.1.3'
   ) {
     this.engine = new CodePulseReviewEngine(db);
     this.telemetry = new TelemetryManager(db);
@@ -248,6 +248,7 @@ export class JobQueueManager {
       if (started) this.emitEvent({ type: 'job_updated', jobId, job: started });
 
       const aiClient = this.createAiClientFromSettings();
+      const explicitUserCap = this.db.getSetting<number>('ai.maxTokensPerJob');
       const enableOsv = this.db.getSetting<boolean>('scan.enableOsv', true) !== false;
       const enableRadar = this.db.getSetting<boolean>('scan.enableRadar', true) !== false;
       const includeSeoGeo = this.db.getSetting<boolean>('scan.includeSeoGeo', true) !== false;
@@ -263,6 +264,7 @@ export class JobQueueManager {
           enableOsv,
           enableRadar,
           includeSeoGeo,
+          ...(typeof explicitUserCap === 'number' && explicitUserCap > 0 ? { explicitUserCap } : {}),
           aiClient,
           signal: controller.signal,
           onProgress: (progress, message) => {
@@ -283,6 +285,7 @@ export class JobQueueManager {
           directoryPath: input.directoryPath,
           enableExternalSast: input.enableExternalSast,
           enableOsv,
+          ...(typeof explicitUserCap === 'number' && explicitUserCap > 0 ? { explicitUserCap } : {}),
           aiClient,
           signal: controller.signal,
           onEvent: (progressEvent) => {

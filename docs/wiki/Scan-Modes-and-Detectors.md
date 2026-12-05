@@ -4,16 +4,16 @@
 
 | Mode | Purpose | AI Tokens | Pipelines Executed |
 | --- | --- | --- | --- |
-| **`comprehensive`** *(Flagship)* | Complete **Full Spectrum Audit** across code, security, ops & visibility | Adaptive | Tree-sitter AST + Exploit Reachability + Diff Coverage + Built-in SAST + Extended 7-Family Suite + OSV CVEs + Cross-Layer Radar + Compliance Packs + SEO & GEO (`seoScore` / `geoScore`) + Agentic Ultrareview + Debate |
-| **`ultrareview`** *(Agentic)* | Deep autonomous multi-turn verification | Med–High | Up to 5 read-only tool-use turns (`read_file_lines`, `get_symbol_definition`, `find_callers`, `inspect_db_schema`) + Debate Skeptic Verification |
+| **`comprehensive`** *(Flagship)* | Complete **Full Spectrum Audit** across code, security, ops & visibility | Adaptive (`250k+`) | 4-Stage Pipeline: Stage 1 (36-Grammar AST + `.scm` + SAST + Extended 7-Family + OSV + IaC + Compliance + SEO/GEO) -> Stage 2 (Dynamic Token Sub-Batches) -> Stage 3 (Global Cross-Module + `git log --stat` Synthesis) -> Stage 4 (Tool-Using Agent-2 Verifier) |
+| **`ultrareview`** *(Agentic)* | Deep autonomous multi-turn verification | Med–High | Up to 5 read-only tool-use turns (`read_file_lines`, `get_symbol_definition`, `find_callers`, `inspect_db_schema`, `get_git_history`) + Agent-2 Verification |
 | **`debate`** *(Default PR)* | Balanced precision with false-positive defense | Medium | AST Blast Radius & Reachability + Smart Cohesive Bundles + SAST + Extended Suite + Two-Persona Debate (`Finder` vs. `Skeptic` + Judge) + Position-Drift Validator |
 | **`adversarial`** | Exploits, race conditions & financial edge cases | Med–High | Red-team hostile payload, TOCTOU concurrency, and fail-open passes across caller slices |
 | **`security`** | Deep OWASP, auth, secrets & CVE hunting | Low–Med | SAST + External Semgrep/Gitleaks/tsc + Cross-Layer Contract Radar + OSV CVEs + AI Verification |
 | **`seo-geo`** | Web search & AI visibility audit | 0–Low | Technical SEO (`CP-SEO-*`) + GEO AI Search Visibility (`CP-GEO-*`) + `seoScore` & `geoScore` |
 | **`deep`** | Thorough architectural & cross-module pass | High | Multi-pass AST bundle analysis + Cross-Layer Drift Radar + OSV + Position Validation |
-| **`main_full`** | Whole-repository default branch audit | Scalable | SHA-cached Semantic Feature Slices + Extended Detectors + Cross-Layer Radar + OSV + SEO/GEO + Project Pulse Score |
+| **`main_full`** | Whole-repository default branch audit | Scalable | SHA-cached `(AI-audited)` Semantic Feature Slices + Dynamic Sub-Batches + Stage 3 Synthesis + Stage 4 Agent-2 + Pulse Score Trends |
 | **`fast`** | Instant PR & pre-commit safety gate | **0** | Incremental Tree-sitter AST Blast Radius + Built-in Multi-Language SAST + Team Memory Filter |
-| **`docs`** | Architectural documentation generator | Low | AST-grounded `ARCHITECTURE.md`, `API_CATALOG.md`, `DATABASE_ERD.md`, `RBAC_MATRIX.md` + offline Mermaid diagrams |
+| **`docs`** | Architectural documentation studio | Low | AST-grounded `ARCHITECTURE.md`, `SEQUENCE_FLOW.md`, `API_CATALOG.md`, `DATABASE_ERD.md`, `RBAC_MATRIX.md` + interactive Mermaid diagrams |
 
 ---
 

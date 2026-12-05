@@ -6,6 +6,7 @@ import {
   type AstNodeRecord,
   type FindingSeverity,
   type PatchCoverageSummary,
+  type PipelineMetrics,
   type ReviewFinding,
   type ReviewOutput
 } from '../types/review.js';
@@ -167,7 +168,12 @@ export function buildValidatedReviewOutput(
   summary: string,
   findings: ReviewFinding[],
   nextSteps: string[] = [],
-  extras?: { seoScore?: number; geoScore?: number; coverageSummary?: PatchCoverageSummary }
+  extras?: {
+    seoScore?: number;
+    geoScore?: number;
+    coverageSummary?: PatchCoverageSummary;
+    pipelineMetrics?: PipelineMetrics;
+  }
 ): ReviewOutput {
   const active = findings.filter((f) => f.status !== 'verified_fixed' && f.status !== 'dismissed');
   const blockersCount = active.filter((f) => f.severity === 'critical').length;
@@ -198,7 +204,8 @@ export function buildValidatedReviewOutput(
           patchCoveragePercent: extras.coverageSummary.patchCoveragePercent,
           coverageSummary: extras.coverageSummary
         }
-      : {})
+      : {}),
+    ...(extras?.pipelineMetrics ? { pipelineMetrics: extras.pipelineMetrics } : {})
   };
 
   return ReviewOutputSchema.parse(output);

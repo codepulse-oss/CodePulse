@@ -4,6 +4,7 @@ import {
   PrivacyFirewall,
   detectAiSlopAndHallucinations,
   filterFindingsByBaseline,
+  installGitHooks,
   mapSeverityToTier,
   resolveSafeDirectory,
   runAstQueryRules,
@@ -11,70 +12,12 @@ import {
   runCommand,
   safeResolveInside,
   toPosixPath,
+  uninstallGitHooks,
   type NormalizedDiagnostic,
   type ReviewFinding
 } from '@codepulse-oss/core';
 
-const HOOK_MARKER = '# codepulse-managed-hook';
-
-export async function installGitHooks(
-  repoPath: string,
-  target: 'pre-commit' | 'pre-push' | 'both' = 'pre-commit'
-): Promise<string[]> {
-  const safeRoot = resolveSafeDirectory(repoPath);
-  const hooksDir = safeResolveInside(safeRoot, path.join('.git', 'hooks'));
-  try {
-    const stat = await fs.stat(safeResolveInside(safeRoot, '.git'));
-    if (!stat.isDirectory()) return [];
-  } catch {
-    return [];
-  }
-
-  await fs.mkdir(hooksDir, { recursive: true });
-  const names = target === 'both' ? ['pre-commit', 'pre-push'] : [target];
-  const installed: string[] = [];
-
-  for (const name of names) {
-    const hookPath = path.join(hooksDir, name);
-    const cmdLine = name === 'pre-commit' ? 'npx --no-install codepulse hook run --staged' : 'npx --no-install codepulse stop-gate';
-    const script = [
-      '#!/bin/sh',
-      HOOK_MARKER,
-      `# Fast 0-token local security & secret guard installed by CodePulse`,
-      `if command -v codepulse >/dev/null 2>&1; then`,
-      `  codepulse hook run --staged || exit $?`,
-      `else`,
-      `  ${cmdLine} || exit $?`,
-      `fi`,
-      ''
-    ].join('\n');
-
-    let existing = '';
-    try {
-      existing = await fs.readFile(hookPath, 'utf8');
-    } catch {
-      // new hook
-    }
-
-    if (existing.includes(HOOK_MARKER)) {
-      await fs.writeFile(hookPath, script, 'utf8');
-    } else if (existing.trim().length > 0) {
-      const merged = `${existing.trimEnd()}\n\n${HOOK_MARKER}\ncodepulse hook run --staged || exit $?\n`;
-      await fs.writeFile(hookPath, merged, 'utf8');
-    } else {
-      await fs.writeFile(hookPath, script, 'utf8');
-    }
-
-    try {
-      await fs.chmod(hookPath, 0o755);
-    } catch {
-      // Windows NTFS ignores POSIX mode
-    }
-    installed.push(`.git/hooks/${name}`);
-  }
-
-  return installed;
-}
+export { installGitHooks, uninstallGitHooks };
 
 export interface StagedHookResult {
   passed: boolean;

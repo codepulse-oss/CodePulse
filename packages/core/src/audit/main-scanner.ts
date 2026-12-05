@@ -1,10 +1,21 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import type { ByokAiClient } from '../ai/provider.js';
+import { TokenBudgetExceededError, type ByokAiClient } from '../ai/provider.js';
 import type { CodePulseDatabase } from '../db/database.js';
 import { GitAdapter } from '../git/git-adapter.js';
+import { computeWeightedPageRank } from '../graph/pagerank-map.js';
 import { TreeSitterGraphIndexer } from '../graph/tree-sitter-indexer.js';
+import {
+  alignBudgetForScanMode,
+  executeAgentReadOnlyTool,
+  extractJsonObjectSafe,
+  isEligibleAiSourceFile,
+  partitionFilesIntoTokenBatches,
+  runGlobalCrossModuleSynthesisPass,
+  runIndependentVerifierStage,
+  type AgentToolCall
+} from '../review/pipeline-stages.js';
 import { buildValidatedReviewOutput, validateAndFilterFindings } from '../review/validator.js';
 import { filterFindingsByMemory } from '../review/memory.js';
 import { scanDependenciesWithOsv } from '../sast/osv-scanner.js';
@@ -39,6 +50,7 @@ export interface MainScanOptions {
   enableOsv?: boolean;
   enableRadar?: boolean;
   includeSeoGeo?: boolean;
+  explicitUserCap?: number;
   aiClient?: ByokAiClient;
   signal?: AbortSignal;
   onProgress?: (progress: number, message: string) => void;
@@ -167,6 +179,13 @@ export async function scanMainBranch(
   findings.push(...iacRes.findings);
 
   const astEdgesForRepo = db.getAstEdgesForRepo(repoId);
+  const rankedFiles = computeWeightedPageRank(nodes, astEdgesForRepo);
+  alignBudgetForScanMode(aiClient, {
+    mode: options.mode ?? 'deep',
+    filesCount: files.filter(isEligibleAiSourceFile).length,
+    explicitUserCap: options.explicitUserCap
+  });
+
   const archRes = await detectArchitectureLayerViolations({
     repoPath,
     nodes,
@@ -190,16 +209,26 @@ export async function scanMainBranch(
     }
   }
 
+  const eligibleAllFiles = files.filter(isEligibleAiSourceFile);
+  const auditedAiFiles = new Set<string>();
+  let budgetStoppedEarly = false;
+  let budgetWarning: string | undefined;
+
   const total = Math.max(1, slices.length);
   for (let i = 0; i < slices.length; i++) {
     if (signal?.aborted) throw new DOMException('Main scan aborted', 'AbortError');
     const slice = slices[i]!;
-    if (!effectiveForceRescan && slice.status === 'completed') {
+    const sliceWasAiAudited = Boolean(slice.summary?.includes('AI-audited'));
+    const canReuseSlice =
+      !effectiveForceRescan &&
+      slice.status === 'completed' &&
+      (!aiClient?.isConfigured() || slice.domain === 'tests' || sliceWasAiAudited);
+    if (canReuseSlice) {
       slicesCached++;
       continue;
     }
 
-    onProgress?.(35 + Math.round(((i + 1) / total) * 50), `Auditing slice: ${slice.name}...`);
+    onProgress?.(35 + Math.round(((i + 1) / total) * 42), `Stage 2 auditing slice: ${slice.name}...`);
     db.upsertSlice({ ...slice, status: 'running' });
 
     const sast = await runSastSuite({
@@ -235,67 +264,127 @@ export async function scanMainBranch(
       });
     }
 
-    // Optional AI deep audit per slice
-    if (aiClient?.isConfigured() && slice.files.length > 0 && slice.domain !== 'tests') {
-      try {
-        const snippets: string[] = [];
-        for (const f of slice.files.slice(0, 8)) {
-          const text = await fs.readFile(path.join(repoPath, f), 'utf8').catch(() => '');
-          if (text) snippets.push(`### ${f}\n${maskSecrets(text.slice(0, 5000))}`);
-        }
-        if (snippets.length > 0) {
-          const aiRes = await aiClient.complete({
-            systemPrompt: `You are auditing the "${slice.domain}" semantic slice of the main branch.
-Hunt for cross-module bugs: missing auth/RBAC checks, currency/unit drift, race conditions, fail-open crons, and SQL/TS mismatches.
-Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low", "confidence": 0.0-1.0, "category": "security|auth|logic|finance|concurrency|migration-drift", "title": "...", "body": "...", "file": "exact/path", "line_start": 1, "line_end": 1, "recommendation": "..." } ] }`,
-            userPrompt: snippets.join('\n\n'),
-            jsonMode: true,
-            temperature: 0.1
-          });
-          const parsed = JSON.parse(aiRes.text.trim().replace(/^```json\s*/i, '').replace(/```\s*$/i, '')) as {
-            findings?: Array<Partial<ReviewFinding>>;
-          };
-          for (const f of parsed.findings ?? []) {
-            if (!f.file || !f.title) continue;
-            const file = toPosixPath(f.file);
-            const blast = indexer.queryBlastRadius(repoId, [file]);
-            findings.push({
-              id: `main-ai-${crypto.createHash('sha1').update(`${file}:${f.line_start}:${f.title}`).digest('hex').slice(0, 10)}`,
-              severity: f.severity ?? 'medium',
-              tier: mapSeverityToTier(f.severity ?? 'medium'),
-              confidence: Number(f.confidence ?? 0.78),
-              category: f.category ?? 'logic',
-              title: f.title,
-              body: f.body ?? f.title,
-              file,
-              line_start: Number(f.line_start ?? 1),
-              line_end: Number(f.line_end ?? f.line_start ?? 1),
-              source: 'ai',
-              blast_radius: {
-                risk_score: blast.riskScore,
-                direct_callers: blast.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`),
-                affected_tests: blast.affectedTests,
-                impacted_files: blast.dependents
-              },
-              recommendation: f.recommendation ?? 'Review and fix.',
-              status: 'open'
+    // Stage 2: Sub-batched AI deep audit covering EVERY eligible file in the semantic slice (no 8-file truncation)
+    if (aiClient?.isConfigured() && slice.files.length > 0 && slice.domain !== 'tests' && !budgetStoppedEarly) {
+      const { batches } = await partitionFilesIntoTokenBatches(repoPath, slice.files, rankedFiles, {
+        targetBatchTokens: 11_500,
+        maxFilesPerBatch: 9
+      });
+      for (const batch of batches) {
+        if (signal?.aborted) throw new DOMException('Main scan aborted', 'AbortError');
+        try {
+          const batchBody = batch.files.map((x) => x.snippet).join('\n\n');
+          const transcript: string[] = [];
+          const useAgentTools = options.mode === 'comprehensive' || options.mode === 'ultrareview';
+          const maxTurns = useAgentTools ? 3 : 1;
+
+          for (let turn = 0; turn < maxTurns; turn++) {
+            const sysPrompt = `You are Stage 2 Discovery Agent (Persona A) auditing the "${slice.domain}" semantic slice (batch ${batch.batchIndex}/${batches.length}).
+Hunt for cross-module bugs: missing auth/RBAC checks, currency/unit drift, race conditions, injection, fail-open paths, and SQL/TS mismatches.
+${useAgentTools ? `For medium/high-risk files, inspect cross-file callers/schemas/git history first via {"tool_calls":[{"tool":"find_callers"|"get_symbol_definition"|"read_file_lines"|"inspect_db_schema"|"get_git_history",...}],"findings":[]} before returning final JSON.` : ''}
+Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low", "confidence": 0.0-1.0, "category": "security|auth|logic|finance|concurrency|migration-drift|architecture|reliability", "title": "...", "body": "...", "file": "exact/path", "line_start": 1, "line_end": 1, "symbol": "optionalSymbol", "recommendation": "...", "evidence": "exact code snippet" } ] }`;
+
+            const aiRes = await aiClient.complete({
+              systemPrompt: sysPrompt,
+              userPrompt: transcript.length > 0 ? `${batchBody}\n\nTOOL_RESULTS:\n${transcript.join('\n')}` : batchBody,
+              jsonMode: true,
+              temperature: 0.12
             });
+
+            const parsedTurn = extractJsonObjectSafe<{
+              tool_calls?: AgentToolCall[];
+              findings?: Array<Partial<ReviewFinding>>;
+            }>(aiRes.text);
+
+            if (useAgentTools && parsedTurn?.tool_calls && parsedTurn.tool_calls.length > 0 && turn < maxTurns - 1) {
+              for (const tc of parsedTurn.tool_calls.slice(0, 3)) {
+                const out = await executeAgentReadOnlyTool(repoPath, nodes, astEdgesForRepo, tc);
+                transcript.push(`TOOL(${tc.tool} ${tc.file || tc.symbol || ''}):\n${out.slice(0, 3200)}`);
+              }
+              continue;
+            }
+
+            for (const f of parsedTurn?.findings ?? []) {
+              if (!f.file || !f.title) continue;
+              const file = toPosixPath(f.file);
+              const blast = indexer.queryBlastRadius(repoId, [file]);
+              findings.push({
+                id: `main-ai-${crypto.createHash('sha1').update(`${file}:${f.line_start}:${f.title}`).digest('hex').slice(0, 10)}`,
+                severity: f.severity ?? 'medium',
+                tier: mapSeverityToTier(f.severity ?? 'medium'),
+                confidence: Number(f.confidence ?? 0.8),
+                category: f.category ?? 'logic',
+                title: f.title,
+                body: f.body ?? f.title,
+                file,
+                line_start: Number(f.line_start ?? 1),
+                line_end: Number(f.line_end ?? f.line_start ?? 1),
+                symbol: f.symbol,
+                source: 'ai',
+                blast_radius: {
+                  risk_score: blast.riskScore,
+                  direct_callers: blast.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`),
+                  affected_tests: blast.affectedTests,
+                  impacted_files: blast.dependents
+                },
+                recommendation: f.recommendation ?? 'Review and fix.',
+                evidence: f.evidence,
+                status: 'open'
+              });
+            }
+            for (const fEntry of batch.files) auditedAiFiles.add(fEntry.file);
+            break;
           }
+        } catch (err) {
+          if (err instanceof TokenBudgetExceededError) {
+            budgetStoppedEarly = true;
+            budgetWarning = err.message;
+            onProgress?.(78, `Token cap reached cleanly: ${err.message}`);
+            break;
+          }
+          onProgress?.(76, `Slice ${slice.name} batch ${batch.batchIndex} warning: ${(err as Error).message}`);
         }
-      } catch {
-        // Keep deterministic findings if AI call fails or budget exhausted
       }
     }
 
     db.upsertSlice({
       ...slice,
       status: 'completed',
-      summary: `Audited ${slice.files.length} file(s)`
+      summary: `Audited ${slice.files.length} file(s)${aiClient?.isConfigured() && slice.domain !== 'tests' ? ' (AI-audited)' : ''}`
     });
     slicesAudited++;
   }
 
-  onProgress?.(92, 'Validating coordinates and finalizing Main Audit report...');
+  // Stage 3: Global Cross-Module & Temporal Synthesis Pass (PageRank + Schema + git log --stat + slices)
+  let stagesCompleted = aiClient?.isConfigured() ? 2 : 1;
+  if (aiClient?.isConfigured() && !budgetStoppedEarly) {
+    stagesCompleted = 3;
+    onProgress?.(82, 'Stage 3 Global Cross-Module & Temporal Synthesis...');
+    const synthRes = await runGlobalCrossModuleSynthesisPass({
+      aiClient,
+      repoId,
+      repoPath,
+      repoName: db.getRepo(repoId)?.name ?? path.basename(repoPath),
+      nodes,
+      edges: astEdgesForRepo,
+      sliceSummaries: slices.map((s) => ({
+        name: s.name,
+        domain: s.domain,
+        fileCount: s.files.length,
+        files: s.files,
+        riskScore: s.riskScore
+      })),
+      candidates: findings,
+      blastLookup: (file) => indexer.queryBlastRadius(repoId, [file])
+    });
+    findings.push(...synthRes.findings);
+    if (synthRes.stoppedEarly && synthRes.budgetWarning) {
+      budgetStoppedEarly = true;
+      budgetWarning = synthRes.budgetWarning;
+    }
+  }
+
+  onProgress?.(88, 'Validating coordinates and running AI-Slop / Baseline filters...');
   const { findings: validatedRaw } = await validateAndFilterFindings(repoPath, findings, {
     astNodes: nodes
   });
@@ -328,7 +417,34 @@ Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low"
       status: 'open'
     });
   }
-  const reachAnnotated = annotateFindingsReachability(baselineFiltered.findings, nodes, db.getAstEdgesForRepo(repoId));
+
+  // Stage 4: Independent Tool-Using Verifier Agent (Persona B Skeptic)
+  let postVerifyFindings = baselineFiltered.findings;
+  let agent2VerifiedCount = 0;
+  let agent2ContestedCount = 0;
+  let agent2RefutedCount = 0;
+  if (aiClient?.isConfigured() && !budgetStoppedEarly && postVerifyFindings.length > 0) {
+    stagesCompleted = 4;
+    onProgress?.(94, 'Stage 4 Agent-2 independent tool-assisted verification...');
+    const verifyRes = await runIndependentVerifierStage({
+      aiClient,
+      repoPath,
+      nodes,
+      edges: astEdgesForRepo,
+      candidates: postVerifyFindings,
+      contextSummary: `Main-branch audit (${slices.length} slices, ${auditedAiFiles.size}/${eligibleAllFiles.length} AI-audited files)`
+    });
+    postVerifyFindings = verifyRes.verifiedFindings;
+    agent2VerifiedCount = verifyRes.verifiedCount;
+    agent2ContestedCount = verifyRes.contestedCount;
+    agent2RefutedCount = verifyRes.refutedCount;
+    if (verifyRes.stoppedEarly && verifyRes.budgetWarning) {
+      budgetStoppedEarly = true;
+      budgetWarning = verifyRes.budgetWarning;
+    }
+  }
+
+  const reachAnnotated = annotateFindingsReachability(postVerifyFindings, nodes, astEdgesForRepo);
   const validated = isGit ? await enrichFindingsArcheology(repoPath, reachAnnotated) : reachAnnotated;
 
   if (isGit) {
@@ -336,10 +452,29 @@ Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low"
     db.updateRepoIndexedSha(repoId, sha);
   }
 
-  const summary = `Main-branch deep audit across ${slices.length} semantic slices (${slicesAudited} audited, ${slicesCached} cached unchanged). Found ${validated.length} verified issue(s).`;
+  const actualTokensUsed = aiClient?.budgeter.getUsedTokens() ?? 0;
+  const summary = [
+    `Main-branch 4-stage audit across ${slices.length} slices (${slicesAudited} audited, ${slicesCached} cached; ${auditedAiFiles.size}/${eligibleAllFiles.length} AI-audited files, ${actualTokensUsed.toLocaleString()} tokens).`,
+    `Stage 4 Verifier: ${agent2VerifiedCount} confirmed, ${agent2RefutedCount} refuted.`,
+    `Found ${validated.length} verified issue(s).`,
+    budgetWarning ? `Budget Notice: ${budgetWarning}` : ''
+  ]
+    .filter(Boolean)
+    .join(' ');
   const output = buildValidatedReviewOutput(summary, validated, [], {
     ...(seoScore !== undefined ? { seoScore } : {}),
-    ...(geoScore !== undefined ? { geoScore } : {})
+    ...(geoScore !== undefined ? { geoScore } : {}),
+    pipelineMetrics: {
+      stagesCompleted,
+      filesAuditedByAi: auditedAiFiles.size,
+      totalEligibleFiles: eligibleAllFiles.length,
+      actualTokensUsed,
+      agent2VerifiedCount,
+      agent2RefutedCount,
+      agent2ContestedCount,
+      ...(budgetStoppedEarly ? { budgetStoppedEarly: true } : {}),
+      ...(budgetWarning ? { budgetWarning } : {})
+    }
   });
   onProgress?.(100, 'Main-branch audit complete.');
 

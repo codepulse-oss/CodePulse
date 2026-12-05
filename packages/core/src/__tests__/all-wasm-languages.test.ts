@@ -47,7 +47,7 @@ const LANGUAGE_SAMPLES: Array<{ file: string; wasm?: string; code: string }> = [
   { file: 'index.html', wasm: 'tree-sitter-html.wasm', code: '<div class="app"><script src="app.js"></script><button id="save">Go</button></div>\n' },
   { file: 'site.css', wasm: 'tree-sitter-css.wasm', code: '@import "base.css";\n.btn-primary { color: red; }\n' },
   { file: 'pkg.json', wasm: 'tree-sitter-json.wasm', code: '{"name": "codepulse", "scripts": {"build": "tsc"}}\n' },
-  { file: 'Cargo.toml', wasm: 'tree-sitter-toml.wasm', code: '[package]\nname = "codepulse"\nversion = "3.1.2"\n' },
+  { file: 'Cargo.toml', wasm: 'tree-sitter-toml.wasm', code: '[package]\nname = "codepulse"\nversion = "3.1.3"\n' },
   { file: 'schema.sql', code: 'CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL);\n' }
 ];
 

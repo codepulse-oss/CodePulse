@@ -220,7 +220,8 @@ export async function generateProjectDocs(options: {
       ['ARCHITECTURE.md', architectureMd],
       ['API_CATALOG.md', apiCatalogMd],
       ['DATABASE_ERD.md', databaseErdMd],
-      ['RBAC_MATRIX.md', rbacMatrixMd]
+      ['RBAC_MATRIX.md', rbacMatrixMd],
+      ['SEQUENCE_FLOW.md', sequenceDiagramMd]
     ];
     for (const [name, content] of docsMap) {
       const target = safeResolveInside(absOut, name);
@@ -236,5 +237,38 @@ export async function generateProjectDocs(options: {
     rbacMatrixMd,
     sequenceDiagramMd,
     writtenFiles
+  };
+}
+
+/**
+ * Load persisted Markdown documentation files (`ARCHITECTURE.md`, `SEQUENCE_FLOW.md`,
+ * `API_CATALOG.md`, `DATABASE_ERD.md`, `RBAC_MATRIX.md`) from disk cleanly if present.
+ */
+export async function loadCachedProjectDocs(docsDir: string): Promise<GeneratedProjectDocs | null> {
+  const absDir = resolveSafeDirectory(docsDir);
+  const tryRead = async (name: string) => {
+    try {
+      return await fs.readFile(safeResolveInside(absDir, name), 'utf8');
+    } catch {
+      return '';
+    }
+  };
+  const [architectureMd, apiCatalogMd, databaseErdMd, rbacMatrixMd, sequenceDiagramMd] = await Promise.all([
+    tryRead('ARCHITECTURE.md'),
+    tryRead('API_CATALOG.md'),
+    tryRead('DATABASE_ERD.md'),
+    tryRead('RBAC_MATRIX.md'),
+    tryRead('SEQUENCE_FLOW.md')
+  ]);
+  if (!architectureMd && !apiCatalogMd && !databaseErdMd && !rbacMatrixMd && !sequenceDiagramMd) {
+    return null;
+  }
+  return {
+    architectureMd,
+    apiCatalogMd,
+    databaseErdMd,
+    rbacMatrixMd,
+    sequenceDiagramMd,
+    writtenFiles: []
   };
 }

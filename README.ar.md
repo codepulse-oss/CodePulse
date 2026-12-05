@@ -1,191 +1,1503 @@
-<div dir="rtl" align="right">
-
 <div align="center">
 
 <img src="./docs/logo.svg" width="96" alt="شعار CodePulse" />
 
-<h1>CodePulse <code>v3.1.2</code></h1>
+<h1>CodePulse <code>v3.1.3</code></h1>
 
-<p><strong>منصة التحليل الهيكلي Tree-sitter AST وأمن DevSecOps والتحقق المغلق بالذكاء الاصطناعي</strong></p>
-<p>36 لغة Tree-sitter WASM واستعلامات <code>.scm</code> · جدار حماية محلي يمنع تسريب الأسرار · كشف هلوسة الكود <code>CP-SLOP-*</code> · عارض الفروقات المقسم Split Diff وأركيولوجيا Git · تقارير SARIF v2.1.0 وبوابات GitHub Check Runs · مؤشرات الأمان 30/90 يوماً</p>
+<p><strong>منصة الذكاء البرمجي مفتوحة المصدر وعمليات DevSecOps المتكاملة للمؤسسات</strong></p>
+<p>مسار تحليل مترابط من 4 مراحل + وكيل التحقق المستقل Agent-2 · خريطة <code>PageRank</code> المرجحة · 36 لغة Tree-sitter WASM + <code>@ast-grep/napi</code> + <code>oxlint</code> · أكثر من <code>155</code> قاعدة لاكتشاف الأسرار · تحليل الكود الميت وطبقات المعمارية · تقارير CycloneDX/SPDX SBOM وفحص السحابة/K8s/Terraform · فحص Playwright للوصولية WCAG وSEO/GEO · واجهة <code>@pierre/diffs</code> و<code>Shiki</code> و<code>Monaco Diff</code> و<code>Apache ECharts</code> · <code>16</code> أداة MCP</p>
 
-<p dir="ltr">
+<p>
   <a href="./README.md">English</a> ·
   <a href="./README.es.md">Español</a> ·
   <a href="./README.ar.md"><strong>العربية</strong></a> ·
   <a href="./README.fr.md">Français</a>
 </p>
 
-<p dir="ltr">
+<p>
   <a href="https://github.com/ymorningstar/CodePulse/actions/workflows/ci.yml"><img src="https://github.com/ymorningstar/CodePulse/actions/workflows/ci.yml/badge.svg" alt="CodePulse CI" /></a>
-  <a href="https://github.com/ymorningstar/CodePulse/actions/workflows/release.yml"><img src="https://github.com/ymorningstar/CodePulse/actions/workflows/release.yml/badge.svg" alt="Release Workflow" /></a>
-  <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/github/v/release/ymorningstar/CodePulse?display_name=tag&logo=github" alt="Latest Release" /></a>
-  <a href="https://github.com/ymorningstar/CodePulse/releases"><img src="https://img.shields.io/github/downloads/ymorningstar/CodePulse/total?color=22c55e&logo=github" alt="GitHub Downloads" /></a>
-  <a href="https://www.npmjs.com/package/@codepulse-oss/cli"><img src="https://img.shields.io/npm/v/@codepulse-oss/cli?label=npm&logo=npm" alt="npm Version" /></a>
-  <a href="https://www.npmjs.com/package/@codepulse-oss/cli"><img src="https://img.shields.io/npm/dm/@codepulse-oss/cli?color=cb3837&logo=npm" alt="npm Downloads" /></a>
-  <a href="https://github.com/ymorningstar/CodePulse/pkgs/container/codepulse"><img src="https://img.shields.io/badge/Docker-ghcr.io%2Fymorningstar%2Fcodepulse-2496ED?logo=docker&logoColor=white" alt="Docker" /></a>
-  <a href="https://github.com/ymorningstar/CodePulse"><img src="https://img.shields.io/github/stars/ymorningstar/CodePulse?style=flat&logo=github&color=f59e0b" alt="GitHub Stars" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/actions/workflows/release.yml"><img src="https://github.com/ymorningstar/CodePulse/actions/workflows/release.yml/badge.svg" alt="سير عمل الإصدار" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/github/v/release/ymorningstar/CodePulse?display_name=tag&logo=github" alt="أحدث إصدار" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/releases"><img src="https://img.shields.io/github/downloads/ymorningstar/CodePulse/total?color=22c55e&logo=github" alt="التنزيلات" /></a>
+  <a href="https://www.npmjs.com/package/@codepulse-oss/cli"><img src="https://img.shields.io/npm/v/@codepulse-oss/cli?label=npm&logo=npm" alt="إصدار npm" /></a>
+  <a href="https://www.npmjs.com/package/@codepulse-oss/cli"><img src="https://img.shields.io/badge/npx-%40codepulse--oss%2Fcli-cb3837?logo=npm&logoColor=white" alt="npx @codepulse-oss/cli" /></a>
+  <a href="https://www.npmjs.com/package/@codepulse-oss/cli"><img src="https://img.shields.io/npm/l/@codepulse-oss/cli?color=2563eb" alt="رخصة npm" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/pkgs/container/codepulse"><img src="https://img.shields.io/badge/Docker-ghcr.io%2Fymorningstar%2Fcodepulse-2496ED?logo=docker&logoColor=white" alt="صورة Docker" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse"><img src="https://img.shields.io/github/stars/ymorningstar/CodePulse?style=flat&logo=github&color=f59e0b" alt="نجوم GitHub" /></a>
 </p>
-<p dir="ltr">
+<p>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.2-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code" /></a>
-  <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Git Hosts" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.3-007ACC?logo=visualstudiocode&logoColor=white" alt="إضافة VS Code" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="منصات Git" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
-  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="MCP" /></a>
+  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="بروتوكول MCP" /></a>
 </p>
-<p dir="ltr">
+<p>
   <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-339933?logo=nodedotjs&logoColor=white" alt="Node &gt;=22" />
-  <img src="https://img.shields.io/badge/UI%20Languages-EN%20%7C%20ES%20%7C%20AR%20%7C%20FR-7c3aed" alt="Languages" />
-  <a href="./benchmarks/run-public-cves.ts"><img src="https://img.shields.io/badge/Public%20CVE%20Bench-100%25%20F1-10b981" alt="Public CVE Benchmark" /></a>
-  <a href="https://github.com/ymorningstar/CodePulse/security/policy"><img src="https://img.shields.io/badge/Security-SECURITY.md-16a34a?logo=github&logoColor=white" alt="Security" /></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="AGPL-3.0" /></a>
-  <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/SDK%20%26%20Skills-MIT-10b981.svg" alt="MIT" /></a>
+  <img src="https://img.shields.io/badge/لغات%20الواجهة-EN%20%7C%20ES%20%7C%20AR%20%7C%20FR-7c3aed" alt="لغات الواجهة" />
+  <a href="./benchmarks/run-public-cves.ts"><img src="https://img.shields.io/badge/Public%20CVE%20Bench-100%25%20F1-10b981" alt="اختبار CVE" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/security/policy"><img src="https://img.shields.io/badge/Security%20Policy-SECURITY.md-16a34a?logo=github&logoColor=white" alt="سياسة الأمان" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="رخصة AGPL-3.0" /></a>
+  <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/SDK%20%26%20Skills-MIT-10b981.svg" alt="رخصة MIT" /></a>
 </p>
 
 <p>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><strong>تحميل تطبيق سطح المكتب</strong></a> ·
-  <a href="https://github.com/ymorningstar/CodePulse/wiki"><strong>موسوعة التوثيق (Wiki)</strong></a> ·
+  <a href="https://github.com/ymorningstar/CodePulse/wiki"><strong>موسوعة التوثيق Wiki</strong></a> ·
   <a href="https://github.com/apps/codepulsebot"><strong>تطبيق GitHub</strong></a> ·
   <a href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md"><strong>سياسة الخصوصية</strong></a> ·
   <a href="https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md"><strong>شروط الاستخدام</strong></a> ·
-  <a href="https://github.com/ymorningstar/CodePulse"><strong>نجمة على GitHub ⭐</strong></a>
+  <a href="https://github.com/ymorningstar/CodePulse"><strong>ادعمنا بنجمة ⭐</strong></a>
 </p>
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="واجهة CodePulse v3.1.2" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="نظرة عامة على واجهة CodePulse v3.1.3" />
 
 </div>
+
+<div dir="rtl">
+
+---
+
+## ما الجديد في الإصدار `v3.1.3`؟
+
+يعالج **CodePulse `v3.1.3`** مشكلة توقف الفحص العميق مبكراً (~7,500 توكن) ويدمج كل محركات التحليل الثابت، والمعماري، والتوثيق الذكي داخل بيئة DevSecOps محلية وموثقة بالكامل:
+
+1. **خط أنابيب مترابط حقيقي من 4 مراحل (دون أي اقتطاع صامت):**
+   - **تجزئة ديناميكية حسب الميزانية:** لم يعد النظام يُسقط الملفات بعد الملف الثامن داخل الشرائح الدلالية؛ بل يرتّب جميع الملفات المؤهلة وفق أهمية `PageRank` داخل دفعات ديناميكية تصل إلى **`250,000+` توكن** عند ضبط `maxTokensPerJob` على `0`.
+   - **المرحلة 3 — التركيب المعماري العابر للوحدات + السجل الزمني لـ Git:** يربط بين مراكز `PageRank` وجداول قواعد البيانات SQL/Prisma وملخصات الشرائح وتعديلات `git log --stat` لاكتشاف الثغرات المركبة عبر عدة ملفات والتراجعات الزمنية.
+   - **المرحلة 4 — وكيل التحقق المستقل المزوّد بالأدوات (`Agent-2`):** يستخدم 5 أدوات قراءة فقط (`read_file_lines`, `find_callers`, `get_symbol_definition`, `inspect_db_schema`, `get_git_history`) حتى 3 جولات لتحقيق الأدلة الفعلية ودحض التنبيهات الكاذبة وختم النتائج المؤكدة بشارة **`✓ Verified by Agent-2`**.
+2. **استوديو توثيق المشروع المطور (`Project Docs`):**
+   - نقطة نهاية جديدة `GET /api/docs/:repoId` لتحميل ملفات `.codepulse/docs/*.md` المخزنة تلقائياً أو توليدها عند الحاجة، مع إضافة **`SEQUENCE_FLOW.md`** (`sequenceDiagram`) بجانب `ARCHITECTURE.md` و`API_CATALOG.md` و`DATABASE_ERD.md` و`RBAC_MATRIX.md`، وتمييز الزر النشط، وعرض Markdown الآمن (الجداول، العناوين، كتل الأكواد، العقد القابلة للنقر)، وتفعيل أزرار **`Copy Markdown`** و**`Download .md`** و**`Export Architecture PDF`** و**`Search in Docs`** و**`AI Explain Architecture`** (`POST /api/docs/explain`) وتصدير الرسوم بصيغ `SVG` و`PNG` و`.mmd`.
+3. **ربط جميع القدرات الخلفية مباشرة داخل واجهة Cockpit:**
+   - **القواعد والتوجيه (`Rules & Output Routing`):** محرر حي لملف `.codepulse.yml` وفاحص التبعيات الدائرية والطبقات، ومنفذ قواعد `@ast-grep/napi` مع زر **Apply 0-Token AST Auto-Fixes**، ومثبت الخطاف `pre-commit` بنقرة واحدة.
+   - **التدقيق الرئيسي (`Main Audit`):** بطاقة وجدول تفاعلي لـ **PageRank Architectural Hubs & Repomix Token Priority**.
+   - **اتجاهات الأمان (`Security Trends`):** زرا تصدير **`Export CycloneDX SBOM`** و**`Export SPDX SBOM`** جنباً إلى جنب مع رسوم **Apache ECharts**.
+4. **فحص الروابط العامة بنقرة واحدة وسير عمل المساهم المسؤول:**
+   - افحص أي مستودع أو طلب سحب عام على GitHub أو GitLab أو Bitbucket عبر زر **`+ Git URL`** أو الأمر `codepulse scan <url>`، وصغ مراجعة بشرية نظيفة **`Draft PR Feedback`** (تعليقات `COMMENT` فقط)، أو اضغط **`Contribute Fix via PR`** لإنشاء Fork ورفع الملفات المُصلحة الموثقة فقط وفتح PR رسمي.
+
+---
+
+## فهرس المحتويات
+
+- [لماذا CodePulse؟](#لماذا-codepulse)
+- [البداية السريعة في 30 ثانية ودليل أول فحص في 90 ثانية](#البداية-السريعة-في-30-ثانية-ودليل-أول-فحص-في-90-ثانية)
+- [المعمارية العامة وخط الأنابيب ذو المراحل الأربع](#المعمارية-العامة-وخط-الأنابيب-ذو-المراحل-الأربع)
+- [المقارنة التنافسية متعددة الأبعاد](#المقارنة-التنافسية-متعددة-الأبعاد)
+- [أدلة التثبيت والنشر لجميع البيئات](#أدلة-التثبيت-والنشر-لجميع-البيئات)
+- [جولة شاملة داخل تبويبات Cockpit](#جولة-شاملة-داخل-تبويبات-cockpit)
+- [10 سمات بصرية ودعم عربي RTL كامل](#10-سمات-بصرية-ودعم-عربي-rtl-كامل)
+- [أوضاع الفحص التسعة + استوديو التوثيق](#أوضاع-الفحص-التسعة--استوديو-التوثيق)
+- [36 محلل Tree-sitter WASM وكتالوج الكواشف الحتمية](#36-محلل-tree-sitter-wasm-وكتالوج-الكواشف-الحتمية)
+- [المرجع الكامل: CLI وأدوات MCP الـ 16 وحزمة SDK](#المرجع-الكامل-cli-وأدوات-mcp-الـ-16-وحزمة-sdk)
+- [مرجع واجهة REST، اختصارات لوحة المفاتيح والإعدادات](#مرجع-واجهة-rest-اختصارات-لوحة-المفاتيح-والإعدادات)
+- [جدار الخصوصية صفر-تسريب والقياس الاختياري](#جدار-الخصوصية-صفر-تسريب-والقياس-الاختياري)
+- [الاختبارات المعيارية (Benchmarks) وضمان الجودة E2E](#الاختبارات-المعيارية-benchmarks-وضمان-الجودة-e2e)
+- [الأسئلة الشائعة (FAQ) وحل المشكلات](#الأسئلة-الشائعة-faq-وحل-المشكلات)
+- [المساهمة، الإسناد والترخيص المزدوج والحوكمة](#المساهمة-الإسناد-والترخيص-المزدوج-والحوكمة)
 
 ---
 
 ## لماذا CodePulse؟
 
-معظم أدوات مراجعة الكود تكتفي بإرسال الفروقات النصية إلى سحابة خارجية دون فهم بنية الاستدعاءات في الـ AST أو مسارات الثغرات القابلة للاستغلال أو تغطية الاختبارات أو جداول قاعدة البيانات. يجمع **CodePulse** بين **التحليل الساكن الحتمي متعدد اللغات**، و**رسوم التبعية Tree-sitter WASM**، و**تحليل قابلية الاستغلال (Exploit Reachability)**، و**قياس تغطية التعديلات وتوليد اختبارات الوحدة**، و**مراجعة الوكيل متعدد الخطوات (`ultrareview`) والنقاش الثنائي (BYOK)**.
+تضطر فرق الهندسة عادةً للمفاضلة بين **أدوات Regex الصاخبة** (كثيرة الإيجابيات الكاذبة وعاجزة عن تتبع تدفق البيانات بين الملفات) أو **روبوتات SaaS السحابية** (التي ترفع الشيفرة المصدرية والأسرار لخوادم خارجية وتفرض اشتراكات لكل مطور).
 
-- **تشغيل محلي كامل (`100% Local-First`):** يعمل على ويندوز وماك (`arm64` و `x64`) ولينكس أو عبر Docker مع تشفير المفاتيح محلياً عبر النظام (`safeStorage`).
-- **مفتاح ذكاء اصطناعي واحد (BYOK):** يدعم **Google Gemini**، **OpenAI**، **Anthropic Claude**، **OpenRouter**، **Ollama** (محلي بالكامل)، أو أي مزود متوافق مع OpenAI.
-- **توفير 94% من التوكنات و `95.7%` F1:** يحقق **`91.7%` Precision** و **`100.0%` Recall** (**`95.7%`** F1، و`556` مقابل `9,563` توكن) على [AACR-Bench](benchmarks/run-eval.ts)، ودقة **`100.0%` F1** على حزمة 28 ثغرة حقيقية (CVE + Juice Shop).
-- **مزامنة GitHub بدون هدر:** الفحص التلقائي للـ PRs معطل افتراضياً لتجنب استهلاك التوكنات دون موافقتك.
+يلغي **CodePulse** هذه المقايضة بتشغيل محرك هجين يجمع بين **التحليل الشجري الحتمي AST** و**التحقق متعدد الوكلاء** محلياً على جهازك أو داخل شبكتك الخاصة:
+
+- **دون أي حساب سحابي إلزامي:** فهرسة Tree-sitter WASM، حساب `PageRank`، SAST، اكتشاف الأسرار، تحليل Knip للكود الميت، قواعد IaC، توليد SBOM بصيغتي CycloneDX وSPDX، قاعدة بيانات SQLite والإصلاح التلقائي داخل Worktree معزول — كلها تعمل **محلياً 100% دون أي روابط CDN خارجية**.
+- **مفتاحك الخاص (BYOK) أو عمل معزول بالكامل (`Ollama` / وضع `Fast`):** يدعم Gemini وOpenAI وAnthropic وOpenRouter وبوابات OpenAI المتوافقة وOllama المحلي (`127.0.0.1`)، مع تشفير المفاتيح عبر `safeStorage` من نظام التشغيل أو `.env` بصلاحية `0600`.
+- **الحماية من الهلوسة البرمجية:** يمر كل تنبيه ذكي عبر مدقق الإحداثيات الحتمي ثم **المرحلة 4 للتحقق بأدوات الكود عبر Agent-2**.
+- **جسر MCP ذو الحلقة المغلقة (`16` أداة):** يتكامل بنقرة واحدة مع Antigravity وClaude Code وCursor وOpenAI Codex CLI وWindsurf وOpenCode وGemini CLI وGitHub Copilot CLI وZed Editor.
 
 ---
 
-## مقارنة CodePulse مع المنافسين
+## البداية السريعة في 30 ثانية ودليل أول فحص في 90 ثانية
 
-<div dir="ltr">
+### الخيار أ: التشغيل الفوري عبر CLI (`npx`)
+</div>
 
-| Capability | **CodePulse `v3.1.2`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
-| --- | :---: | :---: | :---: | :---: | :---: |
-| **جدار حماية محلي ضد تسريب الأسرار + خزنة مشفرة** | **نعم (مفعّل تلقائياً)** | لا (سحابي) | لا (سحابي) | بدون AI | سحابي |
-| **36 لغة Tree-sitter + استعلامات `.scm` + Reachability** | **نعم** | سياق جزئي | Stack graph | محدود | Pro |
-| **كاشف هلوسة الذكاء الاصطناعي والواردات الوهمية** | **نعم** | لا | لا | لا | لا |
-| **عارض الفروقات Split Diff + أركيولوجيا Git + اتجاهات 90 يوم** | **نعم** | ويب سحابي | ويب سحابي | خادم ويب | ويب سحابي |
-| **تصدير SARIF v2.1.0 + Check Runs + Baseline موقّع** | **نعم** | للمؤسسات | لا | تجاري | Pro |
-| **تقدير التكلفة قبل الفحص + التبديل التلقائي 429 + بث SSE** | **نعم** | لا | لا | غير متاح | غير متاح |
-| **أمر `codepulse init` + حراس Git (0 توكن) + 16 أداة MCP** | **نعم** | تجريبي | لا | تجريبي | CLI |
+```bash
+# 1. اكتشاف التقنيات تلقائياً، وإنشاء .codepulse.yml وسير عمل SARIF وخطاف pre-commit
+npx -y @codepulse-oss/cli@3 init
+
+# 2. فحص التعديلات المحلية أو أي مستودع / طلب سحب عام (صفر توكن في وضع fast)
+npx -y @codepulse-oss/cli@3 scan https://github.com/owner/repo --mode fast
+npx -y @codepulse-oss/cli@3 review --local --mode debate --estimate
+npx -y @codepulse-oss/cli@3 review --local --mode comprehensive --format sarif --out codepulse.sarif
+
+# 3. إطلاق واجهة Cockpit Web على http://127.0.0.1:4310
+npx -y @codepulse-oss/cli@3 ui
+```
+
+<div dir="rtl">
+
+### الخيار ب: جولة أول تدقيق احترافي خطوة بخطوة (90 ثانية)
+
+1. **تهيئة الحوكمة ودرع ما قبل الإيداع (`15 ثانية`):** نفّذ `npx -y @codepulse-oss/cli@3 init` داخل مستودعك لتوليد `.codepulse.yml` وملف `.codepulse/baseline.json` الموقع رقمياً وخطاف `.git/hooks/pre-commit`.
+2. **معاينة الميزانية والنطاق قبل التنفيذ (`15 ثانية`):** نفّذ `npx -y @codepulse-oss/cli@3 review --local --mode comprehensive --estimate` لمعرفة عدد الملفات ونسبة التوفير وعدد التوكنات والتكلفة التقريبية (`$0.00` في `fast` و`ollama`).
+3. **تشغيل التدقيق ذي المراحل الأربع (`30 ثانية`):** افتح الواجهة واختر **`comprehensive`** أو **`ultrareview`**، وتابع التقدم اللحظي عبر SSE ثم افحص النتائج الموسومة بـ **`✓ Verified by Agent-2`**.
+4. **فحص الفروقات وتطبيق الإصلاح وإعادة التحقق (`30 ثانية`):** افتح **Split Diff Viewer (`@pierre/diffs` + `Monaco Diff`)** و**Blast Radius Graph** و**Project Docs** (`ARCHITECTURE.md` / `SEQUENCE_FLOW.md`)، ثم طبق التصحيح واطلب **AI Revalidate** للترقية إلى `verified_fixed`.
+
+---
+
+## المعمارية العامة وخط الأنابيب ذو المراحل الأربع
 
 </div>
 
----
-
-## المعمارية (`v3.1.2`)
-
 ```mermaid
 flowchart LR
-  subgraph Entry["واجهات المطورين"]
-    UI["واجهة TypeScript (@pierre/diffs · ECharts · + رابط Git · المساهمة PR)"]
-    IDE["إضافة VS Code و Cursor + codepulse://"]
-    CLI["npx @codepulse-oss/cli@3 init · scan <url> · hook · sbom · seo-geo"]
-    MCP["خادم MCP المغلق (16 أداة · stdio و /mcp)"]
+  subgraph Entry["واجهات المطور وبيئات CI"]
+    UI["واجهة Cockpit المعيارية (@pierre/diffs · ECharts · Monaco · + Git URL)"]
+    IDE["إضافة VS Code & Cursor + روابط codepulse://"]
+    CLI["npx @codepulse-oss/cli@3 (17 أمراً فرعياً)"]
+    MCP["جسر MCP (16 أداة · Stdio & Streamable /mcp)"]
   end
 
-  subgraph Firewall["جدار الخصوصية المحلي وتقدير التكلفة"]
-    PF["إخفاء الأسرار والـ JWT محلياً · تقدير USD · تجاوز 429"]
+  subgraph Firewall["جدار الخصوصية وموجه الميزانية"]
+    PF["تعمية 155+ نمطاً للأسرار · إنتروبيا شانون · ميزانية 250k+ · تبديل تلقائي 429"]
   end
 
-  subgraph Core["محرك @codepulse-oss/core الهيكلي"]
-    AST["36 لغة Tree-sitter + قواعد .scm + محاكاة الأثر What-If"]
-    SLOP["كشف Slop + رادار الطبقات + الامتثال + SEO/GEO"]
-    ULTRA["وكيل Ultrareview + المناظرة الثنائية + بث SSE"]
+  subgraph Core["محرك @codepulse-oss/core ذو المراحل الأربع"]
+    S1["المرحلة 1: 36 Tree-sitter WASM + .scm + @ast-grep/napi + oxlint + PageRank + OSV + IaC"]
+    S2["المرحلة 2: دفعات ديناميكية محكومة بالميزانية (بلا اقتطاع) + شرائح دلالية"]
+    S3["المرحلة 3: تركيب شمولي عبر الوحدات (PageRank + SQL + git log --stat)"]
+    S4["المرحلة 4: محقق مستقل Agent-2 (أدوات AST/Git للقراءة فقط)"]
   end
 
-  subgraph Actions["التكامل والحوكمة المؤسسية"]
-    SARIF["SARIF v2.1.0 + بوابات GitHub Check Runs"]
-    BASE["Baseline موقّع (.codepulse/baseline.json) + لوحة الاتجاهات"]
-    FIX["إصلاح معزول في Worktree + تشغيل الاختبارات المتأثرة"]
+  subgraph Governance["الحوكمة والتخزين والمعالجة"]
+    DB["SQLite + Pulse Score + .codepulse/baseline.json"]
+    OUT["SARIF v2.1.0 + Check Runs + CycloneDX/SPDX SBOM + Project Docs"]
+    FIX["تصحيح معزول SEARCH/REPLACE + استعادة اللقطات + AI Revalidate"]
   end
 
   UI --> Firewall
   IDE --> Firewall
   CLI --> Firewall
   MCP --> Firewall
-  Firewall --> Core
-  Core --> SARIF
-  Core --> BASE
-  Core --> FIX
+  Firewall --> S1
+  S1 --> S2
+  S2 --> S3
+  S3 --> S4
+  S4 --> DB
+  S4 --> OUT
+  S4 --> FIX
 ```
 
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as Developer / CI
+  participant S1 as Stage 1 Deterministic Core
+  participant PF as Privacy Firewall
+  participant S2 as Stage 2 Slice Auditors
+  participant S3 as Stage 3 Global Synthesizer
+  participant S4 as Stage 4 Agent-2 Verifier
+
+  U->>S1: Start Scan (comprehensive / main_full / ultrareview)
+  S1->>S1: Index 36 WASM AST + Weighted PageRank + SAST/oxlint/ast-grep/OSV/IaC
+  S1->>PF: Partition ALL slice files into dynamic token sub-batches
+  PF-->>S2: Redacted code chunks (Secrets/JWT/PEM/RFC1918 masked)
+  S2-->>S3: Candidate findings + Slice digests
+  S3->>PF: Condense PageRank hubs + SQL tables + git log --stat churn
+  PF-->>S3: Redacted global cross-module graph prompt
+  S3-->>S4: Multi-hop & temporal candidates + deterministic candidates
+  loop Up to 3 Read-Only Verification Turns
+    S4->>S1: read_file_lines / find_callers / get_symbol_definition / inspect_db_schema / get_git_history
+    S1-->>S4: Exact ground-truth repository slices
+  end
+  S4-->>U: Final Report (Refuted false positives removed + "✓ Verified by Agent-2")
+```
+
+<div dir="rtl">
+
 ---
 
-## أوضاع الفحص التسعة وعائلات الكشف
+## المقارنة التنافسية متعددة الأبعاد
 
-- **`comprehensive` *(الشامل المتكامل)*:** يجمع AST + قابلية الاستغلال + تغطية الاختبارات + SAST + الحزمة الموسعة (7 عائلات) + OSV CVEs + رادار التطابق + حزم الامتثال + SEO و GEO (`seoScore` / `geoScore`) + وكيل Ultrareview والمناظرة.
-- **`ultrareview` *(الوكيل الذكي)*:** يحقق عبر 5 جولات بأدوات قراءة آمنة (`read_file_lines`, `get_symbol_definition`, `find_callers`, `inspect_db_schema`) قبل التقرير النهائي.
-- أوضاع أخرى: `debate`، `adversarial`، `security`، `seo-geo`، `deep`، `main_full`، `fast` (`0` توكنات)، و `docs`.
+### 1. الخصوصية والتكلفة ونموذج التشغيل
 
-### أبرز المحركات الجديدة في `v3.1.2` — منظومة الذكاء المفتوح المصدر
-- **خريطة `PageRank` وضغط السياق + 16 أداة MCP وذكر `@`:** ترتيب الملفات الأكثر مركزية تلقائياً مع ضغط السياق، ومخططات Mermaid تفاعلية قابلة للنقر (`sequenceDiagram`)، و5 أدوات MCP إضافية ليصل الإجمالي إلى **16 أداة**، وروابط سطح المكتب `codepulse://`.
-- **واجهة الجيل التالي المفتوحة:** عرض الفروقات عبر **`@pierre/diffs`** و **`Shiki`** و **`Monaco Diff`** وأيقونات **`Lucide`** ورسوم **`Apache ECharts`** وطرفية **`@xterm/xterm`** والقوائم الافتراضية **`@tanstack/virtual-core`** وإشعارات **`Sonner`**.
-- **محرك تحليل بدون توكنات + SBOM و IaC وفحص Playwright الحي:** قواعد **`@ast-grep/napi`** ومسرّع **`oxlint`** و **+155** نمط أسرار، وكشف الكود الميت وحدود الطبقات، وتوليد **CycloneDX / SPDX SBOM**، وفحص **Docker / Terraform / Kubernetes / Actions**، وتصنيف البيانات الحساسة (`PII`/`PCI`/`PHI`)، وترقيع **`SEARCH/REPLACE`** مع تراجع فوري، وفحص التوافقية **`WCAG 2.1 AA`** عبر `codepulse seo-geo --live-url`.
-- **تغطية التعديلات وتوليد الاختبارات (`CP-COV`):** يدعم `lcov.info` و Istanbul و Cobertura و Go `cover.out` مع توليد اختبارات قابلة للتشغيل لـ **Vitest / Jest / `node:test` / `pytest` / `go test`**.
-- **تتبّع قابلية الاستغلال (Reachability):** يميز الثغرات القابلة للوصول خارجياً (`external_reachable`) عن الدوال الداخلية أو المعزولة (`isolated_unreachable`).
-- **حزم الامتثال وتصدير PDF:** تفعيل فوري لـ **`OWASP ASVS`**، **`PCI-DSS`**، **`HIPAA`**، و **`السعودية NCA ECC / GDPR`** مع تصدير PDF تنفيذي بضغطة زر.
-- **GitLab و Bitbucket و Stacked PRs ومجموعات المستودعات المترابطة:** دعم GitLab السحابي والمحلي و Bitbucket، وكشف السلاسل المتراكبة، وأمر `/commit-fix` المحمي (يرفض الدفع إلى `main`/`master`).
+| الميزة | **CodePulse `v3.1.3`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| **تشغيل محلي 100% بلا حساب SaaS إلزامي** | **نعم (MIT/AGPL)** | لا (سحابي) | لا (سحابي) | خادم / سحابي | CLI / سحابي |
+| **جدار الخصوصية المحلي (`155+` قاعدة + إنتروبيا)** | **نعم (مفعّل تلقائياً)** | لا | لا | بلا ذكاء | خطة Pro |
+| **تشفير المفاتيح بالنظام (`safeStorage` DPAPI/Keychain)** | **نعم** | OAuth سحابي | OAuth سحابي | رموز نصية | سحابي |
+| **حزمة سطح مكتب أوفلاين (صفر طلبات CDN)** | **نعم** | لا | لا | لا | لا |
+| **دعم BYOK متعدد المزودين + Ollama معزول** | **نعم (الجميع)** | مُدار فقط | مُدار فقط | مُدار | مُدار |
+| **مقدّر التكلفة والتوكنز قبل التشغيل (`--estimate`)** | **نعم** | لا | لا | لا | لا |
+
+### 2. التحليل البنيوي AST والاستنتاج العابر للملفات والتحقق
+
+| الميزة | **CodePulse `v3.1.3`** | CodeRabbit | SonarQube | Semgrep | Qodo / PR-Agent |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| **36 محلل Tree-sitter `.wasm` + قواعد `.scm`** | **نعم** | جزئي | مملوك | 30+ لغة | جزئي |
+| **خريطة `PageRank` وضغط Repomix الذكي** | **نعم** | فهرس بياني | لا | لا | Diff بسيط |
+| **إعادة الكتابة البنيوية 0-توكن `@ast-grep/napi`** | **نعم** | لا | إصلاح سريع | Autofix | لا |
+| **محرك `oxlint` بلغة Rust واحترام تنسيق المشروع** | **نعم** | لا | لا | لا | لا |
+| **مسار 4 مراحل + محقق Agent-2 بالأدوات الفعلية** | **نعم (`✓ Verified`)** | مرحلة/2 | حتمي | حتمي | مرحلة واحدة |
+| **كود Knip الميت + الدورات الدائرية + قواعد الطبقات** | **نعم** | لا | جزئي | لا | لا |
+| **تتبع مسارات الاستغلال وكشف هلوسة الذكاء (AI Slop)** | **نعم** | جزئي | Taint (EE) | Pro Proving | لا |
+
+### 3. سلسلة التوريد وIaC والفحص الحي والتوثيق التفاعلي
+
+| الميزة | **CodePulse `v3.1.3`** | Snyk | Trivy / Checkov | GitHub Copilot Review | SonarQube |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| **توليد SBOM بصيغتي CycloneDX v1.5 وSPDX** | **نعم (UI + CLI + MCP)** | نعم | نعم | لا | Enterprise |
+| **فحص ثغرات الاعتماديات OSV (npm, pip, Cargo, Go)** | **نعم (0-token)** | محدود | نعم | Dependabot | جزئي |
+| **فحص IaC السحابي: Docker/K8s/Terraform/Actions** | **نعم** | Snyk IaC | نعم | لا | جزئي |
+| **تدقيق Playwright الحي للوصولية WCAG وSEO/GEO** | **نعم** | لا | لا | لا | لا |
+| **توثيق حي (`ARCHITECTURE`, `SEQUENCE_FLOW`, `ERD`, `API`, `RBAC`)** | **نعم (SVG/PNG/PDF)** | لا | لا | لا | لا |
+| **دعم GitHub + GitLab + Bitbucket + الروابط العامة + Fork PR** | **نعم** | مزامنة | CI فقط | GitHub فقط | Enterprise |
+| **16 أداة MCP لـ 9 محررات ذكية + إضافة VS Code** | **نعم (`16` أداة)** | Snyk MCP | محدود | Copilot Chat | IDE Lint |
 
 ---
 
-## 10 سمات مصممة باحترافية وخط `Cairo` العربي
+## أدلة التثبيت والنشر لجميع البيئات
 
-<div align="center">
-  <img src="./docs/screenshots/themes-showcase.svg" width="90%" alt="سمات CodePulse العشر" />
+### نظام ويندوز Windows (`NSIS` Checkbox · Portable · Scoop · WinGet)
+
+حمّل الحزم الرسمية مباشرة من [**إصدارات GitHub (`v3.1.3`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.3):
+- `CodePulse-Setup-3.1.3-x64.exe` — مزود بصفحة `nsDialogs` مدمجة أثناء إلغاء التثبيت (خيار حذف بيانات `%APPDATA%\CodePulse` و`%USERPROFILE%\.codepulse` **غير محدد افتراضياً** لحماية بياناتك)، أيقونة Tray، تحديث تلقائي، وروابط `codepulse://`.
+- `CodePulse-Portable-3.1.3-x64.exe` — نسخة محمولة فورية بلا تثبيت.
+
 </div>
 
-- **10 سمات متوازنة التباين (WCAG AA/AAA):** `Obsidian`, `Slate`, `Nord Arctic`, `Tokyo Night`, `Emerald`, `Rosé Pine`, `Dracula`, `Solar Amber`, `Clean Light`, و `Warm Paper`.
-- دعم **العربية RTL** الكامل بخط **`Cairo`** المدمج محلياً دون إنترنت، إلى جانب الإنجليزية (الافتراضية)، الإسبانية، والفرنسية.
+```powershell
+scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json
+winget install CodePulse.CodePulse
+npx -y @codepulse-oss/cli@3 ui
+```
 
----
+<div dir="rtl">
 
-## التثبيت والتشغيل (`v3.1.2`) والاختبارات المعيارية
+### نظام ماك macOS (`arm64` و`x64` DMG وHomebrew وGatekeeper)
 
-حمّل المثبّتات الرسمية من [**إصدارات GitHub (`v3.1.2`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.2):
-- **ويندوز (`x64`):** `CodePulse-Setup-3.1.2-x64.exe` (بمربع اختيار أصلي لحفظ البيانات) و `CodePulse-Portable-3.1.2-x64.exe` أو عبر **Scoop / WinGet**.
-- **ماك (`arm64` / `x64`):** `CodePulse-3.1.2-arm64.dmg` و `CodePulse-3.1.2-x64.dmg` و **Homebrew Cask**.
-- **لينكس (`x64`):** حزم `.deb` و `.rpm` و `.AppImage` و `.tar.gz`.
-- **الاختبارات المعيارية (`benchmark:public` و `benchmark`):** دقة **100.0% Precision** و **100.0% Recall** (`100.0% F1`) عبر **28** حالة CVE حقيقية و OWASP Juice Shop (توفير **86%** من التوكنات، و**0** توكنات في `Fast`) و **91.7% Precision / 100.0% Recall / 95.7% F1** على 18 حالة AACR (توفير **94%**)، مع اختبارات المتصفح Playwright (`npm run test:e2e`).
-- **فحص أي مستودع أو PR عام بنقرة واحدة + وضع المساهمة المفتوحة المسؤول (`v3.1.2`):** الصق أي رابط GitHub أو GitLab أو Bitbucket عبر زر **`+ رابط Git`** أو **`codepulse scan <url>`** بدون تسجيل دخول مسبق، ثم راجع وعدّل **`مسودة تعليق PR`** بنفسك أو استخدم **`المساهمة بإصلاح PR`** (Fork تلقائي + رفع التعديلات المختبرة فقط + فتح PR).
+- أجهزة Apple Silicon (`M1`–`M4`): `CodePulse-3.1.3-arm64.dmg` و`.zip`
+- أجهزة Intel (`x64`): `CodePulse-3.1.3-x64.dmg` و`.zip`
 
-<div dir="ltr">
+</div>
 
 ```bash
-npx -y @codepulse-oss/cli@3 scan https://github.com/owner/repo --mode fast
-npx -y @codepulse-oss/cli@3 review https://github.com/owner/repo/pull/123 --mode ultrareview
-npx -y @codepulse-oss/cli@3 init
-npx -y @codepulse-oss/cli@3 sbom --format cyclonedx --out sbom.cdx.json
-npx -y @codepulse-oss/cli@3 seo-geo --live-url http://localhost:3000
-npx -y @codepulse-oss/cli@3 ui
-npx -y @codepulse-oss/cli@3 review --local --mode debate --format sarif --out codepulse.sarif
-npx -y @codepulse-oss/cli@3 hook run --staged
-docker compose up -d
+brew install --cask ./codepulse.rb --no-quarantine
 ```
+
+<div dir="rtl">
+
+> [!TIP]
+> **ملاحظة Gatekeeper على macOS:** نظراً لكون البناء مجتمعياً ومفتوح المصدر دون شهادة توقيع Apple مدفوعة، اضغط **بزر الفأرة الأيمن على `CodePulse.app` → فتح (Open)**، أو نفّذ مرة واحدة في الطرفية: `xattr -cr /Applications/CodePulse.app`.
+
+### نظام لينكس Linux (`AppImage`, `.deb`, `.rpm`, `.tar.gz`)
+
+- **Debian / Ubuntu / Mint / Pop!_OS:** `sudo apt install ./CodePulse-3.1.3-amd64.deb`
+- **Fedora / RHEL / AlmaLinux / openSUSE:** `sudo dnf install ./CodePulse-3.1.3-x86_64.rpm`
+- **ملف AppImage الشامل:** `chmod +x CodePulse-3.1.3-x86_64.AppImage && ./CodePulse-3.1.3-x86_64.AppImage`
+- **الأرشيف المحمول:** `CodePulse-3.1.3-x64.tar.gz`
+
+### سطر الأوامر CLI / `npx` وDocker وإضافة VS Code
+
+ينشر المشروع **6 حزم npm تحت النطاق `@codepulse-oss/*`** (`cli`, `core`, `github`, `mcp`, `mcp-client-sdk` برخصة `MIT`, `web`) بالإضافة إلى صورة Docker رسمية مع نقطة `/mcp`، وإضافة المحرر داخل [`extensions/vscode-codepulse`](./extensions/vscode-codepulse).
 
 </div>
 
+```bash
+npx -y @codepulse-oss/cli@3 doctor
+docker compose up -d
+docker pull ghcr.io/ymorningstar/codepulse:3.1.3
+```
+
+<div dir="rtl">
+
 ---
 
-## الخصوصية، الأمان والتراخيص
-- **الخصوصية والقياس المجهول (معطل افتراضياً):** لا يغادر الكود أو المفاتيح جهازك أبداً. راجع [`PRIVACY.md`](./PRIVACY.md) و [`TERMS.md`](./TERMS.md) و [`SECURITY.md`](./SECURITY.md) (`0` ثغرات إنتاج عبر `npm audit --omit=dev`).
-- **التراخيص المزدوجة:** النواة بترخيص [`AGPL-3.0-only`](./LICENSE)؛ وحزمة العميل `@codepulse-oss/mcp-client-sdk` و `action.yml` والقوالب بترخيص [`MIT`](./templates/LICENSE). التراخيص التجارية: [`COMMERCIAL-LICENSE.md`](./COMMERCIAL-LICENSE.md) · المساهمة: [`CONTRIBUTING.md`](./CONTRIBUTING.md) · العلامات التجارية: [`TRADEMARK.md`](./TRADEMARK.md) & [`NOTICE`](./NOTICE).
+## جولة شاملة داخل تبويبات Cockpit
+
+<details>
+<summary><strong>اضغط لعرض الدليل التفصيلي لجميع تبويبات Cockpit الثمانية</strong></summary>
+
+1. **`Findings & Diff`:** قائمة افتراضية فائقة السرعة (`@tanstack/virtual-core`) بـ 60 إطاراً/ثانية، شارات **`✓ Verified by Agent-2`** و**`Contested (Agent-2)`**، تأريخ Git لكل ثغرة، مسار الوصول، **Blast Radius**، شريط مقاييس المراحل الأربع، عارض الفروقات **`@pierre/diffs` + `Shiki` + `Monaco Diff`**، جولة **30s Walkthrough**، وأدوات المساهمين (**`+ Git URL`**، **`Draft PR Feedback`**، **`Contribute Fix via PR`**) مع **AI Revalidate**.
+2. **`Blast Radius Graph` (`@xyflow/system`):** رسم بياني تفاعلي لتدفق النداءات ومحاكاة التأثير **What-If** وقائمة الاختبارات المتأثرة.
+3. **`Main Audit`:** مقياس **Project Pulse Score (`0–100`)**، الشرائح الدلالية المخزنة، وجدول **PageRank Architectural Hubs & Repomix Token Priority** التفاعلي.
+4. **`Security Trends` (`Apache ECharts`):** مخططات سرعة المعالجة 30/90 يوماً، خرائط النقاط الساخنة، إدارة التجاوزات الموقعة `.codepulse/baseline.json`، وأزرار **`Export CycloneDX SBOM`** و**`Export SPDX SBOM`**.
+5. **`Project Docs` (الاستوديو):** تحميل تلقائي من `.codepulse/docs/*.md` للأقسام الخمسة (**ARCHITECTURE** · **SEQUENCE FLOW** · **API CATALOG** · **DATABASE ERD** · **RBAC MATRIX**)، عرض Markdown منسق وآمن، بحث مع تمييز نصي، نسخ، تنزيل، **تصدير PDF**، **AI Explain Architecture**، وتصدير رسوم Mermaid بصيغ `SVG` و`PNG` و`.mmd`.
+6. **`Rules & Output Routing`:** محرر حي لـ `.codepulse.yml`، فحص الدورات الدائرية والطبقات، فحص وإصلاح `@ast-grep/napi` بصفر توكن، مثبت خطاف `pre-commit` بنقرة واحدة، وإدارة ذاكرة الفريق.
+7. **`Agent Bridge (/mcp)`:** اكتشاف وتوصيل فوري لـ **9** أدوات برمجة بالذكاء الاصطناعي عبر `Stdio` أو `/mcp` HTTP.
+8. **لوحة الأوامر (`Ctrl+K`)، الدردشة بوسوم `@`، ووحدة التنفيذ الحية (`@xterm/xterm`).**
+
+</details>
+
+---
+
+## 10 سمات بصرية ودعم عربي RTL كامل
+
+</div>
+
+<div align="center">
+<img src="./docs/screenshots/themes-showcase.svg" width="90%" alt="معرض السمات العشر في CodePulse" />
+</div>
+
+<div dir="rtl">
+
+تدعم الواجهة العربية التبديل الفوري إلى الاتجاه الأصيل **`dir="rtl"`** مع خط **`Cairo`** المدمج محلياً دون أي خطوط سحابية:
+
+| المعرّف | الاسم | الألوان | النمط |
+| --- | --- | --- | --- |
+| `obsidian` | **Obsidian** *(افتراضي)* | `#0b0d11` · `#11141a` · `#5e6ad2` | داكن |
+| `slate` | **Slate** | `#10151e` · `#161d29` · `#3b82f6` | داكن |
+| `nord` | **Nord Arctic** | `#2e3440` · `#3b4252` · `#88c0d0` | داكن |
+| `tokyo` | **Tokyo Night** | `#1a1b26` · `#1f2335` · `#7aa2f7` | داكن |
+| `emerald` | **Emerald** | `#07130f` · `#0b1c16` · `#10b981` | داكن |
+| `rose` | **Rosé Pine** | `#191724` · `#1f1d2e` · `#ebbcba` | داكن |
+| `dracula` | **Dracula** | `#1e1f29` · `#282a36` · `#bd93f9` | داكن |
+| `amber` | **Solar Amber** | `#16110b` · `#1f1810` · `#f59e0b` | داكن |
+| `light` | **Clean Light** | `#f8f9fb` · `#ffffff` · `#4f46e5` | فاتح |
+| `paper` | **Warm Paper** | `#f7f4ec` · `#fffdf8` · `#b45309` | فاتح |
+
+---
+
+## أوضاع الفحص التسعة + استوديو التوثيق
+
+| الوضع | الغرض | استهلاك التوكن | المراحل المنفذة |
+| --- | --- | :---: | --- |
+| **`comprehensive`** *(الرائد)* | التدقيق الشامل العميق | متكيف (`250k+`) | المرحلة 1 (AST/SAST/IaC/OSV/Compliance) -> المرحلة 2 (دفعات ديناميكية) -> المرحلة 3 (تركيب شمولي + Git) -> المرحلة 4 (محقق Agent-2) |
+| **`ultrareview`** *(وكيلي)* | تدقيق ذاتي متعدد الجولات | متوسط–عالي | حتى 5 جولات بأدوات قراءة فقط + تحقق Agent-2 |
+| **`debate`** *(افتراضي لـ PR)* | دقة عالية ضد التنبيهات الكاذبة | متوسط | Blast Radius + مناظرة الباحث والمشكك + مدقق التموضع |
+| **`adversarial`** | فحص الاستغلال والسباقات والمالية | متوسط–عالي | اختبارات TOCTOU، فشل الأمان المفتوح، دقة الفاصلة العائمة |
+| **`security`** | صيد OWASP ASVS والأسرار وCVEs | منخفض–متوسط | قواعد `.scm` + `155+` سر + Semgrep/Gitleaks/Trivy + OSV + Radar |
+| **`seo-geo`** | تحسين محركات البحث والذكاء التوليدي | 0–منخفض | `CP-SEO-*` و`CP-GEO-*` و`llms.txt` وJSON-LD وPlaywright `--live-url` |
+| **`deep`** | تدقيق المعمارية والعقود بين الوحدات | عالي | تمريرات AST متعددة + Cross-Layer Radar + OSV |
+| **`main_full`** | فحص الفرع الرئيسي بالكامل | قابل للتوسع | شرائح `(AI-audited)` + دفعات ديناميكية + المرحلة 3 + المرحلة 4 + Pulse |
+| **`fast`** | بوابة فورية قبل الإيداع وفي CI | **0** | Tree-sitter + `.scm` + `@ast-grep/napi` + SAST + `155+` سر + Baseline |
+| **`docs`** *(الاستوديو)* | توثيق معماري حي بمخططات Mermaid | منخفض | `ARCHITECTURE.md` و`SEQUENCE_FLOW.md` و`API_CATALOG.md` و`DATABASE_ERD.md` و`RBAC_MATRIX.md` |
+
+---
+
+## 36 محلل Tree-sitter WASM وكتالوج الكواشف الحتمية
+
+<details>
+<summary><strong>جدول اللغات الـ 36 المدمجة محلياً في صيغة `.wasm` والامتدادات المرتبطة بها</strong></summary>
+
+| اللغة | ملف `.wasm` | الامدادات المدعومة |
+| --- | --- | --- |
+| Bash / Shell | `tree-sitter-bash.wasm` | `.sh`, `.bash`, `.zsh` |
+| C | `tree-sitter-c.wasm` | `.c`, `.h` |
+| C# | `tree-sitter-c_sharp.wasm` | `.cs` |
+| C++ | `tree-sitter-cpp.wasm` | `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` |
+| CSS | `tree-sitter-css.wasm` | `.css`, `.scss` |
+| Dart / Flutter | `tree-sitter-dart.wasm` | `.dart` |
+| Emacs Lisp | `tree-sitter-elisp.wasm` | `.el` |
+| Elixir | `tree-sitter-elixir.wasm` | `.ex`, `.exs` |
+| Elm | `tree-sitter-elm.wasm` | `.elm` |
+| قوالب EJS/ERB | `tree-sitter-embedded_template.wasm` | `.ejs`, `.erb` |
+| Go | `tree-sitter-go.wasm` | `.go` |
+| HTML | `tree-sitter-html.wasm` | `.html`, `.htm` |
+| Java | `tree-sitter-java.wasm` | `.java` |
+| JavaScript | `tree-sitter-javascript.wasm` | `.js`, `.jsx`, `.mjs`, `.cjs` |
+| JSON | `tree-sitter-json.wasm` | `.json`, `.jsonc` |
+| Kotlin | `tree-sitter-kotlin.wasm` | `.kt`, `.kts` |
+| Lua | `tree-sitter-lua.wasm` | `.lua` |
+| Objective-C | `tree-sitter-objc.wasm` | `.m`, `.mm` |
+| OCaml | `tree-sitter-ocaml.wasm` | `.ml`, `.mli` |
+| PHP | `tree-sitter-php.wasm` | `.php` |
+| Python | `tree-sitter-python.wasm` | `.py`, `.pyw` |
+| CodeQL | `tree-sitter-ql.wasm` | `.ql`, `.qll` |
+| ReScript | `tree-sitter-rescript.wasm` | `.res`, `.resi` |
+| Ruby | `tree-sitter-ruby.wasm` | `.rb`, `.rake` |
+| Rust | `tree-sitter-rust.wasm` | `.rs` |
+| Scala | `tree-sitter-scala.wasm` | `.scala`, `.sc` |
+| Solidity | `tree-sitter-solidity.wasm` | `.sol` |
+| Swift | `tree-sitter-swift.wasm` | `.swift` |
+| SystemRDL | `tree-sitter-systemrdl.wasm` | `.rdl` |
+| TLA+ | `tree-sitter-tlaplus.wasm` | `.tla` |
+| TOML | `tree-sitter-toml.wasm` | `.toml` |
+| TSX | `tree-sitter-tsx.wasm` | `.tsx` |
+| TypeScript | `tree-sitter-typescript.wasm` | `.ts`, `.mts`, `.cts` |
+| Vue SFC | `tree-sitter-vue.wasm` | `.vue` |
+| YAML | `tree-sitter-yaml.wasm` | `.yml`, `.yaml` |
+| Zig | `tree-sitter-zig.wasm` | `.zig` |
+
+</details>
+
+<details>
+<summary><strong>كتالوج قواعد الكشف الحتمية (`CP-*`, `OSV-*`, وحزم الامتثال السعودية والدولية)</strong></summary>
+
+| بادئة القاعدة | المحرك | الخطورة | نطاق الاكتشاف |
+| --- | --- | :---: | --- |
+| `CP-SEC-SECRET-*` | سجل 155+ | حرجة | مفاتيح AWS/GCP/GitHub/OpenAI/Stripe وروابط قواعد البيانات ومفاتيح PEM + إنتروبيا شانون. |
+| `CP-SQL-*` / `CP-AST-SQLI-*` | `.scm` + SAST | حرجة | حقن SQL النصي وحقن فلاتر PostgREST `.or()`. |
+| `CP-XSS-*` / `CP-CMD-*` | `.scm` + SAST | عالية–حرجة | `.innerHTML`، `dangerouslySetInnerHTML`، `eval()` وتنفيذ الأوامر غير المعقمة. |
+| `CP-AUTH-*` / `CP-FIN-*` / `CP-CONC-*` | SAST / Radar | عالية–حرجة | `jwt.decode()` دون تحقق، ثغرات التقريب المالي العائم وحالات السباق TOCTOU. |
+| `CP-SG-*` / `CP-OX-*` / `CP-KNIP-*` | `ast-grep` + `oxlint` + Knip | متوسطة–عالية | بحث وإصلاح AST بصفر توكن، فحص Rust فائق السرعة وكشف التصدير والاعتماديات الميتة. |
+| `CP-ARCH-*` / `CP-IAC-*` / `OSV-*` | الدورات + IaC + OSV | متوسطة–حرجة | الدورات الدائرية، خرق حدود `.codepulse.yml`، حاويات Docker/K8s/Terraform/GHA وCVEs. |
+| `CP-DRIFT-*` / `CP-SLOP-*` | Radar + Slop | متوسطة–عالية | تعارض SQL/TS (`PII`/`PCI`/`PHI`) واستيرادات الذكاء الوهمية والطرق غير المحمية. |
+| `CP-COMP-*` | Compliance Packs | متوسطة–عالية | التوافق التلقائي مع **OWASP ASVS** و**PCI-DSS** و**HIPAA** و**الضوابط الأساسية للأمن السيبراني (Saudi NCA ECC) وGDPR**. |
+| `CP-A11Y-*` / `CP-SEO-*` / `CP-GEO-*` | Playwright + Static | منخفضة–عالية | فحص WCAG 2.1 AA الحي في Chromium وملفات `llms.txt` و`robots.txt` وJSON-LD. |
+
+</details>
+
+---
+
+## المرجع الكامل: CLI وأدوات MCP الـ 16 وحزمة SDK
+
+### 1. أوامر سطر الأوامر (`@codepulse-oss/cli`)
+
+| الأمر | مثال التشغيل | الوصف |
+| --- | --- | --- |
+| `init` | `codepulse init [--no-hooks] [--no-workflow]` | تهيئة `.codepulse.yml` وbaseline وworkflow SARIF وخطاف `pre-commit`. |
+| `scan` | `codepulse scan <url-or-path> --mode <mode>` | فحص مجلد محلي أو رابط مستودع/PR عام على GitHub أو GitLab أو Bitbucket. |
+| `review` | `codepulse review --local --mode debate [--estimate]` | مراجعة التغييرات المحلية أو الفروقات مع حساب الميزانية قبل التنفيذ. |
+| `ui` | `codepulse ui [--port 4310]` | تشغيل واجهة Cockpit والمنفذ المحلي. |
+| `sbom` | `codepulse sbom [--format cyclonedx\|spdx] [--out sbom.json]` | تصدير قائمة المكونات البرمجية SBOM حتمياً من ملفات القفل. |
+| `seo-geo` | `codepulse seo-geo [--live-url http://localhost:3000]` | فحص التطبيق الحي عبر Chromium للتأكد من WCAG 2.1 AA وSEO/GEO. |
+| `hook` | `codepulse hook install \| uninstall \| run --staged` | إدارة وتشغيل حارس ما قبل الإيداع فائق السرعة بصفر توكن. |
+| `baseline` | `codepulse baseline suppress --finding <id> --reason "..."` | توثيق استثناءات الفريق بتوقيع SHA-256 في `.codepulse/baseline.json`. |
+| `docs` | `codepulse docs [--out .codepulse/docs]` | توليد ملفات التوثيق الخمسة بما فيها `SEQUENCE_FLOW.md`. |
+| `fix` | `codepulse fix --scan <jobId> [--finding <id>]` | تطبيق تصحيحات `SEARCH/REPLACE` داخل Worktree معزول. |
+| `revalidate` | `codepulse revalidate --scan <jobId>` | التحقق المستقل من زوال الثغرة والترقية إلى `verified_fixed`. |
+| `stop-gate` | `codepulse stop-gate [--scan <jobId>]` | بوابة إيقاف لخطوط CI عند وجود مشاكل حرجة أو عالية مفتوحة. |
+| `mcp` | `codepulse mcp [--stdio] [--port 4310]` | تشغيل خادم MCP بأدواته الـ 16 عبر stdio أو HTTP `/mcp`. |
+| `install` / `uninstall` | `codepulse install [--platform cursor]` | ربط **9** بيئات برمجة ذكية بنقرة واحدة (Antigravity، Claude Code، Cursor، Codex، إلخ). |
+| `github-app` | `codepulse github-app` | معالج إعداد تطبيق GitHub App Manifest بنقرة واحدة. |
+| `doctor` | `codepulse doctor` | فحص بيئة Node `>=22` وgit و36 ملف `.wasm` وحالة الخزنة. |
+
+### 2. أدوات MCP الـ 16 وحزمة `@codepulse-oss/mcp-client-sdk` (`MIT`)
+
+- **الأدوات الـ 16:** `start_scan`, `wait_for_scan`, `get_scan_result`, `revalidate_findings`, `scan_main_branch`, `generate_docs`, `get_blast_radius`, `run_sast`, `propose_autofix`, `export_markdown`, `generate_unit_tests`, `find_circular_deps`, `detect_layer_violations`, `get_symbol_call_hierarchy`, `generate_sbom`, `get_repo_pagerank_map`.
+
+</div>
+
+```json
+{
+  "mcpServers": {
+    "codepulse": {
+      "command": "npx",
+      "args": ["-y", "@codepulse-oss/cli@3", "mcp", "--stdio"]
+    }
+  }
+}
+```
+
+```ts
+import { CodePulseMcpClient } from '@codepulse-oss/mcp-client-sdk';
+
+const client = new CodePulseMcpClient({ baseUrl: 'http://127.0.0.1:4310', authToken: process.env.CODEPULSE_AUTH_TOKEN });
+const { jobId } = await client.startScan({ target: 'local_uncommitted', mode: 'debate' });
+const summary = await client.waitForScan(jobId);
+```
+
+<div dir="rtl">
+
+---
+
+## مرجع واجهة REST، اختصارات لوحة المفاتيح والإعدادات
+
+<details>
+<summary><strong>عرض 22 نقطة نهاية REST المحلية، 5 أدوات Agent-2، وجداول قاعدة البيانات SQLite</strong></summary>
+
+| الطريقة | المسار | الوظيفة |
+| --- | --- | --- |
+| `GET` | `/api/health` | فحص الحالة والإصدار (`3.1.3`) وقاعدة البيانات. |
+| `GET` / `POST` / `DELETE` | `/api/repos`, `/api/repos/:repoId` | ربط وإدارة وحذف المستودعات المحلية. |
+| `POST` | `/api/repos/import-url` | فحص الرابط العام واستنساخه بأمان (`--depth 50`) مع منع SSRF. |
+| `GET` / `PUT` | `/api/repos/:repoId/codepulse-yml` | قراءة وحفظ قواعد الطبقات `.codepulse.yml`. |
+| `POST` | `/api/repos/:repoId/ast-rules/run` | تشغيل `@ast-grep/napi` وتطبيق الإصلاحات التلقائية (`applyFixes`). |
+| `GET` / `POST` / `DELETE` | `/api/repos/:repoId/hooks` | فحص وتثبيت وإزالة خطاف `.git/hooks/pre-commit`. |
+| `POST` | `/api/estimate` | حساب الميزانية والتوكنز والتكلفة قبل الإرسال. |
+| `GET` / `POST` / `DELETE` | `/api/jobs`, `/api/jobs/:id`, `/api/jobs/history` | إدارة مهام الفحص وتنظيف السجل. |
+| `GET` | `/api/jobs/:id/stream` | بث لحظي **SSE** للمراحل الأربع. |
+| `GET` | `/api/jobs/:id/sarif` | تنزيل تقرير **SARIF v2.1.0**. |
+| `GET` / `POST` | `/api/docs/:repoId`, `/api/docs/generate`, `/api/docs/explain` | استوديو التوثيق الحي وشرح المعمارية بالذكاء أو التحليل الحتمي. |
+| `GET` | `/api/graph/:repoId`, `.../pagerank`, `.../architecture`, `.../hierarchy` | خريطة **PageRank**، الدورات الدائرية، وحدود الطبقات. |
+| `GET` | `/api/sbom/:repoId?format=cyclonedx\|spdx` | توليد **CycloneDX v1.5** أو **SPDX**. |
+| `GET` | `/api/trends/:repoId?days=30\|90` | مؤشر Pulse Score وسرعة الإغلاق والنقاط الساخنة. |
+| `POST` | `/api/autofix/*`, `/api/revalidate` | تطبيق التصحيحات، اللقطات الاحتياطية وإعادة التحقق. |
+| `POST` | `/api/pr-feedback/*`, `/api/contribute/pr` | صياغة مراجعة PR بشرية وإنشاء Fork PR للمساهمات المفتوحة. |
+| `GET` / `PUT` / `POST` | `/api/settings`, `/api/settings/secrets` | حفظ السمات، اللغة العربية، `maxTokensPerJob`، والأسرار في الخزنة. |
+| `POST` | `/mcp` | نقطة اتصال **Streamable HTTP MCP**. |
+
+- **اختصارات لوحة المفاتيح:** `Ctrl+K` (لوحة الأوامر)، `Ctrl+,` (الإعدادات)، `/` (البحث)، `j`/`k` (التنقل)، `Enter`/`d` (**Split Diff Viewer**)، `f` (الإصلاح)، `t` (توليد الاختبارات)، `w` (الإعفاء الموقّع).
+- **الإعدادات المتقدمة (`maxTokensPerJob` والتبديل التلقائي `429`):** اترك قيمة الحد الأقصى للتوكنز على `0` للتوسع التلقائي (`250k+`) وأضف مزوداً احتياطياً لتفادي أخطاء الضغط في الجلسات الكبيرة.
+
+</details>
+
+---
+
+## جدار الخصوصية صفر-تسريب والقياس الاختياري
+
+1. **جدار الخصوصية المحلي (`PrivacyFirewall` · مفعّل افتراضياً):** يستبدل أكثر من `155` نمطاً من الأسرار ورموز JWT ومفاتيح PEM وروابط قواعد البيانات وعناوين IP الخاصة برموز مؤقتة (`<<CP_SECRET_N>>`) قبل مغادرة localhost.
+2. **خزنة النظام المشفرة:** يستخدم Electron `safeStorage` (DPAPI / Keychain / libsecret) أو `.env` بصلاحية `0600` بعيداً عن SQLite و`.git/config`.
+3. **القياس المجهول الاختياري (معطّل افتراضياً):** لا يُفعّل إلا بموافقة صريحة، ولا يرسل أي كود مصدري أو مسارات ملفات أو أسماء مستودعات أبداً. راجع [`PRIVACY.md`](./PRIVACY.md) و[`TERMS.md`](./TERMS.md).
+
+---
+
+## الاختبارات المعيارية (Benchmarks) وضمان الجودة E2E
+
+| حزمة الاختبار / الوضع | الحالات | الدقة (Precision) | الاستدعاء (Recall) | مقياس F1 | الكفاءة والملاحظات | المصدر |
+| --- | :---: | :---: | :---: | :---: | --- | --- |
+| **ثغرات CVE العامة وOWASP Juice Shop (`Fast`)** | `28` (`22` ثغرة + `6` ضوابط) | **100.0%** (`FP: 0`) | **100.0%** (`FN: 0`) | **100.0%** | **0 توكن** · **توفير 86%** (`968` مقابل `6,900`) | [`benchmarks/public-cves/cases.json`](./benchmarks/public-cves/cases.json) |
+| **ثغرات CVE وJuice Shop (`Full Spectrum Audit`)** | `28` (`22` ثغرة + `6` ضوابط) | **100.0%** (`FP: 0`) | **100.0%** (`FN: 0`) | **100.0%** | يشمل فحص السحابة وKnip وقواعد الطبقات | [`benchmarks/run-public-cves.ts`](./benchmarks/run-public-cves.ts) |
+| **ثغرات CVE وJuice Shop (`Ultrareview`)** | `28` (`22` ثغرة + `6` ضوابط) | **100.0%** (`FP: 0`) | **100.0%** (`FN: 0`) | **100.0%** | تحقق وكيلي تلقائي حتى 5 جولات | [`benchmarks/run-public-cves.ts`](./benchmarks/run-public-cves.ts) |
+| **اختبار AACR (`npm run benchmark`)** | `18` (`12` خطأ + `6` ضوابط) | **91.7%** (`FP: 1`) | **100.0%** (`FN: 0`) | **95.7%** | **توفير 94% من التوكنز** (`556` مقابل `9,563`) | [`benchmarks/run-eval.ts`](./benchmarks/run-eval.ts) |
+
+---
+
+## أمثلة تطبيقية، دراسة حالة، تكامل CI/CD وفهرس المعرفة العميقة
+
+<details>
+<summary><strong>دراسة حالة 4 مراحل، وصفات GitHub Actions / GitLab / Docker Compose وأمثلة الكود الآمن</strong></summary>
+
+### دراسة حالة: كشف ثغرة تجاوز توقيع Webhook وتقريب مالي عبر 4 مراحل
+1. **المرحلة 1 (صفر توكن):** يربط `TreeSitterGraphIndexer` بين `billingWebhook.ts` و`ledger.ts` وملفات الترحيل SQL، بينما يكتشف SAST خطأ الحساب المالي العائم `CP-FIN-001`.
+2. **المرحلة 2:** يقسّم `partitionFilesIntoTokenBatches` كل ملفات الشريحة ديناميكياً دون إسقاط أي ملف، ويحجب `PrivacyFirewall` مفاتيح الاختبار.
+3. **المرحلة 3:** بالجمع بين `PageRank` وسجل `git log --stat`، يكتشف المحرك أن تعديلاً حديثاً أزال وسيط التحقق من التوقيع HMAC تاركاً المسار مكشوفاً.
+4. **المرحلة 4 (`Agent-2`):** يستدعي الوكيل `find_callers` و`read_file_lines`، يؤكد غياب التحقق، يستبعد التنبيهات غير المؤكدة، ويضيف وسم **`✓ Verified by Agent-2`**.
+5. **المعالجة:** تطبيق رقعة `SEARCH/REPLACE` معزولة والضغط على **AI Revalidate** للانتقال إلى `verified_fixed` وتصدير **CycloneDX SBOM + SARIF + PDF**.
+
+### أمثلة سريعة: الآمن مقابل غير الآمن
+
+</div>
+
+```ts
+// 1. استعلام SQL محصن (CP-SQL-001):
+const rows = await db.query('SELECT * FROM orders WHERE customer_id = $1', [String(req.query.id)]);
+
+// 2. إعادة كتابة فورية عبر @ast-grep/napi (CP-SG-004):
+const cloned = structuredClone(payload);
+
+// 3. التحقق من توقيع JWT (CP-AUTH-JWT):
+const claims = jwt.verify(token, process.env.JWT_PUBLIC_KEY!, { algorithms: ['RS256'] });
+
+// 4. استدعاء أوامر النظام دون Shell (CP-CMD-SHELL):
+execFileSync('git', ['log', '-n', '5', '--', sanitizedBranch], { shell: false });
+
+// 5. تجنب التعيين المباشر innerHTML (CP-XSS-DOM):
+titleEl.textContent = finding.title;
+
+// 6. حساب مالي دقيق بالسنتات الصحيحة (CP-FIN-FLOAT):
+const taxCents = Math.round((amountCents * 75) / 1000);
+```
+
+```css
+/* 7. خصائص CSS منطقية متوافقة بالكامل مع العربية RTL والإنجليزية LTR: */
+.drawer {
+  margin-inline-start: 16px;
+  border-inline-start: 3px solid var(--accent);
+}
+```
+
+```yaml
+# ملف .codepulse.yml + GitHub Actions SARIF + Docker Compose
+privacy_firewall: true
+architecture:
+  forbidCircular: true
+  rules:
+    - name: prevent-routes-to-db
+      from: "src/routes/**"
+      to: "src/db/**"
+      message: "استخدم طبقة services بدلاً من استيراد db مباشرة."
+```
+
+<div dir="rtl">
+
+### التحقق والبناء والتغليف المحلي
+
+</div>
+
+```powershell
+npm install
+npm run build
+npm run typecheck
+npm test
+npm run test:e2e
+npm run benchmark
+npm run benchmark:public
+$env:CI = "true"
+npm run pack:win --workspace=apps/desktop
+.\apps\desktop\release\win-unpacked\CodePulse.exe --smoke-test
+```
+
+<div dir="rtl">
+
+</details>
+
+<details>
+<summary><strong>دليل المعالج التفاعلي (4 خطوات)، مركز الإعدادات (6 أقسام)، خريطة الحزم والأسئلة الإضافية</strong></summary>
+
+### معالج التشغيل الأول (4 خطوات)
+1. **مزود الذكاء ومفتاح BYOK:** اختر Gemini أو OpenAI أو Anthropic أو OpenRouter أو Ollama المحلي (`$0.00`)، أو اعمل بوضع `fast` دون أي مفاتيح.
+2. **ربط المستودع أو `+ Git URL`:** حدد مجلداً محلياً أو استنسخ مستودعاً عاماً بنقرة واحدة مع حماية SSRF.
+3. **المصادقة متعددة المنصات:** GitHub Device Flow (`CodePulsebot`) أو GitHub App Manifest أو GitLab/Bitbucket.
+4. **موافقة الخصوصية والشروط:** يبدأ جدار الخصوصية **مفعّلاً** بينما يظل القياس المجهول **معطلاً** ما لم تفعلّه يدوياً.
+
+### خريطة حزم المنصة والموسوعة التفصيلية
+- الحزم المركزية بترخيص [`AGPL-3.0-only`](./LICENSE): `packages/core`، `packages/github`، `packages/mcp`، `packages/cli`، `apps/web`، `apps/desktop`، `extensions/vscode-codepulse`.
+- حزمة التكامل والقوالب بترخيص [`MIT`](./templates/LICENSE): `packages/mcp-client-sdk`، `action.yml`، `templates/*`.
+- ملفات السياسات: [`SECURITY.md`](./SECURITY.md) · [`PRIVACY.md`](./PRIVACY.md) · [`TERMS.md`](./TERMS.md) · [`NOTICE`](./NOTICE) · [`COMMERCIAL-LICENSE.md`](./COMMERCIAL-LICENSE.md) · [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`TRADEMARK.md`](./TRADEMARK.md).
+
+</details>
+
+---
+
+## استوديو توثيق المشروع الحي (`ARCHITECTURE` · `SEQUENCE_FLOW` · `API` · `ERD` · `RBAC`)
+
+<details>
+<summary><strong>اضغط لعرض ما يحتويه كل ملف من الملفات الخمسة المولّدة وخيارات التصدير المتقدمة</strong></summary>
+
+عند فتح تبويب **Project Docs** (`GET /api/docs/:repoId` أو `POST /api/docs/generate` أو عبر الأمر `npx @codepulse-oss/cli@3 docs`)، يقرأ CodePulse أو يولّد 5 ملفات حتمية مبنية على AST داخل `.codepulse/docs/`:
+
+| الملف المولّد | مخطط Mermaid | البيانات المستخرجة حتمياً من الكود |
+| --- | --- | --- |
+| **`ARCHITECTURE.md`** | `flowchart TD` تفاعلي | الشرائح الدلالية للمجالات، درجات الأهمية **PageRank**، وحواف التبعيات مع عقد قابلة للنقر. |
+| **`SEQUENCE_FLOW.md`** | `sequenceDiagram` تفاعلي | تتبع مسار الطلبات حتمياً من نقاط النهاية API Routes -> طبقة الخدمات -> مخزن SQL/SQLite. |
+| **`API_CATALOG.md`** | جداول Markdown منظمة | كل نقاط نهاية HTTP (`GET`/`POST`/`PUT`/`DELETE`)، الملف، رقم السطر ووجود وسيط التحقق Auth. |
+| **`DATABASE_ERD.md`** | `erDiagram` Mermaid | جداول SQL `CREATE TABLE` ونماذج Prisma والمفاتيح الأجنبية وتصنيف الحقول الحساسة `PII`/`PCI`/`PHI`. |
+| **`RBAC_MATRIX.md`** | مصفوفة صلاحيات Markdown | الأدوار المستخرجة، وسطاء التفويض، ونقاط النهاية الإدارية أو العامة غير المحمية. |
+
+### قدرات شريط الأدوات في الاستوديو
+- **تبديل فوري وتمييز تلقائي للزر النشط:** الانتقال بين الأقسام الخمسة يحمّل الكاش `.codepulse/docs/*.md` فوراً أو يولّد الملفات عند الطلب.
+- **عرض Markdown الآمن والمتوافق مع CSP:** يحوّل العناوين والجداول وقوائم النقاط وكتل الكود المنسقة دون حقن HTML غير آمن أو استدعاء سكريبتات خارجية.
+- **تصدير وبحث وشرح ذكي:** نقر أي عقدة في المخطط يصفي نتائج Cockpit، مع أزرار **`SVG`** و**`PNG`** و**`.mmd`**، وشريط **`Search in Docs`** مع تمييز حي، و**`Copy Markdown`**، و**`Download .md`**، و**`Export Architecture PDF`**، وزر **`AI Explain Architecture`** (`POST /api/docs/explain`).
+
+</details>
+
+---
+
+## المرجع التفصيلي: أعلام CLI، معلمات أدوات MCP الـ 16، وسير عمل Contributor PR
+
+<details>
+<summary><strong>عرض كافة أعلام CLI، مخطط المساهمة المسؤولة ومعلمات MCP JSON</strong></summary>
+
+### الأعلام المدعومة في `@codepulse-oss/cli`
+- `--mode <mode>`: `comprehensive | ultrareview | debate | adversarial | security | seo-geo | deep | main_full | fast | docs`
+- `--format <fmt>`: `text | json | markdown | sarif | cyclonedx | spdx`
+- `--out <path>`: حفظ المخرجات بأمان داخل الجذر المصرّح به
+- `--estimate`: معاينة عدد الملفات وتوفير AST والتوكنز والتكلفة قبل الاتصال بأي مزود ذكاء
+- `--local`: فحص التعديلات المحلية غير الملتزمة أو الفروقات في الدليل الحالي
+- `--staged`: فحص الملفات الجاهزة فقط في git index بأجزاء من الثانية (صفر توكن)
+- `--live-url <url>`: تشغيل Chromium عبر Playwright لفحص DOM الحي والوصولية WCAG 2.1 AA وSEO/GEO
+- `--from <ref>` / `--repo <path>` / `--scan <id>` / `--finding <id>` / `--reason <text>` / `--platform <ide>` / `--port <n>` / `--stdio` / `--wait` / `--dry-run` / `--opt-in` / `--no-hooks` / `--no-workflow`
+
+</div>
+
+```mermaid
+flowchart TD
+  U["لصق رابط عام (+ Git URL أو codepulse scan <url>)"] --> V["مدقق SSRF والبروتوكول (https:// فقط)"]
+  V --> C["استنساخ سطحي مُدار (--depth 50)"]
+  C --> A["مسار 4 مراحل والتحقق عبر Agent-2"]
+  A --> P1["Draft PR Feedback -> مراجعة بشرية -> تعليق COMMENT فقط"]
+  A --> P2["Contribute Fix via PR -> Fork شخصي -> ملفات الإصلاح الموثقة فقط -> PR رسمي"]
+```
+
+<div dir="rtl">
+
+| أداة MCP | المعلمات الأساسية | الاستخدام العملي |
+| --- | --- | --- |
+| `start_scan` | `target`, `mode`, `repoPath`, `baseRef`, `headRef`, `directoryPath` | إطلاق فحص غير متزامن من Antigravity أو Cursor أو Claude Code أو Codex. |
+| `wait_for_scan` | `jobId`, `timeoutMs` (الافتراضي `180000`) | انتظار انتهاء المهمة بلا حلقات فحص متكررة مع إرجاع النتيجة وحالة بوابة الدمج. |
+| `get_scan_result` | `jobId`, `minSeverity`, `onlyOpen` | جلب النتائج المطابقة لمخطط JSON الصارم مصفاة حسب الخطورة والحالة. |
+| `revalidate_findings` | `repoPath`, `scanId`, `findingIds[]` | تحقق مستقل يثبت أن تعديلات الوكيل أزالت الثغرة جذرياً (`verified_fixed`). |
+| `scan_main_branch` | `repoPath`, `forceFullRescan` | تدقيق كامل للفرع الرئيسي وتحديث مؤشر **Pulse Score**. |
+| `generate_docs` | `repoPath`, `outputDir` | إنشاء وتحديث ملفات التوثيق الخمسة (`SEQUENCE_FLOW.md` وغيرها). |
+| `get_blast_radius` | `repoPath`, `file` | استعلام المستوردين والمستدعين المباشرين وملفات الاختبار المتأثرة ودرجة الخطورة. |
+| `run_sast` | `repoPath`, `files[]` | فحص حتمي فوري بصفر توكن (SAST + `.scm` + `@ast-grep/napi` + الأسرار). |
+| `propose_autofix` | `repoPath`, `findingId` | اقتراح رقع `SEARCH/REPLACE` محققة داخل Worktree معزول دون مساس بالفرع. |
+| `export_markdown` | `repoPath`, `scanId`, `outPath` | توليد وكتابة تقارير تنفيذية بصيغة Markdown بأمان تام. |
+| `generate_unit_tests` | `repoPath`, `file`, `findingId` | كشف إطار الاختبار (`node:test`, Vitest, Jest, Pytest, `testing.T`) وتوليد اختبارات موجهة. |
+| `find_circular_deps` | `repoPath` | كشف سلاسل الاستيراد الدائرية (`A -> B -> A`) قبل إعادة الهيكلة. |
+| `detect_layer_violations` | `repoPath` | التحقق برمجياً من التزام الكود بحدود الطبقات في `.codepulse.yml`. |
+| `get_symbol_call_hierarchy` | `repoPath`, `symbol`, `depth` | تتبع تعريفات الرموز والمستدعين عبر 36 لغة برمجية. |
+| `generate_sbom` | `repoPath`, `format` (`cyclonedx` \| `spdx`) | بناء قائمة مكونات SBOM قياسية من ملفات الاعتماديات. |
+| `get_repo_pagerank_map` | `repoPath`, `maxFiles`, `maxTokens` | تزويد الوكلاء بسياق معماري مرتب حسب أهمية **PageRank** وضمن حدود التوكن. |
+
+### ربط تطبيق GitHub (`codepulsebot`) ومنصتي GitLab وBitbucket
+
+1. **التسجيل بنقرة واحدة عبر Manifest:** شغّل `npx -y @codepulse-oss/cli@3 github-app` أو افتح الإعدادات لتسجيل تطبيقك الخاص تلقائياً مع حفظ المعرّف والمفتاح الخاص PEM وسر Webhook في الخزنة المشفرة.
+2. **التحقق التشفيري من Webhooks:** تتحقق نقطة `/api/webhooks/github` من ترويسة `X-Hub-Signature-256` باستخدام `crypto.timingSafeEqual`.
+3. **دعم GitLab وBitbucket:** احفظ `gitlabBaseUrl` (يدعم الاستضافة الذاتية) ورمز GitLab أو كلمة مرور تطبيق Bitbucket للصق روابط `/merge_requests/` و`/pull-requests/` مباشرة في **`+ Git URL`**.
+
+</details>
+
+---
+
+## مزودو الذكاء الاصطناعي، التبديل عند `429`، وصفات CI/CD وخوارزمية `PageRank`
+
+<details>
+<summary><strong>جدول نماذج الذكاء الاصطناعي، وصفات GitHub Actions / GitLab / Bitbucket، وآليات PageRank &amp; Privacy Firewall</strong></summary>
+
+| المزود | حفظ المفتاح | النموذج الرئيسي | النموذج السريع | الملاحظات |
+| --- | --- | --- | --- | --- |
+| `gemini` | `safeStorage` / `.env` | `gemini-2.5-pro` | `gemini-2.5-flash` | مخرجات JSON منظمة ممتازة للمراحل 2 و3 و4. |
+| `openai` | `safeStorage` / `.env` | `gpt-4.1` / `o3-mini` | `gpt-4.1-mini` | دعم كامل لمخططات JSON والأدوات متعددة الجولات. |
+| `anthropic` | `safeStorage` / `.env` | `claude-sonnet-4` | `claude-haiku-3.5` | دقة عالية في قراءة الفروقات والتحقق عبر Agent-2. |
+| `openrouter` | `safeStorage` / `.env` | أي نموذج بالكتالوج | قابل للضبط | وصول موحد لـ DeepSeek وQwen وLlama وMistral وClaude وGPT. |
+| `ollama` | محلي `http://127.0.0.1:11434` | `qwen2.5-coder:32b` | `qwen2.5-coder:7b` | **ذكاء اصطناعي معزول 100% محلياً** دون أي اتصال خارجي. |
+| `custom` | بوابة OpenAI متوافقة / vLLM / LiteLLM | يحددها المستخدم | يحددها المستخدم | للاتصال بخوادم النماذج الداخلية للشركة داخل VPC. |
+
+### وصفات CI/CD الكاملة (GitHub Actions SARIF + GitLab CI + Bitbucket + Docker Compose)
+
+</div>
+
+```yaml
+# .github/workflows/codepulse.yml
+name: CodePulse Security & Architecture Gate
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+  checks: write
+
+jobs:
+  codepulse-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ymorningstar/CodePulse@v3
+        with:
+          mode: comprehensive
+          target: branch_diff
+          base_ref: ${{ github.base_ref || 'origin/main' }}
+          head_ref: HEAD
+          ai_provider: gemini
+          ai_api_key: ${{ secrets.GEMINI_API_KEY }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          sarif_out: codepulse.sarif
+          fail_on_blocker: "true"
+      - name: Upload SARIF v2.1.0 to GitHub Security
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: codepulse.sarif
+```
+
+```yaml
+# بوابة ثابته 100% بصفر توكن (دون أي مفاتيح AI)
+- run: npx -y @codepulse-oss/cli@3 review --local --mode fast --format sarif --out codepulse.sarif
+- run: npx -y @codepulse-oss/cli@3 sbom --format cyclonedx --out sbom.cdx.json
+- run: npx -y @codepulse-oss/cli@3 stop-gate
+```
+
+```yaml
+# .gitlab-ci.yml
+codepulse_audit:
+  image: node:22-bookworm
+  stage: test
+  script:
+    - npx -y @codepulse-oss/cli@3 review --local --mode debate --format json --out gl-codepulse-report.json
+    - npx -y @codepulse-oss/cli@3 sbom --format spdx --out sbom.spdx.json
+    - npx -y @codepulse-oss/cli@3 stop-gate
+```
+
+```yaml
+# bitbucket-pipelines.yml
+pipelines:
+  pull-requests:
+    "**":
+      - step:
+          name: CodePulse DevSecOps Audit
+          image: node:22-bookworm
+          script:
+            - npx -y @codepulse-oss/cli@3 review --local --mode security --format sarif --out codepulse.sarif
+            - npx -y @codepulse-oss/cli@3 stop-gate
+```
+
+```yaml
+# docker-compose.yml
+services:
+  codepulse:
+    build: .
+    image: ghcr.io/ymorningstar/codepulse:3.1.3
+    container_name: codepulse
+    ports:
+      - "4310:4310"
+    env_file:
+      - .env
+    environment:
+      - CODEPULSE_HOST=0.0.0.0
+      - CODEPULSE_PORT=4310
+      - CODEPULSE_DB_PATH=/data/codepulse.db
+      - CODEPULSE_EXPORT_ROOT=/reports
+    volumes:
+      - codepulse_data:/data
+      - ./reports:/reports
+      - .:/workspace:ro
+    restart: unless-stopped
+
+volumes:
+  codepulse_data:
+```
+
+<div dir="rtl">
+
+### آلية عمل خوارزمية Weighted PageRank وRepomix وجدار الخصوصية
+- **ترتيب الأهمية البنيوية (`Weighted PageRank`):** يحسب أوزان الملفات بناءً على عدد الاستدعاءات الواردة ونقاط دخول API باستخدام عامل التخميد القياسي `d = 0.85`، ثم يقسّم ملفات كل شريحة في `v3.1.3` إلى دفعات محددة السقف (`~11,500` توكن للدفعة) دون إسقاط أي ملف مؤهل.
+- **ضغط Repomix المحدد (`compressContextDeterministic`):** يزيل الترويسات المكررة والتعليقات الطويلة غير المؤثرة مع الحفاظ الكامل على تواقيع الدوال والأنواع بعد تطبيق `PrivacyFirewall`.
+- **دورة Privacy Firewall:** (1) فحص أنماط `155+` + إنتروبيا شانون ← (2) استبدال عكسي برموز `<<CP_SECRET_N>>` ← (3) إرسال آمن عبر BYOK ← (4) عدم حفظ أي أسرار خام في SQLite مطلقاً.
+
+</details>
+
+---
+
+## الفحص الحي Playwright WCAG 2.1 AA، تغطية LCOV، قواعد AST وسيناريوهات الفرق
+
+<details>
+<summary><strong>التفاصيل العملية لاختبارات Playwright وLCOV وحزم الامتثال + نماذج الفرق الهندسية</strong></summary>
+
+### 1. الفحص الحي للتطبيقات عبر Playwright (`codepulse seo-geo --live-url`)
+</div>
+
+```bash
+npx -y @codepulse-oss/cli@3 seo-geo --live-url http://127.0.0.1:3000
+```
+
+<div dir="rtl">
+
+| محور الفحص | قواعد الكشف | ما يتم التحقق منه أثناء التشغيل الفعلي |
+| --- | --- | --- |
+| **الوصولية WCAG 2.1 AA** | `CP-A11Y-LIVE-*` | أدوار ARIA المحسوبة، نصوص `alt` للصور، تسميات حقول الإدخال، التنقل بلوحة المفاتيح وسمة `lang`. |
+| **تحسين محركات البحث (SEO)** | `CP-SEO-*` | العنوان، الوصف التعريفي، الرابط الأساسي canonical، بطاقات OpenGraph، تدرج `<h1>` وكشف الصفحات الفارغة CSR. |
+| **الظهور في محركات الذكاء (GEO)** | `CP-GEO-*` | وجود `llms.txt`، إعدادات `robots.txt` لبوتات الذكاء (`GPTBot`, `ClaudeBot`, `PerplexityBot`) وبيانات `JSON-LD`. |
+| **استقرار التشغيل** | `CP-REL-LIVE-*` | رصد استثناءات `pageerror` غير المعالجة وأخطاء الشبكة `>= 400`. |
+
+### 2. تغطية اختبارات التعديلات (`LCOV`) وحزم الامتثال الأربعة
+- يحلل CodePulse ملف `coverage/lcov.info` لحساب نسبة التغطية الدقيقة للأسطر المعدلة (`patchCoveragePercent`) ويولّد اختبارات متوافقة مع إطار مشروعك (`node:test`, Vitest, Jest, Pytest, Go `testing.T`).
+- **حزم الامتثال المتوفرة:**
+  1. **`owasp-asvs`:** ربط تلقائي بضوابط OWASP ASVS v4 (الحقن، المصادقة، الجلسات، التحكم بالوصول).
+  2. **`pci-dss`:** رصد النقل غير المشفر، وأخطاء التقريب المالي العائم، ومفاتيح الدفع المكشوفة.
+  3. **`hipaa`:** تصنيف جداول السجلات الصحية المحمية (`PHI`) ومسارات الوصول غير المصرح بها.
+  4. **`nca-ecc-gdpr`:** التوافق مع الضوابط الأساسية للأمن السيبراني (**السعودية NCA ECC**) ولائحة **GDPR** لحماية البيانات الشخصية `PII`.
+
+### 3. معمارية فرق العمل + خطوات Auto-Fix الخمس + قائمة التحقق ما قبل الإصدار
+
+| بيئة الفريق | التوصية التشغيلية |
+| --- | --- |
+| **مشرفو المصادر المفتوحة** | زر **`+ Git URL`** للتحليل السريع بلا تعديل محلي + **`Draft PR Feedback`** (`COMMENT` فقط) + **`Contribute Fix via PR`** لفتح PR نظيف من الـ Fork الخاص بك. |
+| **الشركات الناشئة سريعة النمو** | `codepulse init` + توصيل 9 أدوات برمجة عبر `codepulse install` + تفعيل `maxTokensPerJob: 0` والمزود الاحتياطي `429`. |
+| **البنوك والتقنية المالية والصحة** | تشغيل **`Ollama` المحلي (`127.0.0.1`)** مع تفعيل **Privacy Firewall** وحزم `pci-dss` / `nca-ecc-gdpr` / `hipaa` وتصدير **SBOM + PDF**. |
+
+**دورة Auto-Fix الآمنة من 5 خطوات:** (1) اقتراح كتل `SEARCH/REPLACE` محترمة لتنسيق المشروع ← (2) أخذ لقطة احتياطية ذرية عبر `/api/autofix/snapshot` ← (3) اختيار التعديلات يدوياً في **Split Diff Viewer** ← (4) الوسم المؤقت بـ `uncertain` ← (5) التشغيل المستقل لـ **AI Revalidate** للترقية إلى **`verified_fixed`**.
+
+**أوامر الدردشة `@` وسلاش PR:** `@file.ts` · `@symbol` · `@scan` · `@sast` · `@pagerank` · `@cycles` · `@sbom` · `@docs` · `@explain` · `@revalidate` · `/commit-fix`.
+
+### 4. سجلات الإعدادات، نموذج التهديدات، المخططات JSON والمتغيرات البيئية
+
+- **المتغيرات البيئية:** `CODEPULSE_HOST`, `CODEPULSE_PORT`, `CODEPULSE_AUTH_TOKEN`, `CODEPULSE_DB_PATH`, `CODEPULSE_ENV_PATH`, `CODEPULSE_EXPORT_ROOT`, `CODEPULSE_TELEMETRY_ENDPOINT`.
+- **نموذج التهديدات الأمني:** عزل صارم للمسارات (`safeResolveInside`) ضد Directory Traversal وSymlinks، حجب `file://` و`ext::` و`ssh://` وهجمات SSRF في `parsePublicRepoInput`، تعقيم مخرجات الواجهة `escapeHtml`، ومطابقة الرموز زمنياً عبر `crypto.timingSafeEqual`.
+- **مخطط القياس الاختياري المجهول (`OptInTelemetryPayload`):** معطّل تماماً في التثبيت الجديد؛ عند تفعيله اختيارياً يرسل فقط أعداد الخطورة والفئات واسم المنصة والنسخة (`3.1.3`) دون أي كود أو مسار ملف أو اسم مشروع.
+
+</div>
+
+```json
+{
+  "version": 1,
+  "generatedAt": "2026-12-05T12:00:00.000Z",
+  "signature": "sha256:...",
+  "entries": [
+    {
+      "fingerprint": "CP-PERF-001:src/legacy/report.ts:42",
+      "ruleId": "CP-PERF-001",
+      "file": "src/legacy/report.ts",
+      "reason": "معالجة مجدولة محدودة في الخلفية",
+      "createdAt": "2026-12-05T12:00:00.000Z"
+    }
+  ]
+}
+```
+
+```yaml
+# قاعدة AST مخصصة بصفر توكن في .codepulse/ast-rules/custom.yml
+- id: TEAM-NO-EVAL
+  language: typescript
+  severity: critical
+  category: security
+  cwe: CWE-95
+  pattern: "eval($EXPR)"
+  message: "تجنب eval() الديناميكي؛ استخدم معالج تحليل صريح."
+```
+
+<div dir="rtl">
+
+### 5. تطور المنصة (`v3.0.0` → `v3.1.3`) وحل المشكلات المتقدم
+- **`v3.0.0`:** محرك AST البنيوي لـ 36 لغة، واجهة TypeScript معيارية، Split Diff، اختبارات Playwright E2E، تصدير SARIF v2.1.0 + Check Runs، جدار Privacy Firewall، كاشف الهلوسة AI Slop، أركيولوجيا Git، المقدّر المسبق والتبديل التلقائي `429`، و`Baseline` الموقع.
+- **`v3.1.0`:** خريطة `PageRank` المرجحة، ضغط Repomix، مكتبات `@pierre/diffs` و`Shiki` و`Monaco` و`ECharts` و`xterm.js` و`xyflow`، محركات `@ast-grep/napi` و`oxlint` وKnip، سجل `155+` سر، توليد SBOM، وفحص IaC العميق و16 أداة MCP.
+- **`v3.1.1`:** فحص الروابط العامة بنقرة واحدة (`+ Git URL`) وسير عمل المساهم المسؤول عبر Fork & PR.
+- **`v3.1.2`:** تدقيق شامل للأمن والتغليف الأوفلاين وخلو المستودع من تنبيهات CodeQL/Dependabot والتوسع القانوني الكامل (`PRIVACY.md` و`TERMS.md`).
+- **`v3.1.3` *(الحالي)*:** إصلاح اقتطاع التوكنز عند 7,500، **مسار التحقق المترابط من 4 مراحل مع وكيل `Agent-2` (`✓ Verified by Agent-2`)**، ترقية **استوديو Project Docs** (`GET /api/docs/:repoId` و`SEQUENCE_FLOW.md` و`AI Explain` وPDF)، تفعيل كل المزايا الخلفية داخل Cockpit، وإصلاح شارة التنزيلات npm.
+
+</details>
+
+<details>
+<summary><strong>أمثلة إضافية للتكوين الأمني: PostgREST، N+1، Timeout، Kubernetes K8s، GitHub Actions وسجل الأسرار</strong></summary>
+
+</div>
+
+```ts
+// حماية فلاتر PostgREST / Supabase (CP-SQL-POSTGREST):
+const cleanQuery = String(req.query.q || '').replace(/[^a-zA-Z0-9@._-]/g, '');
+const { data } = await supabase.from('users').select('id,email,role').eq('email', cleanQuery);
+
+// تجنب استعلامات N+1 وتحديد مهلة لـ fetch (CP-PERF-N1 / TIMEOUT):
+const profiles = await db.query('SELECT id, name FROM profiles WHERE id = ANY($1) LIMIT 250', [ids]);
+const res = await fetch('https://api.example.com/status', { signal: AbortSignal.timeout(8000) });
+```
+
+```yaml
+# تأمين حاويات Kubernetes وملفات GitHub Actions (CP-IAC-*):
+securityContext:
+  privileged: false
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+```
+
+<div dir="rtl">
+
+| فئة الأسرار (`155+` قاعدة) | أمثلة الرموز المغطاة | استجابة النظام |
+| --- | --- | --- |
+| **مزودو السحابة والبنية التحتية** | مفاتيح AWS وGCP وAzure وTerraform Cloud | تعمية فورية `<<CP_SECRET_N>>` |
+| **مزودو نماذج الذكاء الاصطناعي** | OpenAI (`sk-...`), Anthropic (`sk-ant-...`), Gemini (`AIza...`), OpenRouter | حجب صارم قبل إرسال أي طلب |
+| **منصات الشيفرة والتوزيع** | GitHub (`ghp_`, `gho_`, `ghs_`), GitLab (`glpat-`), npm, PyPI, Docker | منع الإيداع عبر خطاف `pre-commit` |
+| **بوابات الدفع وقواعد البيانات** | Stripe Live (`sk_live_`), Twilio, PostgreSQL/Redis URIs, SSH/PEM | وسم تلقائي بحزمة `PCI-DSS` وحماية شاملة |
+
+### استكشاف المشكلات السريع (`codepulse doctor`)
+- **تأكد من استخدام Node.js `v22 LTS` فأعلى** لتشغيل وحدة `node:sqlite` المدمجة.
+- **عند انشغال المنفذ `4310`:** شغّل الواجهة على منفذ بديل عبر `npx -y @codepulse-oss/cli@3 ui --port 4311`.
+- **عند فشل تصدير مخطط Mermaid PNG سابقاً:** تم إصلاحه في `v3.1.3` بإضافة مساحة الاسم `xmlns` وحساب أبعاد `viewBox` تلقائياً.
+- **في المجلدات غير المفهرسة بـ Git بعد:** مسار `/api/repos/:repoId/ast-rules/run` في `v3.1.3` يفحص ملفات الكود المصدرية محلياً تلقائياً عند غياب تتبع git.
+
+</details>
+
+---
+
+## تفاصيل أدوات التحقق Agent-2، بنية SQLite، ومسارات العمل الأربعة عبر CLI
+
+<details>
+<summary><strong>عرض أدوات القراءة فقط الخمس، جداول قاعدة البيانات، ومسارات CLI الاحترافية</strong></summary>
+
+### 1. الأدوات الخمس لقراءة الكود الممنوحة لوكيل التحقق المستقل (`Agent-2` و`ultrareview`)
+
+| اسم الأداة | المعاملات | المخرجات الموثقة العائدة للوكيل |
+| --- | --- | --- |
+| `read_file_lines` | `file`, `line_start`, `line_end` | قراءة الأسطر المرقمة مباشرة من القرص دون أي اختصار. |
+| `find_callers` | `symbol` | قائمة المستدعين المباشرين والملفات المستوردة وفق شجرة Tree-sitter. |
+| `get_symbol_definition` | `symbol` | المسار الدقيق ونطاق الأسطر وتوقيع الدالة أو الصنف المعرّف. |
+| `inspect_db_schema` | *(بدون)* | جداول SQL `CREATE TABLE` ونماذج Prisma وتصنيف `PII`/`PCI`/`PHI`. |
+| `get_git_history` | `file` | آخر 8 التزامات (`git log -n 8`) لكشف التراجعات الزمنية الحديثة. |
+
+### 2. جداول قاعدة البيانات المحلية (`CodePulseDatabase`)
+- `repos` — مسارات المستودعات المحلية ومعلومات GitHub/GitLab/Bitbucket ووسوم الاستنساخ العام.
+- `jobs` — الهدف، وضع الفحص، نسبة التقدم، المرحلة الحالية، الحكم النهائي والنتيجة الكاملة.
+- `findings` — الثغرات المطبّعة، أرقام CWE، نصف قطر الأثر، سلسلة الاستدعاء، ملاحظات Agent-2 والحالة.
+- `slices` — شرائح المجال الدلالية المؤرخة بالبصمة والموسومة بـ `(AI-audited)` بعد التدقيق الكامل.
+- `ast_nodes` و`ast_edges` — الرسم البياني المستمر للرموز والاستدعاءات عبر اللغات.
+- `pulse_history` — السجل الزمني لنقاط صحة المشروع لتتبع الاتجاهات خلال 30 و90 يوماً.
+- `output_rules` و`repo_groups` — قواعد التصدير التلقائي للمستندات ومجموعات الخدمات المترابطة.
+
+### 3. مسارات العمل الأربعة عبر `@codepulse-oss/cli`
+
+#### المسار الأول: تدقيق شامل قبل الإطلاق الإنتاجي
+</div>
+
+```bash
+# 1. فحص جاهزية البيئة والملفات الـ 36 بصيغة WASM
+npx -y @codepulse-oss/cli@3 doctor
+
+# 2. معاينة التكلفة وتغطية الملفات قبل إرسال أي توكن
+npx -y @codepulse-oss/cli@3 review --local --mode comprehensive --estimate
+
+# 3. تنفيذ التدقيق ذي المراحل الأربع وتصدير SARIF v2.1.0
+npx -y @codepulse-oss/cli@3 review --local --mode comprehensive --format sarif --out reports/audit.sarif
+
+# 4. تفعيل بوابة الإيقاف الصارمة للنتائج الحرجة والعالية
+npx -y @codepulse-oss/cli@3 stop-gate
+```
+
+<div dir="rtl">
+
+#### المسار الثاني: فحص آمن لمستودع عام أو طلب سحب خارجي
+</div>
+
+```bash
+# 1. فحص مستودع عام بصفر توكن ودون تعديل أي ملف محلي
+npx -y @codepulse-oss/cli@3 scan https://github.com/owner/project --mode fast
+
+# 2. فحص طلب سحب خارجي عبر الحلقة الوكيلية ذات 5 جولات
+npx -y @codepulse-oss/cli@3 review https://github.com/owner/project/pull/42 --mode ultrareview
+
+# 3. توليد قائمتي SBOM القياسيتين للمراجعة القانونية والأمنية
+npx -y @codepulse-oss/cli@3 sbom --format cyclonedx --out sbom.cdx.json
+npx -y @codepulse-oss/cli@3 sbom --format spdx --out sbom.spdx.json
+```
+
+<div dir="rtl">
+
+#### المسار الثالث: التوثيق الحي وخطافات ما قبل الإيداع وفحص WCAG/SEO
+</div>
+
+```bash
+# 1. توليد الملفات التوثيقية الخمسة مع مخططات Mermaid التفاعلية
+npx -y @codepulse-oss/cli@3 docs --out .codepulse/docs
+
+# 2. تثبيت خطاف pre-commit السريع واختباره على التغييرات الجاهزة
+npx -y @codepulse-oss/cli@3 hook install
+npx -y @codepulse-oss/cli@3 hook run --staged
+
+# 3. فحص موقع محلي يعمل فعلياً ضد معايير WCAG 2.1 AA وGEO AI Search
+npx -y @codepulse-oss/cli@3 seo-geo --live-url http://127.0.0.1:3000
+
+# 4. توثيق إعفاء موقّع بـ SHA-256 في .codepulse/baseline.json
+npx -y @codepulse-oss/cli@3 baseline suppress --finding CP-PERF-001 --reason "مهمة مجدولة محلياً"
+```
+
+<div dir="rtl">
+
+#### المسار الرابع: توصيل وكلاء البرمجة الذكية عبر MCP
+</div>
+
+```bash
+# 1. اكتشاف وتثبيت MCP تلقائياً في Antigravity وCursor وClaude Code وCodex وWindsurf وZed...
+npx -y @codepulse-oss/cli@3 install
+
+# 2. تشغيل خادم MCP القياسي أو واجهة Cockpit على منفذ مخصص
+npx -y @codepulse-oss/cli@3 mcp --stdio
+npx -y @codepulse-oss/cli@3 ui --port 4315
+```
+
+<div dir="rtl">
+
+</details>
+
+---
+
+## مركز الإعدادات التفصيلي (6 أقسام)، قائمة التحقق ما قبل الإصدار والمعجم الهندسي
+
+<details>
+<summary><strong>أقسام الإعدادات الستة، المنصات الـ 9 المدعومة، صيغ التصدير، رموز الخروج والمعجم العربي الكامل</strong></summary>
+
+### 1. أقسام نافذة الإعدادات (`Ctrl+,`)
+1. **العام والمظهر:** اختيار من بين 10 سمات بصرية فورية، و4 لغات (`English` / `Español` / `العربية RTL` / `Français`)، وضبط عدد العمال المتوازين (`1–16`)، وتفضيل الإغلاق إلى شريط المهام، وإعادة تشغيل المعالج، وبطاقة دعم GitHub.
+2. **مفاتيح الذكاء الاصطناعي والتوجيه:** المزود الرئيسي، مفتاح BYOK الوحيد، اختيار النموذج السريع والرئيسي، **الحد الأقصى للتوكنز لكل مهمة (`0` للتوسع الديناميكي `250k+`)**، **المزود الثانوي للتبديل التلقائي `429`**، وزر اختبار الاتصال المباشر.
+3. **منصات Git وتطبيق GitHub:** المصادقة عبر Device Flow وPAT، وإنشاء GitHub App بنقرة واحدة، وحفظ بيانات GitLab Self-Hosted وBitbucket.
+4. **الامتثال والحوكمة:** تفعيل أو إيقاف حزم **OWASP ASVS** و**PCI-DSS** و**HIPAA** و**Saudi NCA ECC / GDPR** وخيار المراقبة التلقائية لـ PRs.
+5. **الخصوصية والخزنة والقياس:** مفتاح تشغيل **Zero-Leak Privacy Firewall** (مفعّل تلقائياً) وخيار القياس المجهول **Opt-In** (معطّل تلقائياً) مع معاينة حية لحمولة JSON.
+6. **القانونية والتشخيص:** قارئ مدمج لملفي `PRIVACY.md` و`TERMS.md` ومتابعة حالة التحديث التلقائي لتطبيق سطح المكتب.
+
+### 2. قائمة التحقق الآلية قبل كل إصدار (`v3.1.3`)
+
+| الفحص الآلي | الأمر / المسار | الضمان المتحقق منه |
+| --- | --- | --- |
+| **بناء مساحات العمل السبعة** | `npm run build` | ترجمة TypeScript ونسخ الأصول الأوفلاين (20 ملف خط `.woff2` و36 ملف `.wasm` وحزم UI). |
+| **فحص الأنواع الصارم** | `npm run typecheck` | صفر أخطاء نوعية في الخادم والواجهة الأمامية. |
+| **الاختبارات الوحدوية والتكاملية** | `npm test` | نجاح كافة الاختبارات في `core` و`github` و`mcp` و`mcp-client-sdk` و`web` و`cli` و`desktop`. |
+| **اختبارات المتصفح Playwright E2E** | `npm run test:e2e` | فحص الإعداد التمهيدي، عرض الإعدادات `>=750px`، 10 سمات، الاتجاه العربي RTL، عارض الفروقات، Docs Studio، Rules، PageRank و`+ Git URL`. |
+| **اختبارات CVE وAACR المعيارية** | `npm run benchmark:public` · `npm run benchmark` | **100.0% F1** في 28 حالة CVE و**95.7% F1** في AACR مع توفير **86%–94%** من التوكنز. |
+| **سلامة الحزم وCodeQL** | `npm audit --omit=dev` + `CodeQL` | صفر ثغرات في بيئة الإنتاج وصفر تنبيهات أمنية مفتوحة. |
+| **اختبار النشر التجريبي npm** | `npm publish --dry-run` | التحقق من سلامة جميع الحزم الست القابلة للنشر `@codepulse-oss/*`. |
+| **تغليف Windows والاختبار السريع** | `npm run pack:win --workspace=apps/desktop` | ترجمة صفحة `nsDialogs` والتحقق من تشغيل `CodePulse.exe --smoke-test`. |
+
+### 3. صيغ التصدير، بوابات الدمج (`merge_gate`) ورموز خروج CLI
+
+| الصيغة / الناتج | طريقة الاستخراج | الاستخدام والمعيار |
+| --- | --- | --- |
+| **التقرير التنفيذي (`.md`)** | UI *Save .md* أو `--format markdown` | توثيق المراجعات دورياً في `./reports/`. |
+| **ملف PDF المعماري والتنفيذي** | UI *Project Docs → Export Architecture PDF* | تقارير عالية الجودة للعرض الإداري دون إنترنت عبر Electron `printToPDF`. |
+| **ملف SARIF v2.1.0** | `/api/jobs/:id/sarif` أو `--format sarif` | الربط المباشر مع تبويب **GitHub Security → Code Scanning**. |
+| **قوائم CycloneDX / SPDX SBOM** | *Security Trends* أو `codepulse sbom` | الامتثال التوريدي ومعايير ISO/IEC 5962 وNTIA. |
+| **مخططات Mermaid (`SVG` / `PNG` / `.mmd`)** | شريط أدوات كل رسم في *Project Docs* | رسوم متجهية وصور جاهزة لملفات التصميم والويكي. |
+
+| رمز خروج CLI | الحالة | الإجراء المناسب في CI |
+| :---: | --- | --- |
+| `0` | اجتياز الفحص واستيفاء شروط `merge_gate` | السماح بدمج طلب السحب بأمان. |
+| `1` | وجود ثغرة `critical` / `high` مفتوحة (`stop-gate`) أو سر مكتشف | إيقاف الدمج أو الإيداع ومراجعة تقرير SARIF أو Cockpit. |
+| `2` | خطأ في المعاملات أو مسار غير مصرح به | تشغيل `codepulse doctor` للتحقق من البيئة. |
+
+### 4. المعجم الهندسي لمصطلحات CodePulse
+
+| المصطلح | المعنى التقني داخل المنصة |
+| --- | --- |
+| **المسار ذو المراحل الأربع (4-Stage Pipeline)** | المرحلة 1 (AST/SAST/PageRank) ← المرحلة 2 (دفعات ديناميكية) ← المرحلة 3 (تركيب شمولي + Git) ← المرحلة 4 (تحقق Agent-2). |
+| **الوكيل المستقل Agent-2** | مدقق مشكك يستخدم 5 أدوات قراءة فعلية للتحقق من صحة الثغرات على الكود الفعلي وإسقاط التنبيهات الزائفة. |
+| **جدار الخصوصية Privacy Firewall** | معقم محلي حتمي يستبدل `155+` نمطاً من الأسرار برموز مؤقتة آمنة قبل مغادرة البيانات للجهاز. |
+| **خريطة PageRank المرجحة** | خوارزمية ترتيب تضع الوحدات المحورية للمعمارية في صدارة سياق الذكاء الاصطناعي. |
+| **مؤشر النبض (Pulse Score)** | مقياس تاريخي للأمان وصحة المستودع من 0 إلى 100 يُحفظ دورياً في SQLite. |
+| **نطاق الانفجار (Blast Radius)** | قائمة الدوال المستدعية والملفات المستوردة والاختبارات المتأثرة بأي تعديل في ملف محدد. |
+| **خط الأساس الموقّع (Signed Baseline)** | سجل استثناءات الفريق `.codepulse/baseline.json` المحمي بتوقيع SHA-256 لمنع التجاوز الصامت للثغرات الجديدة. |
+| **وضع المساهم المسؤول** | فحص آمن للمستودعات العامة مع صياغة مراجعات `COMMENT` بشرية أو فتح Fork PR يقتصر على الإصلاحات الموثقة. |
+
+### 5. وكلاء الذكاء الاصطناعي التسعة المدعومة في `codepulse install`
+**Antigravity** · **Claude Code** · **Cursor** · **OpenAI Codex CLI** · **Windsurf** · **OpenCode** · **Gemini CLI** · **GitHub Copilot CLI** · **Zed Editor**.
+
+### 6. أسئلة إضافية لحل المشكلات اليومية
+- **لماذا ظهر تبويب Project Docs فارغاً عند الضغط على `SEQUENCE FLOW` سابقاً؟** في `v3.1.3` تم ربط `GET /api/docs/:repoId` لتحميل الملفات الخمسة تلقائياً فور فتح التبويب أو توليدها فوراً، مع إبراز الزر النشط وتفعيل أزرار النسخ والتحميل والبحث والشرح الذكي.
+- **كيف أفتح أي شغلة أو ملف في CodePulse مباشرة من VS Code؟** عبر روابط البروتوكول المسجل `codepulse://open?repo=...&tab=docs` ومن خلال أزرار **Open in VS Code / Cursor** داخل **Split Diff Viewer**.
+- **كيف تتم الترقية الآمنة من `v2.x` أو `v3.0` إلى `v3.1.3`؟** قواعد بيانات `codepulse.db` وملفات `.codepulse/*` متوافقة بالكامل؛ تأكد فقط من ضبط `maxTokensPerJob` على `0` وإعادة تشغيل فحص `comprehensive` مرة واحدة لتحديث بصمات `(AI-audited)`.
+- **أين تُخزّن المخرجات والتقارير المؤقتة للمستودعات العامة؟** تُحفظ الاستنساخات السطحية (`--depth 50`) بشكل معزول داخل مجلد الكاش المُدار في بيانات التطبيق ولا تمس إعدادات Git العالمية أو أي مستودعات شخصية أخرى.
+
+</details>
+
+---
+
+## الدليل العملي الموسع: أمثلة الأمان والتوثيق وNginx وتكامل الحزم الأوفلاين
+
+<details>
+<summary><strong>أمثلة الكود الموثقة عبر 8 عائلات كشف + إعداد Nginx SSE/MCP + مكونات سطح المكتب الأوفلاين</strong></summary>
+
+### 1. أمثلة الكود: الثغرة مقابل الإصلاح المعتمد (`0` توكن AI)
+
+#### أ. حقن أوامر Shell (`CP-CMD-EXEC`)
+</div>
+
+```ts
+// خطأ أمني (حرج - CWE-78): تمرير مدخلات المستخدم مباشرة إلى execSync
+import { execSync } from 'node:child_process';
+execSync(`git show ${branchName}`);
+
+// الحل الآمن: استخدام execFileSync مع مصفوفة معاملات وعطّيل الـ shell
+import { execFileSync } from 'node:child_process';
+execFileSync('git', ['show', '--', branchName], { shell: false });
+```
+
+<div dir="rtl">
+
+#### ب. حقن DOM عبر `innerHTML` (`CP-XSS-DOM` · `CP-SG-002`)
+</div>
+
+```ts
+// خطأ أمني (عالي - CWE-79): قد ينفذ وسوم HTML/JS خطيرة إذا كان العنوان من مصدر خارجي
+cardTitle.innerHTML = finding.title;
+
+// الحل الآمن (ويُطبّق تلقائياً عبر قواعد @ast-grep/napi):
+cardTitle.textContent = finding.title;
+```
+
+<div dir="rtl">
+
+#### ج. ابتلاع الأخطاء ومقارنة الأسرار غير الثابتة زمنياً (`CP-REL-*`)
+</div>
+
+```ts
+// غير موصى به:
+try { verifySignature(req); } catch {}
+if (req.headers['x-token'] === expectedToken) { /* عرضة لهجمات التوقيت */ }
+
+// الحل الهندسي السليم:
+import crypto from 'node:crypto';
+const a = Buffer.from(String(req.headers['x-token'] || ''));
+const b = Buffer.from(expectedToken);
+if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+  // تحقق آمن ثابت الزمن
+}
+```
+
+<div dir="rtl">
+
+#### د. هلوسة الذكاء الاصطناعي والاعتماديات الوهمية (`CP-SLOP-*`)
+| النمط المرصود | سبب الخطورة | الفحص الحتمي بدون AI |
+| --- | --- | --- |
+| استيراد ملف محلي غير موجود | يسبب تعطل البناء فوراً عند الدمج | التحقق المباشر على القرص من وجود الملف وامتداداته (`TS`/`JS`). |
+| حزمة npm غير مدرجة في `package.json` | يفتح ثغرات *Slopsquatting* أو فشل التثبيت | مطابقة صارمة ضد `dependencies` و`devDependencies`. |
+| دوال فارغة تحتوي فقط `TODO` | يوهم المراجع باكتمال المنطق الأمني | فحص شجرة AST لجسم الدالة واكتشاف العوائد الشكلية. |
+
+#### هـ. تأمين حاويات Docker وعقود Azure DevOps (`CP-IAC-*`)
+</div>
+
+```dockerfile
+# غير آمن (CP-IAC-DOCKER): استخدام وسم latest وصلاحيات root
+FROM node:latest
+USER root
+RUN curl -fsSL https://example.com/setup.sh | sh
+
+# آمن وموصى به:
+FROM node:22.14.0-bookworm-slim
+USER node
+```
+
+```yaml
+# إعداد Nginx كوكيل عكسي مع الحفاظ على تدفق SSE و/mcp
+server {
+  listen 443 ssl http2;
+  server_name codepulse.internal.example;
+
+  location / {
+    proxy_pass http://127.0.0.1:4310;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_buffering off; # ضروري لعدم تأخير بث /api/jobs/:id/stream
+    proxy_read_timeout 3600s;
+  }
+}
+```
+
+<div dir="rtl">
+
+### 2. المكونات المدمجة محلياً 100% دون اتصال إنترنت (`apps/desktop` & `apps/web`)
+
+| المكون البرمجي | الرخصة | الوظيفة داخل CodePulse `v3.1.3` |
+| --- | :---: | --- |
+| `web-tree-sitter` + 36 `.wasm` | `MIT` | بناء شجرة AST لـ 36 لغة وتوليد خريطة `PageRank` واكتشاف الدورات والطبقات. |
+| `@pierre/diffs` + `@pierre/trees` | `MIT` | عارض الفروقات التفاعلي وجولة المراجعة السريعة 30s Walkthrough. |
+| `Shiki` + lazy `Monaco Diff` | `MIT` | تلوين الشيفرة المتناغم مع 10 سمات + محرر تعديل الرقع داخل Split Diff. |
+| `Apache ECharts` | `Apache-2.0` | رسوم لوحة **Security Trends** لسرعة الإغلاق وتوزيع النقاط الساخنة. |
+| `@xterm/xterm` | `MIT` | الطرفية الحية أسفل الواجهة لمتابعة أوامر الفحص والاختبارات وخطافات Git. |
+| `@xyflow/system` | `MIT` | عرض الرسم البياني لنطاق التأثير **Blast Radius** ومحاكاة **What-If**. |
+| `@tanstack/virtual-core` | `MIT` | تمرير سلس بمعدل 60fps لقوائم النتائج الكبيرة دون استهلاك الذاكرة. |
+| `Mermaid` + `Lucide` | `MIT` / `ISC` | رسوم `flowchart` و`sequenceDiagram` و`erDiagram` القابلة للنقر والتصدير + الأيقونات. |
+| `@ast-grep/napi` + `oxlint` | `MIT` | البحث الشجري البنيوي وإعادة الكتابة بصفر توكن وفحص JS/TS فائق السرعة بلغة Rust. |
+| `@fontsource/*` (`Cairo`, `Plus Jakarta Sans`, `JetBrains Mono`) | `SIL OFL` | 20 ملف خط `.woff2` مضمّن محلياً لدعم العربية RTL والإنجليزية بدقة كاملة أوفلاين. |
+
+### 3. خارطة ملفات تقرير SARIF v2.1.0 والتصدير التنفيذي PDF
+- يحتوي ملف `codepulse.sarif` المصدّر على `tool.driver.rules[]` ومصفوفة `results[]` مع تحديد `artifactLocation.uri` و`startLine` و`endLine` وخصائص `CWE` وحالة التحقق من **`Agent-2`** لدمج فوري مع **GitHub Security** أو **Azure DevOps** أو **GitLab Ultimate**.
+- في استوديو **Project Docs**، يتيح زر **Export Architecture PDF** طباعة الرسوم البيانية المعمارية والجدول التنظيمي مباشرة أوفلاين عبر المحرك المدمج `printToPDF` في Electron مع الحفاظ على وضوح النصوص والألوان الداكنة أو الفاتحة حسب السمة المختارة.
+
+</details>
+
+---
+
+## دليل التوثيق المعماري والترخيص التفصيلي للمؤسسات (`AGPL-3.0` مقابل `MIT` مقابل التجاري)
+
+<details>
+<summary><strong>توضيح حدود الترخيص الثلاثي ودعم المؤسسات والأسئلة الهندسية الدقيقة</strong></summary>
+
+| شريحة الكود / المجلد | الرخصة السارية | حالات الاستخدام المسموحة دون رسوم |
+| --- | :---: | --- |
+| `packages/core`, `github`, `mcp`, `cli`, `apps/web`, `apps/desktop`, `extensions/vscode-codepulse` | `AGPL-3.0-only` | الاستخدام الداخلي الكامل للشركات والمطورين على الأجهزة الشخصية أو الخوادم الخاصة بلا حدود للعدد أو المستودعات. |
+| `packages/mcp-client-sdk`, `action.yml`, `templates/*` | `MIT` | الدمج المباشر والحر في أي أدوات داخلية أو منتجات تجارية أو خطوط CI دون التزامات AGPL. |
+| التوزيع التجاري المغلق / SaaS عام معدل | رخصة تجارية | راجع [`COMMERCIAL-LICENSE.md`](./COMMERCIAL-LICENSE.md) للحصول على اتفاقية تجارية مخصصة أو دعم SLA. |
+
+### 4 أسئلة هندسية متقدمة وإجاباتها
+1. **كيف أضمن عدم إرسال أي سر بالخطأ عند استخدام نماذج سحابية (Gemini / OpenAI / Claude)؟**
+   تأكد من بقاء **Zero-Leak Privacy Firewall** في حالة تشغيل داخل الإعدادات، واستخدم `codepulse review --estimate` للمعاينة، أو قم بإعداد خادم **Ollama** محلي (`127.0.0.1`) لحظر خروج أي بايت من الجهاز نهائياً.
+2. **هل يتم تعديل فرع العمل الرئيسي عند تشغيل الإصلاح التلقائي أو المساهمة في مستودع عام؟**
+   لا. تجري تجربة الإصلاحات في Worktree معزول بعد حفظ لقطة احتياطية قابلة للتراجع (`/api/autofix/undo`)؛ وفي وضع المساهمة العامة يُنشأ Fork مستقل وتُرفع الملفات المعدلة الموثقة فقط إلى فرع عابر.
+3. **ما الفرق بين الوضع `debate` والوضع `ultrareview` والوضع `comprehensive`؟**
+   يركّز `debate` على فحص الفروقات عبر مناظرة مكتشف ومشكك؛ يضيف `ultrareview` حلقة بحث وكيلي حتى 5 جولات؛ بينما يجمع `comprehensive` كل الكواشف الحتمية والوصولية والأداء والسحابة والامتثال و**المراحل الأربع كاملة** متضمنة التركيب العابر للوحدات و**`Agent-2`**.
+4. **هل يمكن دمج CodePulse مع مسارات العمل التلقائية في GitHub Actions دون تخزين مفاتيح AI؟**
+   نعم، مرر `--mode fast` مع `codepulse sbom` و`codepulse stop-gate` لتحصل على بوابة تدقيق صارمة بصفر تكلفة توكنز وبسرعة فائقة في كل Pull Request.
+
+</details>
+
+---
+
+## المخططات المرجعية الكاملة: القياس الاختياري، التوثيق المعماري والاختبارات البرمجية
+
+<details>
+<summary><strong>حمولة القياس الاختيارية JSON، أوامر التحقق الكاملة وتفاصيل تغطية الاختبارات</strong></summary>
+
+### 1. نموذج حمولة القياس الاختيارية المجهولة (`OptInTelemetryPayload`)
+تبقى هذه الحمولة معطّلة افتراضياً (`telemetryOptIn: false`). عند تفعيلها اختيارياً من الإعدادات، يمكنك معاينة الحمولة الكاملة لحظياً عبر تبويب الخصوصية:
+
+</div>
+
+```json
+{
+  "eventType": "scan_completed",
+  "installUuid": "anonymized-uuid-v4",
+  "appVersion": "3.1.3",
+  "osPlatform": "win32",
+  "uiLanguage": "ar",
+  "aiProvider": "gemini",
+  "scanMode": "comprehensive",
+  "totalFindings": 4,
+  "severityCounts": { "critical": 0, "high": 1, "medium": 2, "low": 1 },
+  "categoryCounts": { "security": 2, "architecture": 2 },
+  "dismissedRuleIds": [],
+  "tokenSavingsPercent": 86,
+  "durationMs": 4820,
+  "sentAt": "2026-12-05T12:00:00.000Z"
+}
+```
+
+<div dir="rtl">
+
+### 2. تغطية اختبارات Playwright E2E الحية (`apps/web/e2e/cockpit.spec.ts`)
+يتحقق المتصفح التلقائي Chromium عند كل دفع على الفرع الرئيسي `main` من السيناريوهات التالية دون أي أخطاء وحدة تحكم (`consoleErrors: []`):
+1. تشغيل معالج الترحيب والتحقق من خطوة الموافقة على الشروط (`#wizAcceptTerms`).
+2. فتح نافذة الإعدادات والتحقق من أن عرضها `>= 750px` في الشاشات المكتبية، والتحول النظيف لعمود واحد عند العرض الضيق `700px`.
+3. اختبار تبديل كافة **السمات العشر** والتحقق من تطبيق `data-theme`.
+4. اختبار التحويل إلى **العربية (`ar`)** والتحقق من **`dir="rtl"`** وخلو الصفحة من أي شريط تمرير أفقي (`scrollWidth <= innerWidth`).
+5. فتح عارض الفروقات التفاعلي **Split Diff Viewer** والتبديل بين `@pierre/diffs` ومعاينة الإصلاح التلقائي و**`Monaco Diff`**.
+6. التحقق من الإكمال التلقائي `@` في الدردشة وفتح وإغلاق طرفية `@xterm/xterm`.
+7. فتح **Security Trends** والتحقق من رسوم **Apache ECharts SVG** ووجود زرّي تصدير **`CycloneDX`** و**`SPDX SBOM`**.
+8. فتح **Main Audit** والنقر على **Refresh PageRank** والتأكد من ظهور الوحدات المرتبة.
+9. فتح **Project Docs** والتنقل بين الأقسام الخمسة (`ARCHITECTURE`, `SEQUENCE FLOW`, `API CATALOG`, `DATABASE ERD`, `RBAC MATRIX`) والتأكد من رسم **Mermaid SVG** وعمل **AI Explain Architecture**.
+10. فتح **Rules & Output Routing** وتشغيل **Run Layer & Circular Check** و**Run ast-grep Rules** وفحص حالة خطافات Git.
+11. اختبار نافذة **`+ Git URL`** بتحليل رابط Pull Request عام وعرض أزرار المساهمين **`Draft PR Feedback`** و**`Contribute Fix via PR`**.
+
+### 3. تفاصيل اختبارات الوحدات والتكامل (`npm test`)
+
+| مساحة العمل | ملفات الاختبار الرئيسية | التغطية الموثقة |
+| --- | --- | --- |
+| `@codepulse-oss/core` | `39+` اختباراً تشمل `v3.1.3-pipeline.test.ts` | اللغات الـ 36، التجزئة >8 ملفات، الميزانية `250k+`، المرحلتان 3 و4 مع `Agent-2`، كاش الوثائق الخمس، وخطافات Git. |
+| `@codepulse-oss/github` | `13` اختباراً تشمل `parsePublicRepoInput` | المصادقة، Webhooks، Check Runs، GitLab/Bitbucket، الاستنساخ الآمن وFork PR. |
+| `@codepulse-oss/web` | `13` اختباراً تشمل `v3.1.3-studio-routes.test.ts` | كافة واجهات REST وSSE وMCP وكاش الوثائق وإصلاحات `ast-grep` و`maxTokensPerJob`. |
+| `@codepulse-oss/cli` | `3` اختبارات شاملة | `init`, `stop-gate`, تحليل الوسائط والروابط العامة دون استنساخ في وضع المعاينة. |
+| `@codepulse-oss/desktop` | `4` اختبارات شاملة | تشغيل Electron الفعلي، التحديث التلقائي، `nsDialogs` في NSIS وروابط `codepulse://`. |
+
+### 4. روابط سريعة ومباشرة لبداية الفريق
+- تثبيت فوري بدون إعداد مسبق: `npx -y @codepulse-oss/cli@3 init`
+- فحص مستودع عام مباشرة: `npx -y @codepulse-oss/cli@3 scan https://github.com/owner/repo --mode fast`
+- فتح استوديو الويب: `npx -y @codepulse-oss/cli@3 ui`
+
+</details>
+
+---
+
+## قوالب جاهزة لملف `.codepulse.yml` وتكامل حزم التوزيع وإضافة VS Code
+
+<details>
+<summary><strong>4 قوالب جاهزة حسب نوع المشروع + تفاصيل التثبيت والتكامل ثنائي الاتجاه مع المحرر</strong></summary>
+
+### 1. قوالب `.codepulse.yml` الجاهزة للنسخ
+
+#### قالب أ: تطبيق ويب معياري (`routes -> services -> db`)
+</div>
+
+```yaml
+privacy_firewall: true
+attribution:
+  enabled: true
+  show_token_savings: true
+  repo_url: "https://github.com/ymorningstar/CodePulse"
+architecture:
+  forbidCircular: true
+  rules:
+    - name: enforce-service-layer
+      from: "src/routes/**"
+      to: "src/db/**"
+      message: "يمنع استدعاء وحدات db مباشرة من routes؛ استخدم طبقة services."
+```
+
+<div dir="rtl">
+
+#### قالب ب: واجهات Front-End / UI منفصلة عن خادم API
+</div>
+
+```yaml
+privacy_firewall: true
+architecture:
+  forbidCircular: true
+  rules:
+    - name: isolate-ui-from-server
+      from: "apps/web/src/ui/**"
+      to: "packages/core/src/db/**"
+      message: "يجب ألا تستورد مكونات الواجهة طبقات قاعدة البيانات مباشرة."
+```
+
+<div dir="rtl">
+
+### 2. تكامل إضافة VS Code & Cursor ثنائي الاتجاه
+1. **من المحرر إلى Cockpit (`codepulse://`):** يضيف امتداد [`extensions/vscode-codepulse`](./extensions/vscode-codepulse) أوامر في Command Palette لعرض التشخيصات وفتح الملف أو النتيجة مباشرة في تطبيق سطح المكتب عبر بروتوكول `codepulse://`.
+2. **من Cockpit إلى المحرر:** داخل نافذة **Split Diff Viewer**، انقر على زر **`Open in VS Code`** أو **`Open in Cursor`** للقفز الفوري إلى نفس الملف والسطر بدقة عالية.
+3. **إعداد المراقب الصامت لملفاتي:** يمكنك تثبيت `codepulse hook install` ليبقى الفحص المحلي ذو الصفر توكن يعمل في الخلفية عند كل `git commit`.
+
+### 3. ملخص قنوات التثبيت عبر أنظمة التشغيل
+
+| النظام | الحزم الرسمية المتاحة | مدير الحزم المدعوم |
+| --- | --- | --- |
+| **Windows (`x64`)** | `CodePulse-Setup-3.1.3-x64.exe` · `CodePulse-Portable-3.1.3-x64.exe` | **Scoop** · **WinGet (`CodePulse.CodePulse`)** |
+| **macOS (`arm64` / `x64`)** | `CodePulse-3.1.3-arm64.dmg` · `CodePulse-3.1.3-x64.dmg` · `.zip` | **Homebrew Cask (`codepulse.rb`)** |
+| **Linux (`x64`)** | `.AppImage` · `.deb` · `.rpm` · `.tar.gz` | **apt** · **dnf** · **AppImage** |
+| **Node CLI / SaaS** | `@codepulse-oss/cli@3` · `ghcr.io/ymorningstar/codepulse:3.1.3` | **npm / npx** · **Docker Compose** |
+
+### 4. التغطية الكاملة لاختبارات التغييرات (`LCOV`) وتفاصيل التوليد التلقائي للاختبارات
+- عند وجود ملف `coverage/lcov.info`، يربط CodePulse كل سطر مضاف أو معدل في الـ Diff بتقرير التغطية الفعلي ويحسب `patchCoveragePercent` بدقة.
+- يمكن للنقر على زر **Generate Unit Tests** داخل أي نتيجة أمنية أو برمجية، أو استدعاء أداة MCP `generate_unit_tests`، إنشاء ملف اختبار جديد جاهز للتشغيل حسب بيئتك (`node:test`, Vitest, Jest, Pytest, `testing.T`) مع حماية كاملة من الكتابة فوق ملفات أخرى عبر فحص المسارات الصارم.
+
+</details>
+
+---
+
+## ملخص أرقام الجودة والأداء الموثقة في `v3.1.3`
+
+<details>
+<summary><strong>أبرز المقاييس الهندسية التي يضمنها خط CI التلقائي</strong></summary>
+
+| المؤشر الهندسي | القيمة الموثقة | التحقق الآلي |
+| --- | :---: | --- |
+| **دقة اكتشاف ثغرات CVE العامة** | **100.0% F1** (`FP: 0`, `FN: 0`) | `npm run benchmark:public` (`28` حالة شاملة لـ OWASP Juice Shop) |
+| **دقة مجموعة AACR** | **95.7% F1** | `npm run benchmark` (توفير **94%** من التوكنز) |
+| **عدد لغات WASM المدمجة محلياً** | **36 لغة** | `all-wasm-languages.test.ts` (بلا اعتماديات شبكة) |
+| **عدد أدوات MCP المتاحة** | **16 أداة** | `packages/mcp` (دعم `stdio` وStreamable HTTP `/mcp`) |
+| **منصات التطوير المدعومة للتثبيت التلقائي** | **9 منصات** | Antigravity، Claude Code، Cursor، Codex، Windsurf، OpenCode، Gemini CLI، Copilot CLI، Zed |
+| **سمات الواجهة ولغات العرض** | **10 سمات · 4 لغات** | `EN` / `ES` / `AR` (RTL كامل بخط Cairo) / `FR` عبر Playwright E2E |
+| **حزم npm المنشورة** | **6 حزم** | `core`, `github`, `mcp`, `mcp-client-sdk` (`MIT`), `web`, `cli` |
+| **ثغرات الاعتماديات في الإنتاج** | **0** | `npm audit --omit=dev` + مسح `CodeQL` |
+| **الامتثال التنظيمي المدمج** | **4 حزم** | `owasp-asvs` · `pci-dss` · `hipaa` · `nca-ecc-gdpr` |
+| **أوضاع التحليل المتخصصة** | **9 + استوديو** | `comprehensive`, `ultrareview`, `debate`, `adversarial`, `security`, `seo-geo`, `deep`, `main_full`, `fast`, `docs` |
+
+### أبرز صلاحيات GitHub App المقترحة (`codepulsebot`)
+- `pull_requests: write` — لنشر المراجعات والتعليقات الدلالية بعد موافقتك.
+- `checks: write` — لإنشاء تقارير Check Runs مع تنبيهات الأسطر وبوابة الدمج.
+- `contents: read` — لقراءة الشيفرة وفحص الفروقات محلياً دون تعديل خارجي.
+
+</details>
+
+---
+
+## آلية المناظرة الثنائية (`debate`) ومعايير التحقق من المخرجات
+
+<details>
+<summary><strong>كيف تتكامل أدوار الباحث والمشكك ومدقق الموضع مع المرحلة 4 (Agent-2)</strong></summary>
+
+1. **الباحث الأولي (`Finder`):** يفحص الحزم الدلالية ذات الأولوية وفق خريطة `PageRank` ويرصد مواطن الخطر المحتملة بدقة.
+2. **الخصم المشكك (`Skeptic`):** يتحدى الفرضية بحثاً عن مرشحات تعقيم مسبقة أو حواجز أمنية في ملفات أخرى لتصفية الضجيج.
+3. **مدقق التموضع (`Position-Drift Validator`):** يتحقق حتمياً من مطابقة مسار الملف وأرقام الأسطر على القرص ويمنع تكرار البلاغات المتداخلة.
+4. **المرحلة 4 (`Agent-2` المزوّد بالأدوات):** يفتح الملفات ويستعلم المستدعين فعلياً قبل منح شارة **`✓ Verified by Agent-2`** أو رفض التنبيه الكاذب تلقائياً.
+5. **المخرجات المحصنة:** أي بلاغ مجتاز يحصل على درجة خطورة `critical`/`high`/`medium`/`low`، درجة ثقة، مسار استدعاء، وتوصية إصلاح قابلة للتطبيق المعزول.
+
+</details>
+
+---
+
+## الأسئلة الشائعة (FAQ) وحل المشكلات
+
+<details>
+<summary><strong>1. لماذا كان الفحص الشامل يتوقف مبكراً في الإصدارات الأقدم وكيف تم إصلاحه؟</strong></summary>
+
+في **`v3.1.3`**، تمت إزالة حد الاقتطاع الصامت عند 8 ملفات داخل الشرائح، وإضافة منع استخدام نتائج وضع `fast` الخالية من الذكاء لتجاوز تدقيق AI، مع ضبط **Max Tokens Per Job = `0`** ليمنح النظام ميزانية ديناميكية **`250,000+` توكن** تلقائياً.
+
+</details>
+
+<details>
+<summary><strong>2. هل يمكنني تشغيل CodePulse دون اتصال بالإنترنت نهائياً؟</strong></summary>
+
+نعم. واجهة سطح المكتب والويب تدمج جميع الخطوط (`Cairo` و`Plus Jakarta Sans` و`JetBrains Mono`)، ومكتبات العرض (`@pierre/diffs` و`Shiki` و`Monaco` و`ECharts` و`Mermaid`)، وجميع **36 لغة WASM** محلياً دون أي CDN. استخدم وضع `Fast` أو `Ollama`.
+
+</details>
+
+<details>
+<summary><strong>3. كيف أحافظ على بياناتي عند إلغاء تثبيت البرنامج على ويندوز؟</strong></summary>
+
+يتضمن مثبت NSIS مربع اختيار **`Local User Data`** **غير محدد افتراضياً** للحفاظ على المفاتيح المشفرة وقاعدة البيانات في `%APPDATA%\CodePulse` و`%USERPROFILE%\.codepulse` عند الترقية.
+
+</details>
+
+<details>
+<summary><strong>4. كيف أفتح التطبيق على macOS عند ظهور تنبيه Gatekeeper؟</strong></summary>
+
+انقر بزر الفأرة الأيمن على `CodePulse.app` ← **فتح (Open)**، أو نفّذ في الطرفية: `xattr -cr /Applications/CodePulse.app`.
+
+</details>
+
+---
+
+## فهرس صفحات الموسوعة (Wiki) والحوكمة والترخيص المزدوج
+
+- [`Home`](./docs/wiki/Home.md) · [`Installation & Setup`](./docs/wiki/Installation-and-Setup.md) · [`Scan Modes & Detectors`](./docs/wiki/Scan-Modes-and-Detectors.md) · [`SBOM, Cloud IaC & Compliance`](./docs/wiki/SBOM-IaC-and-Compliance.md) · [`AST Rules, Dead Code & Layer Boundaries`](./docs/wiki/AST-Rules-DeadCode-and-Layers.md) · [`Live Accessibility & Playwright`](./docs/wiki/Live-Accessibility-and-Playwright.md) · [`SEO & GEO Auditing`](./docs/wiki/SEO-and-GEO-Auditing.md) · [`Benchmarks & OSS Stack`](./docs/wiki/Benchmark-and-OSS-Stack.md) · [`MCP Bridge & Agent Skills`](./docs/wiki/MCP-Bridge-and-Agent-Skills.md) · [`Privacy, Terms & Telemetry`](./docs/wiki/Privacy-Terms-and-Telemetry.md).
+- **المساهمة والتوقيع:** راجع [`CONTRIBUTING.md`](./CONTRIBUTING.md) (`git commit -s`) وإشعارات الطرف الثالث في [`NOTICE`](./NOTICE).
+- **الترخيص المزدوج والحوكمة:**
+  - المنصة الأساسية (`packages/*`, `apps/*`, `extensions/vscode-codepulse`): [`AGPL-3.0-only`](./LICENSE).
+  - حزمة الوكلاء والقوالب (`@codepulse-oss/mcp-client-sdk`, `action.yml`, `templates/*`): [`MIT`](./templates/LICENSE).
+  - التراخيص التجارية والمؤسسية: [`COMMERCIAL-LICENSE.md`](./COMMERCIAL-LICENSE.md) · الأمان: [`SECURITY.md`](./SECURITY.md) · الخصوصية: [`PRIVACY.md`](./PRIVACY.md) · الشروط: [`TERMS.md`](./TERMS.md) · العلامة التجارية: [`TRADEMARK.md`](./TRADEMARK.md).
 
 </div>
