@@ -17,6 +17,10 @@ export interface LiveAccessibilityResult {
   metaDescription: string;
   jsonLdCount: number;
   ssrTextLength: number;
+  domNodeCount?: number;
+  lcpMs?: number | null;
+  clsScore?: number | null;
+  brokenInternalLinks?: Array<{ url: string; status: number }>;
   consoleErrors: string[];
   networkErrors: string[];
   axeUsed: boolean;
@@ -75,7 +79,7 @@ function resolveOptionalUserAxeScript(): string | null {
 
 function makeLiveHit(input: {
   ruleId: string;
-  category: 'accessibility' | 'seo' | 'geo' | 'reliability';
+  category: 'accessibility' | 'seo' | 'geo' | 'reliability' | 'performance';
   severity: FindingSeverity;
   url: string;
   title: string;
@@ -239,6 +243,34 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
       }).length;
 
       const hasMainLandmark = Boolean(doc.querySelector('main, [role="main"]'));
+      const domNodeCount = doc.querySelectorAll('*').length;
+      const internalLinks = Array.from(doc.querySelectorAll('a[href]'))
+        .map((a) => String(a.getAttribute('href') || '').trim())
+        .filter((h) => h && !h.startsWith('#') && !h.startsWith('mailto:') && !h.startsWith('javascript:'))
+        .slice(0, 20);
+
+      let lcpMs: number | null = null;
+      let clsScore: number | null = null;
+      try {
+        const perf = (g as unknown as { performance?: { getEntriesByType?: (t: string) => Array<{ startTime?: number; value?: number; hadRecentInput?: boolean }> } }).performance;
+        if (perf?.getEntriesByType) {
+          const lcpEntries = perf.getEntriesByType('largest-contentful-paint');
+          if (lcpEntries.length > 0) {
+            lcpMs = Math.round(Number(lcpEntries[lcpEntries.length - 1]?.startTime ?? 0));
+          }
+          const shiftEntries = perf.getEntriesByType('layout-shift');
+          if (shiftEntries.length > 0) {
+            clsScore = Number(
+              shiftEntries
+                .filter((e) => !e.hadRecentInput)
+                .reduce((acc, e) => acc + Number(e.value ?? 0), 0)
+                .toFixed(3)
+            );
+          }
+        }
+      } catch {
+        // Optional PerformanceTimeline
+      }
 
       return {
         title,
@@ -248,12 +280,34 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
         h1Count,
         jsonLdCount,
         bodyTextLen,
+        domNodeCount,
+        lcpMs,
+        clsScore,
+        internalLinks,
         imgsWithoutAlt,
         unnamedButtons,
         unlabeledInputs,
         hasMainLandmark
       };
     });
+
+    // Probe up to 15 same-origin internal links for broken 4xx/5xx targets
+    const brokenInternalLinks: Array<{ url: string; status: number }> = [];
+    const checkedHrefSet = new Set<string>();
+    for (const rawHref of domAudit.internalLinks || []) {
+      try {
+        const resolved = new URL(rawHref, options.url);
+        if (resolved.origin !== parsedUrl.origin || checkedHrefSet.has(resolved.href)) continue;
+        checkedHrefSet.add(resolved.href);
+        const linkRes = await fetch(resolved.href, { method: 'HEAD', signal: AbortSignal.timeout(2500) });
+        if (linkRes.status >= 400) {
+          brokenInternalLinks.push({ url: resolved.pathname, status: linkRes.status });
+        }
+        if (checkedHrefSet.size >= 15) break;
+      } catch {
+        // Ignore transient timeout during link check
+      }
+    }
 
     // Optional user-installed axe-core enhancement (never bundled in CodePulse)
     const userAxePath = resolveOptionalUserAxeScript();
@@ -392,6 +446,25 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
       rec: 'Inspect browser console/network logs and fix broken assets or unhandled frontend exceptions.'
     });
 
+    pushCheck(brokenInternalLinks.length > 0, {
+      ruleId: 'CP-SEO-BROKEN-LINK',
+      category: 'seo',
+      severity: 'high',
+      url: options.url,
+      title: `${brokenInternalLinks.length} broken internal link(s) returned HTTP >= 400`,
+      body: brokenInternalLinks.map((b) => `${b.url} (${b.status})`).join(', '),
+      rec: 'Repair or redirect broken internal `<a href>` targets.'
+    });
+    pushCheck(Boolean(domAudit.lcpMs && domAudit.lcpMs > 2500), {
+      ruleId: 'CP-PERF-LIVE-LCP',
+      category: 'performance',
+      severity: 'medium',
+      url: options.url,
+      title: `Slow Largest Contentful Paint (LCP ${domAudit.lcpMs}ms > 2500ms)`,
+      body: `Measured LCP=${domAudit.lcpMs}ms, DOM nodes=${domAudit.domNodeCount ?? 'n/a'}.`,
+      rec: 'Preload hero assets and eliminate render-blocking bundles.'
+    });
+
     const a11yPenalty = findings.filter((f) => f.category === 'accessibility').length * 14;
     const seoPenalty = findings.filter((f) => f.category === 'seo' || f.category === 'geo').length * 16;
 
@@ -402,6 +475,10 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
       metaDescription: domAudit.metaDesc,
       jsonLdCount: domAudit.jsonLdCount,
       ssrTextLength: domAudit.bodyTextLen,
+      domNodeCount: domAudit.domNodeCount,
+      lcpMs: domAudit.lcpMs,
+      clsScore: domAudit.clsScore,
+      brokenInternalLinks,
       consoleErrors,
       networkErrors,
       axeUsed,

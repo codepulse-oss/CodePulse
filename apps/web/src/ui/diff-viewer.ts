@@ -76,6 +76,7 @@ export function renderInlinePatchPreview(patchText: string, mode: string): strin
 let currentDiffPayload: SplitDiffResponse | null = null;
 let diffModalMode: 'split' | 'unified' | 'autofix' | 'monaco' = 'split';
 let collapseCleanLines = false;
+let hunkCategoryFilter: 'all' | 'security' | 'refactor' = 'all';
 let activeMonacoEditor: { getModifiedValue: () => string; dispose: () => void } | null = null;
 let activeDiffWidget: FileDiff | null = null;
 let selectedHunkIndices: Set<number> | null = null;
@@ -150,7 +151,16 @@ function renderDiffBody(): void {
         .then(() => {
           const g = globalThis as unknown as {
             CodePulseMonacoDiff?: {
-              mount: (el: HTMLElement, o: { original: string; modified: string; language?: string; theme?: string }) => { getModifiedValue: () => string; dispose: () => void };
+              mount: (
+                el: HTMLElement,
+                o: {
+                  original: string;
+                  modified: string;
+                  language?: string;
+                  theme?: string;
+                  marker?: { line: number; endLine?: number; severity?: string; message: string };
+                }
+              ) => { getModifiedValue: () => string; dispose: () => void };
             };
           };
           if (g.CodePulseMonacoDiff) {
@@ -158,7 +168,16 @@ function renderDiffBody(): void {
               original: origText,
               modified: modText,
               language: d.file,
-              theme: state.theme
+              theme: state.theme,
+              ...(d.finding
+                ? {
+                    marker: {
+                      line: Math.max(1, d.highlightStart - Math.max(1, d.startLine) + 1),
+                      severity: d.finding.severity,
+                      message: `[${d.finding.severity.toUpperCase()}] ${d.finding.title}`
+                    }
+                  }
+                : {})
             });
           }
         })
@@ -218,12 +237,24 @@ function renderDiffBody(): void {
       if (!selectedHunkIndices) {
         selectedHunkIndices = new Set(srBlocks.map((b) => b.index));
       }
-      const hunksHtml = srBlocks
+      const classifyHunk = (b: { search: string; replace: string }): 'security' | 'refactor' => {
+        const joined = `${b.search}\n${b.replace}`;
+        if (/(?:verify|sanitize|escape|textContent|execFile|param|\$\d|structuredClone|auth|token|timingSafeEqual)/i.test(joined)) {
+          return 'security';
+        }
+        return 'refactor';
+      };
+      const tagged = srBlocks.map((b) => ({ ...b, kind: classifyHunk(b) }));
+      const visibleHunks = tagged.filter((b) => hunkCategoryFilter === 'all' || b.kind === hunkCategoryFilter);
+      const hunksHtml = visibleHunks
         .map(
           (b) => `
           <div class="card" style="margin-bottom:8px">
             <label class="finding-top" style="margin-bottom:6px;cursor:pointer">
-              <span class="mono">Hunk #${b.index + 1} (SEARCH / REPLACE)</span>
+              <span class="row-gap">
+                <span class="mono">Hunk #${b.index + 1} (SEARCH / REPLACE)</span>
+                <span class="pill ${b.kind === 'security' ? 'pill-danger' : 'pill-accent'}">${b.kind === 'security' ? 'Security Fix' : 'Refactor'}</span>
+              </span>
               <input type="checkbox" ${selectedHunkIndices?.has(b.index) ? 'checked' : ''} onchange="toggleAutofixHunk(${b.index}, this.checked)" />
             </label>
             ${renderInlinePatchPreview(
@@ -236,9 +267,14 @@ function renderDiffBody(): void {
       container.innerHTML = `
         <div class="card-header" style="margin-bottom:6px">
           <span class="pill pill-accent">Proposed Auto-Fix Patch Preview (Side-by-Side · Selective Hunks)</span>
-          <button type="button" class="btn btn-sm btn-primary" onclick="applySelectedHunksToWorktree(this)">Apply Selected Hunks</button>
+          <div class="row-gap">
+            <button type="button" class="btn btn-xs ${hunkCategoryFilter === 'all' ? 'btn-primary' : 'btn-ghost'}" onclick="setHunkCategoryFilter('all')">All (${tagged.length})</button>
+            <button type="button" class="btn btn-xs ${hunkCategoryFilter === 'security' ? 'btn-primary' : 'btn-ghost'}" onclick="setHunkCategoryFilter('security')">Security Fix</button>
+            <button type="button" class="btn btn-xs ${hunkCategoryFilter === 'refactor' ? 'btn-primary' : 'btn-ghost'}" onclick="setHunkCategoryFilter('refactor')">Refactor</button>
+            <button type="button" class="btn btn-sm btn-primary" onclick="applySelectedHunksToWorktree(this)">Apply Selected Hunks</button>
+          </div>
         </div>
-        ${hunksHtml}`;
+        ${hunksHtml || '<div class="muted card">No hunks match selected category filter.</div>'}`;
       return;
     }
 
@@ -314,6 +350,11 @@ function renderDiffBody(): void {
       'split'
     );
   }
+}
+
+export function setHunkCategoryFilter(cat: 'all' | 'security' | 'refactor'): void {
+  hunkCategoryFilter = cat;
+  renderDiffBody();
 }
 
 export function toggleAutofixHunk(index: number, checked: boolean): void {

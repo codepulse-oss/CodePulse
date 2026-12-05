@@ -210,6 +210,16 @@ export async function scanDependenciesWithOsv(options: {
           }
         }
 
+        const upgradeCmd = fixedVer
+          ? dep.ecosystem === 'npm'
+            ? `npm install ${dep.name}@${fixedVer}`
+            : dep.ecosystem === 'PyPI'
+              ? `pip install "${dep.name}>=${fixedVer}"`
+              : dep.ecosystem === 'Go'
+                ? `go get ${dep.name}@v${fixedVer}`
+                : `cargo update -p ${dep.name}`
+          : undefined;
+
         diagnostics.push({
           ruleId: cve,
           tool: 'osv-cve',
@@ -220,14 +230,80 @@ export async function scanDependenciesWithOsv(options: {
           lineEnd: dep.line,
           message: `Vulnerable dependency "${dep.name}@${dep.version}" (${dep.ecosystem}): ${vuln.summary ?? cve}`,
           suggestion: fixedVer
-            ? `Upgrade "${dep.name}" to >= ${fixedVer} to remediate ${cve}.`
+            ? `Upgrade "${dep.name}" to >= ${fixedVer} to remediate ${cve}. Run: \`${upgradeCmd}\``
             : `Review ${cve} and upgrade "${dep.name}" to a patched release.`
         });
       }
     });
 
+    const licenseConflicts = await detectDependencyLicenseConflicts(repoPath);
+    for (const conflict of licenseConflicts) {
+      diagnostics.push({
+        ruleId: 'CP-LIC-CONFLICT',
+        tool: 'osv-license-audit',
+        severity: 'medium',
+        category: 'security',
+        file: conflict.manifestFile,
+        lineStart: 1,
+        lineEnd: 1,
+        cwe: 'CWE-1104',
+        message: `Copyleft dependency license conflict: "${conflict.packageName}@${conflict.version}" uses ${conflict.license} inside permissive project (${conflict.projectLicense}).`,
+        suggestion: `Replace "${conflict.packageName}" with a permissive alternative (MIT/Apache-2.0/ISC/BSD) or obtain commercial licensing.`
+      });
+    }
+
     return { diagnostics, checkedCount: deps.length, offlineFallback: false };
   } catch {
     return { diagnostics: [], checkedCount: deps.length, offlineFallback: true };
   }
+}
+
+export interface LicenseConflictInfo {
+  packageName: string;
+  version: string;
+  license: string;
+  projectLicense: string;
+  manifestFile: string;
+}
+
+/**
+ * Audit lockfile dependencies for copyleft license conflicts inside permissive repositories.
+ */
+export async function detectDependencyLicenseConflicts(repoPath: string): Promise<LicenseConflictInfo[]> {
+  const conflicts: LicenseConflictInfo[] = [];
+  let projectLicense = 'UNKNOWN';
+  try {
+    const rawPkg = await fs.readFile(path.join(repoPath, 'package.json'), 'utf8');
+    const pkg = JSON.parse(rawPkg) as { license?: string };
+    projectLicense = String(pkg.license || 'UNKNOWN').trim();
+  } catch {
+    return conflicts;
+  }
+
+  const isPermissiveProject = /^(?:MIT|Apache-2\.0|ISC|BSD-2-Clause|BSD-3-Clause|Unlicense|0BSD)$/i.test(projectLicense);
+  if (!isPermissiveProject) return conflicts;
+
+  try {
+    const lockRaw = await fs.readFile(path.join(repoPath, 'package-lock.json'), 'utf8');
+    const lock = JSON.parse(lockRaw) as { packages?: Record<string, { version?: string; license?: string }> };
+    for (const [pkgKey, meta] of Object.entries(lock.packages ?? {})) {
+      if (!pkgKey || !pkgKey.includes('node_modules/')) continue;
+      const lic = String(meta?.license || '').trim();
+      if (!lic) continue;
+      if (/\b(?:AGPL|GPL|SSPL|EUPL|BSL|Elastic-2\.0|Commons-Clause)/i.test(lic) && !/\bLGPL/i.test(lic)) {
+        const name = pkgKey.split('node_modules/').pop() || pkgKey;
+        conflicts.push({
+          packageName: name,
+          version: String(meta?.version || '0.0.0'),
+          license: lic,
+          projectLicense,
+          manifestFile: 'package-lock.json'
+        });
+      }
+      if (conflicts.length >= 25) break;
+    }
+  } catch {
+    // No package-lock.json available
+  }
+  return conflicts;
 }

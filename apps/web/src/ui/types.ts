@@ -89,6 +89,11 @@ export interface JobItem {
   verdict?: string | null;
   mergeGatePassed?: boolean | null;
   summary?: string | null;
+  prMetrics?: {
+    reviewEffortScore: number;
+    estimatedMinutes: number;
+    changeTypes: string[];
+  };
   resultJson?: ReviewOutputPayload | null;
 }
 

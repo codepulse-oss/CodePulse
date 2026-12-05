@@ -56,13 +56,20 @@ function resolveOxlintScript(repoPath: string): string | null {
 export async function runOxlintOnFiles(options: {
   repoPath: string;
   files: string[];
-}): Promise<{ diagnostics: NormalizedDiagnostic[]; executed: boolean; warning?: string }> {
+}): Promise<{ diagnostics: NormalizedDiagnostic[]; executed: boolean; durationMs: number; scannedFiles: number; warning?: string }> {
+  const startedAt = Date.now();
   const jsTsFiles = options.files.filter((f) => /\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$/i.test(f)).slice(0, 60);
-  if (jsTsFiles.length === 0) return { diagnostics: [], executed: false };
+  if (jsTsFiles.length === 0) return { diagnostics: [], executed: false, durationMs: 0, scannedFiles: 0 };
 
   const binScript = resolveOxlintScript(options.repoPath);
   if (!binScript) {
-    return { diagnostics: [], executed: false, warning: 'oxlint binary script not resolved in workspace.' };
+    return {
+      diagnostics: [],
+      executed: false,
+      durationMs: Date.now() - startedAt,
+      scannedFiles: 0,
+      warning: 'oxlint binary script not resolved in workspace.'
+    };
   }
 
   try {
@@ -77,7 +84,9 @@ export async function runOxlintOnFiles(options: {
     );
     const jsonText = res.stdout.trim();
     const firstBrace = jsonText.indexOf('{');
-    if (firstBrace < 0) return { diagnostics: [], executed: true };
+    if (firstBrace < 0) {
+      return { diagnostics: [], executed: true, durationMs: Date.now() - startedAt, scannedFiles: jsTsFiles.length };
+    }
 
     const parsed = JSON.parse(jsonText.slice(firstBrace)) as {
       diagnostics?: Array<{
@@ -111,9 +120,20 @@ export async function runOxlintOnFiles(options: {
       });
     }
 
-    return { diagnostics, executed: true };
+    return {
+      diagnostics,
+      executed: true,
+      durationMs: Date.now() - startedAt,
+      scannedFiles: jsTsFiles.length
+    };
   } catch (err) {
-    return { diagnostics: [], executed: false, warning: `oxlint skipped: ${(err as Error).message}` };
+    return {
+      diagnostics: [],
+      executed: false,
+      durationMs: Date.now() - startedAt,
+      scannedFiles: 0,
+      warning: `oxlint skipped: ${(err as Error).message}`
+    };
   }
 }
 

@@ -18,6 +18,7 @@ import {
   runControlledAutoFix,
   runLiveRuntimeAccessibilityAndSeoAudit,
   saveMarkdownReport,
+  scanGitHistoryForSecrets,
   scanMainBranch,
   upsertBaselineSuppression,
   verifyTeamBaseline,
@@ -502,7 +503,7 @@ async function renderOutputByFormat(
   context: { repoName: string; mode: ReviewMode; target: ReviewTarget }
 ): Promise<string> {
   if (format === 'sarif') {
-    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.1.3' }), null, 2);
+    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.1.4' }), null, 2);
   }
   if (format === 'json') {
     return JSON.stringify(output, null, 2);
@@ -595,6 +596,25 @@ async function cmdSbom(flags: Record<string, string | boolean>) {
   }
 }
 
+async function cmdSecrets(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const maxCommits = typeof flags.max === 'string' ? Number(flags.max) || 30 : 30;
+  if (flags.history) {
+    const res = await scanGitHistoryForSecrets(repoPath, maxCommits);
+    if (flags.json) {
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    console.log(`Scanned ${res.commitsScanned} git commit(s): ${res.findings.length} historical secret leak(s) found.`);
+    for (const f of res.findings) {
+      console.log(`- [${f.commitSha}] ${f.file}:${f.line} (${f.ruleId}) — ${f.message}`);
+    }
+    if (res.findings.length > 0) process.exitCode = 1;
+    return;
+  }
+  await cmdScanMain([], { ...flags, mode: 'security' });
+}
+
 async function cmdSeoGeo(flags: Record<string, string | boolean>) {
   const liveUrl = typeof flags['live-url'] === 'string' ? flags['live-url'] : undefined;
   if (liveUrl) {
@@ -617,6 +637,9 @@ async function main() {
   switch (command) {
     case 'sbom':
       await cmdSbom(flags);
+      break;
+    case 'secrets':
+      await cmdSecrets(flags);
       break;
     case 'seo-geo':
       await cmdSeoGeo(flags);
@@ -667,12 +690,13 @@ async function main() {
       await cmdGithubApp(rest, flags);
       break;
     default:
-      console.log(`CodePulse CLI v3.1.3
+      console.log(`CodePulse CLI v3.1.4
 Usage:
   codepulse scan [<https://github.com/owner/repo>] [--mode fast|comprehensive|security|debate] [--format sarif] [--out file]
   codepulse review [<url>] [--local|--from main] [--mode ...] [--format markdown|json|sarif] [--out file] [--estimate] [--wait]
   codepulse init [--no-workflow] [--no-hooks] Zero-friction setup (.codepulse.yml, SARIF workflow, baseline, hooks)
   codepulse sbom [--format cyclonedx|spdx]    Generate CycloneDX v1.5 / SPDX SBOM from lockfiles
+  codepulse secrets --history [--max 30]    Secret Time-Machine scanning past git commits
   codepulse seo-geo [--live-url <url>]        Run SEO/GEO + live hydrated WCAG 2.1 AA Playwright audit
   codepulse hook install|run --staged         0-token git staged secret & AST vulnerability guard
   codepulse baseline verify|update            Signed team suppression baseline (.codepulse/baseline.json)

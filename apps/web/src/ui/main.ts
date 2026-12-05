@@ -1,6 +1,25 @@
 import { api, openExternalDoc, showToast, streamChatSse, subscribeJobSse, withButtonLoading } from './api';
-import { inspectGraphNode, loadGraph, renderGraphSvg, resetGraphZoom, runAffectedTestsUi, simulateGraphImpact, zoomGraph } from './blast-simulator';
-import { applySelectedHunksToWorktree, openSplitDiffModal, revalidateFromDiff, setSplitDiffMode, suppressToBaseline, toggleAutofixHunk, toggleCollapseCleanLines } from './diff-viewer';
+import {
+  exportBlastGraph,
+  inspectGraphNode,
+  loadGraph,
+  renderGraphSvg,
+  resetGraphZoom,
+  runAffectedTestsUi,
+  setGraphEdgeFilter,
+  simulateGraphImpact,
+  zoomGraph
+} from './blast-simulator';
+import {
+  applySelectedHunksToWorktree,
+  openSplitDiffModal,
+  revalidateFromDiff,
+  setHunkCategoryFilter,
+  setSplitDiffMode,
+  suppressToBaseline,
+  toggleAutofixHunk,
+  toggleCollapseCleanLines
+} from './diff-viewer';
 import { registerKeyboardShortcuts } from './keyboard';
 import {
   applyLang,
@@ -17,8 +36,20 @@ import {
   stopDevicePolling,
   toggleCustomModel
 } from './settings';
-import { clearRunnerTerminal, logToRunnerTerminal, toggleRunnerDrawer } from './terminal-runner';
-import { exportSbomFromTrendsUi, loadSecurityTrends, removeBaselineSuppressionUi } from './trends-dashboard';
+import {
+  clearRunnerTerminal,
+  copyRunnerTerminalLog,
+  logToRunnerTerminal,
+  rerunLastRunnerCommand,
+  setLastRunnerCommand,
+  toggleRunnerDrawer
+} from './terminal-runner';
+import {
+  exportSbomFromTrendsUi,
+  exportTrendsChartPng,
+  loadSecurityTrends,
+  removeBaselineSuppressionUi
+} from './trends-dashboard';
 import { THEMES_CATALOG, escapeHtml, state, t } from './types';
 import { downloadSarif, renderSelectedJob, setAllFindingsExpanded, showMoreInGroup, toggleWalkthroughMode } from './virtual-list';
 
@@ -34,7 +65,7 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   const bannerActions = document.getElementById('updateBannerActions');
   if (!pill || !banner || !bannerText || !bannerActions) return;
 
-  const ver = String(u.currentVersion || '3.1.3');
+  const ver = String(u.currentVersion || '3.1.4');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
   if (status === 'checking') {
@@ -439,6 +470,26 @@ function renderInlineMarkdown(rawLine: string, searchQuery: string): string {
   return out;
 }
 
+function highlightCodeHtml(code: string): string {
+  const tokRe =
+    /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b(?:const|let|var|function|async|await|return|import|export|from|if|else|for|while|switch|case|try|catch|throw|new|class|interface|type|extends|implements|def|async|fn|pub|struct)\b|\b\d+(?:\.\d+)?\b)/g;
+  let out = '';
+  let last = 0;
+  for (const m of code.matchAll(tokRe)) {
+    const idx = m.index ?? 0;
+    if (idx > last) out += escapeHtml(code.slice(last, idx));
+    const tok = m[0];
+    let cls = 'tok-kw';
+    if (tok.startsWith('//') || tok.startsWith('/*')) cls = 'tok-cmt';
+    else if (tok.startsWith('"') || tok.startsWith("'") || tok.startsWith('`')) cls = 'tok-str';
+    else if (/^\d/.test(tok)) cls = 'tok-num';
+    out += `<span class="${cls}">${escapeHtml(tok)}</span>`;
+    last = idx + tok.length;
+  }
+  if (last < code.length) out += escapeHtml(code.slice(last));
+  return out;
+}
+
 function renderMarkdownChunkToHtml(chunk: string, searchQuery = ''): string {
   const lines = chunk.replace(/\r\n/g, '\n').split('\n');
   const html: string[] = [];
@@ -466,7 +517,7 @@ function renderMarkdownChunkToHtml(chunk: string, searchQuery = ''): string {
         codeLines = [];
       } else {
         html.push(
-          `<div class="form-stack" style="margin:8px 0">${codeLang ? `<span class="pill pill-muted mono" style="align-self:flex-start">${escapeHtml(codeLang)}</span>` : ''}<pre class="code-block">${escapeHtml(codeLines.join('\n'))}</pre></div>`
+          `<div class="form-stack" style="margin:8px 0">${codeLang ? `<span class="pill pill-muted mono" style="align-self:flex-start">${escapeHtml(codeLang)}</span>` : ''}<pre class="code-block">${highlightCodeHtml(codeLines.join('\n'))}</pre></div>`
         );
         inCode = false;
         codeLang = '';
@@ -586,6 +637,10 @@ async function renderMarkdownWithMermaid(markdown: string, searchQuery = ''): Pr
       toolbar.innerHTML = `
         <span class="pill pill-accent">Interactive Architecture Diagram (Click nodes to jump)</span>
         <div class="row-gap">
+          <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('${boxId}', 0.85)" title="Zoom Out">-</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('${boxId}', 1)" title="Reset Zoom">Reset</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('${boxId}', 1.2)" title="Zoom In">+</button>
+          <button type="button" class="btn btn-xs btn-secondary" onclick="openMermaidLightbox('${boxId}')">Fullscreen</button>
           <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'svg', '${enc}')">SVG</button>
           <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'png', '${enc}')">PNG</button>
           <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'mmd', '${enc}')">.mmd</button>
@@ -649,10 +704,32 @@ function connectWs(): void {
   const ws = new WebSocket(`${proto}//${location.host}/ws${tokenParam}`);
   ws.onmessage = (ev) => {
     try {
-      const parsed = JSON.parse(ev.data) as { type: string; jobId?: string; pendingPrs?: Array<Record<string, unknown>> };
+      const parsed = JSON.parse(ev.data) as {
+        type: string;
+        jobId?: string;
+        title?: string;
+        output?: string;
+        isError?: boolean;
+        activeJobs?: number;
+        concurrency?: number;
+        pendingPrs?: Array<Record<string, unknown>>;
+      };
       if (parsed.type === 'pr_updates_detected') {
         renderPendingPrBanner(parsed.pendingPrs || []);
         return;
+      }
+      if (parsed.type === 'terminal_output') {
+        logToRunnerTerminal(String(parsed.title || 'Runner'), String(parsed.output || ''), Boolean(parsed.isError));
+        return;
+      }
+      if (parsed.type === 'trends_updated') {
+        if (document.getElementById('tab-trends')?.classList.contains('active')) void loadSecurityTrends();
+      }
+      if (parsed.type === 'queue_update') {
+        const qp = document.getElementById('queuePill');
+        if (qp && parsed.activeJobs !== undefined) {
+          qp.textContent = `Queue: ${parsed.activeJobs}/${parsed.concurrency || 4}`;
+        }
       }
       if ((parsed.type === 'job_completed' || parsed.type === 'job_failed') && parsed.jobId) {
         delete state.fullJobCache[parsed.jobId];
@@ -689,6 +766,7 @@ win.downloadSarif = downloadSarif;
 win.renderSelectedJob = renderSelectedJob;
 win.openSplitDiffModal = openSplitDiffModal;
 win.setSplitDiffMode = setSplitDiffMode;
+win.setHunkCategoryFilter = setHunkCategoryFilter;
 win.toggleCollapseCleanLines = toggleCollapseCleanLines;
 win.toggleAutofixHunk = toggleAutofixHunk;
 win.applySelectedHunksToWorktree = applySelectedHunksToWorktree;
@@ -696,11 +774,17 @@ win.revalidateFromDiff = revalidateFromDiff;
 win.suppressToBaseline = suppressToBaseline;
 win.loadSecurityTrends = loadSecurityTrends;
 win.exportSbomFromTrendsUi = exportSbomFromTrendsUi;
+win.exportTrendsChartPng = exportTrendsChartPng;
 win.removeBaselineSuppressionUi = removeBaselineSuppressionUi;
 win.toggleRunnerDrawer = toggleRunnerDrawer;
 win.clearRunnerTerminal = clearRunnerTerminal;
+win.copyRunnerTerminalLog = copyRunnerTerminalLog;
+win.rerunLastRunnerCommand = rerunLastRunnerCommand;
+win.setLastRunnerCommand = setLastRunnerCommand;
 win.zoomGraph = zoomGraph;
 win.resetGraphZoom = resetGraphZoom;
+win.setGraphEdgeFilter = setGraphEdgeFilter;
+win.exportBlastGraph = exportBlastGraph;
 win.loadGraph = loadGraph;
 win.renderGraphSvg = renderGraphSvg;
 win.inspectGraphNode = inspectGraphNode;
@@ -710,6 +794,184 @@ win.loadPulseAndSlices = loadPulseAndSlices;
 win.refreshJobs = refreshJobs;
 win.refreshAll = refreshAll;
 
+win.zoomMermaidBox = (boxId: string, factor: number) => {
+  const svg = document.getElementById(boxId)?.querySelector('svg') as SVGElement | null;
+  if (!svg) return;
+  const cur = Number(svg.dataset.scale || '1');
+  const next = factor === 1 ? 1 : Math.max(0.5, Math.min(2.8, Number((cur * factor).toFixed(2))));
+  svg.dataset.scale = String(next);
+  svg.style.transform = `scale(${next})`;
+};
+
+win.openMermaidLightbox = (boxId: string) => {
+  const srcSvg = document.getElementById(boxId)?.querySelector('svg');
+  const canvas = document.getElementById('mermaidLightboxCanvas');
+  const modal = document.getElementById('mermaidLightboxModal') as HTMLDialogElement | null;
+  if (!srcSvg || !canvas || !modal) return;
+  canvas.innerHTML = srcSvg.outerHTML;
+  const cloned = canvas.querySelector('svg') as SVGElement | null;
+  if (cloned) {
+    cloned.dataset.scale = '1';
+    cloned.style.transform = 'scale(1)';
+  }
+  modal.showModal();
+};
+
+win.copyCompressedAiContext = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('err', 'Select a repository first.');
+  await withButtonLoading(btnEl || null, async () => {
+    const res = await api(`/api/context-pack/${encodeURIComponent(state.selectedRepoId!)}?format=markdown`);
+    if (res.error) return showToast('err', res.error);
+    await navigator.clipboard.writeText(res.pack.content);
+    showToast('ok', `Copied compressed AI context (${res.pack.fileCount} files, ~${res.pack.estimatedTokens} tokens).`);
+  });
+};
+
+win.loadComplexityHotspotsUi = async (btnEl?: HTMLElement | null) => {
+  const box = document.getElementById('mainAuditComplexityBox');
+  if (!box) return;
+  if (!state.selectedRepoId) {
+    box.textContent = 'Select a repository first.';
+    return;
+  }
+  const run = async () => {
+    const res = await api(`/api/graph/${encodeURIComponent(state.selectedRepoId!)}/hotspots?limit=15`).catch(() => ({
+      hotspots: []
+    }));
+    const list = (res.hotspots || []) as Array<{
+      file: string;
+      symbol?: string;
+      name?: string;
+      kind: string;
+      lineStart: number;
+      cyclomaticComplexity: number;
+      cognitiveComplexity: number;
+      lineCount: number;
+      highComplexity?: boolean;
+    }>;
+    box.innerHTML =
+      list.length === 0
+        ? '<div class="muted">No indexed symbols yet. Run a scan first.</div>'
+        : list
+            .map(
+              (h) => `
+          <div class="list-item">
+            <div class="finding-top">
+              <strong class="mono">${escapeHtml(h.symbol || h.name || 'anonymous')} (${escapeHtml(h.kind)})</strong>
+              <span class="row-gap">
+                ${h.highComplexity ? '<span class="pill pill-danger">[High Complexity]</span>' : ''}
+                <span class="pill pill-muted mono">CC ${h.cyclomaticComplexity} · Cog ${h.cognitiveComplexity} · ${h.lineCount}L</span>
+              </span>
+            </div>
+            <div class="muted mono">${escapeHtml(h.file)}:${h.lineStart}</div>
+          </div>`
+            )
+            .join('');
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+};
+
+win.loadDeadCodeUi = async (btnEl?: HTMLElement | null) => {
+  const box = document.getElementById('mainAuditDeadCodeBox');
+  if (!box) return;
+  if (!state.selectedRepoId) {
+    box.textContent = 'Select a repository first.';
+    return;
+  }
+  const run = async () => {
+    const res = await api(`/api/repos/${encodeURIComponent(state.selectedRepoId!)}/dead-code`).catch((err) => ({
+      error: String(err)
+    }));
+    if (res.error) {
+      box.innerHTML = `<div class="muted">${escapeHtml(res.error)}</div>`;
+      return;
+    }
+    const gs = res.groupedSummary || { unusedFilesCount: 0, deadExportsCount: 0, unusedDepsCount: 0 };
+    const deadFiles = ((res.deadFiles || []) as Array<{ file: string; reason: string }>).slice(0, 12);
+    const deadExports = ((res.deadExports || []) as Array<{ file: string; exportName: string; line: number }>).slice(0, 12);
+    const unusedDeps = ((res.unusedDependencies || []) as Array<{ name: string; version: string }>).slice(0, 12);
+    box.innerHTML = `
+      <div class="row-gap" style="margin-bottom:8px">
+        <span class="pill ${gs.unusedFilesCount ? 'pill-warn' : 'pill-ok'}">Unused Files: ${gs.unusedFilesCount}</span>
+        <span class="pill ${gs.deadExportsCount ? 'pill-warn' : 'pill-ok'}">Dead Exports: ${gs.deadExportsCount}</span>
+        <span class="pill ${gs.unusedDepsCount ? 'pill-warn' : 'pill-ok'}">Unused Deps: ${gs.unusedDepsCount}</span>
+      </div>
+      ${deadFiles.map((f) => `<div class="list-item"><strong class="mono">${escapeHtml(f.file)}</strong> <span class="muted">— ${escapeHtml(f.reason)}</span></div>`).join('')}
+      ${deadExports.map((e) => `<div class="list-item"><code class="mono">${escapeHtml(e.exportName)}</code> <span class="muted">in ${escapeHtml(e.file)}:${e.line}</span></div>`).join('')}
+      ${unusedDeps.map((d) => `<div class="list-item"><strong class="mono">${escapeHtml(d.name)}</strong> <span class="muted">(${escapeHtml(d.version)}) — unused in imports</span></div>`).join('')}
+      ${deadFiles.length + deadExports.length + unusedDeps.length === 0 ? '<div class="muted" style="color:var(--green)">Zero unreachable files, dead exports, or unused dependencies!</div>' : ''}
+    `;
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+};
+
+win.testAstGrepPlaygroundUi = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('err', 'Select a repository first.');
+  const language = (document.getElementById('astPlaygroundLang') as HTMLSelectElement | null)?.value || 'typescript';
+  const pattern = (document.getElementById('astPlaygroundPattern') as HTMLInputElement | null)?.value.trim() || '';
+  const fix = (document.getElementById('astPlaygroundFix') as HTMLInputElement | null)?.value.trim() || undefined;
+  const outEl = document.getElementById('astPlaygroundOut');
+  if (!pattern) return showToast('err', 'Enter an ast-grep pattern first.');
+  await withButtonLoading(btnEl || null, async () => {
+    const res = await api(`/api/repos/${encodeURIComponent(state.selectedRepoId!)}/ast-rules/playground`, {
+      method: 'POST',
+      body: JSON.stringify({ language, pattern, fix })
+    });
+    if (res.error) {
+      if (outEl) outEl.innerHTML = `<div style="color:var(--red)">${escapeHtml(res.error)}</div>`;
+      return showToast('err', res.error);
+    }
+    const matches = (res.matches || []) as Array<{ file: string; line: number; matchedText: string; rewritePreview?: string }>;
+    if (outEl) {
+      outEl.innerHTML =
+        matches.length === 0
+          ? `<div class="muted">0 matches in ${res.scannedFiles || 0} file(s) for pattern <code>${escapeHtml(pattern)}</code>.</div>`
+          : `<div class="muted" style="margin-bottom:6px">${matches.length} match(es) across ${res.scannedFiles || 0} file(s):</div>` +
+            matches
+              .slice(0, 25)
+              .map(
+                (m) => `
+              <div class="list-item">
+                <div class="finding-top"><span class="mono">${escapeHtml(m.file)}:${m.line}</span></div>
+                <pre class="code-block" style="margin:4px 0">${escapeHtml(m.matchedText)}</pre>
+                ${m.rewritePreview ? `<div class="muted mono">Suggested Fix -> ${escapeHtml(m.rewritePreview)}</div>` : ''}
+              </div>`
+              )
+              .join('');
+    }
+  });
+};
+
+win.scanSecretHistoryUi = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('err', 'Select a repository first.');
+  const outEl = document.getElementById('secretHistoryOut');
+  await withButtonLoading(btnEl || null, async () => {
+    const res = await api(`/api/repos/${encodeURIComponent(state.selectedRepoId!)}/secrets/history`, {
+      method: 'POST',
+      body: JSON.stringify({ maxCommits: 30 })
+    });
+    if (res.error) {
+      if (outEl) outEl.innerHTML = `<div style="color:var(--red)">${escapeHtml(res.error)}</div>`;
+      return showToast('err', res.error);
+    }
+    const findings = (res.findings || []) as Array<{ commitSha: string; file: string; ruleId: string; provider: string; line: number; message: string }>;
+    if (outEl) {
+      outEl.innerHTML =
+        findings.length === 0
+          ? `<div class="muted" style="color:var(--green)">0 historical credential leaks across ${res.commitsScanned || 0} commits.</div>`
+          : findings
+              .slice(0, 25)
+              .map(
+                (f) => `<div class="list-item"><div class="finding-top"><strong>${escapeHtml(f.provider)} (${escapeHtml(f.ruleId)})</strong><span class="pill pill-danger mono">${escapeHtml(f.commitSha.slice(0, 7))}</span></div><div class="muted mono">${escapeHtml(f.file)}:${f.line || 1} — ${escapeHtml(f.message || '')}</div></div>`
+              )
+              .join('');
+    }
+    showToast(findings.length > 0 ? 'warn' : 'ok', `Secret Time-Machine scanned ${res.commitsScanned || 0} commits: ${findings.length} finding(s).`);
+  });
+};
+
 win.switchTab = (tabName: string) => {
   document.querySelectorAll<HTMLElement>('#mainTabs .tab').forEach((tEl) => {
     tEl.classList.toggle('active', tEl.dataset.tab === tabName);
@@ -718,7 +980,12 @@ win.switchTab = (tabName: string) => {
     c.classList.toggle('active', c.id === `tab-${tabName}`);
   });
   if (tabName === 'graph') void loadGraph();
-  if (tabName === 'mainAudit') { void loadPulseAndSlices(); void win.loadRepoGroups(); void win.loadMainAuditPageRank(); }
+  if (tabName === 'mainAudit') {
+    void loadPulseAndSlices();
+    void win.loadRepoGroups();
+    void win.loadMainAuditPageRank();
+    void win.loadComplexityHotspotsUi();
+  }
   if (tabName === 'trends') void loadSecurityTrends();
   if (tabName === 'docs') void win.selectDocSection(state.activeDocSection || 'architectureMd');
   if (tabName === 'rules') { void win.loadMemoryRules(); void win.loadRulesTabData(); }
@@ -771,7 +1038,7 @@ win.checkForUpdatesFromSettings = async (btnEl: HTMLElement | null) => {
     renderUpdateState(st);
     const box = document.getElementById('settingsUpdateStatus');
     if (box) {
-      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.3'})`;
+      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.4'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -801,8 +1068,14 @@ win.renderCommandPaletteResults = () => {
       hint: 'Filter findings / Inspect AST',
       run: () => win.codepulseOpenFromDiagram(file)
     }));
+  let recentLabels: string[] = [];
+  try {
+    recentLabels = JSON.parse(localStorage.getItem('codepulse_cmd_history') || '[]');
+  } catch {
+    recentLabels = [];
+  }
 
-  const commands = [
+  const allCommands = [
     { label: 'Run Full Spectrum Audit (All Engines)', hint: 'AST + ast-grep + oxlint + IaC + SAST + Debate', run: () => win.runAction('directory', 'comprehensive') },
     { label: 'Toggle Live Runner Console (xterm.js)', hint: 'Bottom stdout/stderr drawer', run: () => toggleRunnerDrawer() },
     { label: 'Export CycloneDX SBOM', hint: 'Generate sbom.cdx.json', run: () => void exportSbomFromTrendsUi() },
@@ -825,24 +1098,44 @@ win.renderCommandPaletteResults = () => {
     ...THEMES_CATALOG.map((th) => ({ label: `Theme: ${th.label}`, hint: `Switch palette (${th.id})`, run: () => setTheme(th.id) })),
     { label: 'Open Blast Radius Graph', hint: 'Tab: Graph, PageRank & Layer Boundaries', run: () => win.switchTab('graph') },
     { label: 'Open Main Audit & Pulse Score', hint: 'Tab: Main Audit', run: () => win.switchTab('mainAudit') },
-    { label: 'Open Agent Bridge (/mcp)', hint: 'Tab: 16 MCP Tools', run: () => win.switchTab('bridge') },
+    { label: 'Open Agent Bridge (/mcp)', hint: 'Tab: 17 MCP Tools & Resources', run: () => win.switchTab('bridge') },
     ...state.repos.map((r) => ({ label: `Select Repo: ${r.name}`, hint: r.localPath || `${r.githubOwner}/${r.githubRepo}`, run: () => win.selectRepo(r.id) })),
     ...findingItems,
     ...astFileItems
-  ].filter((c) => !q || c.label.toLowerCase().includes(q) || (c.hint || '').toLowerCase().includes(q));
+  ];
 
-  win.__paletteActions = commands;
+  const recentSet = new Set(recentLabels);
+  const ordered = q
+    ? allCommands.filter((c) => c.label.toLowerCase().includes(q) || (c.hint || '').toLowerCase().includes(q))
+    : [
+        ...recentLabels
+          .map((lbl) => allCommands.find((c) => c.label === lbl))
+          .filter((x): x is (typeof allCommands)[number] => Boolean(x))
+          .map((c) => ({ ...c, hint: `Recent · ${c.hint || ''}` })),
+        ...allCommands.filter((c) => !recentSet.has(c.label))
+      ];
+
+  win.__paletteActions = ordered;
   const box = document.getElementById('cmdPaletteResults');
   if (box) {
-    box.innerHTML = commands
-      .slice(0, 12)
+    box.innerHTML = ordered
+      .slice(0, 14)
       .map((c, idx) => `<div class="list-item" onclick="execPaletteAction(${idx})"><div class="finding-top"><strong>${escapeHtml(c.label)}</strong><span class="muted mono">${escapeHtml(c.hint || '')}</span></div></div>`)
       .join('');
   }
 };
 
 win.execPaletteAction = (idx: number) => {
-  const act = (win.__paletteActions || [])[idx] as { run?: () => void } | undefined;
+  const act = (win.__paletteActions || [])[idx] as { label?: string; run?: () => void } | undefined;
+  if (act?.label) {
+    try {
+      const prev: string[] = JSON.parse(localStorage.getItem('codepulse_cmd_history') || '[]');
+      const next = [act.label, ...prev.filter((l) => l !== act.label)].slice(0, 5);
+      localStorage.setItem('codepulse_cmd_history', JSON.stringify(next));
+    } catch {
+      /* ignore localStorage quota errors */
+    }
+  }
   (document.getElementById('cmdPaletteModal') as HTMLDialogElement).close();
   if (act?.run) act.run();
 };
@@ -852,7 +1145,7 @@ if (verPill) {
   verPill.onclick = async () => {
     const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
     renderUpdateState(st);
-    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.3'} is up to date.`);
+    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.4'} is up to date.`);
   };
 }
 win.downloadAppUpdate = async () => renderUpdateState(await api('/api/app/update-download', { method: 'POST', body: '{}' }));
@@ -1984,6 +2277,8 @@ const MENTION_ITEMS = [
   { token: '@graph', desc: 'Pin PageRank architectural hub map' },
   { token: '@blast-radius', desc: 'Pin affected callers & dependents' },
   { token: '@trends', desc: 'Pin 30d Pulse Velocity metrics' },
+  { token: '@symbol:', desc: 'Pin AST symbol definition & callers (e.g. @symbol:AuthService)' },
+  { token: '@cve:', desc: 'Pin OSV CVE advisory & upgrade fix' },
   { token: '@file:', desc: 'Pin specific file (e.g. @file:src/index.ts)' }
 ];
 
@@ -2005,7 +2300,12 @@ if (chatInputEl && mentionMenu) {
       return;
     }
     const q = match[1]!.toLowerCase();
-    const hits = MENTION_ITEMS.filter((m) => m.token.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q));
+    const symSuggestions = (state.graphData.nodes || [])
+      .slice(0, 6)
+      .map((n) => ({ token: `@symbol:${n.name}`, desc: `AST ${n.kind} (${n.file}:${n.lineStart})` }));
+    const hits = [...MENTION_ITEMS, ...symSuggestions].filter(
+      (m) => m.token.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q)
+    );
     if (hits.length === 0) {
       mentionMenu.classList.add('hidden');
       return;
@@ -2030,6 +2330,31 @@ if (win.codepulseDesktop?.onDeepLink) {
     }
   });
 }
+
+// Electron Desktop / Web Drop-a-Folder quick connect
+document.body.addEventListener('dragover', (ev) => {
+  if (ev.dataTransfer?.types?.includes('Files')) {
+    ev.preventDefault();
+  }
+});
+document.body.addEventListener('drop', async (ev) => {
+  const files = ev.dataTransfer?.files;
+  if (!files || files.length === 0) return;
+  const f = files[0]!;
+  const resolvedPath =
+    win.codepulseDesktop?.getPathForFile?.(f) || ((f as unknown as { path?: string }).path || '').trim();
+  if (!resolvedPath) return;
+  ev.preventDefault();
+  const res = await api('/api/repos', { method: 'POST', body: JSON.stringify({ localPath: resolvedPath }) }).catch((e) => ({
+    error: String(e)
+  }));
+  if (res.error) return showToast('err', res.error);
+  if (res.repo) {
+    state.selectedRepoId = res.repo.id;
+    showToast('ok', `Dropped & connected ${res.repo.name}`);
+    await refreshAll();
+  }
+});
 
 const chatForm = document.getElementById('chatForm');
 if (chatForm) {

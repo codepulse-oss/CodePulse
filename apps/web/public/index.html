@@ -26,7 +26,7 @@
         <span data-i18n="btnCmdPalette">Search / Commands</span>
         <span class="kbd-hint">Ctrl+K</span>
       </button>
-      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v3.1.3</button>
+      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v3.1.4</button>
       <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -196,9 +196,17 @@
         <div class="toolbar">
           <button class="btn btn-secondary" onclick="loadGraph(this)" data-i18n="refreshGraph">Refresh AST Graph</button>
           <input type="text" id="graphSearchInput" data-i18n-placeholder="phGraphSearch" placeholder="Filter file or symbol..." oninput="renderGraphSvg()" />
+          <div class="row-gap">
+            <button type="button" class="btn btn-xs btn-primary graph-filter-btn" data-gfilter="all" onclick="setGraphEdgeFilter('all')">All</button>
+            <button type="button" class="btn btn-xs btn-ghost graph-filter-btn" data-gfilter="callers" onclick="setGraphEdgeFilter('callers')">Callers Only</button>
+            <button type="button" class="btn btn-xs btn-ghost graph-filter-btn" data-gfilter="callees" onclick="setGraphEdgeFilter('callees')">Callees Only</button>
+            <button type="button" class="btn btn-xs btn-ghost graph-filter-btn" data-gfilter="tests" onclick="setGraphEdgeFilter('tests')">Affected Tests</button>
+          </div>
           <button class="btn btn-sm btn-ghost" onclick="zoomGraph(1.2)">+</button>
           <button class="btn btn-sm btn-ghost" onclick="zoomGraph(0.8)">-</button>
           <button class="btn btn-sm btn-ghost" onclick="resetGraphZoom()" data-i18n="btnResetView">Reset</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="exportBlastGraph('svg')">Export Flow SVG</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="exportBlastGraph('png')">Export Flow PNG</button>
           <span id="graphStats" class="muted mono"></span>
         </div>
         <div class="graph-split">
@@ -230,6 +238,20 @@
             <button type="button" id="refreshPageRankBtn" class="btn btn-sm btn-ghost" onclick="loadMainAuditPageRank(this)">Refresh PageRank</button>
           </div>
           <div id="mainAuditPageRankBox" class="list muted">Select a repository or run Main Audit to rank high-centrality architectural modules.</div>
+        </div>
+        <div class="card form-stack" style="margin-top:10px">
+          <div class="card-header">
+            <h4 style="margin:0;font-size:12px">AST Complexity Hotspots (Cyclomatic &amp; Cognitive Cx)</h4>
+            <button type="button" id="refreshComplexityBtn" class="btn btn-sm btn-ghost" onclick="loadComplexityHotspotsUi(this)">Scan Complexity</button>
+          </div>
+          <div id="mainAuditComplexityBox" class="list muted">Click "Scan Complexity" to rank high-complexity functions tagged <code>[High Complexity]</code>.</div>
+        </div>
+        <div class="card form-stack" style="margin-top:10px">
+          <div class="card-header">
+            <h4 style="margin:0;font-size:12px">Knip-Style Dead Code &amp; Unused Exports / Dependencies</h4>
+            <button type="button" id="runDeadCodeBtn" class="btn btn-sm btn-ghost" onclick="loadDeadCodeUi(this)">Scan Dead Code</button>
+          </div>
+          <div id="mainAuditDeadCodeBox" class="list muted">Click "Scan Dead Code" to list unreachable files, unused exports, and unused dependencies.</div>
         </div>
         <div class="card form-stack" style="margin-top:10px">
           <div class="card-header">
@@ -290,13 +312,36 @@
 
         <div class="card form-stack">
           <div class="card-header">
-            <h3><code>@ast-grep/napi</code> Structural Rules &amp; 0-Token Auto-Fix</h3>
+            <h3><code>@ast-grep/napi</code> Structural Rules, Playground &amp; 0-Token Auto-Fix</h3>
             <div class="row-gap">
               <button type="button" id="runAstGrepBtn" class="btn btn-sm btn-secondary" onclick="runAstGrepUi(false, this)">Run ast-grep Rules</button>
               <button type="button" id="applyAstGrepFixBtn" class="btn btn-sm btn-primary" onclick="runAstGrepUi(true, this)">Apply 0-Token AST Auto-Fixes</button>
             </div>
           </div>
           <div id="astGrepResultsBox" class="list muted">Scan JS/TS/HTML/CSS files structurally with zero AI token spend.</div>
+          <div style="border-top:1px solid var(--border);padding-top:10px" class="form-stack">
+            <strong style="font-size:12px">Live 0-Token AST Rule Playground</strong>
+            <div class="row-gap">
+              <select id="astPlaygroundLang" style="max-width:130px">
+                <option value="typescript" selected>TypeScript</option>
+                <option value="javascript">JavaScript</option>
+                <option value="tsx">TSX</option>
+                <option value="html">HTML</option>
+              </select>
+              <input type="text" id="astPlaygroundPattern" class="mono" placeholder="Pattern e.g. console.log($$$ARGS)" style="flex:1" />
+              <input type="text" id="astPlaygroundFix" class="mono" placeholder="Optional fix e.g. logger.debug($$$ARGS)" style="flex:1" />
+              <button type="button" id="testAstPatternBtn" class="btn btn-sm btn-secondary" onclick="testAstGrepPlaygroundUi(this)">Test AST Rule</button>
+            </div>
+            <div id="astPlaygroundOut" class="list muted">Test custom <code>@ast-grep/napi</code> patterns live against the active repository.</div>
+          </div>
+        </div>
+
+        <div class="card form-stack">
+          <div class="card-header">
+            <h3>Secret Time-Machine (Git Commit History Scanner)</h3>
+            <button type="button" id="scanSecretHistoryBtn" class="btn btn-sm btn-secondary" onclick="scanSecretHistoryUi(this)">Scan Git History (30 Commits)</button>
+          </div>
+          <div id="secretHistoryOut" class="list muted">Detects leaked tokens, keys, and credentials buried in historical commits even after deletion.</div>
         </div>
 
         <div class="card form-stack">
@@ -409,6 +454,8 @@
     <div class="runner-drawer-hdr">
       <strong class="mono">Live Execution Console (Tests · Auto-Fix · Playwright A11y/SEO)</strong>
       <div class="row-gap">
+        <button type="button" class="btn btn-xs btn-ghost" onclick="rerunLastRunnerCommand(this)">Re-run Last</button>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="copyRunnerTerminalLog()">Copy Log</button>
         <button type="button" class="btn btn-xs btn-ghost" onclick="clearRunnerTerminal()">Clear</button>
         <button type="button" class="btn btn-xs btn-ghost" onclick="toggleRunnerDrawer(false)">Close</button>
       </div>
@@ -536,7 +583,7 @@
               <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
             </label>
-            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.1.3</div>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.1.4</div>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow">Check Now</button>
@@ -985,6 +1032,22 @@
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('contributePrModal').close()" data-i18n="btnCancel">Cancel</button>
         <button type="button" id="confirmContributePrBtn" class="btn btn-primary" onclick="confirmContributePr(this)">Confirm &amp; Open PR</button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Mermaid Diagram Lightbox Modal (Pan / Zoom / Inspect) -->
+  <dialog id="mermaidLightboxModal" class="modal modal-lg">
+    <div class="form-stack">
+      <div class="card-header">
+        <strong id="mermaidLightboxTitle">Interactive Architecture Diagram</strong>
+        <div class="row-gap">
+          <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('mermaidLightboxCanvas', 0.85)">-</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('mermaidLightboxCanvas', 1)">Reset</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('mermaidLightboxCanvas', 1.2)">+</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('mermaidLightboxModal').close()" data-i18n="btnClose">Close</button>
+        </div>
+      </div>
+      <div id="mermaidLightboxCanvas" class="mermaid-box" style="max-height:74vh;overflow:auto"></div>
     </div>
   </dialog>
 

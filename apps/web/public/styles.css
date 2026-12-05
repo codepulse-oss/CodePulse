@@ -1110,5 +1110,14 @@ dialog.modal.modal-xl { width: min(1140px, 95vw); max-width: 95vw; }
   border-radius: 8px;
   text-align: center;
 }
-.mermaid-box svg { max-width: 100%; height: auto; }
+.mermaid-box svg { max-width: 100%; height: auto; transition: transform 0.14s ease; transform-origin: top center; }
 .mermaid-box svg .node, .mermaid-box svg .actor { cursor: pointer; }
+.tree-sev-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.tree-sev-chip { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); }
+.sev-badge-inline { font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 999px; }
+.sev-badge-inline.crit { background: rgba(248, 81, 73, 0.22); color: var(--red); }
+.sev-badge-inline.warn { background: rgba(210, 153, 34, 0.22); color: var(--amber); }
+.tok-kw { color: var(--accent); font-weight: 600; }
+.tok-str { color: var(--green); }
+.tok-num { color: var(--amber); }
+.tok-cmt { color: var(--muted); font-style: italic; }

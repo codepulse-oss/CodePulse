@@ -2,10 +2,10 @@
 
 <img src="./docs/logo.svg" width="96" alt="CodePulse Logo" />
 
-<h1>CodePulse <code>v3.1.3</code></h1>
+<h1>CodePulse <code>v3.1.4</code></h1>
 
 <p><strong>The Open-Source Intelligence &amp; Enterprise DevSecOps Platform</strong></p>
-<p>4-Stage Cross-Linked Pipeline + Agent-2 Independent Tool Verifier · Weighted <code>PageRank</code> RepoMap · 36 Tree-sitter WASM Grammars + <code>@ast-grep/napi</code> + <code>oxlint</code> · <code>155+</code> Secret Rules · Knip Dead Code &amp; Layer Guards · CycloneDX/SPDX SBOM + Deep Cloud/K8s/TF IaC · Live Playwright WCAG &amp; SEO Audit · <code>@pierre/diffs</code> + <code>Shiki</code> + <code>Monaco Diff</code> + <code>Apache ECharts</code> · <code>16</code> MCP Tools</p>
+<p>4-Stage Cross-Linked Pipeline + Agent-2 Independent Tool Verifier · Weighted <code>PageRank</code> RepoMap · 36 Tree-sitter WASM Grammars + <code>@ast-grep/napi</code> + <code>oxlint</code> · <code>155+</code> Secret Rules &amp; Time-Machine · Knip Dead Code &amp; Layer Guards · CycloneDX/SPDX SBOM + License Conflicts · Live Playwright WCAG, Perf &amp; SEO Audit · <code>@pierre/diffs</code> + <code>Shiki</code> + <code>Monaco Diff</code> + <code>Apache ECharts</code> · <code>17</code> MCP Tools + Resources &amp; Prompts</p>
 
 <p>
   <a href="./README.md"><strong>English</strong></a> ·
@@ -29,7 +29,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.3-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code &amp; Cursor Extension" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.4-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code &amp; Cursor Extension" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Git Hosts" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="MCP Protocol" /></a>
@@ -54,15 +54,25 @@
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="CodePulse v3.1.3 Workbench Overview" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="CodePulse v3.1.4 Workbench Overview" />
 
 </div>
 
 ---
 
-## What's New in CodePulse `v3.1.3`
+## What's New in CodePulse `v3.1.4`
 
-**CodePulse `v3.1.3`** solves shallow single-pass AI truncation and transforms every static detector, architecture analyzer, and project documentation tool into a unified, verified local-first DevSecOps studio:
+**CodePulse `v3.1.4`** completes a strict item-by-item **39-Capability Audit & Bonus Upgrade Harvest** across our entire permissive OSS stack ([full 39-item matrix](./docs/wiki/Benchmark-and-OSS-Stack.md) · [reproducible benchmarks](./docs/BENCHMARK_REPORT.md)):
+
+1. **AST Complexity Hotspots, Live Rule Playground & Secret Time-Machine:**
+   - Added Tree-sitter **Cyclomatic & Cognitive Complexity** scoring (`rankComplexityHotspots`, `[High Complexity]` badge) wired directly into **Main Audit** and MCP tool **`find_hotspots`**.
+   - Added an interactive **0-Token `@ast-grep/napi` Rule Playground** + **Git Commit History Secret Time-Machine** (`codepulse secrets --history` + Cockpit **Rules** button) + Docker hash-pinning checks (`CP-IAC-DOCKER-004` / `005`).
+2. **UI & Diagram Craftsmanship (`Monaco`, `ECharts`, `@xyflow`, `Mermaid`, `@pierre/trees`, `xterm.js`):**
+   - Inline red/amber severity markers inside **Monaco Diff**, clickable **ECharts** hotspot bubbles + **Export PNG** + **Dependency License Breakdown Audit** (`CP-LIC-CONFLICT`), red dashed cycle edges + **Callers/Callees/Tests** filters + **Flow SVG/PNG** export in **Blast Radius Graph**, **Fullscreen Lightbox + Zoom** in **Project Docs**, **Recent 5 History** in `Ctrl+K`, `@symbol`/`@cve` mentions, runner **Re-run Last / Copy Log**, and native **Electron Drag-and-Drop Folder Connect** (`webUtils.getPathForFile`).
+3. **Full MCP Ecosystem (`17` Tools + `3` Resources + `3` Prompts) & Closed-Loop GitHub:**
+   - Added `find_hotspots`, native MCP Resources (`codepulse://repo/{id}/findings`, `pagerank`, `sbom`), MCP Prompts (`review-pr`, `security-audit`, `explain-blast-radius`), PR effort & Mermaid sequence diagrams, and automatic GitHub thread resolution (`autoResolveRevalidatedThreads`) on `/api/revalidate`.
+
+### Prior Milestone Highlights (`v3.1.4`)
 
 1. **True 4-Stage Cross-Linked Pipeline (Zero ~7.5k-Token Truncation):**
    - **Dynamic Sub-Batching:** Never drops files past index 8 inside semantic slices; partitions files by PageRank centrality into dynamic token-budgeted batches (`250k+` dynamic comprehensive budget or custom `maxTokensPerJob` headroom in Settings).
@@ -97,7 +107,7 @@
 - [10 Curated Visual Themes & Full Arabic RTL](#10-curated-visual-themes--full-arabic-rtl)
 - [The 9 Scan Modes + Docs Studio](#the-9-scan-modes--docs-studio)
 - [36 Tree-sitter WASM Grammars & Deterministic Detectors](#36-tree-sitter-wasm-grammars--deterministic-detectors)
-- [Complete CLI, 16-Tool MCP Server, SDK & Chat Reference](#complete-cli-16-tool-mcp-server-sdk--chat-reference)
+- [Complete CLI, 17-Tool MCP Server, SDK & Chat Reference](#complete-cli-17-tool-mcp-server-sdk--chat-reference)
 - [Configuration Reference (`.codepulse.yml`, Rules & Env Vars)](#configuration-reference-codepulseyml-rules--env-vars)
 - [Zero-Leak Privacy Firewall, Vault & Opt-In Telemetry](#zero-leak-privacy-firewall-vault--opt-in-telemetry)
 - [Reproducible Benchmarks & E2E CI](#reproducible-benchmarks--e2e-ci)
@@ -115,7 +125,7 @@ Modern engineering teams face a painful trade-off between **loud regex scanners*
 - **Zero Mandatory Cloud Account:** Everything—Tree-sitter WASM parsing, PageRank dependency mapping, SAST, secret detection, Knip dead-code analysis, IaC checks, CycloneDX/SPDX SBOM generation, SQLite history, and worktree auto-fixing—runs directly on your machine with **0 external CDN requests**.
 - **Bring Your Own Key (BYOK) or Zero External Network (`Ollama` / `Fast` Mode):** Connect Gemini, OpenAI, Anthropic Claude, OpenRouter, custom OpenAI-compatible gateways, or local Ollama (`127.0.0.1`). Protect secrets cleanly with OS-native Electron `safeStorage` (DPAPI / Keychain / libsecret) or `0600` `.env` files.
 - **Anti-Hallucination & Position-Drift Defense:** Every AI-proposed finding passes through deterministic coordinate validation, file/line grounding, AND **Stage 4 Agent-2 Tool-Using Independent Verification**.
-- **Closed-Loop Agent Bridge (`16` MCP Tools):** Wire Antigravity, Claude Code, Cursor, OpenAI Codex CLI, Windsurf, OpenCode, Gemini CLI, GitHub Copilot CLI, and Zed Editor with 1 click so coding agents scan, inspect PageRank maps, verify patches, check layer boundaries, and revalidate fixes inside the loop.
+- **Closed-Loop Agent Bridge (`17` MCP Tools):** Wire Antigravity, Claude Code, Cursor, OpenAI Codex CLI, Windsurf, OpenCode, Gemini CLI, GitHub Copilot CLI, and Zed Editor with 1 click so coding agents scan, inspect PageRank maps, verify patches, check layer boundaries, and revalidate fixes inside the loop.
 
 ---
 
@@ -158,7 +168,7 @@ flowchart LR
     UI["Modular TS Cockpit (@pierre/diffs · ECharts · Monaco · + Git URL)"]
     IDE["VS Code & Cursor Extension + codepulse:// Deep Links"]
     CLI["npx @codepulse-oss/cli@3 (17 Subcommands)"]
-    MCP["Closed-Loop MCP (16 Tools · Stdio & Streamable /mcp)"]
+    MCP["Closed-Loop MCP (17 Tools · Stdio & Streamable /mcp)"]
   end
 
   subgraph Firewall["Zero-Leak Privacy Firewall & Budget Router"]
@@ -218,7 +228,7 @@ sequenceDiagram
   S4-->>U: Final Report (Refuted false positives removed + "✓ Verified by Agent-2")
 ```
 
-### Key Anti-Truncation & Precision Guarantees (`v3.1.3`)
+### Key Anti-Truncation & Precision Guarantees (`v3.1.4`)
 
 - **No Silent Slice File Drop:** Semantic slices containing `>8` files are automatically partitioned into ordered sub-batches prioritized by Weighted `PageRank` normalized score so critical entrypoints (`routes/`, `auth/`, `payments/`) and deep helper modules alike are audited.
 - **SQLite SHA Slice Validity Check:** Unchanged semantic slices are only reused if previously audited under an AI-configured run (stamped `(AI-audited)`), preventing a 0-token `fast` pass from accidentally short-circuiting a subsequent deep AI `comprehensive` run.
@@ -230,7 +240,7 @@ sequenceDiagram
 
 ### 1. Security, Privacy & Deployment Model
 
-| Capability | **CodePulse `v3.1.3`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| Capability | **CodePulse `v3.1.4`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **100% Local Execution & Zero Mandatory SaaS** | **Yes (MIT/AGPL)** | No (SaaS Cloud) | No (SaaS Cloud) | Server / SaaS | CLI / Cloud |
 | **Zero-Leak Local Privacy Firewall (`155+` Rules + Entropy)** | **Yes (Default ON)** | No | No | No AI | Pro SaaS |
@@ -241,7 +251,7 @@ sequenceDiagram
 
 ### 2. Static AST, Cross-Module Reasoning & Verification Precision
 
-| Capability | **CodePulse `v3.1.3`** | CodeRabbit | SonarQube | Semgrep | Qodo / PR-Agent |
+| Capability | **CodePulse `v3.1.4`** | CodeRabbit | SonarQube | Semgrep | Qodo / PR-Agent |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **36 Bundled Tree-sitter `.wasm` Grammars + `.scm` Sinks** | **Yes** | Partial | Proprietary | 30+ langs | Partial |
 | **Weighted `PageRank` RepoMap + Repomix Context Compression** | **Yes** | Graph index | No | No | Basic diff |
@@ -253,7 +263,7 @@ sequenceDiagram
 
 ### 3. Supply Chain, IaC, Runtime UX & Documentation
 
-| Capability | **CodePulse `v3.1.3`** | Snyk | Trivy / Checkov | GitHub Copilot Review | SonarQube |
+| Capability | **CodePulse `v3.1.4`** | Snyk | Trivy / Checkov | GitHub Copilot Review | SonarQube |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **CycloneDX v1.5 & SPDX SBOM Export** | **Yes (UI + CLI + MCP)** | Yes | Yes | No | Enterprise |
 | **OSV Dependency CVE Scanner (`package.json`, `requirements`, `Cargo`, `go.mod`)** | **Yes (0-token)** | Paid limits | Yes | Dependabot | Partial |
@@ -261,7 +271,7 @@ sequenceDiagram
 | **Live Playwright WCAG 2.1 AA + Hydrated SEO/GEO Audit** | **Yes** | No | No | No | No |
 | **Living Interactive Docs (`ARCHITECTURE`, `SEQUENCE_FLOW`, `ERD`, `API`, `RBAC`)** | **Yes (SVG/PNG/PDF)** | No | No | No | No |
 | **Multi-Host Git (GitHub App + GitLab + Bitbucket) + Public URL Scan + Contributor PR** | **Yes** | Repo sync | CI only | GitHub only | Enterprise |
-| **16-Tool Closed-Loop MCP Bridge (9 AI IDEs) + VS Code Companion** | **Yes (`16` tools)** | Snyk MCP | Limited | Copilot Chat | IDE Lint |
+| **17-Tool Closed-Loop MCP Bridge (9 AI IDEs) + VS Code Companion** | **Yes (`17` tools)** | Snyk MCP | Limited | Copilot Chat | IDE Lint |
 
 ---
 
@@ -269,12 +279,12 @@ sequenceDiagram
 
 ### Windows (`NSIS` Checkbox, Portable, Scoop, WinGet)
 
-Download official signed-manifest artifacts directly from [**GitHub Releases (`v3.1.3`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.3):
+Download official signed-manifest artifacts directly from [**GitHub Releases (`v3.1.4`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.4):
 
 | Installer / Channel | Artifact / Command | Highlights |
 | --- | --- | --- |
-| **Windows Installer (`x64`)** | `CodePulse-Setup-3.1.3-x64.exe` | Custom `nsDialogs` Uninstaller checkbox (**unchecked by default** so `%APPDATA%\CodePulse` and `%USERPROFILE%\.codepulse` are preserved safely unless opted in), System Tray, Desktop/Start Menu shortcuts, `latest.yml` auto-updater, and `codepulse://` deep link handler. |
-| **Windows Portable (`x64`)** | `CodePulse-Portable-3.1.3-x64.exe` | Zero installation footprint; launch straight from USB or enterprise sandboxes. |
+| **Windows Installer (`x64`)** | `CodePulse-Setup-3.1.4-x64.exe` | Custom `nsDialogs` Uninstaller checkbox (**unchecked by default** so `%APPDATA%\CodePulse` and `%USERPROFILE%\.codepulse` are preserved safely unless opted in), System Tray, Desktop/Start Menu shortcuts, `latest.yml` auto-updater, and `codepulse://` deep link handler. |
+| **Windows Portable (`x64`)** | `CodePulse-Portable-3.1.4-x64.exe` | Zero installation footprint; launch straight from USB or enterprise sandboxes. |
 | **Scoop Package Manager** | `scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json` | Clean CLI/Desktop bucket manifest updated per release. |
 | **WinGet** | `winget install CodePulse.CodePulse` | Standardized Windows Package Manager manifests under [`packaging/winget/`](./packaging/winget). |
 
@@ -295,8 +305,8 @@ npx -y @codepulse-oss/cli@3 ui
 
 | Architecture | Artifacts | Install Notes |
 | --- | --- | --- |
-| **Apple Silicon (`M1`–`M4`)** | `CodePulse-3.1.3-arm64.dmg` · `CodePulse-3.1.3-arm64.zip` | Native ARM64 Electron build with ARM64 `@ast-grep/napi` / `oxlint` bindings. |
-| **Intel (`x64`)** | `CodePulse-3.1.3-x64.dmg` · `CodePulse-3.1.3-x64.zip` | Universal compatibility for Intel Macs. |
+| **Apple Silicon (`M1`–`M4`)** | `CodePulse-3.1.4-arm64.dmg` · `CodePulse-3.1.4-arm64.zip` | Native ARM64 Electron build with ARM64 `@ast-grep/napi` / `oxlint` bindings. |
+| **Intel (`x64`)** | `CodePulse-3.1.4-x64.dmg` · `CodePulse-3.1.4-x64.zip` | Universal compatibility for Intel Macs. |
 | **Homebrew Cask** | `packaging/homebrew/Casks/codepulse.rb` | Published as a release asset alongside every tag. |
 
 ```bash
@@ -316,10 +326,10 @@ brew install --cask ./codepulse.rb --no-quarantine
 
 | Distro / Format | Artifact | Install Command |
 | --- | --- | --- |
-| **Debian / Ubuntu / Mint / Pop!_OS** | `CodePulse-3.1.3-amd64.deb` | `sudo apt install ./CodePulse-3.1.3-amd64.deb` |
-| **Fedora / RHEL / AlmaLinux / openSUSE** | `CodePulse-3.1.3-x86_64.rpm` | `sudo dnf install ./CodePulse-3.1.3-x86_64.rpm` |
-| **Universal AppImage (`latest-linux.yml`)** | `CodePulse-3.1.3-x86_64.AppImage` | `chmod +x CodePulse-3.1.3-x86_64.AppImage && ./CodePulse-3.1.3-x86_64.AppImage` |
-| **Portable Tarball / Arch** | `CodePulse-3.1.3-x64.tar.gz` | `tar -xzf CodePulse-3.1.3-x64.tar.gz && ./CodePulse-3.1.3-x64/codepulse` |
+| **Debian / Ubuntu / Mint / Pop!_OS** | `CodePulse-3.1.4-amd64.deb` | `sudo apt install ./CodePulse-3.1.4-amd64.deb` |
+| **Fedora / RHEL / AlmaLinux / openSUSE** | `CodePulse-3.1.4-x86_64.rpm` | `sudo dnf install ./CodePulse-3.1.4-x86_64.rpm` |
+| **Universal AppImage (`latest-linux.yml`)** | `CodePulse-3.1.4-x86_64.AppImage` | `chmod +x CodePulse-3.1.4-x86_64.AppImage && ./CodePulse-3.1.4-x86_64.AppImage` |
+| **Portable Tarball / Arch** | `CodePulse-3.1.4-x64.tar.gz` | `tar -xzf CodePulse-3.1.4-x64.tar.gz && ./CodePulse-3.1.4-x64/codepulse` |
 
 ---
 
@@ -329,7 +339,7 @@ CodePulse publishes **6 scoped npm packages** automated cleanly alongside releas
 - `@codepulse-oss/cli` — Standalone CLI + Cockpit launcher + MCP stdio host + `pre-commit` hook runner
 - `@codepulse-oss/core` — 36-grammar Tree-sitter indexer, SAST, PageRank, 4-stage pipeline, SQLite store
 - `@codepulse-oss/github` — Multi-provider adapter (GitHub App / PAT / Check Runs / GitLab / Bitbucket / Public URL cloner / Fork PR workflow)
-- `@codepulse-oss/mcp` — 16-tool Model Context Protocol server + 9-IDE installer
+- `@codepulse-oss/mcp` — 17-tool Model Context Protocol server + 9-IDE installer
 - `@codepulse-oss/mcp-client-sdk` (`MIT`) — Lightweight TypeScript client SDK for external orchestrators
 - `@codepulse-oss/web` — Fastify Cockpit backend + bundled modular TypeScript UI
 
@@ -353,13 +363,13 @@ Run CodePulse as a private self-hosted workbench + Streamable HTTP `/mcp` server
 docker compose up -d
 
 # Or pull directly from GitHub Container Registry
-docker pull ghcr.io/ymorningstar/codepulse:3.1.3
+docker pull ghcr.io/ymorningstar/codepulse:3.1.4
 docker run -d --name codepulse \
   -p 4310:4310 \
   -e CODEPULSE_AUTH_TOKEN="replace-with-strong-random-token" \
   -v codepulse_data:/data \
   -v /path/to/repos:/workspaces \
-  ghcr.io/ymorningstar/codepulse:3.1.3
+  ghcr.io/ymorningstar/codepulse:3.1.4
 ```
 
 <details>
@@ -553,7 +563,7 @@ CodePulse bundles **36 Tree-sitter `.wasm` language grammars** locally (no runti
 
 ---
 
-## Complete CLI, 16-Tool MCP Server, SDK & Chat Reference
+## Complete CLI, 17-Tool MCP Server, SDK & Chat Reference
 
 ### 1. CLI Commands & Flags (`@codepulse-oss/cli`)
 
@@ -571,7 +581,7 @@ CodePulse bundles **36 Tree-sitter `.wasm` language grammars** locally (no runti
 | `fix` | `codepulse fix --scan <jobId> [--finding <id>]` | Apply controlled worktree `SEARCH/REPLACE` auto-fix patches. |
 | `revalidate` | `codepulse revalidate --scan <jobId>` | Independently re-audit working tree / worktree fixes and promote resolved findings. |
 | `stop-gate` | `codepulse stop-gate [--scan <jobId>]` | Enforce CI/hook merge gate checks (exit code non-zero on critical blockers). |
-| `mcp` | `codepulse mcp [--stdio] [--port 4310]` | Start 16-tool MCP server over stdio or Streamable HTTP `/mcp`. |
+| `mcp` | `codepulse mcp [--stdio] [--port 4310]` | Start 17-tool MCP server over stdio or Streamable HTTP `/mcp`. |
 | `install` / `uninstall` | `codepulse install [--platform cursor]` | Wire or unwire CodePulse MCP config across up to **9** detected AI IDEs/CLIs. |
 | `github-app` | `codepulse github-app` | Guided GitHub App 1-Click Manifest setup wizard. |
 | `doctor` | `codepulse doctor` | Inspect Node.js version, git, bundled Tree-sitter WASMs, optional SAST CLIs, and vault status. |
@@ -587,7 +597,7 @@ CodePulse bundles **36 Tree-sitter `.wasm` language grammars** locally (no runti
 
 </details>
 
-### 2. Closed-Loop MCP Server (`16` Tools)
+### 2. Closed-Loop MCP Server (`17` Tools)
 
 | # | MCP Tool Name | Category | Purpose |
 | :---: | --- | --- | --- |
@@ -606,7 +616,7 @@ CodePulse bundles **36 Tree-sitter `.wasm` language grammars** locally (no runti
 | 13 | `detect_layer_violations` | Architecture | Evaluate `.codepulse.yml` `architecture.rules` layer boundaries programmatically. |
 | 14 | `get_symbol_call_hierarchy` | Graph | Resolve symbol definitions, direct callers, and transitive callees across languages. |
 | 15 | `generate_sbom` | Supply Chain | Build CycloneDX v1.5 or SPDX dependency SBOM natively from repo lockfiles. |
-| 16 | `get_repo_pagerank_map` | Context | Compute Weighted `PageRank` module ranking & token-budgeted RepoMap for external agents. |
+| 16 | `get_repo_pagerank_map`, `find_hotspots` (+ 3 Resources & 3 Prompts) | Context | Compute Weighted `PageRank` module ranking & token-budgeted RepoMap for external agents. |
 
 <details>
 <summary><strong>Wire Any AI Coding Agent (1-Click or Manual Config) & Use <code>@codepulse-oss/mcp-client-sdk</code> (MIT)</strong></summary>
@@ -661,7 +671,7 @@ flowchart TD
 | `get_scan_result` | `jobId`, `minSeverity`, `onlyOpen` | Stream structured JSON findings directly into agent context without overflowing chat windows. |
 | `revalidate_findings` | `repoPath`, `scanId`, `findingIds[]` | Independently prove agent-authored patches eliminated root causes (`verified_fixed`). |
 | `generate_docs` | `repoPath`, `outputDir` | Create or refresh `ARCHITECTURE.md`, `SEQUENCE_FLOW.md`, `API_CATALOG.md`, `DATABASE_ERD.md`, `RBAC_MATRIX.md`. |
-| `get_repo_pagerank_map` | `repoPath`, `maxFiles`, `maxTokens` | Feed optimal centrality-ordered architectural context cleanly into agent prompts. |
+| `get_repo_pagerank_map`, `find_hotspots` (+ 3 Resources & 3 Prompts) | `repoPath`, `maxFiles`, `maxTokens` | Feed optimal centrality-ordered architectural context cleanly into agent prompts. |
 | `generate_sbom` | `repoPath`, `format` (`cyclonedx` \| `spdx`) | Generate compliant dependency inventory JSON inside automated CI or agent tasks. |
 | `find_circular_deps` | `repoPath` | Detect exact cycle chains (`fileA -> fileB -> fileA`) before refactoring modules. |
 | `detect_layer_violations` | `repoPath` | Validate changes against `.codepulse.yml` architectural boundary rules. |
@@ -744,7 +754,7 @@ Team governance artifacts stored inside `.codepulse/`:
 {
   "eventType": "scan_completed",
   "installUuid": "anonymized-uuid-v4",
-  "appVersion": "3.1.3",
+  "appVersion": "3.1.4",
   "osPlatform": "win32",
   "uiLanguage": "en",
   "aiProvider": "gemini",
@@ -1013,10 +1023,10 @@ Every scan can export clean OASIS **SARIF v2.1.0** (`$schema` + `runs[0].tool.dr
 | `CODEPULSE_EXPORT_ROOT` | Web / Security | Confines Markdown/SARIF file exports strictly inside a safe base folder. |
 | `CODEPULSE_TELEMETRY_ENDPOINT` | Core | Optional override for anonymous opt-in telemetry collector URL. |
 
-### Upgrading from `v2.x` or `v3.0.x` to `v3.1.3`
+### Upgrading from `v2.x` or `v3.0.x` to `v3.1.4`
 
 1. **Backwards-Compatible SQLite & Configs:** Existing `codepulse.db` workspaces, `.codepulse.yml`, `.codepulse/baseline.json`, and `.codepulse/memory.json` migrate cleanly without data loss.
-2. **Clear Old Shallow Scan Caches Once:** For repositories audited with `fast` mode under prior releases, click **Main Audit → Refresh Pulse & Slices** or run a fresh `comprehensive` scan once; from `v3.1.3` onward, only slices stamped `(AI-audited)` reuse SHA cache entries during AI scans.
+2. **Clear Old Shallow Scan Caches Once:** For repositories audited with `fast` mode under prior releases, click **Main Audit → Refresh Pulse & Slices** or run a fresh `comprehensive` scan once; from `v3.1.4` onward, only slices stamped `(AI-audited)` reuse SHA cache entries during AI scans.
 3. **Inspect New Dynamic Token Budget Setting:** Check **Settings → AI Keys & Routing → Max Tokens Per Job** is set to `0` (*Auto Dynamic Scaling*) to guarantee deep multi-stage runs never truncate at small fixed caps.
 
 </details>
@@ -1119,7 +1129,7 @@ CodePulse is organized as a clean TypeScript + Node.js (`>=22.0.0`) npm workspac
 | --- | --- | :---: | --- |
 | `packages/core` | `@codepulse-oss/core` | `AGPL-3.0-only` | 36-grammar `web-tree-sitter` indexer, Weighted `PageRank`, Privacy Firewall, 4-Stage Pipeline (`main-scanner.ts` + `pipeline-stages.ts`), SAST/`@ast-grep/napi`/`oxlint`/`Knip`/`IaC`/`OSV`/`SEO-GEO`/`Playwright` engines, `SEARCH/REPLACE` autofix + snapshots, SQLite store, SBOM, PDF/SARIF/Docs generators |
 | `packages/github` | `@codepulse-oss/github` | `AGPL-3.0-only` | GitHub Device Flow, `CodePulsebot` 1-Click Manifest App + HMAC SHA-256 webhooks, Check Runs API, GitLab & Bitbucket adapters, `parsePublicRepoInput` SSRF-safe URL parser, `repo-cache.ts` shallow cloner, and Responsible Contributor Fork PR workflow |
-| `packages/mcp` | `@codepulse-oss/mcp` | `AGPL-3.0-only` | 16-tool Model Context Protocol server (`stdio` + Streamable HTTP `/mcp`), background `ScanQueue`, and 9-platform IDE/CLI auto-installer (`installer.ts`) |
+| `packages/mcp` | `@codepulse-oss/mcp` | `AGPL-3.0-only` | 17-tool Model Context Protocol server (`stdio` + Streamable HTTP `/mcp`), background `ScanQueue`, and 9-platform IDE/CLI auto-installer (`installer.ts`) |
 | `packages/mcp-client-sdk` | `@codepulse-oss/mcp-client-sdk` | `MIT` | Lightweight programmatic TypeScript client for external orchestrators, bots, and internal tooling |
 | `packages/cli` | `@codepulse-oss/cli` | `AGPL-3.0-only` | 17-subcommand zero-install CLI (`npx @codepulse-oss/cli@3`), `init` project bootstrapper, `hook` runner, `stop-gate`, `sbom`, `seo-geo`, and Cockpit launcher |
 | `apps/web` | `@codepulse-oss/web` | `AGPL-3.0-only` | Fastify API + SSE server (`server.ts`), modular ES-bundled TypeScript Cockpit (`@pierre/diffs`, `@pierre/trees`, `Shiki`, lazy `Monaco Diff`, `Apache ECharts`, `@xyflow/system`, `@xterm/xterm`, `@tanstack/virtual-core`, `Mermaid`, `Lucide`), EN/ES/AR RTL/FR `i18n`, Playwright E2E suite |
@@ -1357,7 +1367,7 @@ All `/api/*`, `/mcp`, and `/ws` endpoints verify Bearer tokens with `crypto.timi
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/health` | Liveness, active version (`3.1.3`), database & update state. |
+| `GET` | `/api/health` | Liveness, active version (`3.1.4`), database & update state. |
 | `GET` / `POST` / `DELETE` | `/api/repos`, `/api/repos/:repoId` | Connect local repositories, list workspaces, remove repo records. |
 | `POST` | `/api/repos/import-url` | Parse & safely shallow-clone any GitHub/GitLab/Bitbucket Repo or PR URL. |
 | `GET` / `PUT` | `/api/repos/:repoId/codepulse-yml` | Read or atomically save `.codepulse.yml` Architecture Layer rules. |
@@ -1414,7 +1424,7 @@ In **Settings → AI Keys & Routing**, ensure **Max Tokens Per Job** is set to `
 <details>
 <summary><strong>2. Why do I see fewer findings on <code>comprehensive</code> after running <code>fast</code>?</strong></summary>
 
-Check **Main Audit → Refresh Pulse & Slices** or run a fresh **Scan Main Branch** with `Force Full Rescan` checked if upgrading from an older local SQLite database. Starting in **`v3.1.3`**, cached slices from a `0-token` `fast` scan are **never** reused to skip AI-configured passes—only slices stamped `(AI-audited)` are eligible for SHA cache reuse.
+Check **Main Audit → Refresh Pulse & Slices** or run a fresh **Scan Main Branch** with `Force Full Rescan` checked if upgrading from an older local SQLite database. Starting in **`v3.1.4`**, cached slices from a `0-token` `fast` scan are **never** reused to skip AI-configured passes—only slices stamped `(AI-audited)` are eligible for SHA cache reuse.
 
 </details>
 
@@ -1442,7 +1452,7 @@ The Windows NSIS uninstaller includes a native `nsDialogs` **Local User Data** c
 <details>
 <summary><strong>6. Why was Project Docs empty when I clicked <code>SEQUENCE FLOW</code>?</strong></summary>
 
-In **`v3.1.3`**, switching to the **Project Docs** tab automatically calls `GET /api/docs/:repoId` to load existing `.codepulse/docs/*.md` files—or generates all 5 documents (`ARCHITECTURE.md`, `SEQUENCE_FLOW.md`, `API_CATALOG.md`, `DATABASE_ERD.md`, `RBAC_MATRIX.md`) automatically on demand if none exist yet—as long as a repository with a valid `localPath` is connected and selected.
+In **`v3.1.4`**, switching to the **Project Docs** tab automatically calls `GET /api/docs/:repoId` to load existing `.codepulse/docs/*.md` files—or generates all 5 documents (`ARCHITECTURE.md`, `SEQUENCE_FLOW.md`, `API_CATALOG.md`, `DATABASE_ERD.md`, `RBAC_MATRIX.md`) automatically on demand if none exist yet—as long as a repository with a valid `localPath` is connected and selected.
 
 </details>
 

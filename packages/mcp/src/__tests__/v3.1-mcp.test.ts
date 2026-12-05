@@ -9,7 +9,7 @@ import { CodePulseDatabase } from '@codepulse-oss/core';
 import { JobQueueManager } from '../queue.js';
 import { createCodePulseMcpServer } from '../server.js';
 
-test('MCP Server exposes all 16 tools and executes PageRank, circular deps, layer violations, call hierarchy & SBOM', async () => {
+test('MCP Server exposes all 17 tools, 3 resources & 3 prompts and executes PageRank, hotspots, cycles, layers & SBOM', async () => {
   const tmpRepo = await fs.mkdtemp(path.join(os.tmpdir(), 'cp-mcp-v31-'));
   const db = new CodePulseDatabase(':memory:');
   try {
@@ -27,7 +27,7 @@ test('MCP Server exposes all 16 tools and executes PageRank, circular deps, laye
     );
     await fs.writeFile(
       path.join(tmpRepo, 'src', 'a', 'entry.ts'),
-      `import { coreWork } from '../b/core.js';\nexport function runEntry() { return coreWork(); }\n`,
+      `import { coreWork } from '../b/core.js';\nexport function runEntry(x: number) { if (x > 0 && x < 10) { for (let i = 0; i < x; i++) { if (i % 2 === 0) return coreWork(); } } return 0; }\n`,
       'utf8'
     );
     await fs.writeFile(
@@ -35,6 +35,7 @@ test('MCP Server exposes all 16 tools and executes PageRank, circular deps, laye
       `import { runEntry } from '../a/entry.js';\nexport function coreWork() { return typeof runEntry === 'function' ? 1 : 0; }\n`,
       'utf8'
     );
+    const repoRec = db.upsertRepo({ name: 'mcp-v31', localPath: tmpRepo });
 
     const queue = new JobQueueManager(db, 2);
     const server = createCodePulseMcpServer({ db, queue, defaultRepoPath: tmpRepo });
@@ -45,7 +46,8 @@ test('MCP Server exposes all 16 tools and executes PageRank, circular deps, laye
     await client.connect(clientTransport);
 
     const toolsList = await client.listTools();
-    assert.equal(toolsList.tools.length, 16);
+    assert.equal(toolsList.tools.length, 17);
+    assert.ok(toolsList.tools.some((t) => t.name === 'find_hotspots'));
 
     const readJson = (res: unknown) => {
       const r = res as { content?: Array<{ type: string; text?: string }> };
@@ -66,6 +68,33 @@ test('MCP Server exposes all 16 tools and executes PageRank, circular deps, laye
 
     const prMap = readJson(await client.callTool({ name: 'get_repo_pagerank_map', arguments: { repoPath: tmpRepo } }));
     assert.ok(prMap.mapText.includes('PageRank'));
+
+    const hotspots = readJson(await client.callTool({ name: 'find_hotspots', arguments: { repoPath: tmpRepo, limit: 10 } }));
+    assert.ok(Array.isArray(hotspots.astHotspots));
+    assert.ok(Array.isArray(hotspots.churnHotspots));
+    assert.ok(hotspots.astHotspots.length >= 1);
+
+    // MCP Resources (findings, pagerank, sbom)
+    const resourcesRes = await client.listResources();
+    assert.ok(resourcesRes.resources.length >= 3);
+    const readResText = (r: Awaited<ReturnType<typeof client.readResource>>) => {
+      const c = r.contents[0];
+      return c && 'text' in c ? String(c.text) : '';
+    };
+    const sbomRes = await client.readResource({ uri: `codepulse://repo/${repoRec.id}/sbom` });
+    assert.ok(readResText(sbomRes).includes('CycloneDX'));
+    const prRes = await client.readResource({ uri: `codepulse://repo/${repoRec.id}/pagerank` });
+    assert.ok(readResText(prRes).includes('PageRank'));
+    const findingsRes = await client.readResource({ uri: `codepulse://repo/${repoRec.id}/findings` });
+    assert.ok(readResText(findingsRes).includes(repoRec.id));
+
+    // MCP Prompts (review-pr, security-audit, explain-blast-radius)
+    const promptsRes = await client.listPrompts();
+    assert.equal(promptsRes.prompts.length, 3);
+    const p1 = await client.getPrompt({ name: 'review-pr', arguments: { baseRef: 'main', mode: 'debate' } });
+    assert.ok(String(p1.messages[0]?.content?.type === 'text' ? p1.messages[0].content.text : '').includes('revalidate_findings'));
+    const p2 = await client.getPrompt({ name: 'explain-blast-radius', arguments: { targetFile: 'src/a/entry.ts', symbol: 'runEntry' } });
+    assert.ok(String(p2.messages[0]?.content?.type === 'text' ? p2.messages[0].content.text : '').includes('src/a/entry.ts'));
 
     await client.close();
     await server.close();

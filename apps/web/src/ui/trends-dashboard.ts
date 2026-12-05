@@ -53,6 +53,55 @@ function getCssVar(name: string, fallback: string): string {
   return val || fallback;
 }
 
+interface SbomAuditSummary {
+  componentCount?: number;
+  licenseBreakdown?: Record<string, number>;
+  licenseConflicts?: Array<{ packageName: string; license: string; reason: string; severity: string }>;
+}
+
+export async function exportTrendsChartPng(boxId: string, filename = 'chart.png'): Promise<void> {
+  const svgEl = document.getElementById(boxId)?.querySelector('svg');
+  if (!svgEl) {
+    showToast('err', 'Chart SVG not rendered yet.');
+    return;
+  }
+  if (!svgEl.getAttribute('xmlns')) svgEl.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  let svgText = new XMLSerializer().serializeToString(svgEl);
+  if (!svgText.includes('xmlns=')) svgText = svgText.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  const rect = svgEl.getBoundingClientRect();
+  const w = Math.max(760, Math.round(rect.width || 760));
+  const h = Math.max(260, Math.round(rect.height || 260));
+  const img = new Image();
+  const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w * 2;
+    canvas.height = h * 2;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = getCssVar('--surface', '#11141a');
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((png) => {
+        if (png) {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(png);
+          a.download = filename;
+          a.click();
+          showToast('ok', `Exported ${filename}`);
+        }
+      });
+    }
+    URL.revokeObjectURL(url);
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    showToast('err', 'Failed to export chart PNG.');
+  };
+  img.src = url;
+}
+
 export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<void> {
   const wrap = document.getElementById('trendsContainer');
   if (!wrap) return;
@@ -65,7 +114,10 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
     disposeCharts();
     const daysEl = document.getElementById('trendsDaysSelect') as HTMLSelectElement | null;
     const days = Number(daysEl?.value || 90);
-    const data = await api<TrendsResponse>(`/api/trends/${encodeURIComponent(state.selectedRepoId!)}?days=${days}`);
+    const [data, sbom] = await Promise.all([
+      api<TrendsResponse>(`/api/trends/${encodeURIComponent(state.selectedRepoId!)}?days=${days}`),
+      api<SbomAuditSummary>(`/api/sbom/${encodeURIComponent(state.selectedRepoId!)}`).catch(() => null)
+    ]);
     const tr = data.trends;
     const isRtl = document.documentElement.dir === 'rtl';
     const textCol = getCssVar('--muted', '#8c9bb8');
@@ -111,6 +163,30 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
         </div>`
       : '';
 
+    const licEntries = Object.entries(sbom?.licenseBreakdown || {}).sort((a, b) => b[1] - a[1]);
+    const licConflicts = sbom?.licenseConflicts || [];
+    const licenseAuditHtml = sbom
+      ? `<div class="card form-stack">
+          <div class="card-header">
+            <strong>Dependency License Breakdown Audit (${sbom.componentCount || 0} Packages)</strong>
+            <span class="pill ${licConflicts.length > 0 ? 'pill-danger' : 'pill-ok'}">${licConflicts.length > 0 ? `${licConflicts.length} Copyleft Conflict(s)` : '0 License Conflicts'}</span>
+          </div>
+          <div class="row-gap">${
+            licEntries.length > 0
+              ? licEntries.map(([lic, cnt]) => `<span class="pill pill-muted mono">${escapeHtml(lic)}: ${cnt}</span>`).join('')
+              : '<span class="muted">No external manifest licenses resolved.</span>'
+          }</div>
+          ${
+            licConflicts.length > 0
+              ? `<div class="list" style="margin-top:4px">${licConflicts
+                  .slice(0, 12)
+                  .map((c) => `<div class="list-item"><div class="finding-top"><strong class="mono">${escapeHtml(c.packageName)}</strong><span class="pill pill-danger">${escapeHtml(c.license)}</span></div><div class="muted">${escapeHtml(c.reason)}</div></div>`)
+                  .join('')}</div>`
+              : ''
+          }
+        </div>`
+      : '';
+
     wrap.innerHTML = `
       <div class="trends-kpis">
         <div class="card"><div class="muted">Pulse Score</div><div class="pulse-score-big">${tr.latestPulseScore}</div><div class="muted mono">Delta: ${tr.scoreDelta >= 0 ? '+' : ''}${tr.scoreDelta}</div></div>
@@ -123,6 +199,7 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
         <div class="card-header">
           <strong>Pulse Score & Vulnerability Velocity (${tr.days}-Day Time Series · Apache ECharts)</strong>
           <div class="row-gap">
+            <button type="button" class="btn btn-xs btn-ghost" onclick="exportTrendsChartPng('echartsVelocityBox', 'pulse-velocity.png')">Export PNG</button>
             <button type="button" id="exportCdxSbomBtn" class="btn btn-xs btn-secondary" onclick="exportSbomFromTrendsUi(this, 'cyclonedx')">Export CycloneDX SBOM</button>
             <button type="button" id="exportSpdxSbomBtn" class="btn btn-xs btn-secondary" onclick="exportSbomFromTrendsUi(this, 'spdx')">Export SPDX SBOM</button>
           </div>
@@ -136,10 +213,15 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
           <div id="echartsCatBox" style="width:100%;height:220px"></div>
         </div>
         <div class="card form-stack">
-          <div class="card-header"><strong>Churn × Complexity × Bus-Factor Bubble Matrix</strong></div>
+          <div class="card-header">
+            <strong>Churn × Complexity × Bus-Factor Bubble Matrix (Click bubble to inspect)</strong>
+            <button type="button" class="btn btn-xs btn-ghost" onclick="exportTrendsChartPng('echartsHotspotBox', 'hotspot-matrix.png')">Export PNG</button>
+          </div>
           <div id="echartsHotspotBox" style="width:100%;height:220px"></div>
         </div>
       </div>
+
+      ${licenseAuditHtml}
 
       <div class="card form-stack">
         <div class="card-header"><strong>Codebase Risk Hotspots Table</strong></div>
@@ -195,6 +277,12 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
           }
         ]
       });
+      chart.on('click', (p: { data?: unknown }) => {
+        const d = p.data;
+        if (Array.isArray(d) && typeof d[3] === 'string' && d[3]) {
+          (window as unknown as { codepulseOpenFromDiagram?: (s: string) => void }).codepulseOpenFromDiagram?.(d[3]);
+        }
+      });
       activeCharts.push(chart);
     }
 
@@ -216,6 +304,12 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
             itemStyle: { color: greenCol, borderRadius: [0, 4, 4, 0] }
           }
         ]
+      });
+      chart.on('click', (p: { data?: unknown }) => {
+        const d = p.data;
+        if (Array.isArray(d) && typeof d[3] === 'string' && d[3]) {
+          (window as unknown as { codepulseOpenFromDiagram?: (s: string) => void }).codepulseOpenFromDiagram?.(d[3]);
+        }
       });
       activeCharts.push(chart);
     }
@@ -245,6 +339,12 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
             itemStyle: { color: amberCol, opacity: 0.8 }
           }
         ]
+      });
+      chart.on('click', (p: { data?: unknown }) => {
+        const d = p.data;
+        if (Array.isArray(d) && typeof d[3] === 'string' && d[3]) {
+          (window as unknown as { codepulseOpenFromDiagram?: (s: string) => void }).codepulseOpenFromDiagram?.(d[3]);
+        }
       });
       activeCharts.push(chart);
     }

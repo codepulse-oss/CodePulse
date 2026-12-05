@@ -101,6 +101,31 @@ export async function runDeepIacScanner(
             rec: 'Download release artifacts and verify SHA-256 signatures before execution.'
           });
         }
+        if (/(?:pip3?\s+install\b(?![^\n]*--require-hashes)|npm\s+install\b(?![^\n]*package-lock))/i.test(line) && !/--no-cache/i.test(line) && /\b(?:pip|npm)\b/i.test(line)) {
+          if (/pip3?\s+install\b/i.test(line) && !/--require-hashes/i.test(line)) {
+            addIacHit(hits, {
+              ruleId: 'CP-IAC-DOCKER-004',
+              severity: 'medium',
+              cwe: 'CWE-494',
+              file,
+              line: idx + 1,
+              title: 'Dockerfile pip install lacks `--require-hashes` integrity verification',
+              body: 'Unpinned Python installs in container layers skip cryptographic hash verification.',
+              rec: 'Use `pip install --require-hashes -r requirements.txt` with locked package hashes.'
+            });
+          } else if (/\bnpm\s+install\b/i.test(line) && !/\s-g\s/.test(line)) {
+            addIacHit(hits, {
+              ruleId: 'CP-IAC-DOCKER-005',
+              severity: 'low',
+              cwe: 'CWE-1104',
+              file,
+              line: idx + 1,
+              title: 'Dockerfile uses `npm install` instead of lockfile-enforced `npm ci`',
+              body: '`npm install` can mutate or drift from committed package-lock.json inside container builds.',
+              rec: 'Use `npm ci --omit=dev` for deterministic checksum-verified dependency installs.'
+            });
+          }
+        }
       });
     }
 

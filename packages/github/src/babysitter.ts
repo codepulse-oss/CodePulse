@@ -130,3 +130,52 @@ export async function babysitPrThreads(options: {
     stillOpenThreads
   };
 }
+
+/**
+ * Auto-resolve outdated CodePulse PR review comments & threads directly when `/revalidate`
+ * confirms those finding IDs as `verified_fixed`.
+ */
+export async function autoResolveRevalidatedThreads(options: {
+  db: CodePulseDatabase;
+  octokit?: Octokit;
+  repoId: string;
+  owner?: string;
+  repo?: string;
+  prNumber?: number;
+  verifiedFixedIds: string[];
+}): Promise<{ resolvedThreadIds: string[]; repliedCommentsCount: number }> {
+  const { db, octokit, repoId, owner, repo, prNumber, verifiedFixedIds } = options;
+  const fixedSet = new Set(verifiedFixedIds);
+  if (fixedSet.size === 0) return { resolvedThreadIds: [], repliedCommentsCount: 0 };
+
+  const threads = db.listPrThreads(repoId, prNumber ?? 0);
+  const resolvedThreadIds: string[] = [];
+  let repliedCommentsCount = 0;
+
+  for (const t of threads) {
+    if (t.status === 'resolved' || !t.findingId || !fixedSet.has(t.findingId)) continue;
+    db.upsertPrThread({
+      ...t,
+      status: 'resolved',
+      roundNumber: t.roundNumber + 1
+    });
+    resolvedThreadIds.push(t.id);
+
+    if (octokit && owner && repo && prNumber && t.githubCommentId && /^\d+$/.test(t.githubCommentId)) {
+      try {
+        await octokit.pulls.createReplyForReviewComment({
+          owner,
+          repo,
+          pull_number: prNumber,
+          comment_id: Number(t.githubCommentId),
+          body: `✅ Auto-resolved by CodePulse \`revalidate\`: Finding \`${t.findingId}\` at \`${t.file}:${t.line}\` is confirmed \`verified_fixed\`.`
+        });
+        repliedCommentsCount += 1;
+      } catch {
+        // Best-effort GitHub thread reply
+      }
+    }
+  }
+
+  return { resolvedThreadIds, repliedCommentsCount };
+}

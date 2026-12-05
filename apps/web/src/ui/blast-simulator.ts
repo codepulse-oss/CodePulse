@@ -1,6 +1,6 @@
 import { Position, getBezierPath } from '@xyflow/system';
 import { api, showToast, withButtonLoading } from './api';
-import { logToRunnerTerminal } from './terminal-runner';
+import { logToRunnerTerminal, setLastRunnerCommand } from './terminal-runner';
 import { escapeHtml, state } from './types';
 
 interface GraphFileRenderNode {
@@ -15,7 +15,67 @@ interface GraphFileRenderNode {
 
 let renderedNodes: GraphFileRenderNode[] = [];
 let simulatedFiles = new Set<string>();
+let cycleEdgeKeys = new Set<string>();
+let selectedNodeFile: string | null = null;
+let graphEdgeFilter: 'all' | 'callers' | 'callees' | 'tests' = 'all';
 let archSummaryHtml = '';
+
+export function setGraphEdgeFilter(filter: 'all' | 'callers' | 'callees' | 'tests'): void {
+  graphEdgeFilter = filter;
+  document.querySelectorAll<HTMLElement>('.graph-filter-btn').forEach((b) => {
+    b.classList.toggle('btn-primary', b.dataset.gfilter === filter);
+    b.classList.toggle('btn-ghost', b.dataset.gfilter !== filter);
+  });
+  renderGraphSvg();
+}
+
+export function exportBlastGraph(format: 'svg' | 'png' = 'svg'): void {
+  const svgEl = document.getElementById('blastSvg');
+  if (!svgEl) {
+    showToast('err', 'Graph SVG unavailable yet.');
+    return;
+  }
+  if (!svgEl.getAttribute('xmlns')) svgEl.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  let svgText = new XMLSerializer().serializeToString(svgEl);
+  if (!svgText.includes('xmlns=')) svgText = svgText.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  if (format === 'svg') {
+    const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'codepulse-ast-flow.svg';
+    a.click();
+    showToast('ok', 'Exported Flow SVG.');
+    return;
+  }
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' }));
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1600;
+    canvas.height = 1120;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#11141a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((png) => {
+        if (png) {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(png);
+          a.download = 'codepulse-ast-flow.png';
+          a.click();
+          showToast('ok', 'Exported Flow PNG.');
+        }
+      });
+    }
+    URL.revokeObjectURL(url);
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    showToast('err', 'Failed to export Flow PNG.');
+  };
+  img.src = url;
+}
 
 export function zoomGraph(factor: number): void {
   state.graphZoom = Math.max(0.4, Math.min(2.6, state.graphZoom * factor));
@@ -27,6 +87,7 @@ export function resetGraphZoom(): void {
   state.graphPanX = 0;
   state.graphPanY = 0;
   simulatedFiles.clear();
+  selectedNodeFile = null;
   renderGraphSvg();
 }
 
@@ -40,6 +101,12 @@ export async function loadGraph(btnEl?: HTMLElement | null): Promise<void> {
     ]);
     state.graphData = { nodes: g.nodes || [], edges: g.edges || [], slices: g.slices || [] };
     const cycles = (arch.cycles || []) as Array<{ cycle: string[] }>;
+    cycleEdgeKeys = new Set<string>();
+    for (const c of cycles) {
+      for (let i = 0; i < (c.cycle || []).length; i++) {
+        cycleEdgeKeys.add(`${c.cycle[i]}->${c.cycle[(i + 1) % c.cycle.length]}`);
+      }
+    }
     const violations = (arch.violations || []) as Array<{ ruleName: string; message: string }>;
     const topRanked = ((pr.ranked || []) as Array<{ file: string; normalizedScore: number }>).slice(0, 5);
     const stEl = document.getElementById('graphStats');
@@ -95,12 +162,17 @@ export function renderGraphSvg(): void {
   }
 
   const posMap = new Map(fileNodes.map((n) => [n.id, n]));
+  const focusFiles = new Set(simulatedFiles.size > 0 ? Array.from(simulatedFiles) : selectedNodeFile ? [selectedNodeFile] : []);
   const edgeSvg: string[] = [];
-  for (const e of state.graphData.edges.slice(0, 120)) {
+  for (const e of state.graphData.edges.slice(0, 140)) {
     const src = posMap.get(e.file);
     const dst = fileNodes.find((fn) => fn.syms.some((s) => s.name === e.targetName));
     if (src && dst && src.id !== dst.id) {
-      const highlighted = simulatedFiles.has(src.fullFile) || simulatedFiles.has(dst.fullFile);
+      if (graphEdgeFilter === 'callers' && focusFiles.size > 0 && !focusFiles.has(dst.fullFile)) continue;
+      if (graphEdgeFilter === 'callees' && focusFiles.size > 0 && !focusFiles.has(src.fullFile)) continue;
+      if (graphEdgeFilter === 'tests' && !/test|spec|__tests__/i.test(src.fullFile) && !/test|spec|__tests__/i.test(dst.fullFile)) continue;
+      const isCycle = cycleEdgeKeys.has(`${src.fullFile}->${dst.fullFile}`);
+      const highlighted = isCycle || simulatedFiles.has(src.fullFile) || simulatedFiles.has(dst.fullFile);
       const [pathD] = getBezierPath({
         sourceX: src.x + 175,
         sourceY: src.y + 22,
@@ -109,8 +181,9 @@ export function renderGraphSvg(): void {
         targetY: dst.y + 22,
         targetPosition: Position.Left
       });
+      const strokeCol = isCycle ? 'var(--red)' : highlighted ? 'var(--amber)' : 'var(--border-strong)';
       edgeSvg.push(
-        `<path d="${pathD}" fill="none" stroke="${highlighted ? 'var(--amber)' : 'var(--border-strong)'}" stroke-width="${highlighted ? '2.4' : '1.4'}" ${highlighted ? 'class="sim-pulse-edge" stroke-dasharray="6 4"' : ''} />`
+        `<path d="${pathD}" fill="none" stroke="${strokeCol}" stroke-width="${highlighted ? '2.4' : '1.4'}" ${isCycle ? 'stroke-dasharray="4 3"' : highlighted ? 'class="sim-pulse-edge" stroke-dasharray="6 4"' : ''} />`
       );
     }
   }
@@ -163,7 +236,9 @@ export function inspectGraphNode(idx: number): void {
   const n = renderedNodes[idx];
   const body = document.getElementById('graphInspectorBody');
   if (!n || !body) return;
+  selectedNodeFile = n.fullFile;
   const callers = state.graphData.edges.filter((e) => n.syms.some((s) => s.name === e.targetName)).slice(0, 10);
+  if (graphEdgeFilter !== 'all') renderGraphSvg();
   body.innerHTML = `
     <div class="mono" style="margin-bottom:8px;color:var(--accent)">${escapeHtml(n.fullFile)}</div>
     <div class="row-gap" style="margin-bottom:8px">
@@ -208,6 +283,9 @@ export async function simulateGraphImpact(file: string, btnEl?: HTMLElement | nu
 
 export async function runAffectedTestsUi(testFiles: string[], btnEl?: HTMLElement | null): Promise<void> {
   if (!state.selectedRepoId) return;
+  setLastRunnerCommand(async () => {
+    await runAffectedTestsUi(testFiles);
+  });
   await withButtonLoading(btnEl, async () => {
     const res = await api<{ passed: boolean; exitCode: number; durationMs: number; output: string }>('/api/testing/run-affected', {
       method: 'POST',

@@ -86,7 +86,10 @@ CREATE TABLE IF NOT EXISTS ast_nodes (
   line_start INTEGER NOT NULL,
   line_end INTEGER NOT NULL,
   signature TEXT,
-  language TEXT NOT NULL
+  language TEXT NOT NULL,
+  cyclomatic_complexity INTEGER NOT NULL DEFAULT 1,
+  cognitive_complexity INTEGER NOT NULL DEFAULT 0,
+  line_count INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE INDEX IF NOT EXISTS idx_ast_nodes_repo_file ON ast_nodes(repo_id, file);

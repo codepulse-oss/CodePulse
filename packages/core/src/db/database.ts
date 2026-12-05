@@ -136,6 +136,17 @@ export class CodePulseDatabase {
     if (!cols.has('provider_url')) {
       this.db.exec('ALTER TABLE repos ADD COLUMN provider_url TEXT');
     }
+    const astRows = this.db.prepare('PRAGMA table_info(ast_nodes)').all() as Array<{ name?: string }>;
+    const astCols = new Set(astRows.map((r) => String(r.name ?? '')));
+    if (!astCols.has('cyclomatic_complexity')) {
+      this.db.exec('ALTER TABLE ast_nodes ADD COLUMN cyclomatic_complexity INTEGER NOT NULL DEFAULT 1');
+    }
+    if (!astCols.has('cognitive_complexity')) {
+      this.db.exec('ALTER TABLE ast_nodes ADD COLUMN cognitive_complexity INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!astCols.has('line_count')) {
+      this.db.exec('ALTER TABLE ast_nodes ADD COLUMN line_count INTEGER NOT NULL DEFAULT 1');
+    }
   }
 
   close(): void {
@@ -495,8 +506,8 @@ export class CodePulseDatabase {
       this.db.prepare('DELETE FROM ast_nodes WHERE repo_id = ? AND file = ?').run(repoId, file);
 
       const insertNode = this.db.prepare(
-        `INSERT INTO ast_nodes (id, repo_id, file, kind, name, qualified_name, line_start, line_end, signature, language)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO ast_nodes (id, repo_id, file, kind, name, qualified_name, line_start, line_end, signature, language, cyclomatic_complexity, cognitive_complexity, line_count)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       );
       for (const n of nodes) {
         insertNode.run(
@@ -509,7 +520,10 @@ export class CodePulseDatabase {
           n.lineStart,
           n.lineEnd,
           n.signature ?? null,
-          n.language
+          n.language,
+          n.cyclomaticComplexity ?? 1,
+          n.cognitiveComplexity ?? 0,
+          n.lineCount ?? Math.max(1, n.lineEnd - n.lineStart + 1)
         );
       }
 
@@ -554,7 +568,10 @@ export class CodePulseDatabase {
       lineStart: Number(r.line_start),
       lineEnd: Number(r.line_end),
       signature: r.signature ? String(r.signature) : undefined,
-      language: String(r.language)
+      language: String(r.language),
+      cyclomaticComplexity: r.cyclomatic_complexity != null ? Number(r.cyclomatic_complexity) : 1,
+      cognitiveComplexity: r.cognitive_complexity != null ? Number(r.cognitive_complexity) : 0,
+      lineCount: r.line_count != null ? Number(r.line_count) : Math.max(1, Number(r.line_end) - Number(r.line_start) + 1)
     }));
   }
 

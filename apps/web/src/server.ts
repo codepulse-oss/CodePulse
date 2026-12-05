@@ -14,6 +14,7 @@ import {
   GitAdapter,
   TreeSitterGraphIndexer,
   addIgnoredPattern,
+  analyzeDeadCodeAndUnusedDeps,
   applyAstGrepFix,
   buildGuidedWalkthrough,
   computeHotspotMatrix,
@@ -36,6 +37,7 @@ import {
   loadFeedbackMemory,
   maskSecrets,
   persistEnvVariables,
+  rankComplexityHotspots,
   removeBaselineSuppression,
   removeIgnoredPattern,
   renderExecutiveAuditHtml,
@@ -51,6 +53,8 @@ import {
   runCrossLayerDriftRadar,
   runLiveRuntimeAccessibilityAndSeoAudit,
   saveMarkdownReport,
+  scanGitHistoryForSecrets,
+  testAstGrepPatternOnRepo,
   uninstallGitHooks,
   upsertBaselineSuppression,
   verifyTeamBaseline,
@@ -65,9 +69,11 @@ import {
   GitHubRepoPoller,
   answerNaturalLanguagePrQuestion,
   babysitPrThreads,
+  autoResolveRevalidatedThreads,
   buildEditablePrFeedbackDraft,
   buildGitHubAppManifest,
   checkGitHubRepoOwnership,
+  computePrReviewMetrics,
   createOctokitClient,
   createWebhookRouter,
   detectStackedPrChains,
@@ -206,7 +212,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
 
   const db = new CodePulseDatabase(dbPath);
-  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '3.1.3');
+  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '3.1.4');
   const app = Fastify({ logger: false });
 
   function resolveHttpWorkspacePath(candidate: string | undefined, repoLocalPath?: string | null): string | undefined {
@@ -612,7 +618,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '3.1.3',
+      version: options.appVersion ?? '3.1.4',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -904,6 +910,12 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       }
     }
 
+    broadcastWsPayload({
+      type: 'queue_update',
+      jobId: job.id,
+      activeCount: queue.getActiveCount(),
+      pendingCount: queue.getPendingCount()
+    });
     return { job };
   });
 
@@ -911,7 +923,27 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const { id } = request.params as { id: string };
     const job = db.getJob(id);
     if (!job) return reply.code(404).send({ error: 'Job not found' });
-    return { job };
+    const findings = job.resultJson?.findings ?? [];
+    const prMetrics = job.resultJson
+      ? computePrReviewMetrics(
+          Array.from(new Set(findings.map((f) => f.file))).map((file) => ({
+            oldPath: file,
+            newPath: file,
+            hunks: findings
+              .filter((x) => x.file === file)
+              .map((x) => ({
+                oldStart: x.line_start,
+                oldCount: Math.max(1, x.line_end - x.line_start + 1),
+                newStart: x.line_start,
+                newCount: Math.max(1, x.line_end - x.line_start + 1),
+                addedLines: [x.line_start],
+                deletedLines: []
+              }))
+          })),
+          findings
+        )
+      : undefined;
+    return { job, ...(prMetrics ? { prMetrics } : {}) };
   });
 
   app.post('/api/jobs/:id/cancel', async (request, reply) => {
@@ -1054,7 +1086,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const { id } = request.params as { id: string };
     const job = db.getJob(id);
     if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
-    const sarif = renderSarifReport(job.resultJson, { toolVersion: options.appVersion ?? '3.1.3' });
+    const sarif = renderSarifReport(job.resultJson, { toolVersion: options.appVersion ?? '3.1.4' });
     return reply.type('application/sarif+json; charset=utf-8').send(sarif);
   });
 
@@ -1512,6 +1544,26 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       findingIds: body.findingIds,
       aiClient
     });
+
+    if (result.verifiedFixedIds.length > 0) {
+      const baseJob = body.baseScanId ? db.getJob(body.baseScanId) : db.listJobs(10).find((j) => j.repoId === repo.id && j.prNumber);
+      const prNumber = baseJob?.prNumber ?? undefined;
+      let octokit: Octokit | undefined;
+      if (prNumber && repo.githubOwner && repo.githubRepo) {
+        const gh = await resolveRepoOctokit().catch(() => null);
+        octokit = gh?.octokit;
+      }
+      await autoResolveRevalidatedThreads({
+        db,
+        octokit,
+        repoId: repo.id,
+        owner: repo.githubOwner ?? undefined,
+        repo: repo.githubRepo ?? undefined,
+        prNumber,
+        verifiedFixedIds: result.verifiedFixedIds
+      }).catch(() => null);
+      broadcastWsPayload({ type: 'trends_updated', repoId: repo.id, verifiedFixedIds: result.verifiedFixedIds });
+    }
     return result;
   });
 
@@ -1713,6 +1765,40 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       }
     }
     return { scannedFiles: targetFiles.length, diagnostics, fixedFiles };
+  });
+
+  app.post('/api/repos/:repoId/ast-rules/playground', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const body = (request.body ?? {}) as { language?: string; pattern?: string; fix?: string };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    return testAstGrepPatternOnRepo(repo.localPath, {
+      language: body.language || 'typescript',
+      pattern: body.pattern || '',
+      fix: body.fix
+    });
+  });
+
+  app.post('/api/repos/:repoId/secrets/history', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const body = (request.body ?? {}) as { maxCommits?: number };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    return scanGitHistoryForSecrets(repo.localPath, body.maxCommits ?? 30);
+  });
+
+  app.get('/api/repos/:repoId/dead-code', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    if (db.getAstNodesForRepo(repoId).length === 0) {
+      await new TreeSitterGraphIndexer(db).indexRepository(repoId, repo.localPath);
+    }
+    return analyzeDeadCodeAndUnusedDeps(
+      repo.localPath,
+      db.getAstNodesForRepo(repoId),
+      db.getAstEdgesForRepo(repoId)
+    );
   });
 
   app.post('/api/testing/generate', async (request, reply) => {
@@ -2024,6 +2110,19 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     });
   });
 
+  app.get('/api/graph/:repoId/hotspots', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const q = request.query as { limit?: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repo not found' });
+    if (repo.localPath && db.getAstNodesForRepo(repoId).length === 0) {
+      await new TreeSitterGraphIndexer(db).indexRepository(repoId, repo.localPath);
+    }
+    const nodes = db.getAstNodesForRepo(repoId);
+    const limit = Math.max(1, Math.min(50, Number(q.limit || 20) || 20));
+    return { hotspots: rankComplexityHotspots(nodes, limit) };
+  });
+
   app.get('/api/graph/:repoId/hierarchy', async (request, reply) => {
     const { repoId } = request.params as { repoId: string };
     const q = request.query as { symbol?: string };
@@ -2069,12 +2168,21 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const bin = safeFiles.length > 0 ? process.execPath : process.platform === 'win32' ? 'npm.cmd' : 'npm';
     const startedAt = performance.now();
     const res = await runCommand(bin, args, { cwd: repo.localPath, timeoutMs: 45_000 });
+    const durationMs = Math.round(performance.now() - startedAt);
+    const maskedOut = maskSecrets(`${res.stdout}\n${res.stderr}`).slice(0, 6000);
+    broadcastWsPayload({
+      type: 'terminal_output',
+      repoId: repo.id,
+      heading: `Run Affected Tests (${res.exitCode === 0 ? 'PASS' : 'FAIL'} · ${durationMs}ms)`,
+      output: maskedOut,
+      isError: res.exitCode !== 0
+    });
     return {
       passed: res.exitCode === 0,
       exitCode: res.exitCode,
-      durationMs: Math.round(performance.now() - startedAt),
+      durationMs,
       testFiles: safeFiles,
-      output: maskSecrets(`${res.stdout}\n${res.stderr}`).slice(0, 6000)
+      output: maskedOut
     };
   });
 
@@ -2292,7 +2400,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.get('/api/telemetry/preview', async () => {
-    const ver = options.appVersion ?? '3.1.3';
+    const ver = options.appVersion ?? '3.1.4';
     return {
       stats: queue.telemetry.getLocalStats(),
       samplePayload: queue.telemetry.buildSanitizedPayload({
@@ -2303,7 +2411,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.post('/api/telemetry/flush', async () => {
-    const ver = options.appVersion ?? '3.1.3';
+    const ver = options.appVersion ?? '3.1.4';
     return queue.telemetry.recordAndFlush({
       eventType: 'app_heartbeat',
       appVersion: ver
@@ -2556,7 +2664,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
         const res = await fetchFn(
           `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&per_page=25`,
           {
-            headers: { 'User-Agent': 'CodePulse-Client/3.1.3', Accept: 'application/vnd.github+json' },
+            headers: { 'User-Agent': 'CodePulse-Client/3.1.4', Accept: 'application/vnd.github+json' },
             signal: AbortSignal.timeout(8000)
           }
         );
@@ -2590,7 +2698,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '3.1.3';
+  const currentVersion = options.appVersion ?? '3.1.4';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {

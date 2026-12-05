@@ -196,13 +196,35 @@ export async function generateProjectDocs(options: {
   // Embed live sequence diagram inside ARCHITECTURE.md too so both files & UI get it
   archLines.push('## Live AST Request Flow Sequence', '', ...seqLines.slice(2));
 
-  // 4. Auth / RBAC Permission Matrix
+  // 4. Auth / RBAC & Sensitive Data Exposure Matrix (Bearer-inspired)
+  const exposureRows: string[] = [];
+  for (const t of tables.slice(0, 20)) {
+    const colText = `${t.name} ${t.signature ?? ''}`;
+    const classes: string[] = [];
+    if (/(?:email|phone|ssn|address|dob|passport|national_id|user)/i.test(colText)) classes.push('PII');
+    if (/(?:card|pan|cvv|iban|stripe|billing|payment|bank|salary)/i.test(colText)) classes.push('PCI');
+    if (/(?:patient|diagnosis|medical|hipaa|health|prescription|lab)/i.test(colText)) classes.push('PHI');
+    if (/(?:password|secret|token|hash|salt|api_key|private_key)/i.test(colText)) classes.push('CREDENTIAL');
+    if (classes.length === 0) classes.push('INTERNAL');
+    const matchingRoute = routes.find((r) => colText.toLowerCase().includes(path.basename(r.file, path.extname(r.file)).toLowerCase()));
+    const guarded = authNodes.some((a) => !matchingRoute || a.file === matchingRoute.file);
+    exposureRows.push(`| \`${t.name}\` | \`${classes.join(', ')}\` | \`${t.file}\` | ${matchingRoute ? `\`${matchingRoute.name}\`` : 'N/A'} | ${guarded ? 'Protected' : 'Review Auth'} |`);
+  }
+
   const rbacLines: string[] = [
-    `# ${repoName} — Auth & RBAC Matrix`,
+    `# ${repoName} — Auth, RBAC & Sensitive Data Exposure Matrix`,
+    '',
+    '## Auth & Permission Guards',
     '',
     '| Guard / Symbol | Kind | File | Lines |',
     '| --- | --- | --- | --- |',
     ...authNodes.slice(0, 50).map((n) => `| \`${n.name}\` | \`${n.kind}\` | \`${n.file}\` | ${n.lineStart}-${n.lineEnd} |`),
+    '',
+    '## Sensitive Data Exposure Matrix (`PII` / `PCI` / `PHI` / `CREDENTIAL`)',
+    '',
+    '| Data Entity / Table | Sensitivity Class | Schema File | Linked API Route | Access Posture |',
+    '| --- | --- | --- | --- | --- |',
+    ...(exposureRows.length > 0 ? exposureRows : ['| _(No SQL/Prisma data tables indexed yet)_ | `-` | `-` | `-` | `-` |']),
     ''
   ];
 

@@ -36,16 +36,47 @@ export interface MappedPrComments {
   summaryFindings: ReviewFinding[];
   summaryBody: string;
   reviewEffortScore: number;
+  estimatedMinutes: number;
+  changeTypes: string[];
 }
 
-export function computeReviewEffortScore(diffFiles: DiffFile[], findings: ReviewFinding[]): number {
+export interface PrMetricsDiffFileInput {
+  newPath: string;
+  hunks: Array<{
+    addedLines: unknown[];
+    deletedLines: unknown[];
+  }>;
+}
+
+export function computePrReviewMetrics(
+  diffFiles: PrMetricsDiffFileInput[],
+  findings: ReviewFinding[]
+): { reviewEffortScore: number; estimatedMinutes: number; changeTypes: string[] } {
   const totalLines = diffFiles.reduce(
     (sum, df) => sum + df.hunks.reduce((hs, h) => hs + h.addedLines.length + h.deletedLines.length, 0),
     0
   );
   const blockers = findings.filter((f) => f.severity === 'critical' || f.severity === 'high').length;
   const raw = 1 + Math.min(2, Math.floor(totalLines / 150)) + Math.min(2, blockers);
-  return Math.max(1, Math.min(5, raw));
+  const reviewEffortScore = Math.max(1, Math.min(5, raw));
+  const estimatedMinutes = Math.max(2, Math.min(60, Math.round(totalLines / 25) + blockers * 4 + reviewEffortScore * 2));
+
+  const typeSet = new Set<string>();
+  const paths = diffFiles.map((d) => toPosixPath(d.newPath).toLowerCase());
+  if (findings.some((f) => f.category === 'security' || f.category === 'auth' || f.severity === 'critical')) typeSet.add('Security');
+  if (findings.some((f) => f.category === 'logic' || f.category === 'reliability' || f.category === 'null-safety')) typeSet.add('Bugfix');
+  if (paths.some((p) => /(?:test|spec)\./.test(p))) typeSet.add('Tests');
+  if (paths.some((p) => /\.md$|docs\//.test(p))) typeSet.add('Docs');
+  if (typeSet.size === 0 || diffFiles.length >= 2) typeSet.add('Refactor');
+
+  return { reviewEffortScore, estimatedMinutes, changeTypes: Array.from(typeSet) };
+}
+
+export function computeReviewEffortScore(
+  diffFiles: PrMetricsDiffFileInput[],
+  findings: ReviewFinding[]
+): number {
+  return computePrReviewMetrics(diffFiles, findings).reviewEffortScore;
 }
 
 function isLineInsideDiffHunks(diffFile: DiffFile, lineStart: number, lineEnd: number): boolean {
@@ -140,20 +171,28 @@ export function mapFindingsToGitHubPr(
   }
 
   const gateText = output.merge_gate.passed ? 'PASS' : 'NEEDS ATTENTION';
-  const effortScore = computeReviewEffortScore(diffFiles, output.findings);
+  const prMetrics = computePrReviewMetrics(diffFiles, output.findings);
+  const effortScore = prMetrics.reviewEffortScore;
   const effortLabel =
     effortScore >= 5 ? 'Very High' : effortScore === 4 ? 'High' : effortScore === 3 ? 'Moderate' : effortScore === 2 ? 'Low' : 'Trivial';
   const summaryLines: string[] = [
     `<!-- codepulse-summary -->`,
     `## CodePulse Review Summary — ${gateText}`,
     '',
-    `**Verdict:** \`${output.verdict}\` | **Review Effort:** ${effortScore}/5 (${effortLabel}) | **Critical:** ${output.merge_gate.blockers_count} | **High:** ${output.merge_gate.high_count} | **Total Findings:** ${output.findings.length}`,
+    `**Verdict:** \`${output.verdict}\` | **Review Effort:** ${effortScore}/5 (${effortLabel}, ~${prMetrics.estimatedMinutes} min) | **Change Types:** ${prMetrics.changeTypes.map((t) => `\`${t}\``).join(' ')} | **Critical:** ${output.merge_gate.blockers_count} | **High:** ${output.merge_gate.high_count} | **Total Findings:** ${output.findings.length}`,
     '',
     maskSecrets(output.summary),
     ''
   ];
 
   if (diffFiles.length > 0) {
+    const sampleNodes = diffFiles.slice(0, 6).map((df, i) => {
+      const name = toPosixPath(df.newPath).split('/').pop()?.replace(/[^A-Za-z0-9_.-]/g, '') || `file${i}`;
+      return `F${i}["${name}"]`;
+    });
+    const mmdEdges = sampleNodes.length >= 2 ? sampleNodes.slice(0, -1).map((_, i) => `  F${i} --> F${i + 1}`) : [`  ${sampleNodes[0]}`];
+    summaryLines.push('```mermaid', 'flowchart LR', ...mmdEdges, '```', '');
+
     summaryLines.push(`<details><summary>Files Walkthrough (${diffFiles.length} file(s))</summary>`);
     summaryLines.push('');
     summaryLines.push('| File | Changes | Blast Findings |');
@@ -223,7 +262,9 @@ export function mapFindingsToGitHubPr(
     inlineComments,
     summaryFindings,
     summaryBody: summaryLines.join('\n'),
-    reviewEffortScore: effortScore
+    reviewEffortScore: effortScore,
+    estimatedMinutes: prMetrics.estimatedMinutes,
+    changeTypes: prMetrics.changeTypes
   };
 }
 

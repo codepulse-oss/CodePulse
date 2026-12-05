@@ -211,6 +211,9 @@ export interface AstNodeRecord {
   lineEnd: number;
   signature?: string;
   language: string;
+  cyclomaticComplexity?: number;
+  cognitiveComplexity?: number;
+  lineCount?: number;
 }
 
 export interface AstEdgeRecord {

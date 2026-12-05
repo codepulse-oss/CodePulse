@@ -4,6 +4,8 @@ import { FitAddon } from '@xterm/addon-fit';
 let termInstance: Terminal | null = null;
 let fitAddon: FitAddon | null = null;
 let termOpened = false;
+const runnerLogLines: string[] = [];
+let lastRunnerRerunFn: (() => Promise<void> | void) | null = null;
 
 export function ensureRunnerTerminal(): void {
   const host = document.getElementById('xtermContainer');
@@ -64,18 +66,42 @@ export function toggleRunnerDrawer(forceOpen?: boolean): void {
   }
 }
 
+export function setLastRunnerCommand(fn: () => Promise<void> | void): void {
+  lastRunnerRerunFn = fn;
+}
+
+export async function rerunLastRunnerCommand(): Promise<void> {
+  if (!lastRunnerRerunFn) {
+    logToRunnerTerminal('Re-run Notice', 'No command executed in this session yet — run Affected Tests or Live Audit first.');
+    return;
+  }
+  await lastRunnerRerunFn();
+}
+
+export async function copyRunnerTerminalLog(): Promise<void> {
+  const txt = runnerLogLines.join('\n') || '[CodePulse Live Runner Console] Ready';
+  await navigator.clipboard.writeText(txt);
+}
+
 export function logToRunnerTerminal(heading: string, output: string, isError = false): void {
   toggleRunnerDrawer(true);
   ensureRunnerTerminal();
-  if (!termInstance) return;
   const stamp = new Date().toISOString().slice(11, 19);
+  runnerLogLines.push(`[${stamp}] ${heading}`);
+  if (!termInstance) {
+    for (const line of String(output || '').split(/\r?\n/)) runnerLogLines.push(line);
+    return;
+  }
   const color = isError ? '\x1b[31m' : '\x1b[32m';
   termInstance.writeln(`\r\n${color}[${stamp}] ${heading}\x1b[0m`);
   for (const line of String(output || '').split(/\r?\n/)) {
+    runnerLogLines.push(line);
     termInstance.writeln(line);
   }
+  if (runnerLogLines.length > 600) runnerLogLines.splice(0, runnerLogLines.length - 600);
 }
 
 export function clearRunnerTerminal(): void {
+  runnerLogLines.length = 0;
   termInstance?.clear();
 }

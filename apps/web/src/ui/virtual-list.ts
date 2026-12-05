@@ -97,6 +97,36 @@ export async function toggleWalkthroughMode(btnEl?: HTMLElement | null): Promise
           initialExpansion: 'open'
         });
         tree.render({ containerWrapper: treeHost });
+        const jobRec =
+          (state.selectedJobId && state.fullJobCache[state.selectedJobId]) ||
+          state.jobs.find((j) => j.id === state.selectedJobId);
+        const walkthroughFindings = jobRec?.resultJson?.findings || [];
+        const fileCounts = new Map<string, { critHigh: number; warn: number }>();
+        for (const f of walkthroughFindings) {
+          const fp = String(f.file || '');
+          const cur = fileCounts.get(fp) || { critHigh: 0, warn: 0 };
+          if (f.severity === 'critical' || f.severity === 'high') cur.critHigh += 1;
+          else cur.warn += 1;
+          fileCounts.set(fp, cur);
+        }
+        const summaryChips = allPaths
+          .filter((p) => {
+            const c = fileCounts.get(p);
+            return c && (c.critHigh > 0 || c.warn > 0);
+          })
+          .slice(0, 24)
+          .map((p) => {
+            const c = fileCounts.get(p)!;
+            const badges = `${c.critHigh > 0 ? `<span class="sev-badge-inline crit">${c.critHigh}</span>` : ''}${c.warn > 0 ? `<span class="sev-badge-inline warn">${c.warn}</span>` : ''}`;
+            return `<span class="tree-sev-chip" title="${escapeHtml(p)}">${escapeHtml(p.split('/').pop() || p)} ${badges}</span>`;
+          })
+          .join('');
+        if (summaryChips) {
+          const strip = document.createElement('div');
+          strip.className = 'tree-sev-strip';
+          strip.innerHTML = summaryChips;
+          treeHost.appendChild(strip);
+        }
       } catch {
         treeHost.innerHTML = `<div class="muted mono" style="font-size:11px">${allPaths.map((p) => escapeHtml(p)).join('<br/>')}</div>`;
       }
@@ -105,12 +135,19 @@ export async function toggleWalkthroughMode(btnEl?: HTMLElement | null): Promise
 }
 
 export function highlightActiveFindingRow(): void {
+  if (activeVirtualizer && state.activeFindingIndex >= 0) {
+    try {
+      activeVirtualizer.scrollToIndex(state.activeFindingIndex, { align: 'auto' });
+    } catch {
+      /* ignore out-of-range virtualizer index */
+    }
+  }
   const rows = Array.from(document.querySelectorAll<HTMLElement>('.finding-acc[data-fidx]'));
   rows.forEach((el) => {
     const idx = Number(el.dataset.fidx);
     el.classList.toggle('kbd-active', idx === state.activeFindingIndex);
   });
-  const activeEl = rows[state.activeFindingIndex];
+  const activeEl = rows.find((el) => Number(el.dataset.fidx) === state.activeFindingIndex);
   if (activeEl) {
     activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
@@ -187,16 +224,21 @@ export async function renderSelectedJob(): Promise<void> {
       </div>`
     : '';
 
+  const prMetrics = (job as { prMetrics?: { reviewEffortScore?: number; estimatedMinutes?: number; changeTypes?: string[] } }).prMetrics;
+  const prMetricsHtml = prMetrics
+    ? `<span class="pill pill-accent">Effort ${prMetrics.reviewEffortScore || 1}/5 (~${prMetrics.estimatedMinutes || 1}m)</span>${(prMetrics.changeTypes || []).map((ct) => `<span class="pill pill-muted">${escapeHtml(ct)}</span>`).join('')}`
+    : '';
   banner.innerHTML = `
     <div class="finding-top">
       <div class="row-gap">
         <strong>Verdict:</strong> ${escapeHtml(out.verdict.toUpperCase())} |
         <strong>Merge Gate:</strong> <span class="pill ${out.merge_gate.passed ? 'pill-ok' : 'pill-danger'}">${out.merge_gate.passed ? 'PASS' : 'BLOCKED'}</span>
         <span class="muted mono">(${out.merge_gate.blockers_count} Critical, ${out.merge_gate.high_count} High)</span>
-        ${seoGeoHtml} ${covHtml}
+        ${seoGeoHtml} ${covHtml} ${prMetricsHtml}
       </div>
       <div class="finding-actions" style="margin-top:0">
         <button class="btn btn-sm btn-secondary" onclick="toggleWalkthroughMode(this)">30s Walkthrough</button>
+        <button class="btn btn-sm btn-ghost" onclick="copyCompressedAiContext(this)" title="Copy 80%+ Token-Compressed Repo Context">Copy AI Context</button>
         <button class="btn btn-sm btn-secondary" onclick="copyReportMd('${job.id}', this)">Copy MD</button>
         <button class="btn btn-sm btn-secondary" onclick="downloadSarif('${job.id}', this)">SARIF v2.1</button>
         <button class="btn btn-sm btn-secondary" onclick="exportJobMd('${job.id}', this)">Save .md</button>

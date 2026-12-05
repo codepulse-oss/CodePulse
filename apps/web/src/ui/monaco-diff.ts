@@ -11,7 +11,13 @@ const g = globalThis as unknown as {
   CodePulseMonacoDiff?: {
     mount: (
       container: HTMLElement,
-      opts: { original: string; modified: string; language?: string; theme?: string }
+      opts: {
+        original: string;
+        modified: string;
+        language?: string;
+        theme?: string;
+        marker?: { line: number; endLine?: number; severity?: string; message: string };
+      }
     ) => { getModifiedValue: () => string; dispose: () => void };
   };
 };
@@ -53,6 +59,29 @@ g.CodePulseMonacoDiff = {
     const origModel = monaco.editor.createModel(opts.original, lang);
     const modModel = monaco.editor.createModel(opts.modified, lang);
     diffEditor.setModel({ original: origModel, modified: modModel });
+    if (opts.marker) {
+      const sev =
+        opts.marker.severity === 'critical' || opts.marker.severity === 'high'
+          ? monaco.MarkerSeverity.Error
+          : opts.marker.severity === 'medium'
+            ? monaco.MarkerSeverity.Warning
+            : monaco.MarkerSeverity.Info;
+      const startLn = Math.max(1, opts.marker.line);
+      const endLn = Math.max(startLn, opts.marker.endLine ?? startLn);
+      const markers = [
+        {
+          severity: sev,
+          startLineNumber: startLn,
+          startColumn: 1,
+          endLineNumber: endLn,
+          endColumn: 120,
+          message: opts.marker.message,
+          source: 'CodePulse'
+        }
+      ];
+      monaco.editor.setModelMarkers(origModel, 'codepulse', markers);
+      monaco.editor.setModelMarkers(modModel, 'codepulse', markers);
+    }
     return {
       getModifiedValue: () => modModel.getValue(),
       dispose: () => {

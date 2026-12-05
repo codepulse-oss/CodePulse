@@ -253,3 +253,80 @@ export async function applyAstGrepFix(
 
   return { updatedContent: updated, replacements: edits.length };
 }
+
+export interface AstGrepPlaygroundMatch {
+  file: string;
+  line: number;
+  matchedText: string;
+  rewritePreview?: string;
+}
+
+/**
+ * Interactive 0-token YAML/Pattern Playground tester against workspace source files.
+ */
+export async function testAstGrepPatternOnRepo(
+  repoPath: string,
+  options: { language: string; pattern: string; fix?: string; files?: string[] }
+): Promise<{
+  scannedFiles: number;
+  matches: AstGrepPlaygroundMatch[];
+  error?: string;
+}> {
+  const mod = await getAstGrep();
+  if (!mod) return { scannedFiles: 0, matches: [], error: '@ast-grep/napi is unavailable in this environment.' };
+  const pattern = String(options.pattern || '').trim();
+  if (!pattern) return { scannedFiles: 0, matches: [], error: 'Pattern is required.' };
+
+  let candidates = options.files ?? [];
+  if (candidates.length === 0) {
+    const walk = async (dir: string, relBase = '', depth = 0): Promise<string[]> => {
+      if (depth > 4) return [];
+      const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+      const out: string[] = [];
+      for (const ent of entries) {
+        if (/^(?:node_modules|dist|build|\.git|\.codepulse|coverage)$/i.test(ent.name)) continue;
+        const rel = relBase ? `${relBase}/${ent.name}` : ent.name;
+        if (ent.isDirectory()) out.push(...(await walk(path.join(dir, ent.name), rel, depth + 1)));
+        else if (/\.(?:ts|tsx|js|jsx|mjs|cjs|html|css)$/i.test(ent.name)) out.push(rel);
+        if (out.length >= 100) break;
+      }
+      return out;
+    };
+    candidates = await walk(repoPath);
+  }
+
+  const reqLang = String(options.language || 'typescript').toLowerCase();
+  const matches: AstGrepPlaygroundMatch[] = [];
+  let scannedFiles = 0;
+
+  for (const rel of candidates.slice(0, 100)) {
+    const ext = path.posix.extname(toPosixPath(rel)).toLowerCase();
+    const mapped = mapExtToAstGrepLang(ext, mod);
+    if (!mapped) continue;
+    const compat =
+      mapped.key === reqLang ||
+      ((reqLang === 'ts' || reqLang === 'typescript') && (mapped.key === 'typescript' || mapped.key === 'tsx')) ||
+      ((reqLang === 'js' || reqLang === 'javascript') && mapped.key === 'javascript');
+    if (!compat) continue;
+
+    scannedFiles += 1;
+    try {
+      const content = await fs.readFile(path.join(repoPath, rel), 'utf8');
+      const root = mod.parse(mapped.lang, content).root();
+      const found = root.findAll(pattern);
+      for (const m of found.slice(0, 10)) {
+        matches.push({
+          file: toPosixPath(rel),
+          line: m.range().start.line + 1,
+          matchedText: maskSecrets(m.text().slice(0, 220)),
+          ...(options.fix ? { rewritePreview: maskSecrets(applyMetaVarFix(options.fix, m).slice(0, 220)) } : {})
+        });
+      }
+    } catch (err) {
+      return { scannedFiles, matches, error: `Invalid AST pattern for ${reqLang}: ${(err as Error).message}` };
+    }
+    if (matches.length >= 50) break;
+  }
+
+  return { scannedFiles, matches };
+}

@@ -184,19 +184,30 @@ test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Spli
   await page.click('#runnerConsoleToggleBtn');
   await expect(page.locator('#runnerDrawer')).toBeHidden();
 
-  // 6. Security Trends Dashboard Tab (Apache ECharts SVGs + Both SBOM buttons)
+  // 6. Security Trends Dashboard Tab (Apache ECharts SVGs + Both SBOM buttons + Export PNG + License Breakdown)
   await page.click('button[data-tab="trends"]');
   await expect(page.locator('#trendsContainer')).toContainText('Pulse Score & Vulnerability Velocity');
   await expect(page.locator('#trendsContainer')).toContainText('Mean Time to Remediate');
+  await expect(page.locator('#trendsContainer')).toContainText('Dependency License Breakdown Audit');
   await expect(page.locator('#echartsVelocityBox svg')).toBeVisible();
   await expect(page.locator('#exportSpdxSbomBtn')).toBeVisible();
 
-  // 6a. Main Audit Tab (Pulse + PageRank Hubs)
+  // 6a. Main Audit Tab (Pulse + PageRank Hubs + Complexity Hotspots + Dead Code)
   await page.click('button[data-tab="mainAudit"]');
   await page.click('#refreshPageRankBtn');
   await expect(page.locator('#mainAuditPageRankBox')).toContainText('pay.ts');
+  await page.click('#refreshComplexityBtn');
+  await expect(page.locator('#mainAuditComplexityBox')).toContainText('charge');
+  await page.click('#runDeadCodeBtn');
+  await expect(page.locator('#mainAuditDeadCodeBox')).toContainText('Unused Files:');
 
-  // 6a-2. Project Docs Studio Tab (all 5 buttons + rendered Markdown + Mermaid SVG + Copy + AI Explain)
+  // 6a-1b. Blast Radius Graph Tab (Filters + Export Flow controls)
+  await page.click('button[data-tab="graph"]');
+  await page.click('.graph-filter-btn[data-gfilter="callers"]');
+  await page.click('.graph-filter-btn[data-gfilter="all"]');
+  await expect(page.locator('#graphStats')).toContainText('nodes');
+
+  // 6a-2. Project Docs Studio Tab (all 5 buttons + rendered Markdown + Mermaid SVG + Fullscreen Lightbox + Copy + AI Explain)
   await page.click('button[data-tab="docs"]');
   await expect(page.locator('#docsOutput .md-prose').first()).toBeVisible({ timeout: 15000 });
   const docBtns = page.locator('.doc-sec-btn');
@@ -208,15 +219,21 @@ test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Spli
   await page.click('.doc-sec-btn[data-docsec="rbacMatrixMd"]');
   await page.click('.doc-sec-btn[data-docsec="architectureMd"]');
   await expect(page.locator('#docsOutput .mermaid-box svg').first()).toBeVisible({ timeout: 15000 });
+  await page.locator('#docsOutput button:has-text("Fullscreen")').first().click();
+  await expect(page.locator('#mermaidLightboxModal')).toBeVisible();
+  await page.locator('#mermaidLightboxModal button:has-text("Close")').click();
   await page.click('#aiExplainDocsBtn');
   await expect(page.locator('#docsAiExplainSlot')).toBeVisible();
 
-  // 6a-3. Rules & Output Routing Tab (Layer Guard, ast-grep, Git Hook status)
+  // 6a-3. Rules & Output Routing Tab (Layer Guard, ast-grep, Live Playground, Git Hook status)
   await page.click('button[data-tab="rules"]');
   await page.click('#runLayerCheckBtn');
   await expect(page.locator('#layerCyclesResult')).toContainText('Circular Cycles');
   await page.click('#runAstGrepBtn');
   await expect(page.locator('#astGrepResultsBox')).toContainText('AST Diagnostics');
+  await page.fill('#astPlaygroundPattern', 'db.query($$$ARGS)');
+  await page.click('#testAstPatternBtn');
+  await expect(page.locator('#astPlaygroundOut')).toContainText('pay.ts');
   await expect(page.locator('#gitHookStatusBox')).not.toBeEmpty();
 
   // 6b. + Git URL Modal (Public Repo / PR URL pre-flight parse + Contributor buttons visible)

@@ -14,11 +14,20 @@ export interface SbomComponent {
   sourceFile: string;
 }
 
+export interface SbomLicenseConflict {
+  packageName: string;
+  version: string;
+  license: string;
+  reason: string;
+}
+
 export interface GeneratedSbomResult {
   format: SbomFormat;
   componentCount: number;
   manifestsScanned: string[];
   components: SbomComponent[];
+  licenseBreakdown: Record<string, number>;
+  licenseConflicts: SbomLicenseConflict[];
   document: Record<string, unknown>;
   serializedJson: string;
 }
@@ -165,7 +174,7 @@ export async function generateProjectSbom(options: {
       documentNamespace: `https://github.com/ymorningstar/CodePulse/spdx/${crypto.randomUUID()}`,
       creationInfo: {
         created: timestamp,
-        creators: ['Tool: CodePulse-SBOM-Generator-3.1.3']
+        creators: ['Tool: CodePulse-SBOM-Generator-3.1.4']
       },
       packages: components.map((c, idx) => ({
         name: c.name,
@@ -190,7 +199,7 @@ export async function generateProjectSbom(options: {
       version: 1,
       metadata: {
         timestamp,
-        tools: [{ vendor: 'CodePulse', name: 'codepulse-sbom', version: '3.1.3' }],
+        tools: [{ vendor: 'CodePulse', name: 'codepulse-sbom', version: '3.1.4' }],
         component: {
           type: 'application',
           name: repoName
@@ -210,11 +219,52 @@ export async function generateProjectSbom(options: {
     };
   }
 
+  const licenseBreakdown: Record<string, number> = {};
+  const licenseConflicts: SbomLicenseConflict[] = [];
+  let rootLic = '';
+  try {
+    const pkg = JSON.parse(await fs.readFile(path.join(repoPath, 'package.json'), 'utf8')) as { license?: string };
+    rootLic = String(pkg.license || '').trim();
+  } catch {
+    // optional package.json
+  }
+  const rootPermissive = /^(?:MIT|Apache-2\.0|ISC|BSD-2-Clause|BSD-3-Clause|Unlicense|0BSD)$/i.test(rootLic);
+
+  for (const c of components) {
+    const rawLic = (c.license || '').trim();
+    const bucket = !rawLic
+      ? 'Unknown'
+      : /\bMIT\b/i.test(rawLic)
+        ? 'MIT'
+        : /\bApache-2\.0\b/i.test(rawLic)
+          ? 'Apache-2.0'
+          : /\bISC\b/i.test(rawLic)
+            ? 'ISC'
+            : /\bBSD/i.test(rawLic)
+              ? 'BSD'
+              : /\bAGPL/i.test(rawLic)
+                ? 'AGPL'
+                : /\bGPL/i.test(rawLic)
+                  ? 'GPL'
+                  : rawLic.slice(0, 32);
+    licenseBreakdown[bucket] = (licenseBreakdown[bucket] ?? 0) + 1;
+    if (rootPermissive && (bucket === 'AGPL' || bucket === 'GPL' || /\b(?:SSPL|BSL|Elastic-2\.0)/i.test(rawLic))) {
+      licenseConflicts.push({
+        packageName: c.name,
+        version: c.version,
+        license: rawLic,
+        reason: `Copyleft license ${rawLic} inside ${rootLic} repository`
+      });
+    }
+  }
+
   return {
     format,
     componentCount: components.length,
     manifestsScanned: manifests,
     components,
+    licenseBreakdown,
+    licenseConflicts,
     document,
     serializedJson: JSON.stringify(document, null, 2)
   };

@@ -14,6 +14,12 @@ export interface DeadCodeReport {
   unusedExports: Array<{ file: string; symbol: string; kind: string; lineStart: number }>;
   orphanedFiles: string[];
   unusedDependencies: Array<{ dependency: string; manifest: string }>;
+  groupedSummary: {
+    unusedFilesCount: number;
+    deadExportsCount: number;
+    unusedDepsCount: number;
+    cleanupListMarkdown: string;
+  };
   findings: ReviewFinding[];
   diagnostics: NormalizedDiagnostic[];
 }
@@ -285,10 +291,29 @@ export async function analyzeDeadCodeAndUnusedDeps(
     });
   }
 
+  const cleanupLines = [
+    '# CodePulse Dead-Code & Cleanup Checklist',
+    '',
+    `## Unused Files (${orphanedFiles.length})`,
+    ...orphanedFiles.map((f) => `- [ ] Remove/wire \`${f}\``),
+    '',
+    `## Dead Exports (${unusedExports.length})`,
+    ...unusedExports.map((e) => `- [ ] \`${e.symbol}\` (${e.kind}) in \`${e.file}:${e.lineStart}\``),
+    '',
+    `## Unused Dependencies (${unusedDependencies.length})`,
+    ...unusedDependencies.map((d) => `- [ ] \`npm uninstall ${d.dependency}\` (${d.manifest})`)
+  ];
+
   return {
     unusedExports,
     orphanedFiles,
     unusedDependencies,
+    groupedSummary: {
+      unusedFilesCount: orphanedFiles.length,
+      deadExportsCount: unusedExports.length,
+      unusedDepsCount: unusedDependencies.length,
+      cleanupListMarkdown: cleanupLines.join('\n')
+    },
     findings,
     diagnostics
   };

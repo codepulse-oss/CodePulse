@@ -23,6 +23,7 @@ export interface SastRunResult {
   diagnostics: NormalizedDiagnostic[];
   toolsExecuted: string[];
   warnings: string[];
+  oxlintSummary?: string;
 }
 
 /**
@@ -74,9 +75,11 @@ export async function runSastSuite(options: SastRunOptions): Promise<SastRunResu
 
   // 1b. Zero-token Rust-powered oxlint turbo static pass on JS/TS targets
   const oxlintRes = await runOxlintOnFiles({ repoPath, files });
+  let oxlintSummary: string | undefined;
   if (oxlintRes.executed) {
     toolsExecuted.push('oxlint');
     diagnostics.push(...oxlintRes.diagnostics);
+    oxlintSummary = `oxlint scanned ${oxlintRes.scannedFiles} file(s) in ${oxlintRes.durationMs}ms`;
   } else if (oxlintRes.warning && process.env.CODEPULSE_VERBOSE_SAST === '1') {
     warnings.push(oxlintRes.warning);
   }
@@ -102,7 +105,7 @@ export async function runSastSuite(options: SastRunOptions): Promise<SastRunResu
     }
   }
 
-  return { diagnostics, toolsExecuted, warnings };
+  return { diagnostics, toolsExecuted, warnings, ...(oxlintSummary ? { oxlintSummary } : {}) };
   }
 
   // 2. Optional Semgrep (SARIF)
@@ -178,5 +181,5 @@ export async function runSastSuite(options: SastRunOptions): Promise<SastRunResu
     }
   }
 
-  return { diagnostics, toolsExecuted, warnings };
+  return { diagnostics, toolsExecuted, warnings, ...(oxlintSummary ? { oxlintSummary } : {}) };
 }

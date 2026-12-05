@@ -524,6 +524,8 @@ export class TreeSitterGraphIndexer {
       lineStart: number,
       lineEnd: number
     ): string => {
+      const sliceText = lines.slice(Math.max(0, lineStart - 1), Math.max(lineStart, lineEnd)).join('\n');
+      const cx = computeSliceComplexityMetrics(sliceText, lineStart, lineEnd);
       const nodeId = `${repoId}:${file}:${name}:${lineStart}:${nodes.length}`;
       nodes.push({
         id: nodeId,
@@ -535,7 +537,10 @@ export class TreeSitterGraphIndexer {
         lineStart,
         lineEnd,
         signature: lines[lineStart - 1]?.trim().slice(0, 160),
-        language
+        language,
+        cyclomaticComplexity: cx.cyclomaticComplexity,
+        cognitiveComplexity: cx.cognitiveComplexity,
+        lineCount: cx.lineCount
       });
       return nodeId;
     };
@@ -1008,4 +1013,92 @@ export class TreeSitterGraphIndexer {
       contextSlices: contextSlices.slice(0, 25)
     };
   }
+}
+
+/**
+ * Compute Cyclomatic Complexity, nesting-weighted Cognitive Complexity, and LOC for a code block.
+ */
+export function computeSliceComplexityMetrics(
+  codeSlice: string,
+  lineStart = 1,
+  lineEnd = 1
+): { cyclomaticComplexity: number; cognitiveComplexity: number; lineCount: number } {
+  const lineCount = Math.max(1, lineEnd - lineStart + 1);
+  if (!codeSlice) {
+    return { cyclomaticComplexity: 1, cognitiveComplexity: 0, lineCount };
+  }
+  let cyclomatic = 1;
+  let cognitive = 0;
+  let nesting = 0;
+  const branchRe = /\b(?:if|else\s+if|for|while|case|catch|elif|unless|match)\b|\?\s*[^:\n]+\s*:|&&|\|\||\?\?/g;
+  for (const line of codeSlice.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('#') || trimmed.startsWith('/*')) continue;
+    const opens = (trimmed.match(/\{/g) ?? []).length;
+    const closes = (trimmed.match(/\}/g) ?? []).length;
+    const matches = trimmed.match(branchRe);
+    if (matches) {
+      for (const m of matches) {
+        cyclomatic += 1;
+        const isBool = m === '&&' || m === '||' || m === '??';
+        cognitive += isBool ? 1 : 1 + Math.max(0, nesting - 1);
+      }
+    }
+    nesting = Math.max(0, nesting + opens - closes);
+  }
+  return {
+    cyclomaticComplexity: cyclomatic,
+    cognitiveComplexity: cognitive,
+    lineCount
+  };
+}
+
+export interface AstComplexityHotspot {
+  file: string;
+  symbol: string;
+  kind: AstNodeRecord['kind'];
+  language: string;
+  lineStart: number;
+  lineEnd: number;
+  lineCount: number;
+  cyclomaticComplexity: number;
+  cognitiveComplexity: number;
+  highComplexity: boolean;
+}
+
+/**
+ * Rank highest-complexity AST symbols (`[High Complexity]` when cyclomatic >= 10, cognitive >= 15, or lineCount >= 80).
+ */
+export function rankComplexityHotspots(
+  nodes: AstNodeRecord[],
+  limit = 25
+): AstComplexityHotspot[] {
+  return nodes
+    .filter((n) => n.kind === 'function' || n.kind === 'method' || n.kind === 'class' || n.kind === 'route')
+    .map((n) => {
+      const lineCount = n.lineCount ?? Math.max(1, n.lineEnd - n.lineStart + 1);
+      const cyc = n.cyclomaticComplexity ?? 1;
+      const cog = n.cognitiveComplexity ?? 0;
+      const highComplexity = cyc >= 10 || cog >= 15 || lineCount >= 80;
+      return {
+        file: n.file,
+        symbol: n.name,
+        kind: n.kind,
+        language: n.language,
+        lineStart: n.lineStart,
+        lineEnd: n.lineEnd,
+        lineCount,
+        cyclomaticComplexity: cyc,
+        cognitiveComplexity: cog,
+        highComplexity
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.cognitiveComplexity * 2 +
+        b.cyclomaticComplexity * 3 +
+        Math.floor(b.lineCount / 15) -
+        (a.cognitiveComplexity * 2 + a.cyclomaticComplexity * 3 + Math.floor(a.lineCount / 15))
+    )
+    .slice(0, limit);
 }

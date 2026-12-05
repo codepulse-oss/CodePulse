@@ -1,5 +1,6 @@
 import type { NormalizedDiagnostic } from '../types/review.js';
-import { maskSecrets, toPosixPath } from '../utils/platform.js';
+import { maskSecrets, resolveSafeDirectory, toPosixPath } from '../utils/platform.js';
+import { runCommand } from '../utils/process.js';
 
 export interface SecretSignatureRule {
   id: string;
@@ -244,4 +245,86 @@ export function scanSecretsWithRegistry(filePath: string, content: string): Norm
   }
 
   return diagnostics;
+}
+
+export interface SecretHistoryFinding {
+  commitSha: string;
+  file: string;
+  ruleId: string;
+  provider: string;
+  line: number;
+  message: string;
+}
+
+/**
+ * Opt-in Git Commit History Secret Time-Machine (`codepulse secrets --history`):
+ * Inspects recent commit patches so credentials committed and later removed from HEAD are still caught.
+ */
+export async function scanGitHistoryForSecrets(
+  repoPath: string,
+  maxCommits = 30
+): Promise<{ commitsScanned: number; findings: SecretHistoryFinding[] }> {
+  const safeRoot = resolveSafeDirectory(repoPath);
+  const capped = Math.max(1, Math.min(200, Math.floor(maxCommits)));
+  const res = await runCommand(
+    'git',
+    ['log', '-n', String(capped), '-p', '--no-color', '--unified=0'],
+    { cwd: safeRoot, timeoutMs: 25_000 }
+  );
+  if (res.exitCode !== 0 || !res.stdout) {
+    return { commitsScanned: 0, findings: [] };
+  }
+
+  let currentSha = '';
+  let currentFile = 'git-history';
+  let currentLine = 1;
+  let commitsScanned = 0;
+  const findings: SecretHistoryFinding[] = [];
+  const seen = new Set<string>();
+
+  for (const rawLine of res.stdout.split(/\r?\n/)) {
+    if (rawLine.startsWith('commit ')) {
+      currentSha = rawLine.slice(7, 15).trim();
+      commitsScanned += 1;
+      continue;
+    }
+    if (rawLine.startsWith('+++ b/')) {
+      currentFile = toPosixPath(rawLine.slice(6).trim());
+      continue;
+    }
+    const hunkMatch = rawLine.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
+    if (hunkMatch) {
+      currentLine = Math.max(1, Number(hunkMatch[1]));
+      continue;
+    }
+    if (!rawLine.startsWith('+') || rawLine.startsWith('+++')) continue;
+    const addedContent = rawLine.slice(1);
+    if (!addedContent.trim() || EXAMPLE_ALLOWLIST_RE.test(addedContent)) {
+      currentLine += 1;
+      continue;
+    }
+    for (const rule of SECRET_SIGNATURE_RULES) {
+      const m = rule.pattern.exec(addedContent);
+      if (!m) continue;
+      const sample = m[1] ?? m[0];
+      if (EXAMPLE_ALLOWLIST_RE.test(sample)) continue;
+      if (rule.minEntropy !== undefined && shannonEntropy(sample) < rule.minEntropy) continue;
+      const key = `${currentSha}:${currentFile}:${rule.id}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        findings.push({
+          commitSha: currentSha,
+          file: currentFile,
+          ruleId: rule.id.replace('CP-SEC-', 'CP-SEC-HISTORY-'),
+          provider: rule.provider,
+          line: currentLine,
+          message: `Historical leak in commit ${currentSha} (${currentFile}:${currentLine}): ${maskSecrets(rule.description)}`
+        });
+      }
+      break;
+    }
+    currentLine += 1;
+  }
+
+  return { commitsScanned, findings };
 }

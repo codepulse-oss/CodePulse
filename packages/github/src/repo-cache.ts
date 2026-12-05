@@ -145,7 +145,7 @@ export async function checkGitHubRepoOwnership(
   if (!octokit) {
     try {
       const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, {
-        headers: { 'User-Agent': 'CodePulse-Client/3.1.3', Accept: 'application/vnd.github+json' },
+        headers: { 'User-Agent': 'CodePulse-Client/3.1.4', Accept: 'application/vnd.github+json' },
         signal: AbortSignal.timeout(8000)
       });
       if (res.ok) {
@@ -275,7 +275,7 @@ export async function fetchPublicPrMetadata(options: {
     `https://api.github.com/repos/${encodeURIComponent(options.owner)}/${encodeURIComponent(options.repo)}/pulls/${options.prNumber}`,
     {
       headers: {
-        'User-Agent': 'CodePulse-Client/3.1.3',
+        'User-Agent': 'CodePulse-Client/3.1.4',
         Accept: 'application/vnd.github+json',
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {})
       },

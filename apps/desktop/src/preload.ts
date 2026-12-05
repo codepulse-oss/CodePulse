@@ -1,9 +1,16 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 contextBridge.exposeInMainWorld('codepulseDesktop', {
   isDesktop: true,
   getAppVersion: () => ipcRenderer.invoke('codepulse:get-version') as Promise<string>,
   pickLocalFolder: () => ipcRenderer.invoke('codepulse:pick-folder') as Promise<string | null>,
+  getPathForFile: (file: File) => {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch {
+      return '';
+    }
+  },
   getUpdateStatus: () => ipcRenderer.invoke('codepulse:update-status'),
   checkForUpdates: () => ipcRenderer.invoke('codepulse:update-check'),
   downloadUpdate: () => ipcRenderer.invoke('codepulse:update-download'),
