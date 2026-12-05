@@ -42,11 +42,11 @@ test('i18n dictionary defaults to English (en), sets RTL only for ar, and has 10
     }
   }
 
-  // index.html must default strictly to English LTR
+  // index.html must default strictly to English LTR and keep language selector inside Settings cleanly
   const html = await fs.readFile(path.join(publicDir, 'index.html'), 'utf8');
   assert.ok(html.includes('<html lang="en" dir="ltr"'));
   assert.ok(html.includes('id="settingsLangSelect"'));
-  assert.ok(html.includes('id="headerLangSelect"'));
+  assert.ok(!html.includes('id="headerLangSelect"'));
 });
 
 test('Settings API defaults language to "en" and persists selected locale across requests', async () => {

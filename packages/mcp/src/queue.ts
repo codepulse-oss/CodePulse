@@ -47,16 +47,19 @@ export class JobQueueManager {
   private readonly pendingQueue: Array<{ jobId: string; input: EnqueueScanInput }> = [];
   private readonly activeJobs = new Set<string>();
   private readonly cancelledJobs = new Set<string>();
+  private readonly jobControllers = new Map<string, AbortController>();
   private readonly engine: CodePulseReviewEngine;
   public readonly telemetry: TelemetryManager;
 
   constructor(
     public readonly db: CodePulseDatabase,
     public concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4),
-    public readonly appVersion: string = '1.2.0'
+    public readonly appVersion: string = '1.3.0'
   ) {
     this.engine = new CodePulseReviewEngine(db);
     this.telemetry = new TelemetryManager(db);
+    // Reconcile any interrupted jobs from a previous crashed/closed session so zombie cards never linger on startup
+    this.db.reconcileZombieJobs();
     const savedConc = db.getSetting<number>('queue.concurrency');
     if (typeof savedConc === 'number' && savedConc >= 1 && savedConc <= 16) {
       this.concurrency = savedConc;
@@ -103,6 +106,22 @@ export class JobQueueManager {
         localPath: absPath
       });
 
+    // Deduplicate currently active or pending jobs for the same (repoId, target, prNumber)
+    const targetPr = input.prNumber ?? null;
+    for (const activeId of this.activeJobs) {
+      const existing = this.db.getJob(activeId);
+      if (existing && existing.repoId === repo.id && existing.target === input.target && (existing.prNumber ?? null) === targetPr) {
+        return existing;
+      }
+    }
+    const pendingDup = this.pendingQueue.find(
+      (item) => item.input.repoId === repo.id && item.input.target === input.target && (item.input.prNumber ?? null) === targetPr
+    );
+    if (pendingDup) {
+      const existingPending = this.db.getJob(pendingDup.jobId);
+      if (existingPending) return existingPending;
+    }
+
     const job = this.db.createJob({
       repoId: repo.id,
       target: input.target,
@@ -120,6 +139,10 @@ export class JobQueueManager {
 
   cancelJob(jobId: string): JobRow | null {
     this.cancelledJobs.add(jobId);
+    const ctrl = this.jobControllers.get(jobId);
+    if (ctrl && !ctrl.signal.aborted) {
+      ctrl.abort();
+    }
     const idx = this.pendingQueue.findIndex((item) => item.jobId === jobId);
     if (idx >= 0) {
       this.pendingQueue.splice(idx, 1);
@@ -194,7 +217,14 @@ export class JobQueueManager {
   private async executeJob(jobId: string, input: EnqueueScanInput): Promise<void> {
     const repoId = input.repoId!;
     const startMs = performance.now();
+    const controller = new AbortController();
+    this.jobControllers.set(jobId, controller);
     try {
+      if (this.cancelledJobs.has(jobId)) {
+        controller.abort();
+        return;
+      }
+
       const started = this.db.updateJobProgress(jobId, {
         status: 'running',
         progress: 5,
@@ -213,12 +243,15 @@ export class JobQueueManager {
           repoId,
           repoPath: input.repoPath,
           jobId,
+          mode: input.mode,
           enableExternalSast: input.enableExternalSast,
           enableOsv,
           enableRadar,
           includeSeoGeo,
           aiClient,
+          signal: controller.signal,
           onProgress: (progress, message) => {
+            if (controller.signal.aborted || this.cancelledJobs.has(jobId)) return;
             const j = this.db.updateJobProgress(jobId, { progress, currentStep: message });
             if (j) this.emitEvent({ type: 'job_updated', jobId, job: j });
           }
@@ -236,7 +269,9 @@ export class JobQueueManager {
           enableExternalSast: input.enableExternalSast,
           enableOsv,
           aiClient,
+          signal: controller.signal,
           onEvent: (progressEvent) => {
+            if (controller.signal.aborted || this.cancelledJobs.has(jobId)) return;
             const j = this.db.updateJobProgress(jobId, {
               progress: progressEvent.progress,
               currentStep: progressEvent.message
@@ -251,7 +286,7 @@ export class JobQueueManager {
         });
       }
 
-      if (this.cancelledJobs.has(jobId)) return;
+      if (this.cancelledJobs.has(jobId) || controller.signal.aborted) return;
 
       this.db.saveFindings(jobId, repoId, output.findings);
       this.db.recordPulseScore({
@@ -317,6 +352,9 @@ export class JobQueueManager {
           .catch(() => undefined);
       }
     } catch (err) {
+      if (this.cancelledJobs.has(jobId) || (err as Error).name === 'AbortError') {
+        return;
+      }
       const failed = this.db.updateJobProgress(jobId, {
         status: 'failed',
         currentStep: 'Failed',
@@ -335,6 +373,8 @@ export class JobQueueManager {
           })
           .catch(() => undefined);
       }
+    } finally {
+      this.jobControllers.delete(jobId);
     }
   }
 }

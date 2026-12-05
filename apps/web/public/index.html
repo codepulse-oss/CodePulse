@@ -3,16 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CodePulse — AI Code Intelligence & Verification Cockpit</title>
+  <title>CodePulse — AI Code Intelligence, Security & Visibility Cockpit</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="logo-pulse"></div>
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          <polyline points="7.5 12.5 10 12.5 11.5 9.5 13.5 15 15 12.5 16.5 12.5"></polyline>
+        </svg>
+      </div>
       <div>
-        <strong data-i18n="appTitle">CodePulse</strong>
-        <span class="subtitle" data-i18n="appSub">Hybrid AST+SAST & Closed-Loop Verification</span>
+        <strong class="brand-title" data-i18n="appTitle">CodePulse</strong>
+        <span class="subtitle" data-i18n="appSub">AI Code Intelligence, Security & Visibility Cockpit</span>
       </div>
     </div>
     <div class="topbar-actions">
@@ -20,19 +25,14 @@
         <span data-i18n="btnCmdPalette">Search / Commands</span>
         <span class="kbd-hint">Ctrl+K</span>
       </button>
-      <span id="pulseScorePill" class="pill pill-ok clickable" onclick="switchTab('mainAudit')">Pulse: 100/100</span>
-      <button id="versionPill" class="pill pill-ok clickable" title="Check for updates">v1.2.0 ✓</button>
-      <span id="aiStatusPill" class="pill pill-muted">AI: Checking...</span>
-      <span id="ghStatusPill" class="pill pill-muted clickable" onclick="openGithubConnectModal()">GitHub: Connect</span>
-      <span id="queuePill" class="pill pill-accent">Queue: 0/4</span>
-      <button id="settingsBtn" class="btn btn-secondary" onclick="openSettingsModal('general')" data-i18n="btnSettings">Settings</button>
-      <button id="onboardingBtn" class="btn btn-ghost" data-i18n="wizardBtn">Setup Wizard</button>
-      <select id="headerLangSelect" class="lang-select" aria-label="Language" onchange="setLanguage(this.value)">
-        <option value="en">English</option>
-        <option value="es">Español</option>
-        <option value="ar">العربية</option>
-        <option value="fr">Français</option>
-      </select>
+      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v1.3.0</button>
+      <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span data-i18n="btnSettings">Settings</span>
+      </button>
     </div>
   </header>
 
@@ -40,6 +40,12 @@
   <div id="updateBanner" class="update-banner hidden">
     <div id="updateBannerText"></div>
     <div id="updateBannerActions" class="finding-actions"></div>
+  </div>
+
+  <!-- Explicit Open PR Updates Notification (Opt-in background scan safety) -->
+  <div id="pendingPrBanner" class="notice-banner hidden">
+    <div id="pendingPrText"></div>
+    <div id="pendingPrActions" class="row-gap"></div>
   </div>
 
   <main class="cockpit-grid">
@@ -61,13 +67,14 @@
           <h3 data-i18n="quickActions">Quick Actions</h3>
         </div>
         <div class="action-grid">
-          <button class="btn btn-primary" onclick="runAction('local_uncommitted', 'debate', this)" data-i18n="btnReviewLocal">Review Local</button>
+          <button class="btn btn-primary full-span" onclick="runAction('directory', 'comprehensive', this)" data-i18n="btnFullAudit">Full Spectrum Audit</button>
+          <button class="btn btn-secondary" onclick="runAction('local_uncommitted', 'debate', this)" data-i18n="btnReviewLocal">Review Local</button>
           <button class="btn btn-secondary" onclick="runAction('branch_diff', 'adversarial', this)" data-i18n="btnAdversarial">Adversarial</button>
           <button class="btn btn-secondary" onclick="runAction('main_full', 'deep', this)" data-i18n="btnScanMain">Scan Main</button>
           <button class="btn btn-secondary" onclick="runAction('directory', 'seo-geo', this)" data-i18n="btnSeoGeo">SEO & GEO</button>
-          <button class="btn btn-secondary" onclick="generateDocsAction(this)" data-i18n="btnDocs">Gen Docs</button>
+          <button class="btn btn-ghost" onclick="generateDocsAction(this)" data-i18n="btnDocs">Gen Docs</button>
           <button class="btn btn-ghost" onclick="revalidateAction(undefined, this)" data-i18n="btnRevalidate">Revalidate Fixes</button>
-          <button class="btn btn-secondary full-span" onclick="pollGithubNow(this)" data-i18n="btnPollGithub">Sync / Poll GitHub Now</button>
+          <button class="btn btn-secondary full-span" onclick="pollGithubNow(this)" data-i18n="btnPollGithub">Sync GitHub PRs</button>
         </div>
       </section>
 
@@ -106,14 +113,14 @@
           <div class="launcher-grid">
             <label><span data-i18n="lblScanTarget">Scan Target</span>
               <select id="launchTarget" onchange="onLaunchTargetChange()">
-                <option value="pr" data-i18n="optTargetPr">Open Pull Request</option>
-                <option value="main_full" data-i18n="optTargetMain">Main / Default Branch (Full Repo Audit)</option>
                 <option value="local_uncommitted" data-i18n="optTargetLocal">Local Uncommitted Changes</option>
+                <option value="main_full" data-i18n="optTargetMain">Main / Default Branch (Full Repo Audit)</option>
+                <option value="pr" data-i18n="optTargetPr">Open Pull Request</option>
                 <option value="directory" data-i18n="optTargetDir">Directory / Module</option>
                 <option value="docs" data-i18n="optTargetDocs">Generate Project Docs</option>
               </select>
             </label>
-            <label id="launchPrWrap"><span data-i18n="lblOpenPr">Open Pull Request</span>
+            <label id="launchPrWrap" class="hidden"><span data-i18n="lblOpenPr">Open Pull Request</span>
               <select id="launchPrSelect">
                 <option value="">Select a GitHub repo to load PRs...</option>
               </select>
@@ -123,9 +130,10 @@
             </label>
             <label><span data-i18n="lblScanMode">Scan Mode</span>
               <select id="launchMode" onchange="refreshPreFlightEstimate()">
+                <option value="comprehensive" data-i18n="optModeComprehensive">Full Spectrum Audit (All Engines)</option>
                 <option value="debate" data-i18n="optModeDebate">Debate Review (Best Accuracy)</option>
                 <option value="adversarial" data-i18n="optModeAdversarial">Adversarial (Security & Races)</option>
-                <option value="security" data-i18n="optModeSecurity">Security SAST</option>
+                <option value="security" data-i18n="optModeSecurity">Security SAST & CVEs</option>
                 <option value="seo-geo" data-i18n="optModeSeoGeo">SEO & GEO (Search & AI Visibility)</option>
                 <option value="deep" data-i18n="optModeDeep">Deep Multi-Pass</option>
                 <option value="fast" data-i18n="optModeFast">Fast (SAST Only - 0 Tokens)</option>
@@ -191,7 +199,7 @@
 
       <div id="tab-mainAudit" class="tab-content">
         <div class="toolbar">
-          <button class="btn btn-primary" onclick="runAction('main_full', 'deep', this)" data-i18n="btnScanMain">Scan Main Branch</button>
+          <button class="btn btn-primary" onclick="runAction('main_full', 'comprehensive', this)" data-i18n="btnScanMain">Scan Main Branch</button>
           <button class="btn btn-secondary" onclick="loadPulseAndSlices(this)" data-i18n="btnRefreshPulse">Refresh Pulse & Slices</button>
           <span class="muted" data-i18n="mainAuditHint">Incremental semantic feature slices with SHA caching</span>
         </div>
@@ -230,13 +238,13 @@
             <label><span data-i18n="lblFilenameTpl">Filename Template</span>
               <input type="text" id="ruleTemplate" value="{repo}-{branch}-{date}-{mode}.md" />
             </label>
-            <label class="checkbox-row">
-              <input type="checkbox" id="ruleAutoSave" />
-              <span data-i18n="lblAutoSaveMd">Always auto-save every completed scan to this folder</span>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoSaveMd">Always auto-save every completed scan to this folder</span></span>
+              <span class="switch-control"><input type="checkbox" id="ruleAutoSave" /><span class="switch-slider"></span></span>
             </label>
-            <label class="checkbox-row">
-              <input type="checkbox" id="rulePostGh" checked />
-              <span data-i18n="lblPostGhComments">Post GitHub PR comments & inline suggestions</span>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title" data-i18n="lblPostGhComments">Post GitHub PR comments & inline suggestions</span></span>
+              <span class="switch-control"><input type="checkbox" id="rulePostGh" checked /><span class="switch-slider"></span></span>
             </label>
             <label><span data-i18n="lblCommentPolicy">Comment Policy</span>
               <select id="ruleCommentPolicy">
@@ -308,20 +316,43 @@
           </div>
         </div>
         <form id="chatForm" class="chat-input-row">
-          <input type="text" id="chatInput" data-i18n-placeholder="phChatInput" placeholder="Command CodePulse (e.g. &quot;Scan main for finance bugs&quot;)..." />
+          <input type="text" id="chatInput" data-i18n-placeholder="phChatInput" placeholder="Command CodePulse (e.g. &quot;Full spectrum audit&quot;)..." />
           <button type="submit" class="btn btn-primary" data-i18n="btnSend">Send</button>
         </form>
       </section>
     </aside>
   </main>
 
+  <!-- Quiet Minimal Status Footer Strip -->
+  <footer class="status-bar">
+    <div class="status-bar-group">
+      <button type="button" id="pulseScorePill" class="status-item" onclick="switchTab('mainAudit')">
+        <span class="status-dot ok"></span>
+        <span>Pulse: 100/100</span>
+      </button>
+      <button type="button" id="aiStatusPill" class="status-item" onclick="openSettingsModal('ai')">
+        <span class="status-dot"></span>
+        <span>AI: Checking...</span>
+      </button>
+      <button type="button" id="ghStatusPill" class="status-item" onclick="openGithubConnectModal()">
+        <span class="status-dot"></span>
+        <span>GitHub: Connect</span>
+      </button>
+      <span id="queuePill" class="status-item" style="cursor:default">Queue: 0/4</span>
+    </div>
+    <div class="status-bar-group">
+      <a class="status-item" href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy</a>
+      <a class="status-item" href="https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkTerms">Terms of Use</a>
+    </div>
+  </footer>
+
   <!-- Toast Stack -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <!-- Tabbed Settings Center Modal -->
+  <!-- Spacious Two-Pane Preferences Modal -->
   <dialog id="settingsModal" class="modal settings-modal">
-    <div class="card-header" style="padding:12px 16px;margin:0;border-bottom:1px solid var(--border)">
-      <h3 data-i18n="settingsTitle">CodePulse Settings Center</h3>
+    <div class="settings-header">
+      <h3 data-i18n="settingsTitle">CodePulse Preferences</h3>
       <button class="btn btn-sm btn-ghost" onclick="document.getElementById('settingsModal').close()" data-i18n="btnClose">Close</button>
     </div>
     <div class="settings-shell">
@@ -337,38 +368,53 @@
       <div class="settings-body">
         <!-- Pane 1: General & Appearance -->
         <div id="spane-general" class="settings-pane form-stack">
-          <label><span data-i18n="lblLanguage">Language</span>
-            <select id="settingsLangSelect" onchange="setLanguage(this.value)">
-              <option value="en">English (Default)</option>
-              <option value="es">Español (Spanish)</option>
-              <option value="ar">العربية (Arabic)</option>
-              <option value="fr">Français (French)</option>
-            </select>
-          </label>
-          <label><span data-i18n="lblTheme">Workbench Theme</span>
-            <select id="settingsThemeSelect" onchange="setTheme(this.value)">
-              <option value="obsidian" data-i18n="themeObsidian">Obsidian Dark (Default)</option>
-              <option value="slate" data-i18n="themeSlate">Midnight Slate</option>
-              <option value="light" data-i18n="themeLight">Clean Light</option>
-            </select>
-          </label>
+          <div class="setting-section">
+            <h4 class="setting-section-title" data-i18n="setSecLocaleTheme">Interface & Language</h4>
+            <label><span data-i18n="lblLanguage">Language</span>
+              <select id="settingsLangSelect" onchange="setLanguage(this.value)">
+                <option value="en">English (Default)</option>
+                <option value="es">Español (Spanish)</option>
+                <option value="ar">العربية (Arabic)</option>
+                <option value="fr">Français (French)</option>
+              </select>
+            </label>
+            <label><span data-i18n="lblTheme">Workbench Theme</span>
+              <select id="settingsThemeSelect" onchange="setTheme(this.value)">
+                <option value="obsidian" data-i18n="themeObsidian">Obsidian Dark (Default)</option>
+                <option value="slate" data-i18n="themeSlate">Midnight Slate</option>
+                <option value="light" data-i18n="themeLight">Clean Light</option>
+              </select>
+            </label>
+          </div>
+          <div class="setting-section">
+            <h4 class="setting-section-title" data-i18n="setSecOnboarding">Guided Setup</h4>
+            <p class="muted" style="margin:0" data-i18n="onboardingRerunHint">Need to change your AI provider, reconnect GitHub, or add another workspace step-by-step?</p>
+            <div>
+              <button type="button" class="btn btn-secondary" onclick="document.getElementById('settingsModal').close(); openOnboardingWizard(0);" data-i18n="btnRerunOnboarding">Re-run Guided Onboarding</button>
+            </div>
+          </div>
         </div>
 
         <!-- Pane 2: Desktop Behavior -->
         <div id="spane-desktop" class="settings-pane form-stack hidden">
-          <label><span data-i18n="lblCloseAction">Window Close (X) Action</span>
-            <select id="settingsCloseAction">
-              <option value="tray" data-i18n="optCloseTray">Minimize to System Tray (Background Poller)</option>
-              <option value="quit" data-i18n="optCloseQuit">Quit App Completely</option>
-            </select>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="settingsOpenAtLogin" />
-            <span data-i18n="lblOpenAtLogin">Launch CodePulse automatically on Windows startup</span>
-          </label>
-          <label><span data-i18n="lblConcurrency">Max Parallel Queue Workers (1–16)</span>
-            <input type="number" id="settingsConcurrency" min="1" max="16" value="4" />
-          </label>
+          <div class="setting-section">
+            <h4 class="setting-section-title" data-i18n="setTabDesktop">Desktop Behavior</h4>
+            <label><span data-i18n="lblCloseAction">Window Close (X) Action</span>
+              <select id="settingsCloseAction">
+                <option value="tray" data-i18n="optCloseTray">Minimize to System Tray (Background Mode)</option>
+                <option value="quit" data-i18n="optCloseQuit">Quit App Completely</option>
+              </select>
+            </label>
+            <label class="switch-row">
+              <span class="switch-meta">
+                <span class="switch-title" data-i18n="lblOpenAtLogin">Launch CodePulse automatically on Windows startup</span>
+              </span>
+              <span class="switch-control"><input type="checkbox" id="settingsOpenAtLogin" /><span class="switch-slider"></span></span>
+            </label>
+            <label><span data-i18n="lblConcurrency">Max Parallel Queue Workers (1–16)</span>
+              <input type="number" id="settingsConcurrency" min="1" max="16" value="4" />
+            </label>
+          </div>
           <div class="modal-actions">
             <button type="button" class="btn btn-primary" onclick="saveGeneralPreferences(this)" data-i18n="btnSavePrefs">Save Preferences</button>
           </div>
@@ -376,15 +422,18 @@
 
         <!-- Pane 3: Updates -->
         <div id="spane-updates" class="settings-pane form-stack hidden">
-          <label class="checkbox-row">
-            <input type="checkbox" id="settingsCheckUpdatesStartup" checked />
-            <span data-i18n="lblCheckUpdatesStartup">Check for GitHub Releases updates on startup</span>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="settingsAutoDownload" />
-            <span data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (still asks before restart)</span>
-          </label>
-          <div id="settingsUpdateStatus" class="card muted mono">Current version: v1.2.0</div>
+          <div class="setting-section">
+            <h4 class="setting-section-title" data-i18n="setTabUpdates">Application Updates</h4>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title" data-i18n="lblCheckUpdatesStartup">Check for GitHub Releases updates on startup</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsCheckUpdatesStartup" checked /><span class="switch-slider"></span></span>
+            </label>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
+            </label>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v1.3.0</div>
+          </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow">Check Now</button>
             <button type="button" class="btn btn-primary" onclick="saveGeneralPreferences(this)" data-i18n="btnSavePrefs">Save Preferences</button>
@@ -393,29 +442,32 @@
 
         <!-- Pane 4: AI Providers & Cost -->
         <div id="spane-ai" class="settings-pane form-stack hidden">
-          <label><span data-i18n="lblAiProvider">AI Provider (Single Key)</span>
-            <select id="dialProvider" onchange="populateModelDropdown('dialProvider','dialModel','dialCustomModel')">
-              <option value="gemini">Google Gemini</option>
-              <option value="openai">OpenAI</option>
-              <option value="anthropic">Anthropic Claude</option>
-              <option value="openrouter">OpenRouter</option>
-              <option value="ollama">Ollama (Local)</option>
-              <option value="openai-compatible">Custom OpenAI-Compatible</option>
-            </select>
-          </label>
-          <label><span data-i18n="lblModel">Model</span>
-            <select id="dialModel" onchange="toggleCustomModel('dialModel','dialCustomModel')"></select>
-            <input type="text" id="dialCustomModel" class="hidden" data-i18n-placeholder="phCustomModel" placeholder="Enter custom model id..." />
-          </label>
-          <label><span data-i18n="lblBaseUrl">Base URL (Optional for Ollama / Proxy)</span>
-            <input type="text" id="dialBaseUrl" placeholder="http://127.0.0.1:11434/v1" />
-          </label>
-          <label><span data-i18n="lblApiKeyEnc">API Key (Encrypted Locally)</span>
-            <input type="password" id="dialApiKey" data-i18n-placeholder="phApiKey" placeholder="Paste single AI API key..." />
-          </label>
-          <label><span data-i18n="lblBudgetWarn">Cost Warning Threshold (USD)</span>
-            <input type="number" id="dialBudgetWarn" step="0.25" min="0" value="2.00" />
-          </label>
+          <div class="setting-section">
+            <h4 class="setting-section-title" data-i18n="setTabAi">BYOK AI Provider & Vault</h4>
+            <label><span data-i18n="lblAiProvider">AI Provider (Single Key)</span>
+              <select id="dialProvider" onchange="populateModelDropdown('dialProvider','dialModel','dialCustomModel')">
+                <option value="gemini">Google Gemini</option>
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic Claude</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="ollama">Ollama (Local)</option>
+                <option value="openai-compatible">Custom OpenAI-Compatible</option>
+              </select>
+            </label>
+            <label><span data-i18n="lblModel">Model</span>
+              <select id="dialModel" onchange="toggleCustomModel('dialModel','dialCustomModel')"></select>
+              <input type="text" id="dialCustomModel" class="hidden" data-i18n-placeholder="phCustomModel" placeholder="Enter custom model id..." />
+            </label>
+            <label><span data-i18n="lblBaseUrl">Base URL (Optional for Ollama / Proxy)</span>
+              <input type="text" id="dialBaseUrl" placeholder="http://127.0.0.1:11434/v1" />
+            </label>
+            <label><span data-i18n="lblApiKeyEnc">API Key (Encrypted Locally)</span>
+              <input type="password" id="dialApiKey" data-i18n-placeholder="phApiKey" placeholder="Paste single AI API key..." />
+            </label>
+            <label><span data-i18n="lblBudgetWarn">Cost Warning Threshold (USD)</span>
+              <input type="number" id="dialBudgetWarn" step="0.25" min="0" value="2.00" />
+            </label>
+          </div>
           <div class="row-gap">
             <button type="button" class="btn btn-primary" onclick="saveAndTestAi(this)" data-i18n="btnSaveTestAi">Save & Test Connection</button>
             <span id="aiTestBadge" class="pill pill-muted">Idle</span>
@@ -424,17 +476,41 @@
 
         <!-- Pane 5: GitHub & Scan Policies -->
         <div id="spane-github" class="settings-pane form-stack hidden">
-          <div class="row-gap">
-            <button type="button" class="btn btn-secondary" onclick="openGithubConnectModal()" data-i18n="btnConnectGh">Connect GitHub</button>
-            <a class="btn btn-ghost" href="https://github.com/apps/codepulsebot/installations/new" target="_blank" rel="noreferrer" data-i18n="btnInstallBotRepos">Install CodePulsebot on Repos</a>
+          <div class="setting-section">
+            <div class="row-gap">
+              <button type="button" class="btn btn-secondary" onclick="openGithubConnectModal()" data-i18n="btnConnectGh">Connect GitHub</button>
+              <a class="btn btn-ghost" href="https://github.com/apps/codepulsebot/installations/new" onclick="openExternalDoc(event, this.href)" data-i18n="btnInstallBotRepos">Install CodePulsebot on Repos</a>
+            </div>
+            <label><span data-i18n="lblPollInterval">GitHub Poller Interval (seconds, 0 disables)</span>
+              <input type="number" id="settingsPollSeconds" min="0" max="3600" value="60" />
+            </label>
+            <label class="switch-row">
+              <span class="switch-meta">
+                <span class="switch-title" data-i18n="lblAutoScanPrs">Auto-review new PR commits in background</span>
+                <span class="switch-desc" data-i18n="descAutoScanPrs">When off (recommended), polling notifies you of open PR updates without spending AI tokens automatically.</span>
+              </span>
+              <span class="switch-control"><input type="checkbox" id="settingsAutoScanPrs" /><span class="switch-slider"></span></span>
+            </label>
           </div>
-          <label><span data-i18n="lblPollInterval">GitHub Zero-Port Poller Interval (seconds, 0 disables)</span>
-            <input type="number" id="settingsPollSeconds" min="0" max="3600" value="60" />
-          </label>
-          <label class="checkbox-row"><input type="checkbox" id="settingsIncludeSeoGeo" checked /> <span data-i18n="lblPolicySeoGeo">Include SEO & GEO Visibility checks in comprehensive audits</span></label>
-          <label class="checkbox-row"><input type="checkbox" id="settingsEnableOsv" checked /> <span data-i18n="lblPolicyOsv">Run Zero-Token OSV Dependency CVE Scanner</span></label>
-          <label class="checkbox-row"><input type="checkbox" id="settingsEnableRadar" checked /> <span data-i18n="lblPolicyRadar">Run Cross-Layer Contract & Drift Radar (DB ↔ API ↔ UI)</span></label>
-          <label class="checkbox-row"><input type="checkbox" id="settingsAutofixDefault" /> <span data-i18n="lblPolicyAutofix">Allow opt-in isolated git worktree Auto-Fix</span></label>
+          <div class="setting-section">
+            <h4 class="setting-section-title" data-i18n="setSecEngines">Audit Engines</h4>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title" data-i18n="lblPolicySeoGeo">Include SEO & GEO Visibility checks in comprehensive audits</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsIncludeSeoGeo" checked /><span class="switch-slider"></span></span>
+            </label>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title" data-i18n="lblPolicyOsv">Run Zero-Token OSV Dependency CVE Scanner</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsEnableOsv" checked /><span class="switch-slider"></span></span>
+            </label>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title" data-i18n="lblPolicyRadar">Run Cross-Layer Contract & Drift Radar (DB ↔ API ↔ UI)</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsEnableRadar" checked /><span class="switch-slider"></span></span>
+            </label>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title" data-i18n="lblPolicyAutofix">Allow opt-in isolated git worktree Auto-Fix</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsAutofixDefault" /><span class="switch-slider"></span></span>
+            </label>
+          </div>
           <div class="modal-actions">
             <button type="button" class="btn btn-primary" onclick="saveGeneralPreferences(this)" data-i18n="btnSavePrefs">Save Preferences</button>
           </div>
@@ -442,11 +518,19 @@
 
         <!-- Pane 6: Privacy & Telemetry -->
         <div id="spane-privacy" class="settings-pane form-stack hidden">
-          <label class="checkbox-row">
-            <input type="checkbox" id="settingsTelemetryOptIn" />
-            <span data-i18n="lblTelemetryOptIn">Share anonymous aggregate usage & rule stats (strictly ZERO code, paths, repo names, or API keys)</span>
-          </label>
-          <div id="telemetryLocalStats" class="card muted mono"></div>
+          <div class="setting-section">
+            <label class="switch-row">
+              <span class="switch-meta">
+                <span class="switch-title" data-i18n="lblTelemetryOptIn">Share anonymous aggregate usage & rule stats (strictly ZERO code, paths, repo names, or API keys)</span>
+              </span>
+              <span class="switch-control"><input type="checkbox" id="settingsTelemetryOptIn" /><span class="switch-slider"></span></span>
+            </label>
+            <div class="row-gap">
+              <a class="btn btn-sm btn-ghost" href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy (GitHub)</a>
+              <a class="btn btn-sm btn-ghost" href="https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkTerms">Terms of Use (GitHub)</a>
+            </div>
+            <div id="telemetryLocalStats" class="card muted mono"></div>
+          </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="loadTelemetryPreview(this)" data-i18n="btnPreviewTelemetry">Preview Exact Telemetry Payload</button>
             <button type="button" class="btn btn-primary" onclick="saveGeneralPreferences(this)" data-i18n="btnSavePrefs">Save Preferences</button>
@@ -456,14 +540,18 @@
 
         <!-- Pane 7: About & Legal -->
         <div id="spane-legal" class="settings-pane form-stack hidden">
-          <div class="row-gap">
-            <button type="button" class="btn btn-sm btn-secondary" onclick="loadLegalDoc('termsMd')">TERMS.md</button>
-            <button type="button" class="btn btn-sm btn-secondary" onclick="loadLegalDoc('privacyMd')">PRIVACY.md</button>
-            <button type="button" class="btn btn-sm btn-secondary" onclick="loadLegalDoc('licenseTxt')">LICENSE</button>
-            <a class="btn btn-sm btn-ghost" href="https://github.com/ymorningstar/CodePulse/wiki" target="_blank" rel="noreferrer">GitHub Wiki</a>
-            <a class="btn btn-sm btn-ghost" href="https://github.com/ymorningstar/CodePulse/releases/latest" target="_blank" rel="noreferrer">Releases</a>
+          <div class="setting-section">
+            <div class="row-gap">
+              <a class="btn btn-sm btn-primary" href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy (GitHub)</a>
+              <a class="btn btn-sm btn-primary" href="https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkTerms">Terms of Use (GitHub)</a>
+              <button type="button" class="btn btn-sm btn-secondary" onclick="loadLegalDoc('termsMd')">TERMS.md</button>
+              <button type="button" class="btn btn-sm btn-secondary" onclick="loadLegalDoc('privacyMd')">PRIVACY.md</button>
+              <button type="button" class="btn btn-sm btn-secondary" onclick="loadLegalDoc('licenseTxt')">LICENSE</button>
+              <a class="btn btn-sm btn-ghost" href="https://github.com/ymorningstar/CodePulse/wiki" onclick="openExternalDoc(event, this.href)">GitHub Wiki</a>
+              <a class="btn btn-sm btn-ghost" href="https://github.com/ymorningstar/CodePulse/releases/latest" onclick="openExternalDoc(event, this.href)">Releases</a>
+            </div>
           </div>
-          <pre id="legalDocViewer" class="code-block" style="max-height:320px"></pre>
+          <pre id="legalDocViewer" class="code-block" style="max-height:330px"></pre>
         </div>
       </div>
     </div>
@@ -532,15 +620,16 @@
       <div id="wizStep3" class="form-stack hidden">
         <p class="muted" data-i18n="wizTermsSummary">CodePulse runs locally on your machine. Your source code and BYOK AI keys never leave your device to any CodePulse server.</p>
         <div class="row-gap">
-          <button type="button" class="btn btn-sm btn-ghost" onclick="openSettingsModal('legal')">Read TERMS.md & PRIVACY.md</button>
+          <a class="btn btn-sm btn-secondary" href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy (GitHub)</a>
+          <a class="btn btn-sm btn-secondary" href="https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkTerms">Terms of Use (GitHub)</a>
         </div>
-        <label class="checkbox-row">
-          <input type="checkbox" id="wizAcceptTerms" checked />
-          <span data-i18n="lblAcceptTerms">I accept the CodePulse Terms of Service and Privacy Policy</span>
+        <label class="switch-row">
+          <span class="switch-meta"><span class="switch-title" data-i18n="lblAcceptTerms">I accept the CodePulse Terms of Service and Privacy Policy</span></span>
+          <span class="switch-control"><input type="checkbox" id="wizAcceptTerms" checked /><span class="switch-slider"></span></span>
         </label>
-        <label class="checkbox-row">
-          <input type="checkbox" id="wizTelemetryOptIn" />
-          <span data-i18n="lblTelemetryOptIn">Share anonymous aggregate usage & rule stats (strictly ZERO code, paths, repo names, or API keys)</span>
+        <label class="switch-row">
+          <span class="switch-meta"><span class="switch-title" data-i18n="lblTelemetryOptIn">Share anonymous aggregate usage & rule stats (strictly ZERO code, paths, repo names, or API keys)</span></span>
+          <span class="switch-control"><input type="checkbox" id="wizTelemetryOptIn" /><span class="switch-slider"></span></span>
         </label>
         <div class="modal-actions">
           <button type="button" class="btn btn-primary" onclick="finishOnboardingConsent(this)" data-i18n="btnFinishSetup">Finish Setup & Start Scanning</button>
@@ -577,7 +666,7 @@
       <div id="ghTab-app" class="form-stack hidden">
         <p class="muted" data-i18n="ghAppHint">Install the official hosted GitHub App or register a self-hosted [bot] manifest:</p>
         <div class="row-gap">
-          <a class="btn btn-primary" href="https://github.com/apps/codepulsebot" target="_blank" rel="noreferrer" data-i18n="btnInstallBot">Install CodePulsebot App</a>
+          <a class="btn btn-primary" href="https://github.com/apps/codepulsebot" onclick="openExternalDoc(event, this.href)" data-i18n="btnInstallBot">Install CodePulsebot App</a>
           <a class="btn btn-secondary" href="/api/github/app-manifest" target="_blank" rel="noreferrer" data-i18n="btnSelfManifest">Self-Hosted 1-Click Manifest</a>
         </div>
       </div>
@@ -600,9 +689,9 @@
       <label><span data-i18n="lblGhRepoOpt">GitHub Repo (Optional)</span>
         <input type="text" id="modalGhRepo" placeholder="CodePulse" />
       </label>
-      <label class="checkbox-row">
-        <input type="checkbox" id="modalAutofix" />
-        <span data-i18n="lblAllowAutofix">Allow opt-in isolated worktree Auto-Fix</span>
+      <label class="switch-row">
+        <span class="switch-meta"><span class="switch-title" data-i18n="lblAllowAutofix">Allow opt-in isolated worktree Auto-Fix</span></span>
+        <span class="switch-control"><input type="checkbox" id="modalAutofix" /><span class="switch-slider"></span></span>
       </label>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('repoModal').close()" data-i18n="btnCancel">Cancel</button>

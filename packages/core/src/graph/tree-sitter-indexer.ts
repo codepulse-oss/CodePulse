@@ -57,22 +57,31 @@ export interface IndexSummary {
 
 export class TreeSitterGraphIndexer {
   private static initialized = false;
+  private static initPromise: Promise<void> | null = null;
   private static languageCache = new Map<string, Parser.Language>();
+  private static repoLocks = new Map<string, Promise<unknown>>();
 
   constructor(private readonly db: CodePulseDatabase) {}
 
   private static async ensureInit(): Promise<void> {
-    if (!TreeSitterGraphIndexer.initialized) {
-      const wasmDir = process.env.CODEPULSE_WASM_DIR;
-      if (wasmDir) {
-        await Parser.init({
-          locateFile: (scriptName: string) => path.join(wasmDir, scriptName)
-        });
-      } else {
-        await Parser.init();
-      }
-      TreeSitterGraphIndexer.initialized = true;
+    if (TreeSitterGraphIndexer.initialized) return;
+    if (!TreeSitterGraphIndexer.initPromise) {
+      TreeSitterGraphIndexer.initPromise = (async () => {
+        const wasmDir = process.env.CODEPULSE_WASM_DIR;
+        if (wasmDir) {
+          await Parser.init({
+            locateFile: (scriptName: string) => path.join(wasmDir, scriptName)
+          });
+        } else {
+          await Parser.init();
+        }
+        TreeSitterGraphIndexer.initialized = true;
+      })().catch((err) => {
+        TreeSitterGraphIndexer.initPromise = null;
+        throw err;
+      });
     }
+    return TreeSitterGraphIndexer.initPromise;
   }
 
   private static resolveWasmDir(): string | null {
@@ -146,9 +155,48 @@ export class TreeSitterGraphIndexer {
 
   /**
    * Incrementally index a repository using `web-tree-sitter` WASM grammars.
-   * Only files whose SHA-256 changed since last run are re-parsed.
+   * Serialized per `repoId` to avoid SQLite write collisions, yields cleanly to the event loop,
+   * and supports cooperative `AbortSignal` cancellation.
    */
-  async indexRepository(repoId: string, repoPath: string, onlyFiles?: string[]): Promise<IndexSummary> {
+  async indexRepository(
+    repoId: string,
+    repoPath: string,
+    onlyFiles?: string[],
+    signal?: AbortSignal
+  ): Promise<IndexSummary> {
+    if (signal?.aborted) {
+      throw new DOMException('AST indexing aborted', 'AbortError');
+    }
+
+    const previous = TreeSitterGraphIndexer.repoLocks.get(repoId) ?? Promise.resolve();
+    let releaseLock: () => void = () => {};
+    const myGate = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    const chained = previous.catch(() => undefined).then(() => myGate);
+    TreeSitterGraphIndexer.repoLocks.set(repoId, chained);
+
+    await previous.catch(() => undefined);
+    try {
+      return await this.runIndexRepository(repoId, repoPath, onlyFiles, signal);
+    } finally {
+      releaseLock();
+      if (TreeSitterGraphIndexer.repoLocks.get(repoId) === chained) {
+        TreeSitterGraphIndexer.repoLocks.delete(repoId);
+      }
+    }
+  }
+
+  private async runIndexRepository(
+    repoId: string,
+    repoPath: string,
+    onlyFiles?: string[],
+    signal?: AbortSignal
+  ): Promise<IndexSummary> {
+    if (signal?.aborted) {
+      throw new DOMException('AST indexing aborted', 'AbortError');
+    }
+
     await TreeSitterGraphIndexer.ensureInit();
     const ig = await this.loadIgnoreMatcher(repoPath);
     const cache = this.db.getFileCacheMap(repoId);
@@ -173,50 +221,60 @@ export class TreeSitterGraphIndexer {
 
     const parser = new Parser();
 
-    for (const relFile of candidateFiles) {
-      const absFile = path.join(repoPath, relFile);
-      let content: string;
-      try {
-        const stat = await fs.stat(absFile);
-        if (!stat.isFile() || stat.size > 1_000_000) continue;
-        content = await fs.readFile(absFile, 'utf8');
-      } catch {
-        if (cache.has(relFile)) {
-          this.db.removeFileAst(repoId, relFile);
-          removedFiles++;
+    try {
+      for (let i = 0; i < candidateFiles.length; i++) {
+        if (signal?.aborted) {
+          throw new DOMException('AST indexing aborted', 'AbortError');
         }
-        continue;
-      }
-
-      const fileSha = sha256(content);
-      if (cache.get(relFile) === fileSha) {
-        skippedUnchanged++;
-        continue;
-      }
-
-      const ext = path.extname(relFile).toLowerCase();
-      const langMeta = EXT_TO_LANGUAGE[ext] ?? { lang: 'generic', wasm: '' };
-      const language = langMeta.wasm ? await TreeSitterGraphIndexer.loadLanguage(langMeta.wasm) : null;
-
-      let nodes: AstNodeRecord[] = [];
-      let edges: AstEdgeRecord[] = [];
-
-      if (language) {
-        parser.setLanguage(language);
-        const tree = parser.parse(content);
-        if (tree) {
-          ({ nodes, edges } = this.extractFromSyntaxTree(repoId, relFile, langMeta.lang, content, tree));
-          tree.delete();
+        if (i > 0 && i % 5 === 0) {
+          await new Promise<void>((r) => setImmediate(r));
         }
-      } else {
-        ({ nodes, edges } = this.extractFallback(repoId, relFile, langMeta.lang, content));
-      }
 
-      this.db.replaceFileAst(repoId, relFile, fileSha, langMeta.lang, nodes, edges);
-      reindexedFiles++;
+        const relFile = candidateFiles[i]!;
+        const absFile = path.join(repoPath, relFile);
+        let content: string;
+        try {
+          const stat = await fs.stat(absFile);
+          if (!stat.isFile() || stat.size > 1_000_000) continue;
+          content = await fs.readFile(absFile, 'utf8');
+        } catch {
+          if (cache.has(relFile)) {
+            this.db.removeFileAst(repoId, relFile);
+            removedFiles++;
+          }
+          continue;
+        }
+
+        const fileSha = sha256(content);
+        if (cache.get(relFile) === fileSha) {
+          skippedUnchanged++;
+          continue;
+        }
+
+        const ext = path.extname(relFile).toLowerCase();
+        const langMeta = EXT_TO_LANGUAGE[ext] ?? { lang: 'generic', wasm: '' };
+        const language = langMeta.wasm ? await TreeSitterGraphIndexer.loadLanguage(langMeta.wasm) : null;
+
+        let nodes: AstNodeRecord[] = [];
+        let edges: AstEdgeRecord[] = [];
+
+        if (language) {
+          parser.setLanguage(language);
+          const tree = parser.parse(content);
+          if (tree) {
+            ({ nodes, edges } = this.extractFromSyntaxTree(repoId, relFile, langMeta.lang, content, tree));
+            tree.delete();
+          }
+        } else {
+          ({ nodes, edges } = this.extractFallback(repoId, relFile, langMeta.lang, content));
+        }
+
+        this.db.replaceFileAst(repoId, relFile, fileSha, langMeta.lang, nodes, edges);
+        reindexedFiles++;
+      }
+    } finally {
+      parser.delete();
     }
-
-    parser.delete();
 
     const allNodes = this.db.getAstNodesForRepo(repoId);
     const allEdges = this.db.getAstEdgesForRepo(repoId);

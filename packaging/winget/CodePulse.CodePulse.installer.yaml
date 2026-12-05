@@ -1,9 +1,9 @@
 PackageIdentifier: CodePulse.CodePulse
-PackageVersion: 1.2.0
+PackageVersion: 1.3.0
 InstallerType: nullsoft
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/ymorningstar/CodePulse/releases/download/v1.2.0/CodePulse-Setup-1.2.0-x64.exe
+    InstallerUrl: https://github.com/ymorningstar/CodePulse/releases/download/v1.3.0/CodePulse-Setup-1.3.0-x64.exe
     InstallerSha256: REPLACE_WITH_RELEASE_SHA256
 ManifestType: installer
 ManifestVersion: 1.6.0

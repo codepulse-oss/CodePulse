@@ -34,6 +34,12 @@ export const FindingCategorySchema = z.enum([
   'documentation',
   'seo',
   'geo',
+  'accessibility',
+  'dead-code',
+  'env-config',
+  'reliability',
+  'i18n',
+  'iac-docker',
   'style'
 ]);
 export type FindingCategory = z.infer<typeof FindingCategorySchema>;
@@ -103,6 +109,7 @@ export const ReviewTargetSchema = z.enum([
 export type ReviewTarget = z.infer<typeof ReviewTargetSchema>;
 
 export const ReviewModeSchema = z.enum([
+  'comprehensive',
   'fast',
   'deep',
   'debate',

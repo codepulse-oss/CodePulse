@@ -182,3 +182,44 @@ test('Streamable HTTP /mcp handler serves MCP initialize and tools/list over HTT
     db.close();
   }
 });
+
+test('JobQueueManager reconciles leftover zombie jobs on boot and deduplicates active scans', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'codepulse-queue-v13-'));
+  const dbPath = path.join(tmpDir, 'queue.db');
+  try {
+    await fs.writeFile(path.join(tmpDir, 'index.ts'), 'export const a = 1;\n', 'utf8');
+    const db1 = new CodePulseDatabase(dbPath);
+    const repo = db1.upsertRepo({ name: 'acme/demo', localPath: tmpDir });
+    const zombie = db1.createJob({ repoId: repo.id, target: 'branch_diff', mode: 'debate', prNumber: 9 });
+    db1.updateJobProgress(zombie.id, { status: 'running', progress: 25, currentStep: 'Updating Tree-sitter AST graph...' });
+    db1.close();
+
+    // Booting JobQueueManager on same SQLite DB must reconcile zombie row to cancelled
+    const db2 = new CodePulseDatabase(dbPath);
+    const queue = new JobQueueManager(db2, 1);
+    const reconciled = db2.getJob(zombie.id)!;
+    assert.equal(reconciled.status, 'cancelled');
+    assert.ok((reconciled.currentStep ?? '').includes('Interrupted'));
+
+    // Enqueueing duplicate (repoId, target, prNumber) while active/pending returns the existing jobId
+    const j1 = queue.enqueueScan({
+      repoId: repo.id,
+      repoPath: tmpDir,
+      target: 'directory',
+      mode: 'fast',
+      prNumber: 12
+    });
+    const j2 = queue.enqueueScan({
+      repoId: repo.id,
+      repoPath: tmpDir,
+      target: 'directory',
+      mode: 'fast',
+      prNumber: 12
+    });
+    assert.equal(j1.id, j2.id);
+    await queue.waitForJob(j1.id, 30_000);
+    db2.close();
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

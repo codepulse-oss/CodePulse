@@ -127,12 +127,25 @@ export interface ServerOptions {
   appVersion?: string;
 }
 
+export interface PendingPrNotice {
+  key: string;
+  owner: string;
+  repo: string;
+  prNumber: number;
+  headSha: string;
+  baseRef: string;
+  headRef: string;
+  title?: string;
+  installationId?: number;
+  detectedAt: string;
+}
+
 export interface CodePulseAppInstance {
   app: FastifyInstance;
   db: CodePulseDatabase;
   queue: JobQueueManager;
   url: string;
-  pollNow: () => Promise<{ polledRepos: number; triggers: PrEventTrigger[] }>;
+  pollNow: (opts?: { autoEnqueue?: boolean }) => Promise<{ polledRepos: number; triggers: PrEventTrigger[]; pendingPrs: PendingPrNotice[] }>;
   close: () => Promise<void>;
 }
 
@@ -149,14 +162,27 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
 
   const db = new CodePulseDatabase(dbPath);
-  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '1.2.0');
+  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '1.3.0');
   const app = Fastify({ logger: false });
 
   let activePoller: GitHubRepoPoller | null = null;
   let isClosing = false;
   const inFlightTriggers = new Set<Promise<void>>();
+  const pendingPrNotices = new Map<string, PendingPrNotice>();
+  const wsClients = new Set<{ send: (data: string) => void }>();
   let pollIntervalSeconds =
     options.pollIntervalSeconds ?? db.getSetting<number>('github.pollSeconds') ?? Number(process.env.CODEPULSE_GITHUB_POLL_SECONDS ?? 60);
+
+  function broadcastWsPayload(payloadObj: unknown): void {
+    const payload = JSON.stringify(payloadObj);
+    for (const client of wsClients) {
+      try {
+        client.send(payload);
+      } catch {
+        wsClients.delete(client);
+      }
+    }
+  }
 
   function trackBackgroundTask(promise: Promise<void>): void {
     inFlightTriggers.add(promise);
@@ -177,7 +203,38 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
   }
 
-  async function handlePrEventTrigger(trigger: PrEventTrigger): Promise<void> {
+  async function handlePrEventTrigger(
+    trigger: PrEventTrigger,
+    opts: { source?: 'poll' | 'webhook' | 'manual' } = {}
+  ): Promise<void> {
+    const triggerKey = `${trigger.owner}/${trigger.repo}#${trigger.prNumber}`;
+
+    // Opt-in background scanning: by default (`autoScanOpenPrsOnPoll = false`), polling notifies the user instead of spending AI tokens silently
+    if (opts.source === 'poll' && trigger.type === 'pull_request' && !trigger.command) {
+      const autoScan = db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', false) === true;
+      if (!autoScan) {
+        pendingPrNotices.set(triggerKey, {
+          key: triggerKey,
+          owner: trigger.owner,
+          repo: trigger.repo,
+          prNumber: trigger.prNumber,
+          headSha: trigger.headSha,
+          baseRef: trigger.baseRef,
+          headRef: trigger.headRef,
+          title: trigger.prTitle,
+          installationId: trigger.installationId,
+          detectedAt: new Date().toISOString()
+        });
+        broadcastWsPayload({
+          type: 'pr_updates_detected',
+          pendingPrs: Array.from(pendingPrNotices.values())
+        });
+        return;
+      }
+    }
+
+    pendingPrNotices.delete(triggerKey);
+
     let repo = db
       .listRepos()
       .find((r) => r.githubOwner === trigger.owner && r.githubRepo === trigger.repo);
@@ -270,13 +327,15 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
 
     const mode: ReviewMode =
-      cmd === 'adversarial'
-        ? 'adversarial'
-        : cmd === 'security'
-          ? 'security'
-          : cmd === 'fast' as unknown as string
-            ? 'fast'
-            : 'debate';
+      cmd === 'comprehensive'
+        ? 'comprehensive'
+        : cmd === 'adversarial'
+          ? 'adversarial'
+          : cmd === 'security'
+            ? 'security'
+            : cmd === 'fast' as unknown as string
+              ? 'fast'
+              : 'debate';
 
     const usesManagedPrRefs = repoPath.startsWith(path.resolve(reposCacheRoot));
     const job = queue.enqueueScan({
@@ -349,18 +408,21 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       .filter((r) => Boolean(r.githubOwner && r.githubRepo))
       .map((r) => ({ owner: r.githubOwner!, repo: r.githubRepo! }));
 
-    activePoller = new GitHubRepoPoller(ghClient.octokit, db, handlePrEventTrigger);
+    activePoller = new GitHubRepoPoller(ghClient.octokit, db, (trig) => handlePrEventTrigger(trig, { source: 'poll' }));
     if (ghRepos.length > 0) {
       activePoller.startPolling(ghRepos, pollIntervalSeconds);
     }
   }
 
-  async function pollNow(): Promise<{ polledRepos: number; triggers: PrEventTrigger[] }> {
+  async function pollNow(
+    opts: { autoEnqueue?: boolean } = {}
+  ): Promise<{ polledRepos: number; triggers: PrEventTrigger[]; pendingPrs: PendingPrNotice[] }> {
     const ghClient = await resolveRepoOctokit();
     if (!ghClient) {
       throw new Error('GitHub credentials not configured (set GITHUB_TOKEN or connect GitHub App).');
     }
-    const poller = activePoller ?? new GitHubRepoPoller(ghClient.octokit, db, handlePrEventTrigger);
+    const sourceMode = opts.autoEnqueue ? 'manual' : 'poll';
+    const poller = new GitHubRepoPoller(ghClient.octokit, db, (trig) => handlePrEventTrigger(trig, { source: sourceMode }));
     const ghRepos = db
       .listRepos()
       .filter((r) => Boolean(r.githubOwner && r.githubRepo))
@@ -371,7 +433,11 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       const trigs = await poller.pollRepoOnce(r.owner, r.repo);
       allTriggers.push(...trigs);
     }
-    return { polledRepos: ghRepos.length, triggers: allTriggers };
+    return {
+      polledRepos: ghRepos.length,
+      triggers: allTriggers,
+      pendingPrs: Array.from(pendingPrNotices.values())
+    };
   }
 
   // Preserve exact raw payload string for timing-safe GitHub HMAC signature verification
@@ -421,16 +487,8 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // WebSocket live job stream
-  const wsClients = new Set<{ send: (data: string) => void }>();
   queue.subscribe((ev) => {
-    const payload = JSON.stringify(ev);
-    for (const client of wsClients) {
-      try {
-        client.send(payload);
-      } catch {
-        wsClients.delete(client);
-      }
-    }
+    broadcastWsPayload(ev);
   });
 
   app.get('/ws', { websocket: true }, (socket, request) => {
@@ -459,7 +517,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '1.2.0',
+      version: options.appVersion ?? '1.3.0',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -1027,6 +1085,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       maskedGithubToken: maskSecretTail(ghToken),
       pollSeconds: pollIntervalSeconds,
       pollerActive: Boolean(activePoller),
+      autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', false) === true,
       autofixDefault: db.getSetting<boolean>('scan.autofixDefault', process.env.CODEPULSE_AUTOFIX_ENABLED === 'true') ?? false,
       enableOsv: db.getSetting<boolean>('scan.enableOsv', true) !== false,
       enableRadar: db.getSetting<boolean>('scan.enableRadar', true) !== false,
@@ -1053,6 +1112,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       theme?: string;
       concurrency?: number;
       pollSeconds?: number;
+      autoScanOpenPrsOnPoll?: boolean;
       autofixDefault?: boolean;
       enableOsv?: boolean;
       enableRadar?: boolean;
@@ -1081,6 +1141,9 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       pollIntervalSeconds = Math.round(body.pollSeconds);
       db.setSetting('github.pollSeconds', pollIntervalSeconds);
       void refreshPoller().catch(() => undefined);
+    }
+    if (body.autoScanOpenPrsOnPoll !== undefined) {
+      db.setSetting('github.autoScanOpenPrsOnPoll', Boolean(body.autoScanOpenPrsOnPoll));
     }
     if (body.autofixDefault !== undefined) db.setSetting('scan.autofixDefault', Boolean(body.autofixDefault));
     if (body.enableOsv !== undefined) db.setSetting('scan.enableOsv', Boolean(body.enableOsv));
@@ -1120,12 +1183,13 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       language: db.getSetting<string>('ui.language') ?? 'en',
       theme: db.getSetting<string>('ui.theme') ?? 'obsidian',
       concurrency: queue.concurrency,
+      autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', false) === true,
       telemetryOptIn: queue.telemetry.isOptedIn()
     };
   });
 
   app.get('/api/telemetry/preview', async () => {
-    const ver = options.appVersion ?? '1.2.0';
+    const ver = options.appVersion ?? '1.3.0';
     return {
       stats: queue.telemetry.getLocalStats(),
       samplePayload: queue.telemetry.buildSanitizedPayload({
@@ -1136,7 +1200,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.post('/api/telemetry/flush', async () => {
-    const ver = options.appVersion ?? '1.2.0';
+    const ver = options.appVersion ?? '1.3.0';
     return queue.telemetry.recordAndFlush({
       eventType: 'app_heartbeat',
       appVersion: ver
@@ -1370,7 +1434,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '1.2.0';
+  const currentVersion = options.appVersion ?? '1.3.0';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {
@@ -1413,13 +1477,71 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     return { folder: null };
   });
 
-  app.post('/api/github/poll-now', async (_request, reply) => {
+  app.post('/api/github/poll-now', async (request, reply) => {
+    const body = (request.body ?? {}) as { autoEnqueue?: boolean };
     try {
-      const result = await pollNow();
-      return { ok: true, polledRepos: result.polledRepos, triggersCount: result.triggers.length, triggers: result.triggers };
+      const result = await pollNow({ autoEnqueue: body.autoEnqueue });
+      return {
+        ok: true,
+        polledRepos: result.polledRepos,
+        triggersCount: result.triggers.length,
+        triggers: result.triggers,
+        pendingPrs: result.pendingPrs
+      };
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
+  });
+
+  app.get('/api/github/pending-prs', async () => {
+    return { pendingPrs: Array.from(pendingPrNotices.values()) };
+  });
+
+  app.post('/api/github/pending-prs/review', async (request) => {
+    const body = (request.body ?? {}) as { key?: string; all?: boolean };
+    const selected = body.all
+      ? Array.from(pendingPrNotices.values())
+      : body.key && pendingPrNotices.has(body.key)
+        ? [pendingPrNotices.get(body.key)!]
+        : [];
+    let enqueued = 0;
+    for (const notice of selected) {
+      pendingPrNotices.delete(notice.key);
+      await handlePrEventTrigger(
+        {
+          type: 'pull_request',
+          owner: notice.owner,
+          repo: notice.repo,
+          prNumber: notice.prNumber,
+          headSha: notice.headSha,
+          baseRef: notice.baseRef,
+          headRef: notice.headRef,
+          prTitle: notice.title,
+          installationId: notice.installationId
+        },
+        { source: 'manual' }
+      );
+      enqueued++;
+    }
+    broadcastWsPayload({
+      type: 'pr_updates_detected',
+      pendingPrs: Array.from(pendingPrNotices.values())
+    });
+    return { ok: true, enqueued, pendingPrs: Array.from(pendingPrNotices.values()) };
+  });
+
+  app.post('/api/github/pending-prs/dismiss', async (request) => {
+    const body = (request.body ?? {}) as { key?: string; all?: boolean };
+    if (body.all || !body.key) {
+      pendingPrNotices.clear();
+    } else {
+      pendingPrNotices.delete(body.key);
+    }
+    broadcastWsPayload({
+      type: 'pr_updates_detected',
+      pendingPrs: Array.from(pendingPrNotices.values())
+    });
+    return { ok: true, pendingPrs: Array.from(pendingPrNotices.values()) };
   });
 
   // --- Natural Language Commander (Arabic + English) ---
@@ -1435,6 +1557,24 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const folderMatch = /(?:in|to|مجلد|folder)\s+([A-Za-z0-9_./\\-]+)/i.exec(msg);
     const exportDir = folderMatch?.[1];
     const saveOnce = Boolean(exportDir || /(?:save|export|احفظ|تقرير)/i.test(msg));
+
+    if (/(?:full\s*spectrum|comprehensive|all\s*engines|فحص\s*شامل|تدقيق\s*شامل)/i.test(msg) && repo?.localPath) {
+      const job = queue.enqueueScan({
+        repoId: repo.id,
+        repoPath: repo.localPath,
+        target: /main/i.test(msg) ? 'main_full' : 'directory',
+        mode: 'comprehensive',
+        saveMarkdownOnce: saveOnce,
+        exportDir
+      });
+      return {
+        action: 'started_job',
+        job,
+        reply: isArabic
+          ? `تم إطلاق التدقيق الشامل الكامل (\`comprehensive\`) للمشروع (رقم المهمة: \`${job.id}\`).`
+          : `Started Full Spectrum Audit (\`comprehensive\`) across all engines (job \`${job.id}\`).`
+      };
+    }
 
     if (/(?:scan\s*main|افحص.*main|برانش\s*main|audit\s*main)/i.test(msg) && repo?.localPath) {
       const job = queue.enqueueScan({
@@ -1590,7 +1730,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
 
     const webhooks = createWebhookRouter(secret, (trigger) => {
       if (isClosing) return;
-      trackBackgroundTask(handlePrEventTrigger(trigger).catch(() => undefined));
+      trackBackgroundTask(handlePrEventTrigger(trigger, { source: 'webhook' }).catch(() => undefined));
     });
 
     await webhooks.verifyAndReceive({

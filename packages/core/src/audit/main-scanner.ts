@@ -10,11 +10,13 @@ import { filterFindingsByMemory } from '../review/memory.js';
 import { scanDependenciesWithOsv } from '../sast/osv-scanner.js';
 import { runSastSuite } from '../sast/runner.js';
 import { runCrossLayerDriftRadar } from './cross-layer-radar.js';
+import { runExtendedDetectors } from './extended-detectors.js';
 import { scanSeoAndGeo } from './seo-geo-scanner.js';
 import {
   mapSeverityToTier,
   type AstNodeRecord,
   type ReviewFinding,
+  type ReviewMode,
   type ReviewOutput
 } from '../types/review.js';
 import { maskSecrets, toPosixPath } from '../utils/platform.js';
@@ -24,12 +26,14 @@ export interface MainScanOptions {
   repoId: string;
   repoPath: string;
   jobId?: string;
+  mode?: ReviewMode;
   forceFullRescan?: boolean;
   enableExternalSast?: boolean;
   enableOsv?: boolean;
   enableRadar?: boolean;
   includeSeoGeo?: boolean;
   aiClient?: ByokAiClient;
+  signal?: AbortSignal;
   onProgress?: (progress: number, message: string) => void;
 }
 
@@ -51,12 +55,14 @@ export async function scanMainBranch(
   db: CodePulseDatabase,
   options: MainScanOptions
 ): Promise<MainScanResult> {
-  const { repoId, repoPath, jobId = null, forceFullRescan = false, aiClient, onProgress } = options;
+  const { repoId, repoPath, jobId = null, forceFullRescan = false, aiClient, signal, onProgress } = options;
+  const effectiveForceRescan = forceFullRescan || options.mode === 'comprehensive';
   const git = new GitAdapter(repoPath);
   const indexer = new TreeSitterGraphIndexer(db);
 
   onProgress?.(10, 'Indexing repository AST graph...');
-  await indexer.indexRepository(repoId, repoPath);
+  await indexer.indexRepository(repoId, repoPath, undefined, signal);
+  if (signal?.aborted) throw new DOMException('Main scan aborted', 'AbortError');
   const nodes = db.getAstNodesForRepo(repoId);
 
   const isGit = await git.isGitRepo();
@@ -119,9 +125,39 @@ export async function scanMainBranch(
     }
   }
 
+  // Extended 7-Family Detectors (A11y, Dead Code, Perf/N+1, Env/Config, Reliability, i18n, Docker/CI)
+  onProgress?.(30, 'Running extended deterministic & semantic suite...');
+  const extDiagnostics = await runExtendedDetectors({ repoPath, files, signal });
+  for (const d of extDiagnostics) {
+    const blast = indexer.queryBlastRadius(repoId, [d.file]);
+    findings.push({
+      id: `ext-${crypto.createHash('sha1').update(`${d.ruleId}:${d.file}:${d.lineStart}`).digest('hex').slice(0, 10)}`,
+      severity: d.severity,
+      tier: mapSeverityToTier(d.severity),
+      confidence: 0.9,
+      category: d.category,
+      title: `[Extended] ${d.ruleId}: ${d.message.slice(0, 90)}`,
+      body: d.message + (d.snippet ? `\n\n\`\`\`\n${d.snippet}\n\`\`\`` : ''),
+      file: d.file,
+      line_start: d.lineStart,
+      line_end: d.lineEnd,
+      source: 'sast',
+      rule_id: d.ruleId,
+      blast_radius: {
+        risk_score: blast.riskScore,
+        direct_callers: blast.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`),
+        affected_tests: blast.affectedTests,
+        impacted_files: blast.dependents
+      },
+      recommendation: d.suggestion ?? 'Resolve extended audit diagnostic.',
+      evidence: d.snippet,
+      status: 'open'
+    });
+  }
+
   let seoScore: number | undefined;
   let geoScore: number | undefined;
-  if (options.includeSeoGeo !== false) {
+  if (options.includeSeoGeo !== false || options.mode === 'comprehensive') {
     const seoGeoRes = await scanSeoAndGeo({ repoPath, files, aiClient });
     if (seoGeoRes.checkedFiles > 0) {
       findings.push(...seoGeoRes.findings);
@@ -132,8 +168,9 @@ export async function scanMainBranch(
 
   const total = Math.max(1, slices.length);
   for (let i = 0; i < slices.length; i++) {
+    if (signal?.aborted) throw new DOMException('Main scan aborted', 'AbortError');
     const slice = slices[i]!;
-    if (!forceFullRescan && slice.status === 'completed') {
+    if (!effectiveForceRescan && slice.status === 'completed') {
       slicesCached++;
       continue;
     }

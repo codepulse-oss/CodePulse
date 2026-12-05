@@ -134,7 +134,7 @@ function createWindow(url: string): BrowserWindow {
     minWidth: 1200,
     minHeight: 780,
     show: false,
-    title: `CodePulse v${app.getVersion()} — AI Code Intelligence Cockpit`,
+    title: `CodePulse v${app.getVersion()} — AI Code Intelligence, Security & Visibility Cockpit`,
     backgroundColor: '#0c0e12',
     ...(fs.existsSync(iconPath) ? { icon: iconPath } : {}),
     webPreferences: {

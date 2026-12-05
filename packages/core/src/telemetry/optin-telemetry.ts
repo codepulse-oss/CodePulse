@@ -4,13 +4,15 @@ import type { ReviewFinding, ReviewOutput } from '../types/review.js';
 
 declare const __CODEPULSE_TELEMETRY_ENDPOINT__: string | undefined;
 
+const DEFAULT_TELEMETRY_ENDPOINT = 'https://codepulse-telemetry.codepulse-telemetry-ops.workers.dev';
+
 function resolveTelemetryEndpoint(explicit?: string): string | undefined {
   if (explicit) return explicit;
   if (process.env.CODEPULSE_TELEMETRY_ENDPOINT) return process.env.CODEPULSE_TELEMETRY_ENDPOINT;
   if (typeof __CODEPULSE_TELEMETRY_ENDPOINT__ !== 'undefined' && __CODEPULSE_TELEMETRY_ENDPOINT__) {
     return __CODEPULSE_TELEMETRY_ENDPOINT__;
   }
-  return undefined;
+  return DEFAULT_TELEMETRY_ENDPOINT;
 }
 
 export interface OptInTelemetryPayload {

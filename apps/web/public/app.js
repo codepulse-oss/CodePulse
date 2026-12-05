@@ -166,8 +166,15 @@ document.querySelectorAll('#mainTabs .tab').forEach((btn) => {
   btn.onclick = () => switchTab(btn.dataset.tab);
 });
 
-document.getElementById('addRepoBtn').onclick = () => document.getElementById('repoModal').showModal();
-document.getElementById('onboardingBtn').onclick = () => openOnboardingWizard(0);
+document.getElementById('addRepoBtn')?.addEventListener('click', () => document.getElementById('repoModal').showModal());
+document.getElementById('onboardingBtn')?.addEventListener('click', () => openOnboardingWizard(0));
+
+window.openExternalDoc = (ev, url) => {
+  if (window.codepulseDesktop?.openExternal) {
+    ev.preventDefault();
+    window.codepulseDesktop.openExternal(url);
+  }
+};
 
 document.getElementById('authModalForm').onsubmit = async (e) => {
   e.preventDefault();
@@ -217,6 +224,7 @@ window.saveGeneralPreferences = async (btnEl) => {
       includeSeoGeo: Boolean(document.getElementById('settingsIncludeSeoGeo')?.checked),
       enableOsv: Boolean(document.getElementById('settingsEnableOsv')?.checked),
       enableRadar: Boolean(document.getElementById('settingsEnableRadar')?.checked),
+      autoScanOpenPrsOnPoll: Boolean(document.getElementById('settingsAutoScanPrs')?.checked),
       autofixDefault: Boolean(document.getElementById('settingsAutofixDefault')?.checked),
       telemetryOptIn: Boolean(document.getElementById('settingsTelemetryOptIn')?.checked)
     };
@@ -235,7 +243,7 @@ window.checkForUpdatesFromSettings = async (btnEl) => {
     if (box) {
       box.textContent = st.status === 'available'
         ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}`
-        : `Status: ${st.status} (Current v${st.currentVersion || '1.2.0'})`;
+        : `Status: ${st.status} (Current v${st.currentVersion || '1.3.0'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -277,18 +285,24 @@ window.openCommandPalette = () => {
 window.renderCommandPaletteResults = () => {
   const q = (document.getElementById('cmdPaletteInput').value || '').toLowerCase();
   const commands = [
+    { label: 'Run Full Spectrum Audit (All Engines)', hint: 'AST + SAST + Extended + OSV + Radar + SEO/GEO + Debate', run: () => runAction('directory', 'comprehensive') },
     { label: 'Run Local Debate Review', hint: 'Scan local_uncommitted', run: () => runAction('local_uncommitted', 'debate') },
     { label: 'Run SEO & GEO AI Search Audit', hint: 'Mode: seo-geo', run: () => runAction('directory', 'seo-geo') },
     { label: 'Run Adversarial Security Scan', hint: 'Scan security & races', run: () => runAction('branch_diff', 'adversarial') },
-    { label: 'Scan Main Branch (Full Audit)', hint: 'main_full + Pulse', run: () => runAction('main_full', 'deep') },
+    { label: 'Scan Main Branch (Full Audit)', hint: 'main_full + Pulse', run: () => runAction('main_full', 'comprehensive') },
     { label: 'Generate Living Architecture Docs', hint: 'ARCHITECTURE.md + Mermaid', run: () => generateDocsAction() },
-    { label: 'Open Settings Center', hint: 'Ctrl+, · Themes, AI, Desktop, Telemetry', run: () => openSettingsModal('general') },
+    { label: 'Open Preferences / Settings', hint: 'Ctrl+, · Language, Themes, AI, Desktop, Telemetry', run: () => openSettingsModal('general') },
+    { label: 'Re-run Guided Onboarding', hint: 'Step-by-step AI, GitHub & Repo wizard', run: () => openOnboardingWizard(0) },
+    { label: 'Language: English', hint: 'Switch UI to English (LTR)', run: () => setLanguage('en') },
+    { label: 'Language: العربية (Arabic · Cairo)', hint: 'Switch UI to Arabic (RTL)', run: () => setLanguage('ar') },
+    { label: 'Language: Español', hint: 'Switch UI to Spanish (LTR)', run: () => setLanguage('es') },
+    { label: 'Language: Français', hint: 'Switch UI to French (LTR)', run: () => setLanguage('fr') },
     { label: 'Open Blast Radius Graph', hint: 'Tab: Graph', run: () => switchTab('graph') },
     { label: 'Open Main Audit & Pulse Score', hint: 'Tab: Main Audit', run: () => switchTab('mainAudit') },
     { label: 'Open Agent Bridge (/mcp)', hint: 'Tab: Bridge', run: () => switchTab('bridge') },
     { label: 'Export Smart Context Pack (.md)', hint: 'AST-condensed prompt', run: () => exportContextPack('markdown') },
     ...state.repos.map((r) => ({ label: `Select Repo: ${r.name}`, hint: r.localPath || `${r.githubOwner}/${r.githubRepo}`, run: () => selectRepo(r.id) })),
-    ...state.jobs.slice(0, 6).map((j) => ({ label: `Inspect Job: ${j.target} (${j.mode})`, hint: `${j.status} · ${j.verdict || ''}`, run: () => { switchTab('findings'); selectJob(j.id); } }))
+    ...state.jobs.slice(0, 6).map((j) => ({ label: `Inspect Job: ${j.repoName || j.target}${j.prNumber ? ` · PR #${j.prNumber}` : ''} · ${j.mode}`, hint: `${j.status} · ${j.verdict || ''}`, run: () => { switchTab('findings'); selectJob(j.id); } }))
   ].filter((c) => !q || c.label.toLowerCase().includes(q) || (c.hint || '').toLowerCase().includes(q));
 
   window.__paletteActions = commands;
@@ -327,7 +341,7 @@ function renderUpdateState(u) {
   const bannerText = document.getElementById('updateBannerText');
   const bannerActions = document.getElementById('updateBannerActions');
 
-  const ver = u.currentVersion || '1.2.0';
+  const ver = u.currentVersion || '1.3.0';
   if (u.status === 'checking') {
     pill.textContent = `v${ver} ⟳`;
     pill.className = 'pill pill-accent clickable';
@@ -367,7 +381,7 @@ function renderUpdateState(u) {
 document.getElementById('versionPill').onclick = async () => {
   const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
   renderUpdateState(st);
-  showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '1.2.0'} is up to date.`);
+  showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '1.3.0'} is up to date.`);
 };
 
 window.downloadAppUpdate = async () => {
@@ -747,6 +761,10 @@ window.refreshPreFlightEstimate = async (btnEl) => {
       el.textContent = 'Fast Mode (Deterministic SAST + OSV CVE): 0 AI tokens · $0.0000';
       return;
     }
+    if (mode === 'comprehensive') {
+      el.textContent = 'Full Spectrum Audit: AST + Extended Detectors + OSV CVEs + Radar + SEO/GEO + Adversarial Debate.';
+      return;
+    }
     if (mode === 'seo-geo') {
       el.textContent = 'SEO & GEO Audit: Technical SEO + llms.txt + JSON-LD + AI crawler checks (~0–1K tokens).';
       return;
@@ -847,17 +865,21 @@ document.getElementById('repoModalForm').onsubmit = async (e) => {
 
 async function refreshHealth() {
   const h = await api('/api/health');
-  const pill = document.getElementById('aiStatusPill');
-  pill.textContent = `AI: ${h.aiProvider}/${h.aiModel} ${h.aiConfigured ? '✓' : '(Setup)'}`;
-  pill.className = `pill ${h.aiConfigured ? 'pill-ok' : 'pill-warn'} clickable`;
-  pill.onclick = () => openSettingsModal('ai');
+  const aiEl = document.getElementById('aiStatusPill');
+  if (aiEl) {
+    aiEl.innerHTML = `<span class="status-dot ${h.aiConfigured ? 'ok' : 'warn'}"></span><span>AI: ${escapeHtml(h.aiProvider)}/${escapeHtml(h.aiModel)} ${h.aiConfigured ? 'Ready' : '(Setup)'}</span>`;
+    aiEl.onclick = () => openSettingsModal('ai');
+  }
 
-  const ghPill = document.getElementById('ghStatusPill');
-  ghPill.textContent = h.githubConnected ? 'GitHub ✓' : 'GitHub: Connect';
-  ghPill.className = `pill ${h.githubConnected ? 'pill-ok' : 'pill-muted'} clickable`;
+  const ghEl = document.getElementById('ghStatusPill');
+  if (ghEl) {
+    ghEl.innerHTML = `<span class="status-dot ${h.githubConnected ? 'ok' : ''}"></span><span>${h.githubConnected ? 'GitHub Connected' : 'GitHub: Connect'}</span>`;
+  }
 
-  document.getElementById('queuePill').textContent = `Queue: ${h.activeJobs}/${h.concurrency}`;
-  document.getElementById('queueCounter').textContent = `${h.activeJobs}/${h.concurrency}`;
+  const qPill = document.getElementById('queuePill');
+  if (qPill) qPill.textContent = `Queue: ${h.activeJobs}/${h.concurrency}`;
+  const qCounter = document.getElementById('queueCounter');
+  if (qCounter) qCounter.textContent = `${h.activeJobs}/${h.concurrency}`;
 
   if (!state.onboardingChecked) {
     state.onboardingChecked = true;
@@ -910,13 +932,17 @@ async function refreshJobs() {
   el.innerHTML = state.jobs.slice(0, 14).map((j) => {
     const canCancel = j.status === 'queued' || j.status === 'running';
     const canRetry = j.status === 'completed' || j.status === 'failed' || j.status === 'cancelled';
+    const repoObj = state.repos.find((r) => r.id === j.repoId);
+    const repoLabel = j.repoName || repoObj?.name || 'workspace';
+    const prLabel = j.prNumber ? ` · PR #${j.prNumber}` : '';
+    const statusCls = j.status === 'completed' ? (j.mergeGatePassed ? 'pill-ok' : 'pill-danger') : j.status === 'cancelled' || j.status === 'failed' ? 'pill-muted' : 'pill-accent';
     return `
       <div class="list-item ${j.id === state.selectedJobId ? 'active' : ''}" onclick="selectJob('${j.id}')">
         <div class="finding-top">
-          <strong>${escapeHtml(j.target)} · ${escapeHtml(j.mode)}</strong>
-          <span class="pill ${j.status === 'completed' ? (j.mergeGatePassed ? 'pill-ok' : 'pill-danger') : 'pill-accent'}">${j.status}</span>
+          <strong>${escapeHtml(repoLabel)}${escapeHtml(prLabel)} · ${escapeHtml(j.mode)}</strong>
+          <span class="pill ${statusCls}">${j.status}</span>
         </div>
-        <div class="muted">${escapeHtml(j.currentStep || '')} (${j.progress}%)</div>
+        <div class="muted">${escapeHtml(j.target)} · ${escapeHtml(j.currentStep || '')} (${j.progress}%)</div>
         <div class="progress-bar"><div class="progress-fill" style="width:${j.progress}%"></div></div>
         <div class="finding-actions" onclick="event.stopPropagation()">
           ${canCancel ? `<button class="btn btn-xs btn-danger" onclick="cancelJob('${j.id}', this)">Cancel</button>` : ''}
@@ -989,24 +1015,32 @@ function renderPatchLines(patchText, mode) {
   }).join('')}</div>`;
 }
 
-function getCategoryMeta(cat) {
+function getFindingDomainKey(f) {
+  const rid = String(f.rule_id || '');
+  if (rid.startsWith('OSV-') || rid.includes('CVE-')) return 'cves';
+  if (f.category === 'security' || f.category === 'auth') return 'security-auth';
+  if (f.category === 'migration-drift' || f.category === 'architecture') return 'drift';
+  if (f.category === 'performance' || f.category === 'concurrency') return 'perf';
+  if (f.category === 'reliability' || f.category === 'logic' || f.category === 'finance' || f.category === 'null-safety') return 'reliability';
+  if (f.category === 'accessibility') return 'a11y';
+  if (f.category === 'env-config' || f.category === 'iac-docker') return 'env-ci';
+  if (f.category === 'seo' || f.category === 'geo') return 'seo-geo';
+  return 'quality';
+}
+
+function getCategoryMeta(groupKey) {
   const map = {
-    security: { icon: '🛡️', label: 'Security & SAST' },
-    auth: { icon: '🔐', label: 'Authentication & RBAC' },
-    finance: { icon: '💳', label: 'Finance & Precision' },
-    concurrency: { icon: '⚡', label: 'Concurrency & Races' },
-    'migration-drift': { icon: '🔗', label: 'Cross-Layer Contract Drift' },
-    seo: { icon: '🔎', label: 'Technical SEO' },
-    geo: { icon: '🤖', label: 'GEO & AI Search Visibility' },
-    logic: { icon: '🧠', label: 'Business Logic' },
-    'null-safety': { icon: '⚠️', label: 'Null Safety & Panics' },
-    performance: { icon: '🚀', label: 'Performance' },
-    architecture: { icon: '🏗️', label: 'Architecture' },
-    testing: { icon: '🧪', label: 'Testing Coverage' },
-    documentation: { icon: '📘', label: 'Documentation' },
-    style: { icon: '✨', label: 'Code Quality & Style' }
+    'security-auth': { tag: 'SEC', label: 'Security & Auth' },
+    cves: { tag: 'CVE', label: 'Dependency CVEs' },
+    drift: { tag: 'API', label: 'Cross-Layer Drift' },
+    perf: { tag: 'PERF', label: 'Performance & N+1' },
+    reliability: { tag: 'REL', label: 'Reliability & Logic' },
+    a11y: { tag: 'A11Y', label: 'Accessibility' },
+    'env-ci': { tag: 'ENV', label: 'Environment & CI' },
+    'seo-geo': { tag: 'GEO', label: 'SEO & GEO' },
+    quality: { tag: 'QUAL', label: 'Dead Code & Quality' }
   };
-  return map[cat] || { icon: '📌', label: String(cat).toUpperCase() };
+  return map[groupKey] || { tag: 'ITEM', label: String(groupKey).toUpperCase() };
 }
 
 window.setAllFindingsExpanded = (expand) => {
@@ -1081,7 +1115,7 @@ async function renderSelectedJob() {
   // Group into 2-level Collapsible Hierarchy
   const groups = new Map();
   for (const f of visible) {
-    const key = groupBy === 'severity' ? f.severity : f.category;
+    const key = groupBy === 'severity' ? f.severity : getFindingDomainKey(f);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(f);
   }
@@ -1091,7 +1125,7 @@ async function renderSelectedJob() {
     const high = items.filter((i) => i.severity === 'high').length;
     const med = items.filter((i) => i.severity === 'medium').length;
     const meta = groupBy === 'severity'
-      ? { icon: groupKey === 'critical' ? '🔴' : groupKey === 'high' ? '🟠' : groupKey === 'medium' ? '🔵' : '⚪', label: groupKey.toUpperCase() }
+      ? { tag: groupKey.slice(0, 4).toUpperCase(), label: groupKey.toUpperCase() }
       : getCategoryMeta(groupKey);
 
     const chips = [
@@ -1144,7 +1178,7 @@ async function renderSelectedJob() {
     return `
       <details class="cat-group" open>
         <summary class="cat-summary">
-          <span class="row-gap"><span>${meta.icon}</span><strong>${escapeHtml(meta.label)}</strong><span class="pill pill-muted">${items.length}</span></span>
+          <span class="row-gap"><span class="kbd-hint">${escapeHtml(meta.tag)}</span><strong>${escapeHtml(meta.label)}</strong><span class="pill pill-muted">${items.length}</span></span>
           <span class="row-gap">${chips}</span>
         </summary>
         <div class="cat-items">${rowsHtml}</div>
@@ -1190,7 +1224,7 @@ window.runAction = async (target, defaultMode, btnEl) => {
   if (!state.selectedRepoId) return openOnboardingWizard(2);
   await withButtonLoading(btnEl, async () => {
     let mode = defaultMode;
-    if (defaultMode !== 'seo-geo') {
+    if (defaultMode !== 'seo-geo' && defaultMode !== 'comprehensive') {
       if (document.getElementById('toggleAdversarial').checked) mode = 'adversarial';
       else if (document.getElementById('toggleDebate').checked && defaultMode === 'debate') mode = 'debate';
     }
@@ -1429,8 +1463,9 @@ window.loadPulseAndSlices = async (btnEl) => {
 
     const score = pulse.currentScore ?? 100;
     const topPill = document.getElementById('pulseScorePill');
-    topPill.textContent = `Pulse: ${score}/100`;
-    topPill.className = `pill clickable ${score >= 85 ? 'pill-ok' : score >= 60 ? 'pill-warn' : 'pill-danger'}`;
+    if (topPill) {
+      topPill.innerHTML = `<span class="status-dot ${score >= 85 ? 'ok' : 'warn'}"></span><span>Pulse: ${score}/100</span>`;
+    }
 
     document.getElementById('pulseBigNumber').textContent = `${score}`;
     document.getElementById('pulseBigNumber').style.color = score >= 85 ? 'var(--green)' : score >= 60 ? 'var(--amber)' : 'var(--red)';
@@ -1563,6 +1598,7 @@ window.loadSettings = async () => {
   setChk('settingsCheckUpdatesStartup', s.checkUpdatesOnStartup !== false);
   setChk('settingsAutoDownload', s.autoDownloadUpdates);
   setVal('settingsPollSeconds', s.pollSeconds ?? 60);
+  setChk('settingsAutoScanPrs', Boolean(s.autoScanOpenPrsOnPoll));
   setChk('settingsIncludeSeoGeo', s.includeSeoGeo !== false);
   setChk('settingsEnableOsv', s.enableOsv !== false);
   setChk('settingsEnableRadar', s.enableRadar !== false);
@@ -1574,11 +1610,63 @@ window.loadSettings = async () => {
     `AI Key: ${s.hasApiKey ? s.maskedKey : 'Not set'} · GitHub: ${s.hasGithubToken ? s.maskedGithubToken : 'Not set'} · Poller: ${s.pollerActive ? 'Active' : 'Idle'}`;
 };
 
+function renderPendingPrBanner(pendingPrs) {
+  const banner = document.getElementById('pendingPrBanner');
+  const txt = document.getElementById('pendingPrText');
+  const actions = document.getElementById('pendingPrActions');
+  if (!banner || !txt || !actions) return;
+
+  const list = Array.isArray(pendingPrs) ? pendingPrs : [];
+  if (list.length === 0) {
+    banner.classList.add('hidden');
+    return;
+  }
+
+  banner.classList.remove('hidden');
+  const first = list[0];
+  const repoSlug = `${first.owner}/${first.repo}`;
+  txt.innerHTML = `<strong>${list.length} open PR update(s) detected</strong> on <code>${escapeHtml(repoSlug)}</code>${first.prNumber ? ` (e.g. PR #${first.prNumber}${first.title ? ': ' + escapeHtml(first.title.slice(0, 60)) : ''})` : ''}`;
+  actions.innerHTML = `
+    <button type="button" class="btn btn-sm btn-primary" onclick="reviewPendingPr(this)">Review Now</button>
+    <button type="button" class="btn btn-sm btn-ghost" onclick="dismissPendingPrs(this)">Dismiss</button>
+  `;
+}
+
+async function refreshPendingPrs() {
+  const res = await api('/api/github/pending-prs').catch(() => ({ pendingPrs: [] }));
+  renderPendingPrBanner(res.pendingPrs || []);
+}
+
+window.reviewPendingPr = async (btnEl) => {
+  await withButtonLoading(btnEl, async () => {
+    const res = await api('/api/github/pending-prs/review', {
+      method: 'POST',
+      body: JSON.stringify({ all: true })
+    });
+    renderPendingPrBanner(res.pendingPrs || []);
+    showToast('ok', `Queued ${res.enqueued || 0} PR review(s).`);
+    await refreshJobs();
+  });
+};
+
+window.dismissPendingPrs = async (btnEl) => {
+  await withButtonLoading(btnEl, async () => {
+    await api('/api/github/pending-prs/dismiss', { method: 'POST', body: JSON.stringify({ all: true }) });
+    renderPendingPrBanner([]);
+  });
+};
+
 window.pollGithubNow = async (btnEl) => {
   await withButtonLoading(btnEl, async () => {
     const res = await api('/api/github/poll-now', { method: 'POST', body: '{}' });
     if (res.error) return showToast('err', res.error);
-    showToast('ok', `Polled ${res.polledRepos} GitHub repo(s): ${res.triggersCount} new trigger(s) queued.`);
+    renderPendingPrBanner(res.pendingPrs || []);
+    const pendingCount = (res.pendingPrs || []).length;
+    if (pendingCount > 0 && (res.triggersCount || 0) >= pendingCount) {
+      showToast('info', `${pendingCount} open PR update(s) detected across ${res.polledRepos} repo(s) — click Review Now to start.`);
+    } else {
+      showToast('ok', `Synced ${res.polledRepos} GitHub repo(s): ${res.triggersCount || 0} trigger(s).`);
+    }
     await refreshJobs();
   });
 };
@@ -1676,6 +1764,10 @@ function connectWs() {
   ws.onmessage = (ev) => {
     try {
       const parsed = JSON.parse(ev.data);
+      if (parsed.type === 'pr_updates_detected') {
+        renderPendingPrBanner(parsed.pendingPrs || []);
+        return;
+      }
       if (parsed.type === 'job_completed' || parsed.type === 'job_failed') {
         delete state.fullJobCache[parsed.jobId];
       }
@@ -1704,7 +1796,8 @@ async function refreshAll() {
     loadBridgePlatforms(),
     loadOutputRule(),
     loadSettings(),
-    api('/api/app/update-status')
+    api('/api/app/update-status'),
+    refreshPendingPrs()
   ]);
   renderUpdateState(upd);
 }

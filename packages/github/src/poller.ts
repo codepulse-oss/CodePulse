@@ -11,6 +11,7 @@ export interface PrEventTrigger {
   headSha: string;
   baseRef: string;
   headRef: string;
+  prTitle?: string;
   installationId?: number;
   command?: ParsedPrCommand;
   commentId?: number;
@@ -65,7 +66,8 @@ export class GitHubRepoPoller {
           prNumber: pr.number,
           headSha: pr.head.sha,
           baseRef: pr.base.ref,
-          headRef: pr.head.ref
+          headRef: pr.head.ref,
+          prTitle: pr.title
         };
         triggers.push(trig);
         await this.onTrigger(trig);

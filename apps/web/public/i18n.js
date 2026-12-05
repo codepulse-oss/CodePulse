@@ -10,7 +10,7 @@
   const I18N = {
     en: {
       appTitle: 'CodePulse',
-      appSub: 'Hybrid AST+SAST & Closed-Loop Verification',
+      appSub: 'AI Code Intelligence, Security & Visibility Cockpit',
       wizardBtn: 'Setup Wizard',
       projects: 'Repositories',
       btnGithubRepo: 'GitHub',
@@ -203,11 +203,22 @@
       wizTermsSummary: 'CodePulse runs locally on your machine. Your source code and BYOK AI keys never leave your device to any CodePulse server.',
       lblAcceptTerms: 'I accept the CodePulse Terms of Service and Privacy Policy',
       btnFinishSetup: 'Finish Setup & Start Scanning',
-      updBtnDownloadDmg: 'Download .dmg Release'
+      updBtnDownloadDmg: 'Download .dmg Release',
+      btnFullAudit: 'Full Spectrum Audit',
+      optModeComprehensive: 'Full Spectrum Audit (All Engines)',
+      setSecLocaleTheme: 'Interface & Language',
+      setSecOnboarding: 'Guided Setup',
+      onboardingRerunHint: 'Need to switch AI provider, reconnect GitHub, or add another workspace step-by-step?',
+      btnRerunOnboarding: 'Re-run Guided Onboarding',
+      lblAutoScanPrs: 'Auto-review new PR commits in background',
+      descAutoScanPrs: 'When off (recommended), polling notifies you of open PR updates without spending AI tokens automatically.',
+      setSecEngines: 'Audit Engines',
+      linkPrivacy: 'Privacy Policy',
+      linkTerms: 'Terms of Use'
     },
     es: {
       appTitle: 'CodePulse',
-      appSub: 'Análisis Híbrido AST+SAST y Verificación en Bucle Cerrado',
+      appSub: 'Inteligencia de Código, Seguridad y Visibilidad IA',
       wizardBtn: 'Asistente',
       projects: 'Repositorios',
       btnGithubRepo: 'GitHub',
@@ -400,11 +411,22 @@
       wizTermsSummary: 'CodePulse se ejecuta localmente. Tu código y claves AI BYOK nunca salen de tu equipo hacia servidores de CodePulse.',
       lblAcceptTerms: 'Acepto los Términos de Servicio y la Política de Privacidad',
       btnFinishSetup: 'Finalizar Configuración',
-      updBtnDownloadDmg: 'Descargar .dmg'
+      updBtnDownloadDmg: 'Descargar .dmg',
+      btnFullAudit: 'Auditoría Integral',
+      optModeComprehensive: 'Auditoría Integral (Todos los Motores)',
+      setSecLocaleTheme: 'Interfaz e Idioma',
+      setSecOnboarding: 'Configuración Guiada',
+      onboardingRerunHint: '¿Necesitas cambiar tu proveedor AI, reconectar GitHub o añadir otro proyecto paso a paso?',
+      btnRerunOnboarding: 'Reabrir Asistente de Configuración',
+      lblAutoScanPrs: 'Revisar automáticamente nuevos commits de PR',
+      descAutoScanPrs: 'Desactivado por defecto: al detectar cambios te avisa sin consumir tokens automáticamente.',
+      setSecEngines: 'Motores de Auditoría',
+      linkPrivacy: 'Política de Privacidad',
+      linkTerms: 'Términos de Uso'
     },
     ar: {
       appTitle: 'CodePulse',
-      appSub: 'تحليل هجين AST+SAST وحلقة تحقق مغلقة',
+      appSub: 'منصة ذكية لمراجعة الكود والأمان وجودة الظهور',
       wizardBtn: 'معالج الإعداد',
       projects: 'المستودعات',
       btnGithubRepo: 'GitHub',
@@ -597,11 +619,22 @@
       wizTermsSummary: 'يعمل CodePulse محلياً على جهازك. الكود المصدري ومفاتيح AI الخاصة بك لا تغادر جهازك أبداً.',
       lblAcceptTerms: 'أوافق على شروط الخدمة وسياسة الخصوصية الخاصة بـ CodePulse',
       btnFinishSetup: 'إنهاء الإعداد والبدء الآن',
-      updBtnDownloadDmg: 'تنزيل نسخة .dmg'
+      updBtnDownloadDmg: 'تنزيل نسخة .dmg',
+      btnFullAudit: 'الفحص الشامل المتكامل',
+      optModeComprehensive: 'الفحص الشامل المتكامل (جميع المحركات)',
+      setSecLocaleTheme: 'الواجهة واللغة',
+      setSecOnboarding: 'الإعداد الإرشادي',
+      onboardingRerunHint: 'هل تريد تغيير مزوّد الذكاء الاصطناعي أو إعادة ربط GitHub أو إضافة مستودع جديد خطوة بخطوة؟',
+      btnRerunOnboarding: 'إعادة تشغيل معالج الإعداد',
+      lblAutoScanPrs: 'مراجعة تحديثات طلبات الدمج (PR) تلقائياً في الخلفية',
+      descAutoScanPrs: 'عند الإيقاف (موصى به)، يُنبهك التطبيق بوجود تحديثات للـ PR دون استهلاك مفاتيحك تلقائياً.',
+      setSecEngines: 'محركات الفحص والتحليل',
+      linkPrivacy: 'سياسة الخصوصية',
+      linkTerms: 'شروط الاستخدام'
     },
     fr: {
       appTitle: 'CodePulse',
-      appSub: 'Revue Hybride AST+SAST & Vérification en Boucle Fermée',
+      appSub: 'Intelligence Code, Sécurité et Visibilité IA',
       wizardBtn: 'Assistant',
       projects: 'Dépôts',
       btnGithubRepo: 'GitHub',
@@ -794,7 +827,18 @@
       wizTermsSummary: 'CodePulse s’exécute localement. Votre code source et vos clés AI BYOK restent strictement sur votre appareil.',
       lblAcceptTerms: 'J’accepte les Conditions d’Utilisation et la Politique de Confidentialité',
       btnFinishSetup: 'Terminer la Configuration',
-      updBtnDownloadDmg: 'Télécharger .dmg'
+      updBtnDownloadDmg: 'Télécharger .dmg',
+      btnFullAudit: 'Audit Spectre Complet',
+      optModeComprehensive: 'Audit Spectre Complet (Tous Moteurs)',
+      setSecLocaleTheme: 'Interface & Langue',
+      setSecOnboarding: 'Configuration Guidée',
+      onboardingRerunHint: 'Besoin de changer de fournisseur IA, reconnecter GitHub ou ajouter un dépôt étape par étape ?',
+      btnRerunOnboarding: 'Relancer l’Assistant Guidé',
+      lblAutoScanPrs: 'Analyser automatiquement les nouveaux commits PR',
+      descAutoScanPrs: 'Désactivé par défaut : signale les mises à jour PR sans dépenser vos jetons API automatiquement.',
+      setSecEngines: 'Moteurs d’Audit',
+      linkPrivacy: 'Confidentialité',
+      linkTerms: 'Conditions d’Utilisation'
     }
   };
 

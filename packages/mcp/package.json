@@ -1,6 +1,6 @@
 {
   "name": "@codepulse/mcp",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "license": "AGPL-3.0-only",
   "type": "module",
   "main": "./dist/index.js",
@@ -19,6 +19,6 @@
   "dependencies": {
     "@codepulse/core": "*",
     "@modelcontextprotocol/sdk": "^1.12.1",
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   }
 }

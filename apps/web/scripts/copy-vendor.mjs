@@ -30,3 +30,34 @@ const vendorDir = path.join(webRoot, 'public', 'vendor');
 await fs.mkdir(vendorDir, { recursive: true });
 await fs.copyFile(srcPath, path.join(vendorDir, 'mermaid.min.js'));
 console.log(`Copied mermaid.min.js -> ${path.relative(repoRoot, path.join(vendorDir, 'mermaid.min.js'))}`);
+
+const fontFiles = [
+  ...['400', '500', '600', '700'].flatMap((w) => [
+    ['@fontsource/cairo', `cairo-arabic-${w}-normal.woff2`],
+    ['@fontsource/cairo', `cairo-latin-${w}-normal.woff2`],
+    ['@fontsource/plus-jakarta-sans', `plus-jakarta-sans-latin-${w}-normal.woff2`],
+    ['@fontsource/plus-jakarta-sans', `plus-jakarta-sans-latin-ext-${w}-normal.woff2`],
+    ['@fontsource/jetbrains-mono', `jetbrains-mono-latin-${w}-normal.woff2`]
+  ])
+];
+
+const fontsOut = path.join(webRoot, 'public', 'fonts');
+await fs.mkdir(fontsOut, { recursive: true });
+let copiedFonts = 0;
+for (const [pkg, file] of fontFiles) {
+  const pkgPaths = [
+    path.join(webRoot, 'node_modules', pkg, 'files', file),
+    path.join(repoRoot, 'node_modules', pkg, 'files', file)
+  ];
+  for (const p of pkgPaths) {
+    try {
+      await fs.access(p);
+      await fs.copyFile(p, path.join(fontsOut, file));
+      copiedFonts++;
+      break;
+    } catch {
+      // keep looking
+    }
+  }
+}
+console.log(`Copied ${copiedFonts} offline .woff2 font files -> ${path.relative(repoRoot, fontsOut)}`);

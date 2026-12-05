@@ -7,7 +7,7 @@ CodePulse ("we", "our", or "the Software") is built as a **local-first, self-hos
 ## 1. Your Source Code & Credentials Never Touch Our Servers
 - **Local Execution:** Tree-sitter AST indexing, SAST analysis, SEO & GEO auditing, SQLite storage, and git worktree isolation execute locally on your workstation or your own self-hosted server/Docker container.
 - **BYOK (Bring Your Own Key):** When you configure an AI provider API key (`Gemini`, `OpenAI`, `Anthropic`, `OpenRouter`, `Ollama`, or custom endpoint), CodePulse sends requests **directly** from your machine/container to your chosen AI provider endpoint. We never proxy, inspect, log, or store your API keys or prompts.
-- **Encrypted Local Storage:** In the Windows Desktop App, secrets are encrypted locally using OS-backed Electron `safeStorage` (DPAPI on Windows) and/or stored in your local `.env` file with strict `0600` permissions. GitHub OAuth Device Flow (`CodePulsebot`) tokens stay exclusively on your device.
+- **Encrypted Local Storage:** In the Desktop App (Windows, macOS, and Linux), secrets are encrypted locally using OS-backed Electron `safeStorage` (Windows DPAPI / macOS Keychain / Linux Secret Service) and/or stored in your local `.env` file with strict `0600` permissions. GitHub OAuth Device Flow (`CodePulsebot`) tokens stay exclusively on your device.
 - **External Vulnerability Lookups (Optional/Disableable):** Zero-token dependency CVE checks query `api.osv.dev` with dependency package names and version numbers only (never source code). You can disable OSV scanning anytime in Settings.
 
 ## 2. Optional Opt-In Telemetry (Disabled by Default)

@@ -1,6 +1,6 @@
 appId: dev.codepulse.desktop
 productName: CodePulse
-electronVersion: 35.7.5
+electronVersion: 45.6.1
 copyright: Copyright © 2026 ymorningstar (AGPL-3.0-only)
 directories:
   app: app-stage
@@ -38,6 +38,7 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: CodePulse
+  include: build/installer.nsh
   artifactName: CodePulse-Setup-${version}-${arch}.${ext}
 portable:
   artifactName: CodePulse-Portable-${version}-${arch}.${ext}

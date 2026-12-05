@@ -112,12 +112,13 @@ test('In-App Key Vault persists secrets to .env only, masks GET /api/settings, a
     };
     assert.equal(settingsJson.hasApiKey, true);
     assert.equal(settingsJson.hasGithubToken, true);
+    assert.equal((settingsJson as unknown as { autoScanOpenPrsOnPoll?: boolean }).autoScanOpenPrsOnPoll, false);
     assert.ok(settingsJson.maskedKey.startsWith('****'));
     assert.ok(settingsJson.maskedGithubToken.startsWith('****'));
     assert.ok(!JSON.stringify(settingsJson).includes('AIzaSyTestVaultKey'));
     assert.ok(!JSON.stringify(settingsJson).includes('ghp_TestVaultToken'));
 
-    // 2. Connect GitHub repo + trigger POST /api/github/poll-now
+    // 2. Connect GitHub repo + trigger poll with default opt-in setting (autoScanOpenPrsOnPoll = false)
     await fetch(`${srv.url}/api/repos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -129,12 +130,31 @@ test('In-App Key Vault persists secrets to .env only, masks GET /api/settings, a
       })
     });
 
-    const pollRes = await fetch(`${srv.url}/api/github/poll-now`, { method: 'POST', body: '{}' });
-    assert.equal(pollRes.status, 200);
-    const pollJson = (await pollRes.json()) as { ok: boolean; polledRepos: number; triggersCount: number };
-    assert.equal(pollJson.ok, true);
-    assert.equal(pollJson.polledRepos, 1);
-    assert.equal(pollJson.triggersCount, 1);
+    const notifyPollRes = await fetch(`${srv.url}/api/github/poll-now`, { method: 'POST', body: '{}' });
+    assert.equal(notifyPollRes.status, 200);
+    const notifyJson = (await notifyPollRes.json()) as {
+      ok: boolean;
+      polledRepos: number;
+      triggersCount: number;
+      pendingPrs: Array<{ key: string; prNumber: number }>;
+    };
+    assert.equal(notifyJson.ok, true);
+    assert.equal(notifyJson.polledRepos, 1);
+    assert.equal(notifyJson.triggersCount, 1);
+    assert.equal(notifyJson.pendingPrs.length, 1);
+    assert.equal(notifyJson.pendingPrs[0]?.prNumber, 18);
+    assert.equal(srv.db.listJobs(5).length, 0, 'Must NOT enqueue silent background jobs while autoScanOpenPrsOnPoll=false');
+
+    // Click Review Now on the pending PR notice -> enqueues & auto-publishes
+    const reviewRes = await fetch(`${srv.url}/api/github/pending-prs/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ all: true })
+    });
+    assert.equal(reviewRes.status, 200);
+    const reviewJson = (await reviewRes.json()) as { ok: boolean; enqueued: number; pendingPrs: unknown[] };
+    assert.equal(reviewJson.enqueued, 1);
+    assert.equal(reviewJson.pendingPrs.length, 0);
 
     // Wait briefly for queued job + auto-publish callback
     const jobs = srv.db.listJobs(5);

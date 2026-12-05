@@ -29,6 +29,7 @@ export interface RepoRecord {
 export interface JobRow {
   id: string;
   repoId: string;
+  repoName?: string;
   target: string;
   mode: string;
   status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -315,12 +316,26 @@ export class CodePulseDatabase {
   }
 
   getJob(jobId: string): JobRow | null {
-    const row = this.db.prepare('SELECT * FROM jobs WHERE id = ?').get(jobId) as Record<string, unknown> | undefined;
+    const row = this.db
+      .prepare(
+        `SELECT j.*, r.name AS repo_name
+         FROM jobs j
+         LEFT JOIN repos r ON r.id = j.repo_id
+         WHERE j.id = ?`
+      )
+      .get(jobId) as Record<string, unknown> | undefined;
     return row ? this.mapJob(row) : null;
   }
 
   listJobs(limit = 50): JobRow[] {
-    const rows = this.db.prepare('SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?').all(limit) as Array<Record<string, unknown>>;
+    const rows = this.db
+      .prepare(
+        `SELECT j.*, r.name AS repo_name
+         FROM jobs j
+         LEFT JOIN repos r ON r.id = j.repo_id
+         ORDER BY j.created_at DESC LIMIT ?`
+      )
+      .all(limit) as Array<Record<string, unknown>>;
     return rows.map((r) => this.mapJob(r));
   }
 
@@ -330,13 +345,50 @@ export class CodePulseDatabase {
   listJobSummaries(limit = 50): JobRow[] {
     const rows = this.db
       .prepare(
-        `SELECT id, repo_id, target, mode, status, progress, current_step, base_ref, head_ref, pr_number,
-                verdict, merge_gate_passed, summary, NULL AS result_json, tokens_used, estimated_cost_usd,
-                error_message, created_at, started_at, completed_at
-         FROM jobs ORDER BY created_at DESC LIMIT ?`
+        `SELECT j.id, j.repo_id, r.name AS repo_name, j.target, j.mode, j.status, j.progress, j.current_step,
+                j.base_ref, j.head_ref, j.pr_number, j.verdict, j.merge_gate_passed, j.summary,
+                NULL AS result_json, j.tokens_used, j.estimated_cost_usd,
+                j.error_message, j.created_at, j.started_at, j.completed_at
+         FROM jobs j
+         LEFT JOIN repos r ON r.id = j.repo_id
+         ORDER BY j.created_at DESC LIMIT ?`
       )
       .all(limit) as Array<Record<string, unknown>>;
     return rows.map((r) => this.mapJob(r));
+  }
+
+  /**
+   * Reconcile leftover `queued` or `running` rows from a previous closed/crashed session so no zombie cards appear on boot.
+   */
+  reconcileZombieJobs(): number {
+    const now = new Date().toISOString();
+    const info = this.db
+      .prepare(
+        `UPDATE jobs
+         SET status = 'cancelled',
+             current_step = 'Interrupted when app closed — click Retry or Clear',
+             completed_at = COALESCE(completed_at, ?)
+         WHERE status IN ('running', 'queued')`
+      )
+      .run(now);
+    return Number(info.changes ?? 0);
+  }
+
+  findActiveDuplicateJob(repoId: string, target: string, prNumber?: number | null): JobRow | null {
+    const row = this.db
+      .prepare(
+        `SELECT j.*, r.name AS repo_name
+         FROM jobs j
+         LEFT JOIN repos r ON r.id = j.repo_id
+         WHERE j.repo_id = ?
+           AND j.target = ?
+           AND COALESCE(j.pr_number, -1) = ?
+           AND j.status IN ('running', 'queued')
+         ORDER BY j.created_at DESC
+         LIMIT 1`
+      )
+      .get(repoId, target, prNumber ?? -1) as Record<string, unknown> | undefined;
+    return row ? this.mapJob(row) : null;
   }
 
   clearCompletedJobs(): number {
@@ -350,6 +402,7 @@ export class CodePulseDatabase {
     return {
       id: String(row.id),
       repoId: String(row.repo_id),
+      ...(row.repo_name ? { repoName: String(row.repo_name) } : {}),
       target: String(row.target),
       mode: String(row.mode),
       status: row.status as JobRow['status'],

@@ -384,14 +384,14 @@ async function main() {
       await cmdGithubApp(rest, flags);
       break;
     default:
-      console.log(`CodePulse CLI v1.0.0
+      console.log(`CodePulse CLI v1.3.0
 Usage:
   codepulse ui [--port 4310]                  Launch Web Cockpit + WebSocket queue
   codepulse install [--dry-run] [--platform]  Connect installed AI coding agents (MCP + skills + hooks)
   codepulse doctor                            Verify toolchain, AI key, and agent bridges
   codepulse uninstall [--platform]            Remove CodePulse MCP entries
   codepulse github-app setup [--org <org>]    1-Click GitHub App (codepulse[bot]) Manifest setup
-  codepulse review [--local|--from main] [--mode debate|adversarial|security|fast] [--wait] [--json] [--save-md]
+  codepulse review [--local|--from main] [--mode comprehensive|debate|adversarial|security|seo-geo|fast] [--wait] [--json] [--save-md]
   codepulse scan [--force] [--json]           Full main-branch semantic slice audit
   codepulse docs [--out ./docs]               Generate ARCHITECTURE.md, API, DB ERD & RBAC docs
   codepulse fix --finding <id> --opt-in       Isolated git worktree Auto-Fix (marks uncertain)

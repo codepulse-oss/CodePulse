@@ -9,6 +9,7 @@ import { filterDiagnosticsToDiff } from '../sast/normalizer.js';
 import { scanDependenciesWithOsv } from '../sast/osv-scanner.js';
 import { runSastSuite } from '../sast/runner.js';
 import { runCrossLayerDriftRadar } from '../audit/cross-layer-radar.js';
+import { runExtendedDetectors } from '../audit/extended-detectors.js';
 import { scanSeoAndGeo } from '../audit/seo-geo-scanner.js';
 import { filterFindingsByMemory } from './memory.js';
 import {
@@ -48,6 +49,7 @@ export interface ReviewRunRequest {
   minSeverity?: FindingSeverity;
   aiClient?: ByokAiClient;
   concurrency?: number;
+  signal?: AbortSignal;
   onEvent?: (event: ReviewProgressEvent) => void;
 }
 
@@ -149,7 +151,8 @@ export class CodePulseReviewEngine {
 
     // 1. Incremental Tree-sitter AST Graph Update & Blast Radius
     this.emit(req, 'ast', 'index_graph', 25, `Updating Tree-sitter AST graph for ${changedPaths.length} file(s)...`);
-    await this.indexer.indexRepository(req.repoId, req.repoPath);
+    await this.indexer.indexRepository(req.repoId, req.repoPath, undefined, req.signal);
+    if (req.signal?.aborted) throw new DOMException('Review aborted', 'AbortError');
     const nodes = this.db.getAstNodesForRepo(req.repoId);
     const edges = this.db.getAstEdgesForRepo(req.repoId);
 
@@ -167,7 +170,8 @@ export class CodePulseReviewEngine {
     });
 
     const filteredDiags =
-      req.target === 'local_uncommitted' || req.target === 'branch_diff' || req.target === 'pr'
+      req.mode !== 'comprehensive' &&
+      (req.target === 'local_uncommitted' || req.target === 'branch_diff' || req.target === 'pr')
         ? filterDiagnosticsToDiff(sastRes.diagnostics, diffFiles, 'diff_context')
         : sastRes.diagnostics;
 
@@ -175,59 +179,104 @@ export class CodePulseReviewEngine {
       this.diagnosticToFinding(d, blastByFile.get(d.file))
     );
 
-    // 2b. Zero-Token OSV Dependency CVE Scan & Cross-Layer Contract Radar
+    // 2b. Extended 7-Family Detectors (A11y, Dead Code, Perf/N+1, Env, Reliability, i18n, Docker/CI)
+    if (req.mode !== 'fast') {
+      this.emit(req, 'audit', 'extended_detectors', 48, 'Running extended detectors (A11y, Perf/N+1, Reliability, Env, CI)...');
+      const allTrackedOrChanged =
+        req.mode === 'comprehensive' && isGit
+          ? Array.from(new Set([...changedPaths, ...(await git.listTrackedFiles()).slice(0, 200)]))
+          : changedPaths;
+      const extDiags = await runExtendedDetectors({
+        repoPath: req.repoPath,
+        files: allTrackedOrChanged,
+        signal: req.signal
+      });
+      for (const d of extDiags) {
+        candidates.push(this.diagnosticToFinding(d, blastByFile.get(d.file)));
+      }
+    }
+
+    // 2c. Zero-Token OSV Dependency CVE Scan & Cross-Layer Contract Radar
     const manifestChanged = changedPaths.some((f) =>
       /(package\.json|requirements\.txt|Cargo\.toml|go\.mod)$/i.test(f)
     );
-    if (req.enableOsv !== false && (manifestChanged || req.mode === 'security' || req.mode === 'deep')) {
+    if (req.enableOsv !== false && (manifestChanged || req.mode === 'security' || req.mode === 'deep' || req.mode === 'comprehensive')) {
       const osv = await scanDependenciesWithOsv({ repoPath: req.repoPath });
       for (const d of osv.diagnostics) {
         candidates.push(this.diagnosticToFinding(d, blastByFile.get(d.file)));
       }
     }
-    if (req.mode === 'deep' || req.mode === 'security' || req.target === 'directory') {
+    if (req.mode === 'deep' || req.mode === 'security' || req.mode === 'comprehensive' || req.target === 'directory') {
       const radarFindings = await runCrossLayerDriftRadar(req.repoPath, nodes);
       candidates.push(...radarFindings);
     }
 
+    // 2d. Technical SEO & GEO AI Search Visibility Audit (in comprehensive mode for web repos)
+    let seoScore: number | undefined;
+    let geoScore: number | undefined;
+    if (req.mode === 'comprehensive') {
+      const seoFiles = isGit ? await git.listTrackedFiles() : changedPaths;
+      const seoRes = await scanSeoAndGeo({
+        repoPath: req.repoPath,
+        files: seoFiles,
+        aiClient: req.aiClient
+      });
+      if (seoRes.checkedFiles > 0) {
+        candidates.push(...seoRes.findings);
+        seoScore = seoRes.seoScore;
+        geoScore = seoRes.geoScore;
+      }
+    }
+
     // 3. Smart File Bundling & Concurrent Multi-Lane AI Review (if AI key configured)
     const bundles = buildReviewBundles(diffFiles, nodes, edges);
+    if (req.signal?.aborted) throw new DOMException('Review aborted', 'AbortError');
     if (req.aiClient?.isConfigured() && req.mode !== 'fast') {
       this.emit(
         req,
         'ai',
         'bundle_review',
-        55,
+        62,
         `Running ${req.mode} AI review across ${bundles.length} cohesive bundle(s)...`
       );
       const aiFindings = await this.runBundlesConcurrently(req, bundles, filteredDiags, blastByFile);
       candidates.push(...aiFindings);
     } else if (req.aiClient?.isConfigured() && req.mode === 'fast') {
-      this.emit(req, 'ai', 'fast_review', 60, `Running fast AI pass across ${bundles.length} bundle(s)...`);
+      this.emit(req, 'ai', 'fast_review', 62, `Running fast AI pass across ${bundles.length} bundle(s)...`);
       const aiFindings = await this.runBundlesConcurrently(req, bundles.slice(0, 4), filteredDiags, blastByFile);
       candidates.push(...aiFindings);
     } else {
-      this.emit(req, 'ai', 'deterministic_only', 70, 'No AI key configured — using deterministic AST + SAST results.');
+      this.emit(req, 'ai', 'deterministic_only', 72, 'No AI key configured — using deterministic AST + SAST results.');
     }
 
     // 4. Deterministic Position-Drift Validation, Memory Suppression & Reflection Filter
-    this.emit(req, 'validator', 'position_validation', 85, 'Validating file coordinates, symbols, and reflection filter...');
+    this.emit(req, 'validator', 'position_validation', 86, 'Validating file coordinates, symbols, and reflection filter...');
+    const restrictToChangedFiles =
+      req.mode !== 'comprehensive' &&
+      req.target !== 'directory' &&
+      req.target !== 'main_full';
     const { findings: validatedFindings, stats } = await validateAndFilterFindings(req.repoPath, candidates, {
       astNodes: nodes,
       minSeverity: req.minSeverity ?? 'low',
-      validFiles: new Set(changedPaths)
+      ...(restrictToChangedFiles ? { validFiles: new Set(changedPaths) } : {})
     });
     const memFiltered = await filterFindingsByMemory(req.repoPath, validatedFindings);
     const findings = memFiltered.findings;
 
     const summary = [
       `Scanned ${changedPaths.length} file(s) across ${bundles.length} cohesive bundle(s) in \`${req.mode}\` mode.`,
+      seoScore !== undefined ? `SEO ${seoScore}/100 · GEO ${geoScore}/100.` : '',
       `Tools: ${sastRes.toolsExecuted.join(', ')}.`,
       `Findings: ${findings.length} verified (${stats.droppedDrift} coordinate-drift dropped, ${stats.deduplicated} deduplicated, ${memFiltered.suppressedCount} muted by team memory).`
-    ].join(' ');
+    ]
+      .filter(Boolean)
+      .join(' ');
 
     this.emit(req, 'core', 'completed', 100, 'Review complete.');
-    return buildValidatedReviewOutput(summary, findings);
+    return buildValidatedReviewOutput(summary, findings, [], {
+      ...(seoScore !== undefined ? { seoScore } : {}),
+      ...(geoScore !== undefined ? { geoScore } : {})
+    });
   }
 
   private async collectTargetDiff(
@@ -338,11 +387,15 @@ export class CodePulseReviewEngine {
 
     const worker = async () => {
       while (cursor < bundles.length) {
+        if (req.signal?.aborted) {
+          throw new DOMException('AI bundle review aborted', 'AbortError');
+        }
         const bundle = bundles[cursor++]!;
         try {
           const bundleFindings = await this.reviewSingleBundle(req, bundle, sastDiags, blastByFile);
           results.push(...bundleFindings);
         } catch (err) {
+          if (req.signal?.aborted) throw err;
           this.emit(req, 'ai', 'bundle_warning', 70, `Bundle ${bundle.name} AI pass skipped: ${(err as Error).message}`);
         }
       }
@@ -379,17 +432,19 @@ export class CodePulseReviewEngine {
     );
 
     const adversarialInstruction =
-      req.mode === 'adversarial'
-        ? 'ADVERSARIAL PRESSURE-TEST MODE: Actively challenge architecture assumptions, auth/RBAC boundaries, concurrency/race conditions, financial/currency math precision, fail-open paths, and rollback safety.'
-        : req.mode === 'security'
-          ? 'SECURITY AUDIT MODE: Prioritize injection, auth bypass, SSRF, XSS, privilege escalation, secrets, and unsafe deserialization.'
-          : 'Focus on real bugs, security, race conditions, null-safety, financial precision, and architectural regressions. Avoid style nitpicks.';
+      req.mode === 'comprehensive'
+        ? 'FULL SPECTRUM AUDIT MODE: Run both rigorous bug/security discovery and adversarial pressure-testing across architecture boundaries, auth/RBAC, concurrency, performance/N+1, reliability, environment config, accessibility, and data consistency.'
+        : req.mode === 'adversarial'
+          ? 'ADVERSARIAL PRESSURE-TEST MODE: Actively challenge architecture assumptions, auth/RBAC boundaries, concurrency/race conditions, financial/currency math precision, fail-open paths, and rollback safety.'
+          : req.mode === 'security'
+            ? 'SECURITY AUDIT MODE: Prioritize injection, auth bypass, SSRF, XSS, privilege escalation, secrets, and unsafe deserialization.'
+            : 'Focus on real bugs, security, race conditions, null-safety, financial precision, and architectural regressions. Avoid style nitpicks.';
 
     // Persona A: Deep Reviewer / Bug Hunter
     const personaAPrompt = `You are Persona A (Principal Code Reviewer & Bug Hunter).
 ${adversarialInstruction}
 Verify every claim strictly against the provided diff and AST blast radius. Never invent files or line numbers.
-Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low", "confidence": 0.0-1.0, "category": "security|auth|logic|finance|concurrency|null-safety|performance|architecture|migration-drift|testing", "title": "...", "body": "...", "file": "exact/path", "line_start": 1, "line_end": 1, "symbol": "optionalSymbol", "recommendation": "...", "patch_suggestion": "optional diff", "evidence": "exact code snippet" } ] }`;
+Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low", "confidence": 0.0-1.0, "category": "security|auth|logic|finance|concurrency|null-safety|performance|architecture|migration-drift|testing|accessibility|dead-code|env-config|reliability|i18n|iac-docker", "title": "...", "body": "...", "file": "exact/path", "line_start": 1, "line_end": 1, "symbol": "optionalSymbol", "recommendation": "...", "patch_suggestion": "optional diff", "evidence": "exact code snippet" } ] }`;
 
     const userContext = JSON.stringify({
       bundle: bundle.name,
@@ -409,8 +464,8 @@ Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low"
     const parsedA = extractJsonObject<{ findings?: AiRawFinding[] }>(passA.text);
     const rawFindings = Array.isArray(parsedA?.findings) ? parsedA.findings : [];
 
-    // Single-Key Two-Persona Debate (`debate` or `adversarial` mode)
-    if ((req.mode === 'debate' || req.mode === 'adversarial') && rawFindings.length > 0) {
+    // Single-Key Two-Persona Debate (`debate`, `adversarial`, or `comprehensive` mode)
+    if ((req.mode === 'debate' || req.mode === 'adversarial' || req.mode === 'comprehensive') && rawFindings.length > 0) {
       const personaBPrompt = `You are Persona B (Skeptic / Verifier).
 Critically test every candidate finding against the diff and AST blast radius.
 Refute false positives, confirm real bugs, and surface any missed high-severity risk.

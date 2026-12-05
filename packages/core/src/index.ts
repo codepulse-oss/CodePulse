@@ -22,6 +22,7 @@ export * from './output/context-pack.js';
 export * from './audit/semantic-slices.js';
 export * from './audit/cross-layer-radar.js';
 export * from './audit/seo-geo-scanner.js';
+export * from './audit/extended-detectors.js';
 export * from './audit/main-scanner.js';
 export * from './telemetry/optin-telemetry.js';
 export * from './docs/docs-generator.js';

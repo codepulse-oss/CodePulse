@@ -2,6 +2,7 @@ import { maskSecrets, type AstNodeRecord, type ByokAiClient } from '@codepulse/c
 
 export type SlashCommandName =
   | 'review'
+  | 'comprehensive'
   | 'deep-review'
   | 'debate'
   | 'adversarial'
@@ -26,6 +27,10 @@ export interface ParsedPrCommand {
 const SLASH_ALIASES: Record<string, SlashCommandName> = {
   '/codepulse review': 'review',
   '/review': 'review',
+  '/comprehensive': 'comprehensive',
+  '/codepulse comprehensive': 'comprehensive',
+  '/full-audit': 'comprehensive',
+  '/codepulse full-audit': 'comprehensive',
   '/deep-review': 'deep-review',
   '/codepulse deep-review': 'deep-review',
   '/debate': 'debate',
