@@ -95,11 +95,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install RPM Build Dependencies
-        run: sudo apt-get update && sudo apt-get install -y rpm
+      - name: Install RPM & System FPM Dependencies
+        run: sudo apt-get update && sudo apt-get install -y rpm ruby ruby-dev libffi-dev build-essential && sudo gem install --no-document fpm
       - run: npm ci
       - run: npm run build
       - run: npm run pack:linux --workspace=apps/desktop
+        env:
+          USE_SYSTEM_FPM: "true"
+          DEBUG: "electron-builder"
       - name: Stage Linux Packages & CLI Tarball
         shell: bash
         run: |

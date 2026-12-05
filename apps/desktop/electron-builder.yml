@@ -72,3 +72,8 @@ linux:
   category: Development
   maintainer: "ymorningstar <ymorningstar@users.noreply.github.com>"
   artifactName: CodePulse-${version}-${arch}.${ext}
+rpm:
+  compression: xz
+  fpm:
+    - "--rpm-rpmbuild-define"
+    - "_build_id_links none"
