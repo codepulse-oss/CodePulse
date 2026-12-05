@@ -3,14 +3,18 @@ const state = {
   repos: [],
   selectedRepoId: null,
   jobs: [],
-  selectedJobId: null
+  selectedJobId: null,
+  modelCatalog: {},
+  githubRepos: [],
+  onboardingChecked: false,
+  devicePollTimer: null
 };
 
 const I18N = {
   en: {
     appTitle: 'CodePulse',
     appSub: 'Hybrid AST+SAST & Closed-Loop Verification',
-    wizardBtn: '2-Min Setup',
+    wizardBtn: 'Setup Wizard',
     projects: 'Repositories',
     quickActions: 'Quick Actions',
     liveQueue: 'Parallel Queue',
@@ -20,13 +24,15 @@ const I18N = {
     btnDocs: 'Gen Docs',
     btnRevalidate: 'Revalidate Fixes',
     btnPollGithub: 'Sync / Poll GitHub Now',
+    launcherTitle: 'Choose What & How to Scan',
+    btnStartScan: 'Start Scan',
     tabFindings: 'Findings & Code',
     tabGraph: 'Blast Radius Graph',
     tabMainAudit: 'Main Audit',
     tabDocs: 'Project Docs',
     tabRules: 'Rules & Output Routing',
     tabBridge: 'Agent Bridge (MCP)',
-    quickDials: 'Quick Dials',
+    quickDials: 'AI & GitHub Key Vault',
     commanderTitle: 'Natural Chat Commander',
     connectAgents: 'Connect My Agents (1-Click)',
     refreshGraph: 'Refresh AST Graph',
@@ -35,7 +41,7 @@ const I18N = {
   ar: {
     appTitle: 'CodePulse',
     appSub: 'تحليل هجين AST+SAST وحلقة تحقق مغلقة',
-    wizardBtn: 'إعداد دقيقتين',
+    wizardBtn: 'معالج الإعداد',
     projects: 'المستودعات',
     quickActions: 'إجراءات سريعة',
     liveQueue: 'الطابور المتوازي',
@@ -45,13 +51,15 @@ const I18N = {
     btnDocs: 'توليد التوثيق',
     btnRevalidate: 'إعادة التحقق',
     btnPollGithub: 'مزامنة وفحص GitHub الآن',
+    launcherTitle: 'اختر ماذا وكيف تفحص',
+    btnStartScan: 'بدء الفحص',
     tabFindings: 'النتائج والكود',
     tabGraph: 'رسم نطاق التأثير',
     tabMainAudit: 'تدقيق main',
     tabDocs: 'توثيق المشروع',
     tabRules: 'القواعد وحفظ التقارير',
     tabBridge: 'جسر الوكلاء (MCP)',
-    quickDials: 'إعدادات سريعة',
+    quickDials: 'خزنة مفاتيح AI و GitHub',
     commanderTitle: 'مساعد الأوامر الذكي',
     connectAgents: 'ربط وكلاء البرمجة بنقرة واحدة',
     refreshGraph: 'تحديث رسم AST',
@@ -92,7 +100,361 @@ document.querySelectorAll('#mainTabs .tab').forEach((btn) => {
 });
 
 document.getElementById('addRepoBtn').onclick = () => document.getElementById('repoModal').showModal();
-document.getElementById('onboardingBtn').onclick = () => document.getElementById('repoModal').showModal();
+document.getElementById('onboardingBtn').onclick = () => openOnboardingWizard(0);
+
+// --- Auto-Updater Version Pill & Banner ---
+function renderUpdateState(u) {
+  if (!u) return;
+  const pill = document.getElementById('versionPill');
+  const banner = document.getElementById('updateBanner');
+  const bannerText = document.getElementById('updateBannerText');
+  const bannerActions = document.getElementById('updateBannerActions');
+
+  const ver = u.currentVersion || '0.2.0';
+  if (u.status === 'checking') {
+    pill.textContent = `v${ver} ⟳`;
+    pill.className = 'pill pill-accent clickable';
+  } else if (u.status === 'available') {
+    pill.textContent = `Update v${u.latestVersion} Available`;
+    pill.className = 'pill pill-warn clickable';
+    banner.classList.remove('hidden');
+    bannerText.innerHTML =
+      state.lang === 'ar'
+        ? `يتوفر إصدار جديد <strong>v${escapeHtml(u.latestVersion || '')}</strong> — هل تريد تنزيله الآن؟`
+        : `New release <strong>v${escapeHtml(u.latestVersion || '')}</strong> is available — download now?`;
+    bannerActions.innerHTML = `
+      <button class="btn btn-sm btn-primary" onclick="downloadAppUpdate()">Download Update</button>
+      <button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">Skip / Later</button>`;
+  } else if (u.status === 'downloading') {
+    const pct = u.downloadPercent ?? 0;
+    pill.textContent = `Downloading ${pct}%`;
+    pill.className = 'pill pill-accent clickable';
+    banner.classList.remove('hidden');
+    bannerText.textContent = `Downloading CodePulse v${u.latestVersion || ''} (${pct}%)...`;
+    bannerActions.innerHTML = '';
+  } else if (u.status === 'downloaded') {
+    pill.textContent = `Restart for v${u.latestVersion}`;
+    pill.className = 'pill pill-warn clickable';
+    banner.classList.remove('hidden');
+    bannerText.innerHTML =
+      state.lang === 'ar'
+        ? `تم تنزيل التحديث <strong>v${escapeHtml(u.latestVersion || '')}</strong> — هل تريد التثبيت وإعادة التشغيل الآن؟`
+        : `Update <strong>v${escapeHtml(u.latestVersion || '')}</strong> downloaded — install and restart now?`;
+    bannerActions.innerHTML = `
+      <button class="btn btn-sm btn-primary" onclick="installAppUpdate()">Install & Restart Now</button>
+      <button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">Install on Quit</button>`;
+  } else {
+    pill.textContent = `v${ver} ✓`;
+    pill.className = 'pill pill-ok clickable';
+    banner.classList.add('hidden');
+  }
+}
+
+document.getElementById('versionPill').onclick = async () => {
+  const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
+  renderUpdateState(st);
+};
+
+window.downloadAppUpdate = async () => {
+  const st = await api('/api/app/update-download', { method: 'POST', body: '{}' });
+  renderUpdateState(st);
+};
+
+window.installAppUpdate = async () => {
+  await api('/api/app/update-install', { method: 'POST', body: '{}' });
+};
+
+if (window.codepulseDesktop?.onUpdateStatus) {
+  window.codepulseDesktop.onUpdateStatus((st) => renderUpdateState(st));
+}
+
+// --- Curated AI Models & Key Vault ---
+async function loadModelCatalog() {
+  const res = await api('/api/settings/models');
+  state.modelCatalog = res.models || {};
+  populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel');
+  populateModelDropdown('wizProvider', 'wizModel', 'wizCustomModel');
+}
+
+window.populateModelDropdown = (providerId, selectId, customId, currentVal) => {
+  const provider = document.getElementById(providerId).value;
+  const sel = document.getElementById(selectId);
+  const models = state.modelCatalog[provider] || ['gemini-2.5-pro'];
+  sel.innerHTML = models.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('') + '<option value="__custom__">Custom model...</option>';
+  if (currentVal && models.includes(currentVal)) {
+    sel.value = currentVal;
+    document.getElementById(customId).classList.add('hidden');
+  } else if (currentVal) {
+    sel.value = '__custom__';
+    const c = document.getElementById(customId);
+    c.value = currentVal;
+    c.classList.remove('hidden');
+  }
+};
+
+window.toggleCustomModel = (selectId, customId) => {
+  const sel = document.getElementById(selectId);
+  const c = document.getElementById(customId);
+  if (sel.value === '__custom__') c.classList.remove('hidden');
+  else c.classList.add('hidden');
+};
+
+function getSelectedModelValue(selectId, customId) {
+  const sel = document.getElementById(selectId).value;
+  return sel === '__custom__' ? document.getElementById(customId).value.trim() : sel;
+}
+
+window.saveAndTestAi = async () => {
+  const provider = document.getElementById('dialProvider').value;
+  const model = getSelectedModelValue('dialModel', 'dialCustomModel');
+  const apiKey = document.getElementById('dialApiKey').value.trim() || undefined;
+
+  const badge = document.getElementById('aiTestBadge');
+  badge.textContent = 'Testing...';
+  badge.className = 'pill pill-accent';
+
+  await api('/api/settings/secrets', {
+    method: 'POST',
+    body: JSON.stringify({ provider, model, apiKey })
+  });
+  document.getElementById('dialApiKey').value = '';
+
+  const testRes = await api('/api/settings/test-ai', {
+    method: 'POST',
+    body: JSON.stringify({ provider, model })
+  });
+  if (testRes.ok) {
+    badge.textContent = `Connected ✓ (${testRes.latencyMs}ms)`;
+    badge.className = 'pill pill-ok';
+  } else {
+    badge.textContent = 'Error';
+    badge.className = 'pill pill-danger';
+    document.getElementById('vaultStatus').textContent = testRes.error || 'Connection failed';
+  }
+  await Promise.all([refreshHealth(), loadSettings()]);
+};
+
+// --- GitHub Device Flow & Repo Picker ---
+window.openGithubConnectModal = () => {
+  document.getElementById('githubConnectModal').showModal();
+};
+
+window.showGhTab = (tabName, btn) => {
+  btn.parentElement.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+  btn.classList.add('active');
+  ['device', 'pat', 'cli', 'app'].forEach((t) => {
+    document.getElementById(`ghTab-${t}`).classList.toggle('hidden', t !== tabName);
+  });
+};
+
+window.startDeviceFlow = async (containerId) => {
+  const box = document.getElementById(containerId);
+  box.classList.remove('hidden');
+  box.innerHTML = '<div class="muted">Requesting GitHub Device Code...</div>';
+
+  const res = await api('/api/github/device/start', { method: 'POST', body: '{}' });
+  if (res.error) {
+    box.innerHTML = `<div style="color:var(--red)">${escapeHtml(res.error)}</div>`;
+    return;
+  }
+
+  box.innerHTML = `
+    <div>Enter this code on GitHub:</div>
+    <div class="device-code-big">${escapeHtml(res.userCode)}</div>
+    <div class="row-gap">
+      <button type="button" class="btn btn-sm btn-secondary" onclick="navigator.clipboard.writeText('${escapeHtml(res.userCode)}')">Copy Code</button>
+      <a class="btn btn-sm btn-primary" href="${escapeHtml(res.verificationUri)}" target="_blank" rel="noreferrer">Open GitHub Device Page</a>
+    </div>
+    <div id="${containerId}-status" class="muted" style="margin-top:8px">Waiting for authorization...</div>`;
+
+  if (window.codepulseDesktop?.openExternal) {
+    window.codepulseDesktop.openExternal(res.verificationUri);
+  } else {
+    window.open(res.verificationUri, '_blank', 'noopener');
+  }
+
+  if (state.devicePollTimer) clearInterval(state.devicePollTimer);
+  let intervalMs = Math.max(4, res.interval || 5) * 1000;
+  state.devicePollTimer = setInterval(async () => {
+    const p = await api('/api/github/device/poll', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId: res.sessionId })
+    });
+    const statusEl = document.getElementById(`${containerId}-status`);
+    if (p.status === 'authorized') {
+      clearInterval(state.devicePollTimer);
+      if (statusEl) statusEl.innerHTML = `<span style="color:var(--green)">Authorized ✓ (${escapeHtml(p.maskedGithubToken || '')})</span>`;
+      await Promise.all([refreshHealth(), loadSettings(), loadGithubRepos()]);
+    } else if (p.status === 'expired' || p.status === 'denied') {
+      clearInterval(state.devicePollTimer);
+      if (statusEl) statusEl.innerHTML = `<span style="color:var(--red)">${escapeHtml(p.error || p.status)}</span>`;
+    } else if (p.status === 'slow_down' && p.interval) {
+      intervalMs = p.interval * 1000;
+    }
+  }, intervalMs);
+};
+
+window.savePatFromInput = async (inputId) => {
+  const token = document.getElementById(inputId).value.trim();
+  if (!token) return;
+  await api('/api/settings/secrets', { method: 'POST', body: JSON.stringify({ githubToken: token }) });
+  document.getElementById(inputId).value = '';
+  await Promise.all([refreshHealth(), loadSettings(), loadGithubRepos()]);
+};
+
+window.openOnboardingWizard = (stepIdx = 0) => {
+  showWizardStep(stepIdx);
+  document.getElementById('onboardingModal').showModal();
+  if (stepIdx === 2) loadGithubRepos();
+};
+
+window.showWizardStep = (idx) => {
+  [0, 1, 2].forEach((i) => {
+    document.getElementById(`wizTab${i}`).classList.toggle('active', i === idx);
+    document.getElementById(`wizStep${i}`).classList.toggle('hidden', i !== idx);
+  });
+};
+
+window.wizardSaveAndTestAi = async () => {
+  const provider = document.getElementById('wizProvider').value;
+  const model = getSelectedModelValue('wizModel', 'wizCustomModel');
+  const apiKey = document.getElementById('wizApiKey').value.trim() || undefined;
+  const statusEl = document.getElementById('wizAiStatus');
+  statusEl.textContent = 'Saving & testing connection...';
+
+  await api('/api/settings/secrets', {
+    method: 'POST',
+    body: JSON.stringify({ provider, model, apiKey })
+  });
+  const testRes = await api('/api/settings/test-ai', {
+    method: 'POST',
+    body: JSON.stringify({ provider, model })
+  });
+  if (testRes.ok) {
+    statusEl.innerHTML = `<span style="color:var(--green)">Connected ✓ (${testRes.latencyMs}ms)</span>`;
+    await Promise.all([refreshHealth(), loadSettings()]);
+    showWizardStep(1);
+  } else {
+    statusEl.innerHTML = `<span style="color:var(--red)">${escapeHtml(testRes.error || 'Failed')}</span>`;
+  }
+};
+
+window.loadGithubRepos = async () => {
+  const box = document.getElementById('wizRepoResults');
+  box.innerHTML = '<div class="muted">Loading accessible public & private repos...</div>';
+  const res = await api('/api/github/repos');
+  if (res.error) {
+    box.innerHTML = `<div class="muted">${escapeHtml(res.error)}</div>`;
+    return;
+  }
+  state.githubRepos = res.repos || [];
+  filterGithubRepos();
+};
+
+window.filterGithubRepos = () => {
+  const q = (document.getElementById('wizRepoSearch').value || '').toLowerCase();
+  const box = document.getElementById('wizRepoResults');
+  const filtered = state.githubRepos.filter((r) => r.fullName.toLowerCase().includes(q));
+  box.innerHTML = filtered.length === 0
+    ? '<div class="muted">No matching repositories found.</div>'
+    : filtered.slice(0, 40).map((r) => `
+      <div class="list-item" onclick="connectGithubRepo('${escapeHtml(r.owner)}','${escapeHtml(r.name)}','${escapeHtml(r.defaultBranch)}')">
+        <div class="finding-top">
+          <strong>${escapeHtml(r.fullName)}</strong>
+          <span class="pill pill-muted">${r.private ? 'Private' : 'Public'}</span>
+        </div>
+        <div class="muted">${escapeHtml(r.description || r.defaultBranch)}</div>
+      </div>`).join('');
+};
+
+window.connectGithubRepo = async (owner, name, defaultBranch) => {
+  const res = await api('/api/repos', {
+    method: 'POST',
+    body: JSON.stringify({ name: `${owner}/${name}`, githubOwner: owner, githubRepo: name, defaultBranch })
+  });
+  if (res.repo) {
+    state.selectedRepoId = res.repo.id;
+    document.getElementById('onboardingModal').close();
+    await refreshAll();
+  }
+};
+
+window.pickNativeFolderAndConnect = async () => {
+  const folder = window.codepulseDesktop?.pickLocalFolder
+    ? await window.codepulseDesktop.pickLocalFolder()
+    : (await api('/api/desktop/pick-folder', { method: 'POST', body: '{}' })).folder;
+  if (!folder) return;
+  const res = await api('/api/repos', { method: 'POST', body: JSON.stringify({ localPath: folder }) });
+  if (res.repo) {
+    state.selectedRepoId = res.repo.id;
+    document.getElementById('onboardingModal').close();
+    await refreshAll();
+  }
+};
+
+window.browseLocalPathIntoModal = async () => {
+  const folder = window.codepulseDesktop?.pickLocalFolder
+    ? await window.codepulseDesktop.pickLocalFolder()
+    : (await api('/api/desktop/pick-folder', { method: 'POST', body: '{}' })).folder;
+  if (folder) document.getElementById('modalLocalPath').value = folder;
+};
+
+// --- Open PR Launcher ---
+window.onLaunchTargetChange = () => {
+  const t = document.getElementById('launchTarget').value;
+  document.getElementById('launchPrWrap').classList.toggle('hidden', t !== 'pr');
+  document.getElementById('launchDirWrap').classList.toggle('hidden', t !== 'directory');
+};
+
+window.refreshOpenPrs = async () => {
+  const sel = document.getElementById('launchPrSelect');
+  const repo = state.repos.find((r) => r.id === state.selectedRepoId);
+  if (!repo?.githubOwner || !repo?.githubRepo) {
+    sel.innerHTML = '<option value="">Local-only repo (no GitHub remote)</option>';
+    return;
+  }
+  sel.innerHTML = '<option value="">Loading open PRs...</option>';
+  const res = await api(`/api/github/repos/${encodeURIComponent(repo.githubOwner)}/${encodeURIComponent(repo.githubRepo)}/pulls`);
+  if (res.error || !res.pulls?.length) {
+    sel.innerHTML = `<option value="">${escapeHtml(res.error || 'No open Pull Requests')}</option>`;
+    return;
+  }
+  sel.innerHTML = res.pulls.map((p) =>
+    `<option value="${p.number}" data-base="${escapeHtml(p.baseRef)}" data-head="${escapeHtml(p.headRef)}">#${p.number} ${escapeHtml(p.title)} (${escapeHtml(p.author)})</option>`
+  ).join('');
+};
+
+window.launchConfiguredScan = async () => {
+  if (!state.selectedRepoId) return openOnboardingWizard(2);
+  const target = document.getElementById('launchTarget').value;
+  if (target === 'docs') return generateDocsAction();
+
+  const mode = document.getElementById('launchMode').value;
+  const prSel = document.getElementById('launchPrSelect');
+  const selectedOpt = prSel.options[prSel.selectedIndex];
+  const prNumber = target === 'pr' && prSel.value ? Number(prSel.value) : undefined;
+  if (target === 'pr' && !prNumber) return alert('Select an open Pull Request first (or switch target to Main / Local).');
+
+  const res = await api('/api/jobs', {
+    method: 'POST',
+    body: JSON.stringify({
+      repoId: state.selectedRepoId,
+      target,
+      mode,
+      prNumber,
+      baseRef: selectedOpt?.dataset?.base,
+      headRef: selectedOpt?.dataset?.head,
+      directoryPath: target === 'directory' ? document.getElementById('launchDirInput').value.trim() : undefined,
+      postToGithub: document.getElementById('launchPostGh').checked,
+      saveMarkdownOnce: document.getElementById('launchSaveMd').checked
+    })
+  });
+  if (res.error) return alert(res.error);
+  if (res.job) {
+    state.selectedJobId = res.job.id;
+    await refreshJobs();
+  }
+};
 
 document.getElementById('repoModalForm').onsubmit = async (e) => {
   e.preventDefault();
@@ -115,10 +477,23 @@ document.getElementById('repoModalForm').onsubmit = async (e) => {
 async function refreshHealth() {
   const h = await api('/api/health');
   const pill = document.getElementById('aiStatusPill');
-  pill.textContent = `AI: ${h.aiProvider}/${h.aiModel} ${h.aiConfigured ? '✓' : '(SAST-only)'}`;
-  pill.className = `pill ${h.aiConfigured ? 'pill-ok' : 'pill-muted'}`;
+  pill.textContent = `AI: ${h.aiProvider}/${h.aiModel} ${h.aiConfigured ? '✓' : '(Setup)'}`;
+  pill.className = `pill ${h.aiConfigured ? 'pill-ok' : 'pill-warn'} clickable`;
+  pill.onclick = () => openOnboardingWizard(0);
+
+  const ghPill = document.getElementById('ghStatusPill');
+  ghPill.textContent = h.githubConnected ? 'GitHub ✓' : 'GitHub: Connect';
+  ghPill.className = `pill ${h.githubConnected ? 'pill-ok' : 'pill-muted'} clickable`;
+
   document.getElementById('queuePill').textContent = `Queue: ${h.activeJobs}/${h.concurrency}`;
   document.getElementById('queueCounter').textContent = `${h.activeJobs}/${h.concurrency}`;
+
+  if (!state.onboardingChecked) {
+    state.onboardingChecked = true;
+    if (!h.aiConfigured || h.reposCount === 0) {
+      openOnboardingWizard(!h.aiConfigured ? 0 : !h.githubConnected ? 1 : 2);
+    }
+  }
 }
 
 async function refreshRepos() {
@@ -127,18 +502,18 @@ async function refreshRepos() {
   if (!state.selectedRepoId && repos.length > 0) state.selectedRepoId = repos[0].id;
   const el = document.getElementById('repoList');
   el.innerHTML = repos.length === 0
-    ? '<div class="muted">No repositories connected yet. Click + Connect.</div>'
+    ? '<div class="muted">No repositories connected yet.</div>'
     : repos.map((r) => `
       <div class="list-item ${r.id === state.selectedRepoId ? 'active' : ''}" onclick="selectRepo('${r.id}')">
         <strong>${escapeHtml(r.name)}</strong>
         <div class="muted">${escapeHtml(r.localPath || `${r.githubOwner}/${r.githubRepo}`)}</div>
       </div>`).join('');
+  await refreshOpenPrs();
 }
 
 window.selectRepo = async (id) => {
   state.selectedRepoId = id;
-  await refreshRepos();
-  await loadOutputRule();
+  await Promise.all([refreshRepos(), loadOutputRule()]);
 };
 
 async function refreshJobs() {
@@ -206,7 +581,7 @@ function renderSelectedJob() {
 }
 
 window.runAction = async (target, defaultMode) => {
-  if (!state.selectedRepoId) return alert('Connect a repository first.');
+  if (!state.selectedRepoId) return openOnboardingWizard(2);
   let mode = defaultMode;
   if (document.getElementById('toggleAdversarial').checked) mode = 'adversarial';
   else if (document.getElementById('toggleDebate').checked && defaultMode === 'debate') mode = 'debate';
@@ -260,7 +635,7 @@ window.revalidateAction = async (findingIds) => {
 };
 
 window.generateDocsAction = async () => {
-  if (!state.selectedRepoId) return alert('Connect a repository first.');
+  if (!state.selectedRepoId) return openOnboardingWizard(2);
   const docs = await api('/api/docs/generate', { method: 'POST', body: JSON.stringify({ repoId: state.selectedRepoId }) });
   document.getElementById('docsOutput').innerHTML = `
     <div class="card"><h4>ARCHITECTURE.md</h4><pre class="code-block">${escapeHtml(docs.architectureMd || '')}</pre></div>
@@ -310,33 +685,16 @@ document.getElementById('outputRuleForm').onsubmit = async (e) => {
 window.loadSettings = async () => {
   const s = await api('/api/settings');
   document.getElementById('dialProvider').value = s.provider || 'gemini';
-  document.getElementById('dialModel').value = s.model || 'gemini-2.5-pro';
+  populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', s.model);
+  document.getElementById('wizProvider').value = s.provider || 'gemini';
+  populateModelDropdown('wizProvider', 'wizModel', 'wizCustomModel', s.model);
   document.getElementById('vaultStatus').textContent =
-    `AI Key: ${s.hasApiKey ? s.maskedKey : 'Not set'} · GitHub PAT: ${s.hasGithubToken ? s.maskedGithubToken : 'Not set'} · Poller: ${s.pollerActive ? 'Active' : 'Idle'}`;
-};
-
-window.saveAiSettings = async () => {
-  const res = await api('/api/settings/secrets', {
-    method: 'POST',
-    body: JSON.stringify({
-      provider: document.getElementById('dialProvider').value,
-      model: document.getElementById('dialModel').value,
-      apiKey: document.getElementById('dialApiKey').value || undefined,
-      githubToken: document.getElementById('dialGithubToken').value || undefined
-    })
-  });
-  document.getElementById('dialApiKey').value = '';
-  document.getElementById('dialGithubToken').value = '';
-  await Promise.all([refreshHealth(), loadSettings()]);
-  if (!res.ok && res.error) alert(res.error);
+    `AI Key: ${s.hasApiKey ? s.maskedKey : 'Not set'} · GitHub: ${s.hasGithubToken ? s.maskedGithubToken : 'Not set'} · Poller: ${s.pollerActive ? 'Active' : 'Idle'}`;
 };
 
 window.pollGithubNow = async () => {
   const res = await api('/api/github/poll-now', { method: 'POST', body: '{}' });
-  if (res.error) {
-    alert(res.error);
-    return;
-  }
+  if (res.error) return alert(res.error);
   alert(`Polled ${res.polledRepos} GitHub repo(s): ${res.triggersCount} new trigger(s) queued.`);
   await refreshJobs();
 };
@@ -388,7 +746,17 @@ function escapeHtml(s) {
 }
 
 async function refreshAll() {
-  await Promise.all([refreshHealth(), refreshRepos(), refreshJobs(), loadBridgePlatforms(), loadOutputRule(), loadSettings()]);
+  await loadModelCatalog();
+  const [, , , , , , upd] = await Promise.all([
+    refreshHealth(),
+    refreshRepos(),
+    refreshJobs(),
+    loadBridgePlatforms(),
+    loadOutputRule(),
+    loadSettings(),
+    api('/api/app/update-status')
+  ]);
+  renderUpdateState(upd);
 }
 
 applyLang();

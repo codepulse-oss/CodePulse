@@ -5,7 +5,7 @@
 <h1 align="center">CodePulse</h1>
 
 <p align="center">
-  <strong>Self-Hostable, Windows-Native AI Code Intelligence, Hybrid AST+SAST Review, Full-Repo Audit, Auto-Docs & Closed-Loop MCP Verification Platform</strong>
+  <strong>Native Windows Desktop & Self-Hostable AI Code Intelligence, Hybrid AST+SAST Review, Full-Repo Audit, Auto-Docs & Closed-Loop MCP Verification</strong>
 </p>
 
 <p align="center">
@@ -13,8 +13,8 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/github/v/release/ymorningstar/CodePulse?label=Releases&color=blue" alt="GitHub Release" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0%20%2B%20Commercial-indigo.svg" alt="AGPL-3.0 + Commercial" /></a>
   <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/Templates%20%26%20SDK-MIT-green.svg" alt="MIT Templates & SDK" /></a>
-  <img src="https://img.shields.io/badge/Windows-.exe%20Installer%20%7C%20Portable-0078D6.svg" alt="Windows .exe" />
-  <img src="https://img.shields.io/badge/Docker-ghcr.io%2Fymorningstar%2Fcodepulse-2496ED.svg" alt="Docker" />
+  <img src="https://img.shields.io/badge/Windows-.exe%20Native%20App%20%7C%20Auto--Update-0078D6.svg" alt="Windows .exe" />
+  <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-24292F.svg" alt="GitHub App" /></a>
   <a href="./server.json"><img src="https://img.shields.io/badge/MCP-Closed--Loop%20Server-10B981.svg" alt="MCP Server" /></a>
   <a href="./benchmarks/run-eval.ts"><img src="https://img.shields.io/badge/AACR%20Sample-F1%20100%25%20%7C%2094%25%20Token%20Saved-brightgreen.svg" alt="AACR Benchmark" /></a>
 </p>
@@ -23,7 +23,16 @@
   <strong>English</strong> | <a href="./README.ar.md">العربية (Arabic)</a>
 </p>
 
-> **One BYOK AI API key. Zero cloud lock-in.** CodePulse pairs incremental `web-tree-sitter` WASM AST blast-radius graphs, universal RDFormat/SARIF SAST, single-key Two-Persona Debate, whole-`main` semantic audits, auto-documentation, opt-in `git worktree` auto-fix, and a closed-loop MCP server (`start_scan -> wait_for_scan -> fix -> revalidate_findings`) so AI coding agents never finish a turn with unverified blockers.
+> **One BYOK AI API key. Zero VPS or cloud subscription required.** Double-click the native Windows Desktop App (`CodePulse-Setup-0.2.0-x64.exe`), finish the 3-step Onboarding Wizard (AI Key + 1-Click GitHub Device Flow + Repo Picker), and run AST Blast-Radius + SAST + Two-Persona Debate reviews, whole-`main` audits, auto-docs, or closed-loop MCP verification right from your PC.
+
+---
+
+## What's New in `v0.2.0`
+
+- **True Native Windows Desktop Window & System Tray:** Launches directly inside Electron's native dark window (`1400×900`, zero external browser popup) with Windows System Tray (`Open CodePulse`, `Check for Updates`, `Status`, `Quit`) and native folder picker.
+- **Smart In-App Auto-Updater (`latest.yml` + `electron-updater`):** Persistent header version pill (`v0.2.0 ✓`) checks GitHub Releases, prompts before downloading, shows live progress, and installs on restart.
+- **In-App AI Key Vault & Connection Tester:** Pick Provider (`Google Gemini`, `OpenAI`, `Anthropic Claude`, `OpenRouter`, `Ollama`, `Custom OpenAI-Compatible`), pick a curated or custom model, and click **Save & Test Connection** (encrypted locally via Electron `safeStorage` / `.env`).
+- **1-Click GitHub Device Flow (`CodePulsebot`) + Live Repo Picker & Open PR Launcher:** Sign in via `github.com/login/device`, browse all accessible public & private repos, pick any open PR from a dropdown, choose scan mode (`Debate`, `Adversarial`, `Security`, `Deep`, `Fast`), and auto-publish inline PR comments back to GitHub with zero open ports.
 
 ---
 
@@ -40,18 +49,19 @@ flowchart LR
   Agent["AI Coding Agent (Antigravity / Cursor / Claude Code / Codex / Windsurf / OpenCode)"] <-->|"MCP (start_scan -> wait_for_scan -> get_scan_result -> revalidate_findings)"| MCP["CodePulse MCP & Parallel Queue"]
   MCP --> Core["Hybrid Engine: Tree-sitter WASM AST + RDFormat/SARIF SAST + 2-Persona Debate"]
   Core --> Validator["Position-Drift Validator + Reflection Filter"]
-  Validator -->|"GitHub App / PAT / Zero-Port Poller"| GH["GitHub PR Inline Suggestions & Babysitter"]
-  Validator -->|"Safe Path Guard"| Out["3-Zone Desktop/Web Cockpit & Local .md Reports"]
+  Validator -->|"Device Flow / codepulsebot App / Zero-Port Poller"| GH["GitHub PR Inline Suggestions & Babysitter"]
+  Validator -->|"Safe Path Guard"| Out["Native Windows Desktop App & Local .md Reports"]
 ```
 
 ---
 
 ## CodePulse vs CodeRabbit SaaS & Raw Diff Bots
 
-| Capability | CodePulse | CodeRabbit / Cloud SaaS Bots | Raw Diff Prompt Bots |
+| Capability | CodePulse (`v0.2.0`) | CodeRabbit / Cloud SaaS Bots | Raw Diff Prompt Bots |
 | --- | --- | --- | --- |
+| **Native Windows Desktop `.exe` + System Tray + Auto-Updater** | **Yes** (`Setup.exe` & `Portable.exe`) | Cloud-only | DIY scripts |
+| **Zero-Config In-App Setup (AI Key + Device Flow + PR Picker)** | **Yes** (3-step wizard, zero `.env` editing) | Cloud OAuth | Manual env/CLI |
 | **Single BYOK AI Key** (Gemini / OpenAI / Anthropic / OpenRouter / Ollama) | **Yes** (1 key runs all passes) | Paid per-seat SaaS | Single-pass only |
-| **Windows 10/11 Desktop `.exe` + System Tray + Linux/Docker** | **Yes** (`Setup.exe` & `Portable.exe`) | Cloud-only | DIY scripts |
 | **Local `web-tree-sitter` AST Blast-Radius Graph** | **Yes** (SQLite-cached callers & tests) | Cloud-hosted index | None |
 | **Single-Key Two-Persona Debate + Adversarial Mode** | **Yes** (`Agreed` vs `Contested`) | No | No |
 | **Whole-`main` Semantic Slice Audit + SQL/TS Drift** | **Yes** (`scan`) | Limited | No |
@@ -63,17 +73,14 @@ flowchart LR
 
 ## Installation (Choose Any Method)
 
-### 1. Windows 10/11 Desktop `.exe` (Zero Node.js Required)
+### 1. Windows 10/11 Native Desktop `.exe` (Recommended — Zero Node.js Required)
 Download directly from [**GitHub Releases**](https://github.com/ymorningstar/CodePulse/releases/latest):
-- **Installer:** `CodePulse-Setup-<version>-x64.exe` (Desktop shortcut, Start Menu, System Tray, Uninstaller)
-- **Portable:** `CodePulse-Portable-<version>-x64.exe` (Run anywhere without installation)
+- **Installer (with Auto-Updates):** `CodePulse-Setup-0.2.0-x64.exe` (Desktop shortcut, Start Menu, System Tray, Uninstaller)
+- **Portable:** `CodePulse-Portable-0.2.0-x64.exe` (Run anywhere without installation)
 
 Or via Windows package managers:
 ```powershell
-# Scoop (uses packaging/scoop/codepulse.json)
 scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json
-
-# Winget (manifests in packaging/winget/)
 winget install CodePulse.CodePulse
 ```
 
@@ -95,46 +102,9 @@ npm install -g codepulse
 git clone https://github.com/ymorningstar/CodePulse.git
 cd CodePulse
 cp .env.example .env
-# Edit .env with ONE AI key (e.g. GEMINI_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY)
 docker compose up -d
 ```
 Prebuilt image: `ghcr.io/ymorningstar/codepulse:latest` (persists SQLite in `/data` and `.md` exports in `/reports`).
-
-<details>
-<summary>Full <code>.env</code> Reference</summary>
-
-```dotenv
-CODEPULSE_PORT=4310
-CODEPULSE_HOST=127.0.0.1
-CODEPULSE_DB_PATH=.codepulse/codepulse.db
-CODEPULSE_AUTH_TOKEN=
-CODEPULSE_CONCURRENCY=4
-
-# Pick ONE AI provider
-CODEPULSE_AI_PROVIDER=gemini
-CODEPULSE_AI_MODEL=gemini-2.5-pro
-GEMINI_API_KEY=
-OPENAI_API_KEY=
-ANTHROPIC_API_KEY=
-OPENROUTER_API_KEY=
-CODEPULSE_AI_BASE_URL=http://localhost:11434/v1
-CODEPULSE_AI_API_KEY=
-
-CODEPULSE_MAX_TOKENS_PER_JOB=120000
-CODEPULSE_AI_MAX_RETRIES=5
-
-# GitHub (PAT/gh CLI for local Windows OR GitHub App for servers)
-GITHUB_TOKEN=
-GITHUB_APP_ID=
-GITHUB_APP_PRIVATE_KEY=
-GITHUB_WEBHOOK_SECRET=
-CODEPULSE_GITHUB_POLL_SECONDS=60
-
-CODEPULSE_AUTOFIX_ENABLED=false
-CODEPULSE_EXPORT_ROOT=./reports
-```
-
-</details>
 
 ### 4. GitHub Action (6-Line CI Review Gate)
 Add `.github/workflows/codepulse.yml` to any repository:
@@ -162,12 +132,9 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-### 5. GitHub App Bot (`codepulse[bot]`)
-Run the 1-Click GitHub App Manifest flow:
-```bash
-npx codepulse github-app setup
-```
-See [`docs/GITHUB_APP_SETUP.md`](./docs/GITHUB_APP_SETUP.md) for self-hosted manifest setup and GitHub Marketplace publishing instructions.
+### 5. GitHub App Bot (`codepulsebot`)
+- **Official Hosted App:** Install [**https://github.com/apps/codepulsebot**](https://github.com/apps/codepulsebot) on your repositories (used with 1-Click Device Flow inside the Desktop App!).
+- **Self-Hosted `[bot]` Manifest:** Run `npx codepulse github-app setup` — see [`docs/GITHUB_APP_SETUP.md`](./docs/GITHUB_APP_SETUP.md).
 
 ---
 
@@ -193,16 +160,7 @@ See [`docs/GITHUB_APP_SETUP.md`](./docs/GITHUB_APP_SETUP.md) for self-hosted man
 ## PR Comment Slash Commands & Natural Chat
 
 Comment directly on any connected GitHub Pull Request (in **English or Arabic**):
-- `/codepulse review` or `/review` — Standard hybrid review
-- `/deep-review` — Multi-pass bundle review
-- `/debate` — Single-key Persona A (Hunter) vs Persona B (Skeptic) debate
-- `/adversarial` — Pressure-test auth/RBAC, concurrency, financial precision & rollback safety
-- `/security` — Security & injection audit
-- `/scan-main` — Full default branch audit
-- `/docs` — Generate project architecture & ERD docs
-- `/improve` / `/explain` — Architecture improvements or code walkthrough
-- `/autofix <findingId>` — Opt-in worktree patch attempt
-- `/revalidate` — Re-check open threads & resolve fixed ones (`babysit-pr`)
+- `/codepulse review` or `/review` · `/deep-review` · `/debate` · `/adversarial` · `/security` · `/scan-main` · `/docs` · `/improve` · `/explain` · `/autofix <findingId>` · `/revalidate`
 - **Free-form Q&A:** `@codepulse Why is this payment check flagged?` or `@codepulse هل دالة الدفع آمنة من التكرار؟`
 
 ---
@@ -211,8 +169,7 @@ Comment directly on any connected GitHub Pull Request (in **English or Arabic**)
 
 CodePulse exposes 10 MCP tools (`start_scan`, `wait_for_scan`, `get_scan_result`, `revalidate_findings`, `scan_main_branch`, `generate_docs`, `get_blast_radius`, `run_sast`, `propose_autofix`, `export_markdown`).
 
-### Ready-to-Use MCP JSON Configs
-- **Antigravity** (`~/.gemini/antigravity/mcp_config.json`), **Cursor** (`~/.cursor/mcp.json`), **Claude Code** (`~/.claude.json`), **Windsurf** (`~/.codeium/windsurf/mcp_config.json`):
+- **Antigravity / Cursor / Claude Code / Windsurf:**
 ```json
 {
   "mcpServers": {
@@ -223,24 +180,7 @@ CodePulse exposes 10 MCP tools (`start_scan`, `wait_for_scan`, `get_scan_result`
   }
 }
 ```
-- **OpenAI Codex CLI** (`~/.codex/config.toml`):
-```toml
-[mcp_servers.codepulse]
-command = "npx"
-args = ["-y", "codepulse", "mcp", "--stdio"]
-```
-- **OpenCode** (`~/.config/opencode/opencode.json`):
-```json
-{
-  "mcp": {
-    "codepulse": {
-      "type": "local",
-      "command": ["npx", "-y", "codepulse", "mcp", "--stdio"],
-      "enabled": true
-    }
-  }
-}
-```
+*(Or run `npx codepulse install` — automatically uses `[node, <absolute cli/dist/index.js>, "mcp", "--stdio"]` on Windows if `codepulse` is not on `PATH`!)*
 
 ---
 
@@ -253,9 +193,6 @@ attribution:
   show_token_savings: true   # Show AST-graph token savings telemetry in PR summaries
   repo_url: https://github.com/ymorningstar/CodePulse
 ```
-
-- **Markdown Output Routing:** Configure in the UI (`Rules & Output Routing` tab) to either **Save once for this scan** or **Always auto-save every completed scan** using `{repo}-{branch}-{date}-{mode}.md` inside a traversal-guarded folder.
-- **Pluggable SAST Rule Packs:** Drop JSON rule packs into `rule-packs/*.json` or `.codepulse/rule-packs/*.json` (starter packs shipped in [`rule-packs/`](./rule-packs/starter-security.json)).
 
 ---
 
@@ -282,6 +219,4 @@ Measured on [`benchmarks/fixtures/aacr-sample.json`](./benchmarks/fixtures/aacr-
 - **Core Engine, CLI, Desktop, Server & UI:** [`AGPL-3.0-only`](./LICENSE)
 - **Templates, `action.yml`, & `packages/mcp-client-sdk`:** [`MIT`](./templates/LICENSE)
 - **Commercial / White-Label License:** [`COMMERCIAL-LICENSE.md`](./COMMERCIAL-LICENSE.md)
-- **Trademark Policy:** [`TRADEMARK.md`](./TRADEMARK.md) & [`NOTICE`](./NOTICE)
-- **Security Policy:** [`SECURITY.md`](./SECURITY.md)
-- **Contributing & DCO/CLA:** [`CONTRIBUTING.md`](./CONTRIBUTING.md) & [`CLA.md`](./CLA.md)
+- **Trademark, Security & Contributing:** [`TRADEMARK.md`](./TRADEMARK.md) · [`NOTICE`](./NOTICE) · [`SECURITY.md`](./SECURITY.md) · [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`CLA.md`](./CLA.md)

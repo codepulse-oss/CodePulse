@@ -136,7 +136,7 @@ async function main() {
   await fs.copyFile(wtsWasm, path.join(wasmOut, 'tree-sitter.wasm'));
   await copyDir(wasmsDir, wasmOut);
 
-  // 4. Bundle main.ts + all @codepulse/* packages into single self-contained CommonJS file for Electron
+  // 4. Bundle main.ts & preload.ts into clean CommonJS files for Electron
   await esbuild.build({
     entryPoints: [path.join(desktopRoot, 'src', 'main.ts')],
     outfile: path.join(distDir, 'main.cjs'),
@@ -153,10 +153,21 @@ async function main() {
     }
   });
 
+  await esbuild.build({
+    entryPoints: [path.join(desktopRoot, 'src', 'preload.ts')],
+    outfile: path.join(distDir, 'preload.cjs'),
+    bundle: true,
+    platform: 'node',
+    target: 'node22',
+    format: 'cjs',
+    external: ['electron']
+  });
+
   // 5. Stage clean dependency-free app directory for electron-builder
   const stageDir = path.join(desktopRoot, 'app-stage');
   await fs.mkdir(path.join(stageDir, 'dist'), { recursive: true });
   await fs.copyFile(path.join(distDir, 'main.cjs'), path.join(stageDir, 'dist', 'main.cjs'));
+  await fs.copyFile(path.join(distDir, 'preload.cjs'), path.join(stageDir, 'dist', 'preload.cjs'));
   const pkg = JSON.parse(await fs.readFile(path.join(desktopRoot, 'package.json'), 'utf8'));
   await fs.writeFile(
     path.join(stageDir, 'package.json'),

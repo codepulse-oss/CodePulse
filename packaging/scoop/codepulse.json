@@ -1,12 +1,12 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Windows-native & self-hostable AI Code Intelligence, Hybrid AST+SAST Review, and Closed-Loop Agent Verification Platform.",
   "homepage": "https://github.com/ymorningstar/CodePulse",
   "license": "AGPL-3.0-only",
   "depends": {
     "nodejs": "main/nodejs"
   },
-  "url": "https://github.com/ymorningstar/CodePulse/releases/download/v0.1.0/CodePulse-Portable-0.1.0-x64.exe#/codepulse-desktop.exe",
+  "url": "https://github.com/ymorningstar/CodePulse/releases/download/v0.2.0/CodePulse-Portable-0.2.0-x64.exe#/codepulse-desktop.exe",
   "hash": "REPLACE_WITH_RELEASE_SHA256",
   "bin": "codepulse-desktop.exe",
   "checkver": {

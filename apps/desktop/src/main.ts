@@ -6,14 +6,20 @@ import {
   Menu,
   Tray,
   dialog,
+  ipcMain,
   nativeImage,
+  safeStorage,
   shell
 } from 'electron';
+import { autoUpdater } from 'electron-updater';
+import { persistEnvVariables } from '@codepulse/core';
 import { createCodePulseServer, type CodePulseAppInstance } from '@codepulse/web';
+import { DesktopUpdaterManager } from './updater.js';
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let serverInstance: CodePulseAppInstance | null = null;
+let updaterManager: DesktopUpdaterManager | null = null;
 let isQuitting = false;
 
 function loadUserEnvFile(envPath: string): void {
@@ -26,13 +32,47 @@ function loadUserEnvFile(envPath: string): void {
       const eq = trimmed.indexOf('=');
       if (eq <= 0) continue;
       const key = trimmed.slice(0, eq).trim();
-      const val = trimmed.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
+      const val = trimmed.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '').replace(/\\n/g, '\n');
       if (key && !(key in process.env)) {
         process.env[key] = val;
       }
     }
   } catch {
     // Ignore malformed user .env
+  }
+}
+
+function loadEncryptedVault(vaultPath: string): void {
+  try {
+    if (!fs.existsSync(vaultPath) || !safeStorage.isEncryptionAvailable()) return;
+    const raw = JSON.parse(fs.readFileSync(vaultPath, 'utf8')) as Record<string, string>;
+    for (const [k, encBase64] of Object.entries(raw)) {
+      if (!encBase64) continue;
+      const decrypted = safeStorage.decryptString(Buffer.from(encBase64, 'base64'));
+      if (decrypted && !(k in process.env)) {
+        process.env[k] = decrypted;
+      }
+    }
+  } catch {
+    // Ignore unreadable vault
+  }
+}
+
+function saveEncryptedVault(vaultPath: string, updates: Record<string, string>): boolean {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return false;
+    const current = fs.existsSync(vaultPath)
+      ? (JSON.parse(fs.readFileSync(vaultPath, 'utf8')) as Record<string, string>)
+      : {};
+    for (const [k, v] of Object.entries(updates)) {
+      current[k] = safeStorage.encryptString(v).toString('base64');
+      process.env[k] = v;
+    }
+    fs.mkdirSync(path.dirname(vaultPath), { recursive: true });
+    fs.writeFileSync(vaultPath, JSON.stringify(current, null, 2), { mode: 0o600 });
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -46,17 +86,41 @@ function resolveResourcesRoot(): string {
 function createWindow(url: string): BrowserWindow {
   const resourcesRoot = resolveResourcesRoot();
   const iconPath = path.join(resourcesRoot, 'icon.png');
+  const preloadPath = path.join(__dirname, 'preload.cjs');
+
   const win = new BrowserWindow({
-    width: 1380,
-    height: 880,
-    minWidth: 1024,
-    minHeight: 680,
-    title: 'CodePulse — AI Code Intelligence Cockpit',
+    width: 1400,
+    height: 900,
+    minWidth: 1200,
+    minHeight: 780,
+    show: false,
+    title: `CodePulse v${app.getVersion()} — AI Code Intelligence Cockpit`,
     backgroundColor: '#0b0f17',
     ...(fs.existsSync(iconPath) ? { icon: iconPath } : {}),
     webPreferences: {
+      preload: fs.existsSync(preloadPath) ? preloadPath : undefined,
       nodeIntegration: false,
       contextIsolation: true
+    }
+  });
+
+  win.once('ready-to-show', () => {
+    win.show();
+  });
+
+  // Open external URLs (GitHub Device Flow, Releases, PRs) cleanly in user's default browser
+  win.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
+    if (!targetUrl.startsWith(url)) {
+      void shell.openExternal(targetUrl);
+      return { action: 'deny' };
+    }
+    return { action: 'allow' };
+  });
+
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!targetUrl.startsWith(url) && /^https?:\/\//i.test(targetUrl)) {
+      event.preventDefault();
+      void shell.openExternal(targetUrl);
     }
   });
 
@@ -78,26 +142,28 @@ function rebuildTrayMenu(): void {
   const pending = serverInstance.queue.getPendingCount();
   const concurrency = serverInstance.queue.concurrency;
   const loginSettings = app.getLoginItemSettings();
+  const updateState = updaterManager?.getStatus();
+
+  const updateLabel =
+    updateState?.status === 'available'
+      ? `Update v${updateState.latestVersion ?? ''} Available`
+      : updateState?.status === 'downloaded'
+        ? `Install Update v${updateState.latestVersion ?? ''} & Restart`
+        : 'Check for Updates';
 
   const menu = Menu.buildFromTemplate([
     {
-      label: `CodePulse (${active}/${concurrency} running${pending > 0 ? `, ${pending} queued` : ''})`,
+      label: `CodePulse v${app.getVersion()} (${active}/${concurrency} running${pending > 0 ? `, ${pending} queued` : ''})`,
       enabled: false
     },
     { type: 'separator' },
     {
-      label: 'Open CodePulse Cockpit',
+      label: 'Open CodePulse',
       click: () => {
         if (mainWindow) {
           mainWindow.show();
           mainWindow.focus();
         }
-      }
-    },
-    {
-      label: 'Open in Default Browser',
-      click: () => {
-        if (serverInstance) void shell.openExternal(serverInstance.url);
       }
     },
     {
@@ -121,6 +187,23 @@ function rebuildTrayMenu(): void {
         }
       }
     },
+    {
+      label: updateLabel,
+      click: async () => {
+        if (!updaterManager) return;
+        const st = updaterManager.getStatus();
+        if (st.status === 'downloaded') {
+          isQuitting = true;
+          updaterManager.installAndRestart();
+          return;
+        }
+        await updaterManager.checkForUpdates();
+        if (mainWindow) {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      }
+    },
     { type: 'separator' },
     {
       label: 'Auto-Launch on Windows Startup',
@@ -132,7 +215,7 @@ function rebuildTrayMenu(): void {
     },
     { type: 'separator' },
     {
-      label: 'Quit CodePulse',
+      label: 'Quit',
       click: () => {
         isQuitting = true;
         app.quit();
@@ -141,13 +224,17 @@ function rebuildTrayMenu(): void {
   ]);
 
   tray.setContextMenu(menu);
-  tray.setToolTip(`CodePulse — ${active}/${concurrency} active jobs`);
+  tray.setToolTip(`CodePulse v${app.getVersion()} — ${active}/${concurrency} active jobs`);
 }
 
 async function boot(): Promise<void> {
   const userData = app.getPath('userData');
   fs.mkdirSync(userData, { recursive: true });
-  loadUserEnvFile(path.join(userData, '.env'));
+  const envPath = path.join(userData, '.env');
+  const vaultPath = path.join(userData, 'secrets.enc.json');
+
+  loadEncryptedVault(vaultPath);
+  loadUserEnvFile(envPath);
 
   const resourcesRoot = resolveResourcesRoot();
   const publicDir = path.join(resourcesRoot, 'public');
@@ -159,42 +246,87 @@ async function boot(): Promise<void> {
     process.env.CODEPULSE_EXPORT_ROOT = path.join(userData, 'reports');
   }
 
+  updaterManager = new DesktopUpdaterManager(app.getVersion(), autoUpdater, app.isPackaged);
+  updaterManager.subscribe((status) => {
+    rebuildTrayMenu();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('codepulse:update-status-changed', status);
+    }
+  });
+
+  const pickLocalFolder = async (): Promise<string | null> => {
+    const picked = await dialog.showOpenDialog(mainWindow ?? undefined as unknown as BrowserWindow, {
+      title: 'Select Local Repository Folder',
+      properties: ['openDirectory']
+    });
+    return picked.filePaths[0] ?? null;
+  };
+
   const dbPath = path.join(userData, 'codepulse.db');
-  const envPath = path.join(userData, '.env');
   const preferredPort = Number(process.env.CODEPULSE_PORT ?? 4310);
 
+  const serverOpts = {
+    host: '127.0.0.1',
+    dbPath,
+    envPath,
+    publicDir,
+    appVersion: app.getVersion(),
+    secretVault: {
+      saveSecrets: async (updates: Record<string, string>) => {
+        const encryptedOk = saveEncryptedVault(vaultPath, updates);
+        if (!encryptedOk) {
+          await persistEnvVariables(envPath, updates);
+        }
+      }
+    },
+    desktopBridge: {
+      getUpdateStatus: () => updaterManager!.getStatus(),
+      checkForUpdates: () => updaterManager!.checkForUpdates(),
+      downloadUpdate: () => updaterManager!.downloadUpdate(),
+      installUpdateAndRestart: () => {
+        isQuitting = true;
+        updaterManager!.installAndRestart();
+      },
+      pickLocalFolder
+    }
+  };
+
   try {
-    serverInstance = await createCodePulseServer({
-      port: preferredPort,
-      host: '127.0.0.1',
-      dbPath,
-      envPath,
-      publicDir
-    });
+    serverInstance = await createCodePulseServer({ ...serverOpts, port: preferredPort });
   } catch {
-    // Fallback to ephemeral port if 4310 is already in use
-    serverInstance = await createCodePulseServer({
-      port: 0,
-      host: '127.0.0.1',
-      dbPath,
-      envPath,
-      publicDir
-    });
+    serverInstance = await createCodePulseServer({ ...serverOpts, port: 0 });
   }
 
   if (process.argv.includes('--smoke-test') || process.env.CODEPULSE_DESKTOP_SMOKE === '1') {
     const res = await fetch(`${serverInstance.url}/api/health`);
-    const health = (await res.json()) as { ok: boolean };
+    const health = (await res.json()) as { ok: boolean; version: string };
     if (!health.ok) {
       throw new Error('Desktop smoke test failed health check');
     }
-    console.log(`DESKTOP_SMOKE_OK ${serverInstance.url}`);
+    console.log(`DESKTOP_SMOKE_OK ${serverInstance.url} v${health.version}`);
     isQuitting = true;
     await serverInstance.close();
     app.exit(0);
     return;
   }
 
+  // Register IPC handlers
+  ipcMain.handle('codepulse:get-version', () => app.getVersion());
+  ipcMain.handle('codepulse:pick-folder', pickLocalFolder);
+  ipcMain.handle('codepulse:update-status', () => updaterManager!.getStatus());
+  ipcMain.handle('codepulse:update-check', () => updaterManager!.checkForUpdates());
+  ipcMain.handle('codepulse:update-download', () => updaterManager!.downloadUpdate());
+  ipcMain.handle('codepulse:update-install', () => {
+    isQuitting = true;
+    updaterManager!.installAndRestart();
+  });
+  ipcMain.handle('codepulse:open-external', async (_ev, targetUrl: string) => {
+    if (typeof targetUrl === 'string' && /^https?:\/\//i.test(targetUrl)) {
+      await shell.openExternal(targetUrl);
+    }
+  });
+
+  // Load Cockpit directly inside Electron's native window (never opens external browser on startup)
   mainWindow = createWindow(serverInstance.url);
 
   const iconPath = path.join(resourcesRoot, 'icon.png');
@@ -214,6 +346,11 @@ async function boot(): Promise<void> {
   serverInstance.queue.subscribe(() => {
     rebuildTrayMenu();
   });
+
+  // Check for GitHub Release updates 3 seconds after window opens
+  setTimeout(() => {
+    void updaterManager?.checkForUpdates();
+  }, 3000);
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -225,6 +362,13 @@ if (!gotLock) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
       mainWindow.focus();
+    }
+  });
+
+  app.on('window-all-closed', () => {
+    // Keep tray alive unless user explicitly clicks Quit on tray menu
+    if (isQuitting) {
+      app.quit();
     }
   });
 

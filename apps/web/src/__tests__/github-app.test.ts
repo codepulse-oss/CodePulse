@@ -34,7 +34,8 @@ test('GitHub App 1-Click Manifest flow, .env persistence, and timing-safe webhoo
     host: '127.0.0.1',
     dbPath,
     envPath,
-    fetchImpl: mockFetch
+    fetchImpl: mockFetch,
+    skipRemoteSync: true
   });
 
   try {
@@ -101,6 +102,6 @@ test('GitHub App 1-Click Manifest flow, .env persistence, and timing-safe webhoo
     process.env.GITHUB_WEBHOOK_SECRET = prevSecret;
     process.env.GITHUB_APP_PRIVATE_KEY = prevKey;
     await srv.close();
-    await fs.rm(tmpDir, { recursive: true, force: true });
+    await fs.rm(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

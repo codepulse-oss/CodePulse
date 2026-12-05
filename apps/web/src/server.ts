@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,10 +33,14 @@ import {
   createWebhookRouter,
   ensureManagedRepoClone,
   exchangeGitHubAppManifestCode,
+  listAccessibleGitHubRepos,
+  listOpenPullRequests,
   persistGitHubAppCredentialsToEnv,
+  pollGitHubDeviceFlow,
   publishPrReview,
   renderGitHubManifestRedirectHtml,
   resolveGitHubAuth,
+  startGitHubDeviceFlow,
   verifyGitHubWebhookSignature,
   type PrEventTrigger
 } from '@codepulse/github';
@@ -48,6 +53,38 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+export interface UpdateStatusPayload {
+  currentVersion: string;
+  status: 'idle' | 'checking' | 'up-to-date' | 'available' | 'downloading' | 'downloaded' | 'error';
+  latestVersion?: string;
+  releaseNotes?: string;
+  downloadPercent?: number;
+  errorMessage?: string;
+  isDesktop?: boolean;
+}
+
+export interface DesktopBridge {
+  getUpdateStatus: () => UpdateStatusPayload;
+  checkForUpdates: () => Promise<UpdateStatusPayload>;
+  downloadUpdate: () => Promise<UpdateStatusPayload>;
+  installUpdateAndRestart: () => void;
+  pickLocalFolder?: () => Promise<string | null>;
+}
+
+export interface SecretVaultAdapter {
+  saveSecrets: (updates: Record<string, string>) => Promise<void>;
+  loadSecrets?: () => Promise<Record<string, string>>;
+}
+
+export const CURATED_AI_MODELS: Record<AiProviderKind, string[]> = {
+  gemini: ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'],
+  openai: ['gpt-4.1', 'gpt-4.1-mini', 'o4-mini'],
+  anthropic: ['claude-sonnet-4-20250514', 'claude-3-5-haiku-20241022'],
+  openrouter: ['anthropic/claude-sonnet-4', 'google/gemini-2.5-pro', 'openai/gpt-4.1'],
+  ollama: ['qwen2.5-coder:14b', 'qwen2.5-coder:7b', 'llama3.3:70b'],
+  'openai-compatible': ['gpt-4o-mini']
+};
+
 export interface ServerOptions {
   port?: number;
   host?: string;
@@ -59,6 +96,10 @@ export interface ServerOptions {
   fetchImpl?: typeof fetch;
   octokitOverride?: Octokit;
   pollIntervalSeconds?: number;
+  skipRemoteSync?: boolean;
+  secretVault?: SecretVaultAdapter;
+  desktopBridge?: DesktopBridge;
+  appVersion?: string;
 }
 
 export interface CodePulseAppInstance {
@@ -87,8 +128,15 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const app = Fastify({ logger: false });
 
   let activePoller: GitHubRepoPoller | null = null;
+  let isClosing = false;
+  const inFlightTriggers = new Set<Promise<void>>();
   const pollIntervalSeconds =
     options.pollIntervalSeconds ?? Number(process.env.CODEPULSE_GITHUB_POLL_SECONDS ?? 60);
+
+  function trackBackgroundTask(promise: Promise<void>): void {
+    inFlightTriggers.add(promise);
+    void promise.finally(() => inFlightTriggers.delete(promise));
+  }
 
   async function resolveRepoOctokit(installationId?: number): Promise<{ octokit: Octokit; token?: string } | null> {
     if (options.octokitOverride) {
@@ -123,6 +171,9 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
 
     // Auto-clone remote GitHub repo into managed workspace cache if no localPath exists yet
     if (!repo.localPath) {
+      if (options.skipRemoteSync || isClosing) {
+        return;
+      }
       try {
         const clonedPath = await ensureManagedRepoClone({
           reposCacheRoot,
@@ -339,9 +390,10 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       baseUrl: db.getSetting<string>('ai.baseUrl')
     });
     const aiClient = new ByokAiClient(aiCfg);
+    const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: '1.0.0',
+      version: options.appVersion ?? '0.2.0',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -349,7 +401,10 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       pendingJobs: queue.getPendingCount(),
       aiProvider: aiCfg.provider,
       aiModel: aiCfg.model,
-      aiConfigured: aiClient.isConfigured()
+      aiConfigured: aiClient.isConfigured(),
+      githubConnected: Boolean(ghAuth || options.octokitOverride),
+      reposCount: db.listRepos().length,
+      isDesktop: Boolean(options.desktopBridge)
     };
   });
 
@@ -410,24 +465,107 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       directoryPath?: string;
       saveMarkdownOnce?: boolean;
       exportDir?: string;
+      postToGithub?: boolean;
     };
-    const repo = body.repoId ? db.getRepo(body.repoId) : null;
-    const repoPath = body.repoPath ?? repo?.localPath;
-    if (!repoPath) {
-      return reply.code(400).send({ error: 'Repository localPath is required to execute scan.' });
+    let repo = body.repoId ? db.getRepo(body.repoId) : null;
+    let repoPath = body.repoPath ?? repo?.localPath ?? undefined;
+
+    if (!repoPath && repo?.githubOwner && repo?.githubRepo && !options.skipRemoteSync) {
+      const ghClient = await resolveRepoOctokit();
+      repoPath = await ensureManagedRepoClone({
+        reposCacheRoot,
+        owner: repo.githubOwner,
+        repo: repo.githubRepo,
+        token: ghClient?.token,
+        prNumber: body.prNumber,
+        baseRef: body.baseRef ?? repo.defaultBranch
+      });
+      repo = db.upsertRepo({
+        id: repo.id,
+        name: repo.name,
+        localPath: repoPath,
+        githubOwner: repo.githubOwner,
+        githubRepo: repo.githubRepo,
+        defaultBranch: repo.defaultBranch,
+        authMode: repo.authMode,
+        autofixEnabled: repo.autofixEnabled
+      });
+    } else if (repoPath && repo?.githubOwner && repo?.githubRepo && body.target === 'pr' && body.prNumber && !options.skipRemoteSync) {
+      const ghClient = await resolveRepoOctokit();
+      await ensureManagedRepoClone({
+        reposCacheRoot,
+        owner: repo.githubOwner,
+        repo: repo.githubRepo,
+        token: ghClient?.token,
+        prNumber: body.prNumber,
+        baseRef: body.baseRef ?? repo.defaultBranch
+      }).catch(() => undefined);
     }
+
+    if (!repoPath) {
+      return reply.code(400).send({ error: 'Repository localPath or connected GitHub owner/repo is required to execute scan.' });
+    }
+
+    const usesManagedPrRefs = repoPath.startsWith(path.resolve(reposCacheRoot));
+    const effectiveTarget: ReviewTarget = body.target ?? 'local_uncommitted';
+    const effectiveBase =
+      effectiveTarget === 'pr' && usesManagedPrRefs && (body.baseRef ?? repo?.defaultBranch)
+        ? `origin/${body.baseRef ?? repo?.defaultBranch}`
+        : body.baseRef;
+    const effectiveHead =
+      effectiveTarget === 'pr' && usesManagedPrRefs && body.prNumber
+        ? `origin/pr-${body.prNumber}`
+        : body.headRef;
+
     const job = queue.enqueueScan({
       repoId: repo?.id,
       repoPath,
-      target: body.target ?? 'local_uncommitted',
+      target: effectiveTarget,
       mode: body.mode ?? 'debate',
-      baseRef: body.baseRef,
-      headRef: body.headRef,
+      baseRef: effectiveBase,
+      headRef: effectiveHead,
       prNumber: body.prNumber,
       directoryPath: body.directoryPath,
       saveMarkdownOnce: body.saveMarkdownOnce,
       exportDir: body.exportDir
     });
+
+    if (body.postToGithub && body.prNumber && repo?.githubOwner && repo?.githubRepo) {
+      const ghClient = await resolveRepoOctokit();
+      if (ghClient) {
+        const owner = repo.githubOwner;
+        const repoName = repo.githubRepo;
+        const prNumber = body.prNumber;
+        const targetPath = repoPath;
+        trackBackgroundTask(
+          queue
+            .waitForJob(job.id, 180_000)
+            .then(async (done) => {
+              if (!done.resultJson) return;
+              const pr = await ghClient.octokit.pulls.get({ owner, repo: repoName, pull_number: prNumber });
+              const diffRes = await ghClient.octokit.pulls.get({
+                owner,
+                repo: repoName,
+                pull_number: prNumber,
+                mediaType: { format: 'diff' }
+              });
+              const repoCfg = await loadCodePulseRepoConfig(targetPath);
+              await publishPrReview({
+                octokit: ghClient.octokit,
+                owner,
+                repo: repoName,
+                prNumber,
+                commitSha: pr.data.head.sha,
+                output: done.resultJson,
+                prDiffText: String(diffRes.data),
+                attribution: repoCfg.attribution
+              });
+            })
+            .catch(() => undefined)
+        );
+      }
+    }
+
     return { job };
   });
 
@@ -722,7 +860,18 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
 
     if (Object.keys(envUpdates).length > 0) {
-      await persistEnvVariables(envPath, envUpdates);
+      const cleanUpdates: Record<string, string> = {};
+      for (const [k, v] of Object.entries(envUpdates)) {
+        if (v !== undefined) {
+          cleanUpdates[k] = v;
+          process.env[k] = v;
+        }
+      }
+      if (options.secretVault) {
+        await options.secretVault.saveSecrets(cleanUpdates);
+      } else {
+        await persistEnvVariables(envPath, cleanUpdates);
+      }
     }
 
     if (body.githubToken) {
@@ -735,6 +884,188 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       hasGithubToken: Boolean(process.env.GITHUB_TOKEN),
       pollerActive: Boolean(activePoller)
     };
+  });
+
+  app.get('/api/settings/models', async () => {
+    return { models: CURATED_AI_MODELS };
+  });
+
+  app.post('/api/settings/test-ai', async (request) => {
+    const body = (request.body ?? {}) as {
+      provider?: AiProviderKind;
+      model?: string;
+      baseUrl?: string;
+      apiKey?: string;
+    };
+    const cfg = resolveAiConfigFromEnv({
+      provider: body.provider ?? db.getSetting<AiProviderKind>('ai.provider'),
+      model: body.model || db.getSetting<string>('ai.model'),
+      baseUrl: body.baseUrl || db.getSetting<string>('ai.baseUrl'),
+      apiKey: body.apiKey || undefined,
+      fetchImpl: options.fetchImpl
+    });
+
+    const client = new ByokAiClient(cfg);
+    if (!client.isConfigured()) {
+      return { ok: false, provider: cfg.provider, model: cfg.model, error: 'No API key configured for this provider.' };
+    }
+
+    const start = performance.now();
+    try {
+      await client.complete({
+        systemPrompt: 'Reply with OK.',
+        userPrompt: 'Ping',
+        maxOutputTokens: 16,
+        temperature: 0
+      });
+      return {
+        ok: true,
+        provider: cfg.provider,
+        model: cfg.model,
+        latencyMs: Math.round(performance.now() - start)
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        provider: cfg.provider,
+        model: cfg.model,
+        error: maskSecrets((err as Error).message)
+      };
+    }
+  });
+
+  // --- GitHub Device Flow OAuth + Repo Picker + Open PRs ---
+  const deviceSessions = new Map<string, { deviceCode: string; interval: number }>();
+
+  app.post('/api/github/device/start', async (request, reply) => {
+    const body = (request.body ?? {}) as { clientId?: string; scope?: string };
+    try {
+      const started = await startGitHubDeviceFlow({
+        clientId: body.clientId,
+        scope: body.scope,
+        fetchImpl: options.fetchImpl
+      });
+      const sessionId = crypto.randomUUID();
+      deviceSessions.set(sessionId, { deviceCode: started.deviceCode, interval: started.interval });
+      return {
+        sessionId,
+        userCode: started.userCode,
+        verificationUri: started.verificationUri,
+        expiresIn: started.expiresIn,
+        interval: started.interval
+      };
+    } catch (err) {
+      return reply.code(502).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/github/device/poll', async (request, reply) => {
+    const body = (request.body ?? {}) as { sessionId?: string; deviceCode?: string; clientId?: string };
+    const session = body.sessionId ? deviceSessions.get(body.sessionId) : undefined;
+    const deviceCode = body.deviceCode ?? session?.deviceCode;
+    if (!deviceCode) {
+      return reply.code(400).send({ error: 'Missing deviceCode or valid sessionId' });
+    }
+
+    const result = await pollGitHubDeviceFlow({
+      deviceCode,
+      clientId: body.clientId,
+      fetchImpl: options.fetchImpl
+    });
+
+    if (result.status === 'authorized' && result.accessToken) {
+      if (body.sessionId) deviceSessions.delete(body.sessionId);
+      process.env.GITHUB_TOKEN = result.accessToken;
+      if (options.secretVault) {
+        await options.secretVault.saveSecrets({ GITHUB_TOKEN: result.accessToken });
+      } else {
+        await persistEnvVariables(envPath, { GITHUB_TOKEN: result.accessToken });
+      }
+      await refreshPoller();
+      return {
+        status: 'authorized',
+        hasGithubToken: true,
+        maskedGithubToken: maskSecretTail(result.accessToken)
+      };
+    }
+
+    return {
+      status: result.status,
+      interval: result.interval,
+      error: result.error
+    };
+  });
+
+  app.get('/api/github/repos', async (request, reply) => {
+    const q = request.query as { page?: string };
+    const ghClient = await resolveRepoOctokit();
+    if (!ghClient) {
+      return reply.code(401).send({ error: 'GitHub not signed in. Use Sign in with GitHub (Device Flow), gh CLI, or PAT.' });
+    }
+    try {
+      const repos = await listAccessibleGitHubRepos(ghClient.octokit, Number(q.page ?? 1));
+      return { repos };
+    } catch (err) {
+      return reply.code(502).send({ error: maskSecrets((err as Error).message) });
+    }
+  });
+
+  app.get('/api/github/repos/:owner/:repo/pulls', async (request, reply) => {
+    const { owner, repo } = request.params as { owner: string; repo: string };
+    const ghClient = await resolveRepoOctokit();
+    if (!ghClient) {
+      return reply.code(401).send({ error: 'GitHub not signed in.' });
+    }
+    try {
+      const pulls = await listOpenPullRequests(ghClient.octokit, owner, repo);
+      return { pulls };
+    } catch (err) {
+      return reply.code(502).send({ error: maskSecrets((err as Error).message) });
+    }
+  });
+
+  // --- Desktop Native Controls & In-App Auto-Updater ---
+  const currentVersion = options.appVersion ?? '0.2.0';
+
+  app.get('/api/app/update-status', async () => {
+    if (options.desktopBridge) {
+      return options.desktopBridge.getUpdateStatus();
+    }
+    return {
+      currentVersion,
+      status: 'up-to-date',
+      isDesktop: false
+    } satisfies UpdateStatusPayload;
+  });
+
+  app.post('/api/app/update-check', async () => {
+    if (options.desktopBridge) {
+      return options.desktopBridge.checkForUpdates();
+    }
+    return { currentVersion, status: 'up-to-date', isDesktop: false } satisfies UpdateStatusPayload;
+  });
+
+  app.post('/api/app/update-download', async () => {
+    if (options.desktopBridge) {
+      return options.desktopBridge.downloadUpdate();
+    }
+    return { currentVersion, status: 'up-to-date', isDesktop: false } satisfies UpdateStatusPayload;
+  });
+
+  app.post('/api/app/update-install', async () => {
+    if (options.desktopBridge) {
+      options.desktopBridge.installUpdateAndRestart();
+      return { ok: true };
+    }
+    return { ok: false, error: 'Restart only supported in Desktop App.' };
+  });
+
+  app.post('/api/desktop/pick-folder', async () => {
+    if (options.desktopBridge?.pickLocalFolder) {
+      const folder = await options.desktopBridge.pickLocalFolder();
+      return { folder };
+    }
+    return { folder: null };
   });
 
   app.post('/api/github/poll-now', async (_request, reply) => {
@@ -902,7 +1233,8 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
 
     const webhooks = createWebhookRouter(secret, (trigger) => {
-      void handlePrEventTrigger(trigger).catch(() => undefined);
+      if (isClosing) return;
+      trackBackgroundTask(handlePrEventTrigger(trigger).catch(() => undefined));
     });
 
     await webhooks.verifyAndReceive({
@@ -927,8 +1259,10 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     url,
     pollNow,
     close: async () => {
+      isClosing = true;
       activePoller?.stop();
       activePoller = null;
+      await Promise.allSettled(Array.from(inFlightTriggers));
       await app.close();
       db.close();
     }

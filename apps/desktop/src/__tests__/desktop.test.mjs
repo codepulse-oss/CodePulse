@@ -2,14 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
+import esbuild from 'esbuild';
 import { runCommand } from '@codepulse/core';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '../..');
 
-test('Desktop bundle contains main.cjs, icons, Cockpit UI, and Tree-sitter WASMs, and launches in Electron', async () => {
+test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree-sitter WASMs, and launches in Electron', async () => {
   await fs.access(path.join(desktopRoot, 'dist', 'main.cjs'));
+  await fs.access(path.join(desktopRoot, 'dist', 'preload.cjs'));
   await fs.access(path.join(desktopRoot, 'build', 'icon.ico'));
   await fs.access(path.join(desktopRoot, 'resources', 'public', 'index.html'));
   await fs.access(path.join(desktopRoot, 'resources', 'wasm', 'tree-sitter.wasm'));
@@ -20,7 +23,6 @@ test('Desktop bundle contains main.cjs, icons, Cockpit UI, and Tree-sitter WASMs
     process.platform === 'win32' ? 'electron.cmd' : 'electron'
   );
 
-  // Run headless Electron smoke test when display or Windows desktop session is available
   if (process.platform === 'win32' || process.env.DISPLAY) {
     const res = await runCommand(electronBin, ['.', '--smoke-test'], {
       cwd: desktopRoot,
@@ -29,5 +31,63 @@ test('Desktop bundle contains main.cjs, icons, Cockpit UI, and Tree-sitter WASMs
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
+    assert.ok(res.stdout.includes('v0.2.0'));
   }
+});
+
+test('DesktopUpdaterManager state machine transitions cleanly and handles offline errors gracefully', async () => {
+  // Compile updater.ts in-memory with esbuild so node:test imports it cleanly
+  const built = await esbuild.build({
+    entryPoints: [path.join(desktopRoot, 'src', 'updater.ts')],
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'esm'
+  });
+  const modUrl = `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`;
+  const { DesktopUpdaterManager } = await import(modUrl);
+
+  class FakeUpdater extends EventEmitter {
+    autoDownload = true;
+    autoInstallOnAppQuit = false;
+    installed = false;
+    async checkForUpdates() {
+      this.emit('checking-for-update');
+      this.emit('update-available', { version: '0.3.0', releaseNotes: 'New features' });
+    }
+    async downloadUpdate() {
+      this.emit('download-progress', { percent: 55.4 });
+      this.emit('update-downloaded', { version: '0.3.0' });
+    }
+    quitAndInstall() {
+      this.installed = true;
+    }
+  }
+
+  const fake = new FakeUpdater();
+  const mgr = new DesktopUpdaterManager('0.2.0', fake, true);
+  assert.equal(fake.autoDownload, false);
+  assert.equal(mgr.getStatus().status, 'idle');
+
+  const states = [];
+  mgr.subscribe((s) => states.push(s.status));
+
+  const checked = await mgr.checkForUpdates();
+  assert.equal(checked.status, 'available');
+  assert.equal(checked.latestVersion, '0.3.0');
+
+  const dl = await mgr.downloadUpdate();
+  assert.equal(dl.status, 'downloaded');
+  assert.equal(dl.downloadPercent, 100);
+
+  mgr.installAndRestart();
+  assert.equal(fake.installed, true);
+  assert.ok(states.includes('checking'));
+  assert.ok(states.includes('available'));
+  assert.ok(states.includes('downloading'));
+  assert.ok(states.includes('downloaded'));
+
+  // Offline / 404 latest.yml graceful fallback
+  fake.emit('error', new Error('Cannot find latest.yml'));
+  assert.equal(mgr.getStatus().status, 'up-to-date');
 });

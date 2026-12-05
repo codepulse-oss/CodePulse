@@ -7,121 +7,73 @@
 <h1 align="center">CodePulse</h1>
 
 <p align="center">
-  <strong>منصة ذكاء برمجي ومراجعة كود هجينة (AST+SAST) وتدقيق شامل وتوثيق تلقائي وحلقة تحقق مغلقة لوكلاء البرمجة</strong>
+  <strong>تطبيق سطح مكتب لويندوز وخادم ذاتي الاستضافة لمراجعة الكود الهجينة (AST+SAST)، وتدقيق main، والتوثيق التلقائي، وحلقة التحقق المغلقة</strong>
 </p>
 
 <p align="center">
   <a href="./README.md">English Documentation</a> ·
-  <a href="https://github.com/ymorningstar/CodePulse/releases/latest">تنزيل نسخة ويندوز (.exe)</a> ·
-  <a href="./LICENSE">رخصة AGPL-3.0</a> ·
-  <a href="./COMMERCIAL-LICENSE.md">الترخيص التجاري</a>
+  <a href="https://github.com/ymorningstar/CodePulse/releases/latest">تنزيل تطبيق ويندوز (.exe)</a> ·
+  <a href="https://github.com/apps/codepulsebot">تثبيت تطبيق GitHub (codepulsebot)</a> ·
+  <a href="./LICENSE">رخصة AGPL-3.0</a>
 </p>
 
-> **مفتاح ذكاء اصطناعي واحد (BYOK) فقط — بدون قيود سحابية.**
-> تجمع **CodePulse** بين شجرة الكود التزايدية (`web-tree-sitter` WASM AST)، وقواعد الأمان الحتمية (`SAST` / `SARIF` / `RDFormat`)، والمناظرة الثنائية بذكاء اصطناعي واحد (`Debate Mode`)، وفحص فرع `main` بالكامل، وتوليد التوثيق التلقائي، والإصلاح المعزول عبر `git worktree`، وخادم **MCP** مغلق الحلقة لكي لا يُنهي وكيل البرمجة عمله قبل حل جميع المشاكل الحرجة.
+> **مفتاح ذكاء اصطناعي واحد (BYOK) فقط — وبدون الحاجة لخادم مدفوع أو تعديل ملفات `.env` يدوياً.**
+> افتح تطبيق ويندوز الأصلي (`CodePulse-Setup-0.2.0-x64.exe`)، وأكمل معالج الإعداد من 3 خطوات (مفتاح الذكاء الاصطناعي + تسجيل الدخول بنقرة واحدة إلى GitHub + اختيار المستودع) وابدأ مراجعة طلبات الدمج وفحص فرع `main` مباشرة من جهازك.
 
 ---
 
-## مقارنة سريعة مع البدائل السحابية
+## الجديد في الإصدار `v0.2.0`
 
-| الميزة | CodePulse | روبوتات SaaS السحابية |
-| --- | --- | --- |
-| **مفتاح API واحد فقط (BYOK)** (Gemini / OpenAI / Anthropic / Ollama) | **نعم** | اشتراك شهري لكل مطوّر |
-| **برنامج سطح مكتب ويندوز (`.exe` + System Tray) وخادم Docker** | **نعم** (`Setup.exe` و `Portable.exe`) | سحابي فقط |
-| **حساب نطاق التأثير محلياً عبر AST (`Blast Radius`)** | **نعم** | محدود أو غير متاح |
-| **مناظرة ثنائية + فحص هجومي (`Debate` & `Adversarial`)** | **نعم** | لا |
-| **فحص كامل لفرع `main` + كشف تعارض SQL/TypeScript** | **نعم** | نادر |
-| **حلقة تحقق مغلقة عبر MCP وبوابة التوقف (`stop-gate`)** | **نعم** (`wait_for_scan` + `revalidate`) | لا |
+- **نافذة تطبيق ويندوز أصلية + System Tray:** يعمل مباشرة داخل نافذة Electron الأصلية (بدون فتح متصفح خارجي) مع أيقونة شريط المهام (`Open CodePulse`, `Check for Updates`, `Status`, `Quit`) واختيار المجلدات الأصلي.
+- **مُحدّث تلقائي ذكي داخل التطبيق (`v0.2.0 ✓`):** يتحقق من إصدارات GitHub (`latest.yml`)، ويعرض شارة وإشعاراً غير مزعج بالعربية والإنجليزية لتنزيل التحديث وإعادة التشغيل عند الموافقة.
+- **خزنة مفاتيح AI و GitHub داخل الواجهة:** اختر المزوّد (`Gemini`، `OpenAI`، `Anthropic`، `OpenRouter`، `Ollama`) والنموذج واضغط **Save & Test Connection** مع تشفير محلي عبر `safeStorage`.
+- **ربط GitHub بنقرة واحدة (Device Flow) + قائمة المستودعات وطلبات الدمج المفتوحة:** سجل الدخول عبر `github.com/login/device` لاستعراض مستودعاتك العامة والخاصة واختيار أي PR مفتوح وفحصه ونشر التعليقات تلقائياً من جهاز ويندوز بدون فتح أي منافذ (`Zero-Port Poller`).
 
 ---
 
-## طرق التثبيت والتشغيل
+## طرق التثبيت
 
-### 1. تطبيق ويندوز المستقل (`.exe` بدون الحاجة لتثبيت Node.js)
-قم بتنزيل المثبت مباشرة من [**صفحة الإصدارات**](https://github.com/ymorningstar/CodePulse/releases/latest):
-- **المثبت الكامل:** `CodePulse-Setup-<version>-x64.exe`
-- **النسخة المحمولة:** `CodePulse-Portable-<version>-x64.exe`
+### 1. تطبيق ويندوز `.exe` (بدون Node.js)
+نزّل من [**صفحة الإصدارات**](https://github.com/ymorningstar/CodePulse/releases/latest):
+- **المثبت الكامل (مع التحديث التلقائي):** `CodePulse-Setup-0.2.0-x64.exe`
+- **النسخة المحمولة:** `CodePulse-Portable-0.2.0-x64.exe`
 
-أو عبر Scoop / Winget:
 ```powershell
 scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json
 winget install CodePulse.CodePulse
 ```
 
-### 2. التشغيل المباشر عبر CLI (`npx`)
+### 2. عبر CLI أو Docker أو GitHub Action
 ```bash
-# 1. ربط جميع وكلاء البرمجة المثبتين تلقائياً (Antigravity / Cursor / Claude Code / Codex / Windsurf)
+# ربط وكلاء البرمجة تلقائياً (Antigravity / Cursor / Claude Code / Codex / Windsurf / OpenCode)
 npx codepulse install
 
-# 2. تشغيل لوحة التحكم التفاعلية (http://127.0.0.1:4310)
+# تشغيل لوحة التحكم
 npx codepulse ui
 
-# 3. فحص فرع main بالكامل شريحة تلو الأخرى
+# فحص فرع main بالكامل
 npx codepulse scan
 ```
 
-### 3. الاستضافة الذاتية عبر Docker
-```bash
-git clone https://github.com/ymorningstar/CodePulse.git
-cd CodePulse
-cp .env.example .env
-docker compose up -d
-```
-الصورة الجاهزة: `ghcr.io/ymorningstar/codepulse:latest`.
-
-### 4. إضافة GitHub Action في 6 أسطر
-```yaml
-- uses: ymorningstar/CodePulse@main
-  with:
-    mode: debate
-    ai_provider: gemini
-    ai_api_key: ${{ secrets.GEMINI_API_KEY }}
-    github_token: ${{ secrets.GITHUB_TOKEN }}
-```
-
-### 5. إعداد بوت GitHub App بنقرة واحدة
-```bash
-npx codepulse github-app setup
-```
-راجع [`docs/GITHUB_APP_SETUP.md`](./docs/GITHUB_APP_SETUP.md) للتفاصيل الكاملة.
+- **Docker:** `docker compose up -d` (أو `ghcr.io/ymorningstar/codepulse:latest`)
+- **GitHub Action:** `- uses: ymorningstar/CodePulse@main`
+- **تطبيق GitHub الرسمي:** [https://github.com/apps/codepulsebot](https://github.com/apps/codepulsebot) (راجع [`docs/GITHUB_APP_SETUP.md`](./docs/GITHUB_APP_SETUP.md))
 
 ---
 
-## أوامر الـ CLI وأوامر المحادثة في طلبات الدمج (PR)
+## حلقة التحقق المغلقة لوكلاء البرمجة (`Closed-Loop MCP`)
 
-- **أوامر CLI الأساسية:** `ui`، `install`، `doctor`، `uninstall`، `github-app setup`، `review`، `scan`، `docs`، `fix`، `revalidate`، `stop-gate`، `mcp`.
-- **أوامر التعليقات في GitHub PR:** `/codepulse review`، `/debate`، `/adversarial`، `/security`، `/scan-main`، `/docs`، `/autofix`، `/revalidate`، `/explain`.
-- **أسئلة طبيعية بالعربية أو الإنجليزية في لوحة التحكم أو الـ PR:**
-  - *"افحص برانش main للثغرات المالية واحفظ التقرير في مجلد reports"*
-  - *"تحقق إذا التعديلات الأخيرة حلت مشكلة الدفع"*
-
----
-
-## حلقة التحقق المغلقة عبر MCP (`Closed-Loop`)
-
-1. `start_scan`: بدء الفحص وإرجاع `jobId`.
-2. `wait_for_scan(jobId)`: انتظار انتهاء الفحص بدون حلقات استعلام.
-3. `get_scan_result(jobId)`: قراءة النتائج بصيغة JSON صارمة مع `file:line` و`blast_radius`.
-4. يقوم الوكيل بإصلاح الكود ثم يستدعي `revalidate_findings` لترقية الإصلاح إلى `verified_fixed` حتى يصبح `merge_gate.passed === true`.
+1. `start_scan` -> بدء الفحص وإرجاع `jobId`.
+2. `wait_for_scan(jobId)` -> انتظار النتيجة دون استعلام متكرر.
+3. `get_scan_result(jobId)` -> استلام النتائج الموثقة مع `blast_radius` و`patch_suggestion`.
+4. تعديل الكود ثم استدعاء `revalidate_findings` لترقية الإصلاح إلى `verified_fixed` حتى يصبح `merge_gate.passed === true`.
 
 ---
 
-## إعداد `.codepulse.yml` وحزم القواعد
-
-```yaml
-attribution:
-  enabled: true              # غيّرها إلى false لإخفاء تذييل CodePulse في تعليقات GitHub
-  show_token_savings: true   # عرض نسبة توفير التوكنز عبر AST Graph
-  repo_url: https://github.com/ymorningstar/CodePulse
-```
-
----
-
-## التراخيص والأمان
+## التراخيص والحماية
 
 - **المحرك، الخادم، تطبيق ويندوز، والواجهة:** [`AGPL-3.0-only`](./LICENSE)
 - **القوالب، `action.yml`، و`packages/mcp-client-sdk`:** [`MIT`](./templates/LICENSE)
-- **الترخيص التجاري للشركات:** [`COMMERCIAL-LICENSE.md`](./COMMERCIAL-LICENSE.md)
-- **العلامة التجارية والأمان والمساهمة:** [`TRADEMARK.md`](./TRADEMARK.md) · [`SECURITY.md`](./SECURITY.md) · [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`CLA.md`](./CLA.md)
+- **الترخيص التجاري والعلامة التجارية والمساهمة:** [`COMMERCIAL-LICENSE.md`](./COMMERCIAL-LICENSE.md) · [`TRADEMARK.md`](./TRADEMARK.md) · [`SECURITY.md`](./SECURITY.md) · [`CLA.md`](./CLA.md)
 
 </div>

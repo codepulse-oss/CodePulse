@@ -1,6 +1,6 @@
 {
   "name": "@codepulse/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "ymorningstar",
   "license": "AGPL-3.0-only",
   "description": "CodePulse Windows & Linux Desktop App with System Tray and embedded Cockpit UI",
@@ -18,7 +18,8 @@
     "@codepulse/core": "*",
     "@codepulse/github": "*",
     "@codepulse/mcp": "*",
-    "@codepulse/web": "*"
+    "@codepulse/web": "*",
+    "electron-updater": "^6.6.2"
   },
   "devDependencies": {
     "electron": "35.7.5",

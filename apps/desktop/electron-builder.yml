@@ -8,7 +8,13 @@ directories:
   buildResources: build
 files:
   - dist/main.cjs
+  - dist/preload.cjs
   - package.json
+publish:
+  - provider: github
+    owner: ymorningstar
+    repo: CodePulse
+    releaseType: release
 extraResources:
   - from: resources/public
     to: public
