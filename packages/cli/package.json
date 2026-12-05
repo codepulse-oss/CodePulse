@@ -1,0 +1,28 @@
+{
+  "name": "codepulse",
+  "version": "1.0.0",
+  "license": "AGPL-3.0-only",
+  "description": "CodePulse CLI, MCP server, and local/Docker AI code review & verification cockpit",
+  "type": "module",
+  "bin": {
+    "codepulse": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "scripts"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test dist/__tests__/*.test.js",
+    "postinstall": "node -e \"console.log('CodePulse installed! Run: codepulse doctor  |  codepulse install  |  codepulse ui')\""
+  },
+  "dependencies": {
+    "@codepulse/core": "*",
+    "@codepulse/github": "*",
+    "@codepulse/mcp": "*",
+    "@codepulse/web": "*"
+  }
+}

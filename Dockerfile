@@ -1,0 +1,21 @@
+FROM node:22-alpine AS builder
+WORKDIR /app
+RUN apk add --no-cache git
+COPY package.json tsconfig.base.json ./
+COPY packages ./packages
+COPY apps ./apps
+RUN npm install && npm run build
+
+FROM node:22-alpine
+WORKDIR /app
+RUN apk add --no-cache git
+ENV NODE_ENV=production
+ENV CODEPULSE_HOST=0.0.0.0
+ENV CODEPULSE_PORT=4310
+ENV CODEPULSE_DATA_DIR=/data
+ENV CODEPULSE_DB_PATH=/data/codepulse.db
+ENV CODEPULSE_EXPORT_ROOT=/reports
+COPY --from=builder /app ./
+VOLUME ["/data", "/reports", "/workspace"]
+EXPOSE 4310
+CMD ["node", "packages/cli/dist/index.js", "ui", "--host", "0.0.0.0", "--port", "4310"]

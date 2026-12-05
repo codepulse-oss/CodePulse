@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodePulse — AI Code Intelligence & Verification Cockpit</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-pulse"></div>
+      <div>
+        <strong data-i18n="appTitle">CodePulse</strong>
+        <span class="subtitle" data-i18n="appSub">Hybrid AST+SAST & Closed-Loop Verification</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="aiStatusPill" class="pill pill-muted">AI: Checking...</span>
+      <span id="queuePill" class="pill pill-accent">Queue: 0/4</span>
+      <button id="onboardingBtn" class="btn btn-ghost" data-i18n="wizardBtn">2-Min Setup</button>
+      <button id="langToggleBtn" class="btn btn-ghost">العربية / EN</button>
+    </div>
+  </header>
+
+  <main class="cockpit-grid">
+    <!-- Zone 1: Left Rail (Projects & Live Parallel Queue) -->
+    <aside class="panel left-rail">
+      <section class="card">
+        <div class="card-header">
+          <h3 data-i18n="projects">Repositories</h3>
+          <button id="addRepoBtn" class="btn btn-sm btn-primary">+ Connect</button>
+        </div>
+        <div id="repoList" class="list"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h3 data-i18n="quickActions">Quick Actions</h3>
+        </div>
+        <div class="action-grid">
+          <button class="btn btn-primary" onclick="runAction('local_uncommitted', 'debate')" data-i18n="btnReviewLocal">Review Local</button>
+          <button class="btn btn-secondary" onclick="runAction('branch_diff', 'adversarial')" data-i18n="btnAdversarial">Adversarial</button>
+          <button class="btn btn-secondary" onclick="runAction('main_full', 'deep')" data-i18n="btnScanMain">Scan Main</button>
+          <button class="btn btn-secondary" onclick="generateDocsAction()" data-i18n="btnDocs">Gen Docs</button>
+          <button class="btn btn-ghost full-span" onclick="revalidateAction()" data-i18n="btnRevalidate">Revalidate Fixes</button>
+        </div>
+      </section>
+
+      <section class="card grow">
+        <div class="card-header">
+          <h3 data-i18n="liveQueue">Parallel Queue</h3>
+          <span id="queueCounter" class="badge">0/4</span>
+        </div>
+        <div id="jobList" class="list"></div>
+      </section>
+    </aside>
+
+    <!-- Zone 2: Center Workspace -->
+    <section class="panel center-workspace">
+      <nav class="tabs" id="mainTabs">
+        <button class="tab active" data-tab="findings" data-i18n="tabFindings">Findings & Code</button>
+        <button class="tab" data-tab="graph" data-i18n="tabGraph">Blast Radius Graph</button>
+        <button class="tab" data-tab="mainAudit" data-i18n="tabMainAudit">Main Audit</button>
+        <button class="tab" data-tab="docs" data-i18n="tabDocs">Project Docs</button>
+        <button class="tab" data-tab="rules" data-i18n="tabRules">Rules & Output Routing</button>
+        <button class="tab" data-tab="bridge" data-i18n="tabBridge">Agent Bridge (MCP)</button>
+      </nav>
+
+      <div id="tab-findings" class="tab-content active">
+        <div id="jobHeaderBanner" class="banner muted-banner">
+          Select or run a scan to inspect verified findings, blast radius, and patch suggestions.
+        </div>
+        <div id="findingsList" class="findings-list"></div>
+      </div>
+
+      <div id="tab-graph" class="tab-content">
+        <div class="toolbar">
+          <button class="btn btn-secondary" onclick="loadGraph()" data-i18n="refreshGraph">Refresh AST Graph</button>
+          <span id="graphStats" class="muted"></span>
+        </div>
+        <div id="graphContainer" class="graph-container"></div>
+      </div>
+
+      <div id="tab-mainAudit" class="tab-content">
+        <div class="toolbar">
+          <button class="btn btn-primary" onclick="runAction('main_full', 'deep')" data-i18n="btnScanMain">Scan Main Branch</button>
+          <span class="muted">Incremental semantic feature slices with SHA caching</span>
+        </div>
+        <div id="slicesContainer" class="slices-grid"></div>
+      </div>
+
+      <div id="tab-docs" class="tab-content">
+        <div class="toolbar">
+          <button class="btn btn-primary" onclick="generateDocsAction()" data-i18n="btnDocs">Generate Project Docs</button>
+        </div>
+        <div id="docsOutput" class="docs-grid"></div>
+      </div>
+
+      <div id="tab-rules" class="tab-content">
+        <div class="card">
+          <h3 data-i18n="outputRoutingTitle">Automated Markdown (.md) & GitHub Routing</h3>
+          <form id="outputRuleForm" class="form-stack">
+            <label>Export Directory (Safe Root)
+              <input type="text" id="ruleExportDir" value="./reports" />
+            </label>
+            <label>Filename Template
+              <input type="text" id="ruleTemplate" value="{repo}-{branch}-{date}-{mode}.md" />
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="ruleAutoSave" />
+              <span>Always auto-save every completed scan to this folder</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="rulePostGh" checked />
+              <span>Post GitHub PR comments & inline suggestions</span>
+            </label>
+            <label>Comment Policy
+              <select id="ruleCommentPolicy">
+                <option value="update_summary">Update summary & preserve resolved threads</option>
+                <option value="fresh_per_commit">Fresh categorized comments per commit</option>
+              </select>
+            </label>
+            <button type="submit" class="btn btn-primary">Save Output Rule</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="tab-bridge" class="tab-content">
+        <div class="toolbar">
+          <button class="btn btn-primary" onclick="installAllDetectedAgents()" data-i18n="connectAgents">Connect My Agents (1-Click)</button>
+          <button class="btn btn-ghost" onclick="loadBridgePlatforms()">Rescan Machine</button>
+        </div>
+        <div id="bridgeList" class="bridge-grid"></div>
+      </div>
+    </section>
+
+    <!-- Zone 3: Right Panel (Natural Chat Commander + Quick Dials) -->
+    <aside class="panel right-panel">
+      <section class="card">
+        <div class="card-header">
+          <h3 data-i18n="quickDials">Quick Dials</h3>
+        </div>
+        <div class="dials-grid">
+          <label class="dial-row">
+            <span>AI Provider (Single Key)</span>
+            <select id="dialProvider">
+              <option value="gemini">Gemini</option>
+              <option value="openai">OpenAI</option>
+              <option value="anthropic">Anthropic</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="ollama">Ollama (Local)</option>
+            </select>
+          </label>
+          <label class="dial-row">
+            <span>Model</span>
+            <input type="text" id="dialModel" value="gemini-2.5-pro" />
+          </label>
+          <label class="dial-row">
+            <span>API Key (BYOK)</span>
+            <input type="password" id="dialApiKey" placeholder="Paste single API key..." />
+          </label>
+          <button class="btn btn-sm btn-secondary" onclick="saveAiSettings()">Apply Key & Provider</button>
+          <div class="pill-toggles">
+            <label class="toggle-pill"><input type="checkbox" id="toggleDebate" checked /> Debate Mode</label>
+            <label class="toggle-pill"><input type="checkbox" id="toggleAdversarial" /> Adversarial</label>
+            <label class="toggle-pill"><input type="checkbox" id="toggleSast" checked /> SAST Tools</label>
+            <label class="toggle-pill"><input type="checkbox" id="toggleSaveOnce" /> Save .md Once</label>
+            <label class="toggle-pill"><input type="checkbox" id="toggleAutofix" /> Auto-Fix Opt-In</label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card grow chat-card">
+        <div class="card-header">
+          <h3 data-i18n="commanderTitle">Natural Chat Commander</h3>
+        </div>
+        <div id="chatHistory" class="chat-history">
+          <div class="chat-msg bot">
+            Ask or command in English or Arabic:<br />
+            <code>"افحص برانش main للثغرات المالية واحفظ التقرير في مجلد reports"</code>
+          </div>
+        </div>
+        <form id="chatForm" class="chat-input-row">
+          <input type="text" id="chatInput" placeholder="Command CodePulse in EN or العربية..." />
+          <button type="submit" class="btn btn-primary">Send</button>
+        </form>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Onboarding / Add Repo Modal -->
+  <dialog id="repoModal" class="modal">
+    <form id="repoModalForm" class="form-stack">
+      <h3>Connect Repository (Local / GitHub)</h3>
+      <label>Local Workspace Path (Windows or Linux)
+        <input type="text" id="modalLocalPath" placeholder="C:\Projects\my-app" />
+      </label>
+      <label>GitHub Owner (Optional)
+        <input type="text" id="modalGhOwner" placeholder="acme" />
+      </label>
+      <label>GitHub Repo (Optional)
+        <input type="text" id="modalGhRepo" placeholder="web-app" />
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="modalAutofix" />
+        <span>Allow opt-in isolated worktree Auto-Fix</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('repoModal').close()">Cancel</button>
+        <button type="submit" class="btn btn-primary">Connect</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>

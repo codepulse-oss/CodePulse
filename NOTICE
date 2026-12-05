@@ -1,0 +1,13 @@
+CodePulse
+Copyright (c) 2026 CodePulse Maintainers
+
+This product includes software developed as part of the CodePulse project.
+Core engine, server, CLI, GitHub integration, MCP server, and Web Cockpit
+are licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-only).
+
+Permissive integration templates (`templates/`), `action.yml`, and
+`packages/mcp-client-sdk/` are licensed under the MIT License.
+
+The "CodePulse" name, logo, and official package/marketplace identifiers
+(`codepulse`, `@codepulse/*`) are protected trademarks of the CodePulse
+maintainers. See TRADEMARK.md for usage and fork-naming requirements.

@@ -1,0 +1,284 @@
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
+import {
+  ByokAiClient,
+  CodePulseDatabase,
+  CodePulseReviewEngine,
+  GitAdapter,
+  resolveAiConfigFromEnv,
+  saveMarkdownReport,
+  scanMainBranch,
+  type JobRow,
+  type ReviewMode,
+  type ReviewOutput,
+  type ReviewProgressEvent,
+  type ReviewTarget
+} from '@codepulse/core';
+
+export interface EnqueueScanInput {
+  repoId?: string;
+  repoPath: string;
+  target: ReviewTarget;
+  mode: ReviewMode;
+  baseRef?: string;
+  headRef?: string;
+  prNumber?: number;
+  directoryPath?: string;
+  enableExternalSast?: boolean;
+  saveMarkdownOnce?: boolean;
+  exportDir?: string;
+}
+
+export interface QueueEvent {
+  type: 'job_created' | 'job_updated' | 'job_completed' | 'job_failed' | 'job_cancelled' | 'progress';
+  jobId: string;
+  job?: JobRow;
+  progressEvent?: ReviewProgressEvent;
+}
+
+/**
+ * Persistent SQLite-backed concurrent worker queue (default concurrency 4)
+ * allowing PR reviews, main-branch audits, docs, and revalidations to run in parallel
+ * while supporting blocking `waitForJob()` for closed-loop AI agents.
+ */
+export class JobQueueManager {
+  private readonly emitter = new EventEmitter();
+  private readonly pendingQueue: Array<{ jobId: string; input: EnqueueScanInput }> = [];
+  private readonly activeJobs = new Set<string>();
+  private readonly cancelledJobs = new Set<string>();
+  private readonly engine: CodePulseReviewEngine;
+
+  constructor(
+    public readonly db: CodePulseDatabase,
+    public readonly concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4)
+  ) {
+    this.engine = new CodePulseReviewEngine(db);
+  }
+
+  subscribe(listener: (ev: QueueEvent) => void): () => void {
+    this.emitter.on('event', listener);
+    return () => this.emitter.off('event', listener);
+  }
+
+  private emitEvent(ev: QueueEvent): void {
+    this.emitter.emit('event', ev);
+  }
+
+  getActiveCount(): number {
+    return this.activeJobs.size;
+  }
+
+  getPendingCount(): number {
+    return this.pendingQueue.length;
+  }
+
+  enqueueScan(input: EnqueueScanInput): JobRow {
+    const absPath = path.resolve(input.repoPath);
+    const repo =
+      (input.repoId ? this.db.getRepo(input.repoId) : null) ??
+      this.db.upsertRepo({
+        name: path.basename(absPath) || 'workspace',
+        localPath: absPath
+      });
+
+    const job = this.db.createJob({
+      repoId: repo.id,
+      target: input.target,
+      mode: input.mode,
+      baseRef: input.baseRef,
+      headRef: input.headRef,
+      prNumber: input.prNumber
+    });
+
+    this.emitEvent({ type: 'job_created', jobId: job.id, job });
+    this.pendingQueue.push({ jobId: job.id, input: { ...input, repoId: repo.id, repoPath: absPath } });
+    this.pumpQueue();
+    return job;
+  }
+
+  cancelJob(jobId: string): JobRow | null {
+    this.cancelledJobs.add(jobId);
+    const idx = this.pendingQueue.findIndex((item) => item.jobId === jobId);
+    if (idx >= 0) {
+      this.pendingQueue.splice(idx, 1);
+    }
+    const updated = this.db.updateJobProgress(jobId, {
+      status: 'cancelled',
+      currentStep: 'Cancelled by user'
+    });
+    if (updated) {
+      this.emitEvent({ type: 'job_cancelled', jobId, job: updated });
+    }
+    return updated;
+  }
+
+  /**
+   * Event-driven blocking wait for a scan job to complete, fail, or be cancelled.
+   */
+  waitForJob(jobId: string, timeoutMs = 180_000): Promise<JobRow> {
+    const current = this.db.getJob(jobId);
+    if (!current) {
+      return Promise.reject(new Error(`Job not found: ${jobId}`));
+    }
+    if (current.status === 'completed' || current.status === 'failed' || current.status === 'cancelled') {
+      return Promise.resolve(current);
+    }
+
+    return new Promise((resolve, reject) => {
+      let timer: NodeJS.Timeout | null = null;
+      const unsub = this.subscribe((ev) => {
+        if (ev.jobId !== jobId) return;
+        const job = ev.job ?? this.db.getJob(jobId);
+        if (!job) return;
+        if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
+          if (timer) clearTimeout(timer);
+          unsub();
+          resolve(job);
+        }
+      });
+
+      timer = setTimeout(() => {
+        unsub();
+        reject(new Error(`Timed out waiting for job ${jobId} after ${timeoutMs}ms`));
+      }, timeoutMs);
+    });
+  }
+
+  private pumpQueue(): void {
+    const limit = Math.max(1, this.concurrency);
+    while (this.activeJobs.size < limit && this.pendingQueue.length > 0) {
+      const next = this.pendingQueue.shift()!;
+      if (this.cancelledJobs.has(next.jobId)) continue;
+      this.activeJobs.add(next.jobId);
+      void this.executeJob(next.jobId, next.input).finally(() => {
+        this.activeJobs.delete(next.jobId);
+        this.pumpQueue();
+      });
+    }
+  }
+
+  private createAiClientFromSettings(): ByokAiClient {
+    const savedProvider = this.db.getSetting<string>('ai.provider');
+    const savedModel = this.db.getSetting<string>('ai.model');
+    const savedBaseUrl = this.db.getSetting<string>('ai.baseUrl');
+    const config = resolveAiConfigFromEnv({
+      ...(savedProvider ? { provider: savedProvider as ReturnType<typeof resolveAiConfigFromEnv>['provider'] } : {}),
+      ...(savedModel ? { model: savedModel } : {}),
+      ...(savedBaseUrl ? { baseUrl: savedBaseUrl } : {})
+    });
+    return new ByokAiClient(config);
+  }
+
+  private async executeJob(jobId: string, input: EnqueueScanInput): Promise<void> {
+    const repoId = input.repoId!;
+    try {
+      const started = this.db.updateJobProgress(jobId, {
+        status: 'running',
+        progress: 5,
+        currentStep: 'Starting CodePulse pipeline...'
+      });
+      if (started) this.emitEvent({ type: 'job_updated', jobId, job: started });
+
+      const aiClient = this.createAiClientFromSettings();
+      let output: ReviewOutput;
+
+      if (input.target === 'main_full') {
+        const res = await scanMainBranch(this.db, {
+          repoId,
+          repoPath: input.repoPath,
+          jobId,
+          enableExternalSast: input.enableExternalSast,
+          aiClient,
+          onProgress: (progress, message) => {
+            const j = this.db.updateJobProgress(jobId, { progress, currentStep: message });
+            if (j) this.emitEvent({ type: 'job_updated', jobId, job: j });
+          }
+        });
+        output = res.output;
+      } else {
+        output = await this.engine.runReview({
+          repoId,
+          repoPath: input.repoPath,
+          target: input.target,
+          mode: input.mode,
+          baseRef: input.baseRef,
+          headRef: input.headRef,
+          directoryPath: input.directoryPath,
+          enableExternalSast: input.enableExternalSast,
+          aiClient,
+          onEvent: (progressEvent) => {
+            const j = this.db.updateJobProgress(jobId, {
+              progress: progressEvent.progress,
+              currentStep: progressEvent.message
+            });
+            this.emitEvent({
+              type: 'progress',
+              jobId,
+              job: j ?? undefined,
+              progressEvent: { ...progressEvent, jobId }
+            });
+          }
+        });
+      }
+
+      if (this.cancelledJobs.has(jobId)) return;
+
+      this.db.saveFindings(jobId, repoId, output.findings);
+      const tokensUsed = aiClient.budgeter.getUsedTokens();
+      const costUsd = aiClient.budgeter.estimateCostUsd(aiClient.config.model);
+
+      // Optional automated or one-shot Markdown persistence
+      const outputRule = this.db.getOutputRuleForRepo(repoId);
+      const shouldSaveMd = input.saveMarkdownOnce || Boolean(outputRule?.autoSave);
+      if (shouldSaveMd) {
+        const git = new GitAdapter(input.repoPath);
+        const branch = (await git.isGitRepo()) ? await git.getCurrentBranch() : 'local';
+        const repo = this.db.getRepo(repoId);
+        const rawExportRoot =
+          input.exportDir ??
+          outputRule?.exportDir ??
+          process.env.CODEPULSE_EXPORT_ROOT ??
+          path.join(input.repoPath, 'reports');
+        const exportRoot = path.isAbsolute(rawExportRoot)
+          ? rawExportRoot
+          : path.resolve(input.repoPath, rawExportRoot);
+        await saveMarkdownReport({
+          exportRoot,
+          filenameTemplate: outputRule?.filenameTemplate ?? '{repo}-{branch}-{date}-{mode}.md',
+          output,
+          context: {
+            repoName: repo?.name ?? path.basename(input.repoPath),
+            branch,
+            prNumber: input.prNumber,
+            mode: input.mode,
+            target: input.target
+          }
+        });
+      }
+
+      const completed = this.db.updateJobProgress(jobId, {
+        status: 'completed',
+        progress: 100,
+        currentStep: 'Completed',
+        verdict: output.verdict,
+        mergeGatePassed: output.merge_gate.passed,
+        summary: output.summary,
+        result: output,
+        tokensUsed,
+        estimatedCostUsd: costUsd
+      });
+      if (completed) {
+        this.emitEvent({ type: 'job_completed', jobId, job: completed });
+      }
+    } catch (err) {
+      const failed = this.db.updateJobProgress(jobId, {
+        status: 'failed',
+        currentStep: 'Failed',
+        errorMessage: (err as Error).message
+      });
+      if (failed) {
+        this.emitEvent({ type: 'job_failed', jobId, job: failed });
+      }
+    }
+  }
+}

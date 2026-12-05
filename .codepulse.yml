@@ -1,0 +1,5 @@
+# CodePulse Repository Configuration
+attribution:
+  enabled: true
+  show_token_savings: true
+  repo_url: https://github.com/ymorningstar/CodePulse

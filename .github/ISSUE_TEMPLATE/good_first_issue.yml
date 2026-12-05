@@ -1,0 +1,27 @@
+name: Good First Issue (Contributor Onboarding)
+description: Scoped starter task for new open-source contributors (rules, AST extractors, IDE bridges, docs)
+title: "[Good First Issue]: "
+labels: ["good first issue", "help wanted"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Welcome! Please read `CONTRIBUTING.md` and `CLA.md` (`git commit -s`) before opening your PR.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Component Area
+      options:
+        - Built-in SAST Rule (`packages/core/src/sast/builtin-rules.ts`)
+        - Tree-sitter Language Extractor (`packages/core/src/graph/tree-sitter-indexer.ts`)
+        - Universal IDE Bridge (`packages/mcp/src/installer.ts`)
+        - Documentation / Translations (`README.md`, `README.ar.md`)
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Acceptance Criteria
+      placeholder: "- [ ] Implementation\n- [ ] Unit test\n- [ ] npm run typecheck && npm test passes"
+    validations:
+      required: true

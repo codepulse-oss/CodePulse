@@ -1,0 +1,35 @@
+name: DCO & CLA Check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  dco-signoff:
+    name: Verify DCO Signed-off-by & CLA Notice
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check Signed-off-by trailer on all PR commits
+        shell: bash
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          MISSING=0
+          while IFS= read -r sha; do
+            MSG=$(git log -1 --format=%B "$sha")
+            if ! echo "$MSG" | grep -qE '^Signed-off-by: .+ <.+@.+>'; then
+              echo "::error::Commit $sha is missing a valid 'Signed-off-by: Name <email>' trailer (required by CLA.md / DCO)."
+              MISSING=1
+            fi
+          done < <(git rev-list "${BASE_SHA}..${HEAD_SHA}")
+          if [ "$MISSING" -ne 0 ]; then
+            echo "Run: git rebase --signoff origin/${{ github.base_ref }} && git push --force-with-lease"
+            exit 1
+          fi
+          echo "All commits include DCO Signed-off-by trailers."

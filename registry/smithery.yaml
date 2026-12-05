@@ -1,0 +1,21 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      aiProvider:
+        type: string
+        default: gemini
+        description: Single BYOK AI provider (gemini | openai | anthropic | openrouter | ollama)
+      aiApiKey:
+        type: string
+        description: Optional single AI API key for Debate & Adversarial review passes
+  commandFunction: |-
+    (config) => ({
+      command: 'npx',
+      args: ['-y', 'codepulse', 'mcp', '--stdio'],
+      env: {
+        CODEPULSE_AI_PROVIDER: config.aiProvider || 'gemini',
+        ...(config.aiApiKey ? { CODEPULSE_AI_API_KEY: config.aiApiKey } : {})
+      }
+    })

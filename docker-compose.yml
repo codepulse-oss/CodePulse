@@ -1,0 +1,21 @@
+services:
+  codepulse:
+    build: .
+    container_name: codepulse
+    ports:
+      - "4310:4310"
+    env_file:
+      - .env
+    environment:
+      - CODEPULSE_HOST=0.0.0.0
+      - CODEPULSE_PORT=4310
+      - CODEPULSE_DB_PATH=/data/codepulse.db
+      - CODEPULSE_EXPORT_ROOT=/reports
+    volumes:
+      - codepulse_data:/data
+      - ./reports:/reports
+      - .:/workspace:ro
+    restart: unless-stopped
+
+volumes:
+  codepulse_data:

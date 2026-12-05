@@ -1,0 +1,16 @@
+{
+  "id": "codepulse",
+  "name": "CodePulse",
+  "version": "1.0.0",
+  "license": "AGPL-3.0-only",
+  "description": "Hybrid AST+SAST AI code review, blast-radius graph, main-branch audit, and closed-loop MCP verification.",
+  "mcpServers": {
+    "codepulse": {
+      "command": "npx",
+      "args": ["-y", "codepulse", "mcp", "--stdio"]
+    }
+  },
+  "skills": [
+    "./skills/codepulse/SKILL.md"
+  ]
+}

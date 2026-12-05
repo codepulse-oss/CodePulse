@@ -1,0 +1,396 @@
+#!/usr/bin/env node
+import path from 'node:path';
+import {
+  ByokAiClient,
+  CodePulseDatabase,
+  CodePulseReviewEngine,
+  GitAdapter,
+  commandExists,
+  generateProjectDocs,
+  renderReviewMarkdown,
+  resolveAiConfigFromEnv,
+  revalidateFindings,
+  runControlledAutoFix,
+  saveMarkdownReport,
+  scanMainBranch,
+  type ReviewMode,
+  type ReviewTarget
+} from '@codepulse/core';
+import {
+  JobQueueManager,
+  detectInstalledPlatforms,
+  installAgentBridges,
+  startStdioMcpServer,
+  uninstallAgentBridges,
+  type AgentPlatform
+} from '@codepulse/mcp';
+import { createCodePulseServer } from '@codepulse/web';
+
+function parseArgs(argv: string[]) {
+  const positionals: string[] = [];
+  const flags: Record<string, string | boolean> = {};
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg.startsWith('--')) {
+      const eq = arg.indexOf('=');
+      if (eq > 2) {
+        flags[arg.slice(2, eq)] = arg.slice(eq + 1);
+      } else {
+        const key = arg.slice(2);
+        const next = argv[i + 1];
+        if (next && !next.startsWith('--')) {
+          flags[key] = next;
+          i++;
+        } else {
+          flags[key] = true;
+        }
+      }
+    } else {
+      positionals.push(arg);
+    }
+  }
+  return { command: positionals[0] ?? 'help', rest: positionals.slice(1), flags };
+}
+
+function getDbPath(repoPath: string): string {
+  return process.env.CODEPULSE_DB_PATH ?? path.join(repoPath, '.codepulse', 'codepulse.db');
+}
+
+async function cmdInstall(flags: Record<string, string | boolean>) {
+  const platformFlag = typeof flags.platform === 'string' ? (flags.platform as AgentPlatform) : undefined;
+  const dryRun = Boolean(flags['dry-run']);
+  const workspacePath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+
+  const results = await installAgentBridges({
+    platforms: platformFlag ? [platformFlag] : undefined,
+    workspacePath,
+    dryRun,
+    includeHooks: !flags['no-hooks']
+  });
+
+  console.log(JSON.stringify({ dryRun, results }, null, 2));
+}
+
+async function cmdUninstall(flags: Record<string, string | boolean>) {
+  const platformFlag = typeof flags.platform === 'string' ? (flags.platform as AgentPlatform) : undefined;
+  const workspacePath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const results = await uninstallAgentBridges({
+    platforms: platformFlag ? [platformFlag] : undefined,
+    workspacePath
+  });
+  console.log(JSON.stringify({ results }, null, 2));
+}
+
+async function cmdDoctor(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const aiCfg = resolveAiConfigFromEnv();
+  const aiClient = new ByokAiClient(aiCfg);
+  const [hasGit, hasSemgrep, hasGitleaks, hasGh, platforms] = await Promise.all([
+    commandExists('git'),
+    commandExists(process.env.CODEPULSE_SEMGREP_BIN ?? 'semgrep'),
+    commandExists(process.env.CODEPULSE_GITLEAKS_BIN ?? 'gitleaks'),
+    commandExists('gh'),
+    detectInstalledPlatforms(repoPath)
+  ]);
+
+  const report = {
+    node: process.version,
+    platform: process.platform,
+    repoPath,
+    tools: { git: hasGit, semgrep: hasSemgrep, gitleaks: hasGitleaks, gh: hasGh },
+    ai: { provider: aiCfg.provider, model: aiCfg.model, configured: aiClient.isConfigured() },
+    detectedAgents: platforms.filter((p) => p.detected).map((p) => ({
+      platform: p.platform,
+      configured: p.configured,
+      configPath: p.configPath
+    }))
+  };
+  console.log(JSON.stringify(report, null, 2));
+}
+
+async function cmdReview(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const db = new CodePulseDatabase(getDbPath(repoPath));
+  try {
+    const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+    const target: ReviewTarget = flags.local
+      ? 'local_uncommitted'
+      : flags.from || flags.to
+        ? 'branch_diff'
+        : flags.dir
+          ? 'directory'
+          : 'local_uncommitted';
+    const mode = (typeof flags.mode === 'string' ? flags.mode : 'debate') as ReviewMode;
+    const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+
+    const engine = new CodePulseReviewEngine(db);
+    const output = await engine.runReview({
+      repoId: repo.id,
+      repoPath,
+      target,
+      mode,
+      baseRef: typeof flags.from === 'string' ? flags.from : undefined,
+      headRef: typeof flags.to === 'string' ? flags.to : undefined,
+      directoryPath: typeof flags.dir === 'string' ? flags.dir : undefined,
+      aiClient
+    });
+
+    const job = db.createJob({ repoId: repo.id, target, mode });
+    db.saveFindings(job.id, repo.id, output.findings);
+    db.updateJobProgress(job.id, {
+      status: 'completed',
+      progress: 100,
+      verdict: output.verdict,
+      mergeGatePassed: output.merge_gate.passed,
+      summary: output.summary,
+      result: output
+    });
+
+    if (typeof flags['save-md'] === 'string' || flags['save-md'] === true) {
+      const exportRoot = typeof flags['save-md'] === 'string' ? flags['save-md'] : path.join(repoPath, 'reports');
+      await saveMarkdownReport({
+        exportRoot,
+        output,
+        context: { repoName: repo.name, mode, target }
+      });
+    }
+
+    if (flags.json) {
+      console.log(JSON.stringify(output, null, 2));
+    } else {
+      console.log(renderReviewMarkdown(output, { repoName: repo.name, mode, target }));
+    }
+
+    if (!output.merge_gate.passed && flags.wait) {
+      process.exitCode = 1;
+    }
+  } finally {
+    db.close();
+  }
+}
+
+async function cmdScanMain(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const db = new CodePulseDatabase(getDbPath(repoPath));
+  try {
+    const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+    const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+    const res = await scanMainBranch(db, {
+      repoId: repo.id,
+      repoPath,
+      forceFullRescan: Boolean(flags.force),
+      aiClient
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(renderReviewMarkdown(res.output, { repoName: repo.name, mode: 'deep', target: 'main_full' }));
+    }
+  } finally {
+    db.close();
+  }
+}
+
+async function cmdDocs(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const outputDir = typeof flags.out === 'string' ? path.resolve(flags.out) : path.join(repoPath, 'docs');
+  const db = new CodePulseDatabase(getDbPath(repoPath));
+  try {
+    const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+    const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+    const docs = await generateProjectDocs({
+      db,
+      repoId: repo.id,
+      repoPath,
+      repoName: repo.name,
+      outputDir,
+      aiClient
+    });
+    console.log(JSON.stringify({ writtenFiles: docs.writtenFiles }, null, 2));
+  } finally {
+    db.close();
+  }
+}
+
+async function cmdFix(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const findingId = typeof flags.finding === 'string' ? flags.finding : '';
+  if (!findingId) {
+    throw new Error('Pass --finding <id> and --opt-in to run isolated worktree Auto-Fix.');
+  }
+  const db = new CodePulseDatabase(getDbPath(repoPath));
+  try {
+    const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+    const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+    const attempt = await runControlledAutoFix(db, {
+      repoId: repo.id,
+      repoPath,
+      findingId,
+      optIn: Boolean(flags['opt-in']),
+      aiClient
+    });
+    console.log(JSON.stringify(attempt, null, 2));
+  } finally {
+    db.close();
+  }
+}
+
+async function cmdRevalidate(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const db = new CodePulseDatabase(getDbPath(repoPath));
+  try {
+    const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+    const baseScanId = typeof flags.scan === 'string' ? flags.scan : db.listJobs(5).find((j) => j.repoId === repo.id)?.id;
+    const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+    const res = await revalidateFindings(db, {
+      repoId: repo.id,
+      repoPath,
+      target: 'local_uncommitted',
+      baseScanId,
+      aiClient
+    });
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.output.merge_gate.passed) process.exitCode = 1;
+  } finally {
+    db.close();
+  }
+}
+
+async function cmdStopGate(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const git = new GitAdapter(repoPath);
+  if (!(await git.isGitRepo())) {
+    console.log('ALLOW: Not a git repository.');
+    return;
+  }
+  const diff = await git.getLocalUncommittedDiff();
+  if (diff.length === 0) {
+    console.log('ALLOW: Working tree is clean.');
+    return;
+  }
+
+  const db = new CodePulseDatabase(getDbPath(repoPath));
+  try {
+    const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+    const engine = new CodePulseReviewEngine(db);
+    const out = await engine.runReview({
+      repoId: repo.id,
+      repoPath,
+      target: 'local_uncommitted',
+      mode: 'fast',
+      enableExternalSast: false
+    });
+    if (out.merge_gate.passed) {
+      console.log(`ALLOW: ${out.merge_gate.reason}`);
+      return;
+    }
+    console.error(`BLOCK: ${out.merge_gate.reason}`);
+    for (const f of out.findings.filter((x) => x.severity === 'critical' || x.severity === 'high')) {
+      console.error(`  - [${f.severity.toUpperCase()}] ${f.file}:${f.line_start} ${f.title}`);
+    }
+    process.exitCode = 2;
+  } finally {
+    db.close();
+  }
+}
+
+async function cmdMcp(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const db = new CodePulseDatabase(getDbPath(repoPath));
+  const queue = new JobQueueManager(db);
+  await startStdioMcpServer({ db, queue, defaultRepoPath: repoPath });
+}
+
+async function cmdUi(flags: Record<string, string | boolean>) {
+  const port = typeof flags.port === 'string' ? Number(flags.port) : undefined;
+  const host = typeof flags.host === 'string' ? flags.host : undefined;
+  const srv = await createCodePulseServer({ port, host });
+  console.log(`CodePulse Cockpit running at ${srv.url}`);
+}
+
+async function cmdGithubApp(rest: string[], flags: Record<string, string | boolean>) {
+  const sub = rest[0] ?? 'setup';
+  if (sub !== 'setup') {
+    throw new Error(`Unknown github-app subcommand "${sub}". Use: codepulse github-app setup`);
+  }
+  const port = typeof flags.port === 'string' ? Number(flags.port) : 4310;
+  const org = typeof flags.org === 'string' ? flags.org : undefined;
+  const webhookUrl = typeof flags['webhook-url'] === 'string' ? flags['webhook-url'] : undefined;
+  const srv = await createCodePulseServer({ port, host: '127.0.0.1' });
+
+  const params = new URLSearchParams();
+  if (org) params.set('org', org);
+  if (webhookUrl) params.set('webhookUrl', webhookUrl);
+  const setupUrl = `${srv.url}/api/github/app-manifest${params.toString() ? `?${params.toString()}` : ''}`;
+
+  console.log(`GitHub App 1-Click Manifest Setup ready!\nOpen this URL in your browser:\n  ${setupUrl}\n`);
+  console.log('Callback will persist GITHUB_APP_ID, GITHUB_WEBHOOK_SECRET, and GITHUB_APP_PRIVATE_KEY into .env.');
+}
+
+async function main() {
+  const { command, rest, flags } = parseArgs(process.argv.slice(2));
+  switch (command) {
+    case 'install':
+      await cmdInstall(flags);
+      break;
+    case 'uninstall':
+      await cmdUninstall(flags);
+      break;
+    case 'doctor':
+      await cmdDoctor(flags);
+      break;
+    case 'ui':
+      await cmdUi(flags);
+      break;
+    case 'review':
+      await cmdReview(flags);
+      break;
+    case 'scan':
+      await cmdScanMain(flags);
+      break;
+    case 'docs':
+      await cmdDocs(flags);
+      break;
+    case 'fix':
+      await cmdFix(flags);
+      break;
+    case 'revalidate':
+      await cmdRevalidate(flags);
+      break;
+    case 'stop-gate':
+      await cmdStopGate(flags);
+      break;
+    case 'mcp':
+      await cmdMcp(flags);
+      break;
+    case 'github-app':
+      await cmdGithubApp(rest, flags);
+      break;
+    default:
+      console.log(`CodePulse CLI v1.0.0
+Usage:
+  codepulse ui [--port 4310]                  Launch Web Cockpit + WebSocket queue
+  codepulse install [--dry-run] [--platform]  Connect installed AI coding agents (MCP + skills + hooks)
+  codepulse doctor                            Verify toolchain, AI key, and agent bridges
+  codepulse uninstall [--platform]            Remove CodePulse MCP entries
+  codepulse github-app setup [--org <org>]    1-Click GitHub App (codepulse[bot]) Manifest setup
+  codepulse review [--local|--from main] [--mode debate|adversarial|security|fast] [--wait] [--json] [--save-md]
+  codepulse scan [--force] [--json]           Full main-branch semantic slice audit
+  codepulse docs [--out ./docs]               Generate ARCHITECTURE.md, API, DB ERD & RBAC docs
+  codepulse fix --finding <id> --opt-in       Isolated git worktree Auto-Fix (marks uncertain)
+  codepulse revalidate [--scan <id>]          Re-verify fixes and promote to verified_fixed
+  codepulse stop-gate [--repo <path>]         Stop-Review Gate hook (ALLOW vs BLOCK)
+  codepulse mcp [--stdio]                     Start MCP Server for AI coding agents`);
+  }
+}
+
+const isDirect = process.argv[1] && (process.argv[1].endsWith('index.js') || process.argv[1].endsWith('codepulse'));
+if (isDirect) {
+  main().catch((err) => {
+    console.error((err as Error).message);
+    process.exit(1);
+  });
+}
+
+export { parseArgs };

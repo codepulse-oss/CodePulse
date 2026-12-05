@@ -1,0 +1,18 @@
+{
+  "name": "starter-fintech",
+  "version": "1.0.0",
+  "tier": "community",
+  "description": "Free AGPL community fintech safety pack for idempotency keys and currency rounding.",
+  "rules": [
+    {
+      "id": "PACK-FIN-IDEMP-001",
+      "severity": "high",
+      "category": "finance",
+      "extensions": [".ts", ".tsx", ".js", ".jsx"],
+      "pattern": "stripe\\.charges\\.create\\(|paymentIntents\\.create\\(",
+      "excludePattern": "idempotencyKey",
+      "message": "Payment/charge creation call without an explicit idempotencyKey risks double-charging on retries.",
+      "suggestion": "Pass an order-scoped { idempotencyKey } option to payment provider calls."
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="CodePulse Logo">
+  <defs>
+    <linearGradient id="cpGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="26" fill="#0B0F17"/>
+  <path d="M60 16 L96 32 V58 C96 81 79 99 60 106 C41 99 24 81 24 58 V32 Z" fill="none" stroke="url(#cpGrad)" stroke-width="6"/>
+  <polyline points="32,62 46,62 53,42 64,78 72,54 78,62 88,62" fill="none" stroke="#10B981" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

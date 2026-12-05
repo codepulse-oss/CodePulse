@@ -1,0 +1,745 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { SQLITE_SCHEMA_SQL } from './schema.js';
+import type {
+  AstEdgeRecord,
+  AstNodeRecord,
+  FindingStatus,
+  ReviewFinding,
+  ReviewOutput
+} from '../types/review.js';
+import { maskSecrets } from '../utils/platform.js';
+
+export interface RepoRecord {
+  id: string;
+  name: string;
+  localPath: string | null;
+  githubOwner: string | null;
+  githubRepo: string | null;
+  defaultBranch: string;
+  authMode: 'local' | 'pat' | 'github_app';
+  autofixEnabled: boolean;
+  lastIndexedSha: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface JobRow {
+  id: string;
+  repoId: string;
+  target: string;
+  mode: string;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  progress: number;
+  currentStep: string | null;
+  baseRef: string | null;
+  headRef: string | null;
+  prNumber: number | null;
+  verdict: string | null;
+  mergeGatePassed: boolean | null;
+  summary: string | null;
+  resultJson: ReviewOutput | null;
+  tokensUsed: number;
+  estimatedCostUsd: number;
+  errorMessage: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
+export interface OutputRuleRecord {
+  id: string;
+  repoId: string | null;
+  exportDir: string;
+  filenameTemplate: string;
+  autoSave: boolean;
+  postGithubComments: boolean;
+  commentPolicy: 'fresh_per_commit' | 'update_summary';
+  minSeverity: 'critical' | 'high' | 'medium' | 'low';
+  updatedAt: string;
+}
+
+export interface SliceRecord {
+  id: string;
+  repoId: string;
+  jobId: string | null;
+  name: string;
+  domain: string;
+  files: string[];
+  treeSha: string | null;
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  riskScore: number;
+  summary: string | null;
+  updatedAt: string;
+}
+
+export interface PatchAttemptRecord {
+  id: string;
+  findingId: string;
+  repoId: string;
+  worktreePath: string;
+  branchName: string;
+  diffPatch: string;
+  checksPassed: boolean;
+  checksOutput: string | null;
+  status: 'uncertain' | 'verified_fixed' | 'still_open' | 'discarded';
+  prUrl: string | null;
+  createdAt: string;
+  revalidatedAt: string | null;
+}
+
+export interface PrThreadRecord {
+  id: string;
+  repoId: string;
+  prNumber: number;
+  githubCommentId: string | null;
+  file: string;
+  line: number;
+  findingId: string | null;
+  status: 'open' | 'resolved' | 'still_open';
+  lastCommitSha: string | null;
+  roundNumber: number;
+  updatedAt: string;
+}
+
+export class CodePulseDatabase {
+  public readonly db: DatabaseSync;
+  public readonly dbPath: string;
+
+  constructor(dbPath: string = ':memory:') {
+    this.dbPath = dbPath;
+    if (dbPath !== ':memory:') {
+      fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
+    }
+    this.db = new DatabaseSync(dbPath);
+    this.db.exec(SQLITE_SCHEMA_SQL);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  // --- Repos ---
+  upsertRepo(input: {
+    id?: string;
+    name: string;
+    localPath?: string | null;
+    githubOwner?: string | null;
+    githubRepo?: string | null;
+    defaultBranch?: string;
+    authMode?: 'local' | 'pat' | 'github_app';
+    autofixEnabled?: boolean;
+  }): RepoRecord {
+    const now = new Date().toISOString();
+    const existing = input.id
+      ? this.getRepo(input.id)
+      : input.localPath
+        ? this.getRepoByLocalPath(input.localPath)
+        : null;
+    const id = existing?.id ?? input.id ?? crypto.randomUUID();
+
+    if (existing) {
+      this.db
+        .prepare(
+          `UPDATE repos SET name = ?, local_path = ?, github_owner = ?, github_repo = ?,
+           default_branch = ?, auth_mode = ?, autofix_enabled = ?, updated_at = ? WHERE id = ?`
+        )
+        .run(
+          input.name,
+          input.localPath ?? existing.localPath,
+          input.githubOwner ?? existing.githubOwner,
+          input.githubRepo ?? existing.githubRepo,
+          input.defaultBranch ?? existing.defaultBranch,
+          input.authMode ?? existing.authMode,
+          input.autofixEnabled !== undefined ? (input.autofixEnabled ? 1 : 0) : (existing.autofixEnabled ? 1 : 0),
+          now,
+          id
+        );
+    } else {
+      this.db
+        .prepare(
+          `INSERT INTO repos (id, name, local_path, github_owner, github_repo, default_branch, auth_mode, autofix_enabled, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          id,
+          input.name,
+          input.localPath ?? null,
+          input.githubOwner ?? null,
+          input.githubRepo ?? null,
+          input.defaultBranch ?? 'main',
+          input.authMode ?? 'local',
+          input.autofixEnabled ? 1 : 0,
+          now,
+          now
+        );
+    }
+    return this.getRepo(id)!;
+  }
+
+  getRepo(id: string): RepoRecord | null {
+    const row = this.db.prepare('SELECT * FROM repos WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    return row ? this.mapRepo(row) : null;
+  }
+
+  getRepoByLocalPath(localPath: string): RepoRecord | null {
+    const row = this.db.prepare('SELECT * FROM repos WHERE local_path = ?').get(localPath) as Record<string, unknown> | undefined;
+    return row ? this.mapRepo(row) : null;
+  }
+
+  listRepos(): RepoRecord[] {
+    const rows = this.db.prepare('SELECT * FROM repos ORDER BY updated_at DESC').all() as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapRepo(r));
+  }
+
+  updateRepoIndexedSha(repoId: string, sha: string): void {
+    this.db.prepare('UPDATE repos SET last_indexed_sha = ?, updated_at = ? WHERE id = ?').run(sha, new Date().toISOString(), repoId);
+  }
+
+  private mapRepo(row: Record<string, unknown>): RepoRecord {
+    return {
+      id: String(row.id),
+      name: String(row.name),
+      localPath: row.local_path ? String(row.local_path) : null,
+      githubOwner: row.github_owner ? String(row.github_owner) : null,
+      githubRepo: row.github_repo ? String(row.github_repo) : null,
+      defaultBranch: String(row.default_branch),
+      authMode: (row.auth_mode as RepoRecord['authMode']) ?? 'local',
+      autofixEnabled: Number(row.autofix_enabled) === 1,
+      lastIndexedSha: row.last_indexed_sha ? String(row.last_indexed_sha) : null,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at)
+    };
+  }
+
+  // --- Jobs ---
+  createJob(input: {
+    id?: string;
+    repoId: string;
+    target: string;
+    mode: string;
+    baseRef?: string;
+    headRef?: string;
+    prNumber?: number;
+  }): JobRow {
+    const id = input.id ?? crypto.randomUUID();
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO jobs (id, repo_id, target, mode, status, progress, base_ref, head_ref, pr_number, created_at)
+         VALUES (?, ?, ?, ?, 'queued', 0, ?, ?, ?, ?)`
+      )
+      .run(id, input.repoId, input.target, input.mode, input.baseRef ?? null, input.headRef ?? null, input.prNumber ?? null, now);
+    return this.getJob(id)!;
+  }
+
+  updateJobProgress(
+    jobId: string,
+    patch: {
+      status?: JobRow['status'];
+      progress?: number;
+      currentStep?: string | null;
+      verdict?: string | null;
+      mergeGatePassed?: boolean | null;
+      summary?: string | null;
+      result?: ReviewOutput | null;
+      tokensUsed?: number;
+      estimatedCostUsd?: number;
+      errorMessage?: string | null;
+    }
+  ): JobRow | null {
+    const existing = this.getJob(jobId);
+    if (!existing) return null;
+
+    const now = new Date().toISOString();
+    const nextStatus = patch.status ?? existing.status;
+    const startedAt = existing.startedAt ?? (nextStatus === 'running' ? now : null);
+    const completedAt =
+      nextStatus === 'completed' || nextStatus === 'failed' || nextStatus === 'cancelled'
+        ? existing.completedAt ?? now
+        : null;
+
+    const safeSummary = patch.summary !== undefined ? (patch.summary ? maskSecrets(patch.summary) : null) : existing.summary;
+    const safeError = patch.errorMessage !== undefined ? (patch.errorMessage ? maskSecrets(patch.errorMessage) : null) : existing.errorMessage;
+    const resultJson =
+      patch.result !== undefined
+        ? patch.result
+          ? maskSecrets(JSON.stringify(patch.result))
+          : null
+        : existing.resultJson
+          ? JSON.stringify(existing.resultJson)
+          : null;
+
+    this.db
+      .prepare(
+        `UPDATE jobs SET
+          status = ?, progress = ?, current_step = ?, verdict = ?, merge_gate_passed = ?,
+          summary = ?, result_json = ?, tokens_used = ?, estimated_cost_usd = ?,
+          error_message = ?, started_at = ?, completed_at = ?
+         WHERE id = ?`
+      )
+      .run(
+        nextStatus,
+        patch.progress ?? existing.progress,
+        patch.currentStep !== undefined ? patch.currentStep : existing.currentStep,
+        patch.verdict !== undefined ? patch.verdict : existing.verdict,
+        patch.mergeGatePassed !== undefined
+          ? patch.mergeGatePassed === null
+            ? null
+            : patch.mergeGatePassed
+              ? 1
+              : 0
+          : existing.mergeGatePassed === null
+            ? null
+            : existing.mergeGatePassed
+              ? 1
+              : 0,
+        safeSummary,
+        resultJson,
+        patch.tokensUsed ?? existing.tokensUsed,
+        patch.estimatedCostUsd ?? existing.estimatedCostUsd,
+        safeError,
+        startedAt,
+        completedAt,
+        jobId
+      );
+
+    return this.getJob(jobId);
+  }
+
+  getJob(jobId: string): JobRow | null {
+    const row = this.db.prepare('SELECT * FROM jobs WHERE id = ?').get(jobId) as Record<string, unknown> | undefined;
+    return row ? this.mapJob(row) : null;
+  }
+
+  listJobs(limit = 50): JobRow[] {
+    const rows = this.db.prepare('SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?').all(limit) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapJob(r));
+  }
+
+  private mapJob(row: Record<string, unknown>): JobRow {
+    return {
+      id: String(row.id),
+      repoId: String(row.repo_id),
+      target: String(row.target),
+      mode: String(row.mode),
+      status: row.status as JobRow['status'],
+      progress: Number(row.progress),
+      currentStep: row.current_step ? String(row.current_step) : null,
+      baseRef: row.base_ref ? String(row.base_ref) : null,
+      headRef: row.head_ref ? String(row.head_ref) : null,
+      prNumber: row.pr_number !== null && row.pr_number !== undefined ? Number(row.pr_number) : null,
+      verdict: row.verdict ? String(row.verdict) : null,
+      mergeGatePassed:
+        row.merge_gate_passed !== null && row.merge_gate_passed !== undefined
+          ? Number(row.merge_gate_passed) === 1
+          : null,
+      summary: row.summary ? String(row.summary) : null,
+      resultJson: row.result_json ? (JSON.parse(String(row.result_json)) as ReviewOutput) : null,
+      tokensUsed: Number(row.tokens_used ?? 0),
+      estimatedCostUsd: Number(row.estimated_cost_usd ?? 0),
+      errorMessage: row.error_message ? String(row.error_message) : null,
+      createdAt: String(row.created_at),
+      startedAt: row.started_at ? String(row.started_at) : null,
+      completedAt: row.completed_at ? String(row.completed_at) : null
+    };
+  }
+
+  // --- AST Graph & File Cache ---
+  getFileCacheMap(repoId: string): Map<string, string> {
+    const rows = this.db
+      .prepare('SELECT file, sha256 FROM file_index_cache WHERE repo_id = ?')
+      .all(repoId) as Array<{ file: string; sha256: string }>;
+    const map = new Map<string, string>();
+    for (const row of rows) map.set(row.file, row.sha256);
+    return map;
+  }
+
+  replaceFileAst(
+    repoId: string,
+    file: string,
+    fileSha: string,
+    language: string,
+    nodes: AstNodeRecord[],
+    edges: AstEdgeRecord[]
+  ): void {
+    const now = new Date().toISOString();
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('DELETE FROM ast_edges WHERE repo_id = ? AND file = ?').run(repoId, file);
+      this.db.prepare('DELETE FROM ast_nodes WHERE repo_id = ? AND file = ?').run(repoId, file);
+
+      const insertNode = this.db.prepare(
+        `INSERT INTO ast_nodes (id, repo_id, file, kind, name, qualified_name, line_start, line_end, signature, language)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const n of nodes) {
+        insertNode.run(
+          n.id,
+          repoId,
+          n.file,
+          n.kind,
+          n.name,
+          n.qualifiedName,
+          n.lineStart,
+          n.lineEnd,
+          n.signature ?? null,
+          n.language
+        );
+      }
+
+      const insertEdge = this.db.prepare(
+        `INSERT INTO ast_edges (id, repo_id, source_node_id, target_name, target_node_id, kind, file, line)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const e of edges) {
+        insertEdge.run(e.id, repoId, e.sourceNodeId, e.targetName, e.targetNodeId ?? null, e.kind, e.file, e.line);
+      }
+
+      this.db
+        .prepare(
+          `INSERT INTO file_index_cache (repo_id, file, sha256, language, indexed_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(repo_id, file) DO UPDATE SET sha256 = excluded.sha256, language = excluded.language, indexed_at = excluded.indexed_at`
+        )
+        .run(repoId, file, fileSha, language, now);
+
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  removeFileAst(repoId: string, file: string): void {
+    this.db.prepare('DELETE FROM ast_edges WHERE repo_id = ? AND file = ?').run(repoId, file);
+    this.db.prepare('DELETE FROM ast_nodes WHERE repo_id = ? AND file = ?').run(repoId, file);
+    this.db.prepare('DELETE FROM file_index_cache WHERE repo_id = ? AND file = ?').run(repoId, file);
+  }
+
+  getAstNodesForRepo(repoId: string): AstNodeRecord[] {
+    const rows = this.db.prepare('SELECT * FROM ast_nodes WHERE repo_id = ?').all(repoId) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      repoId: String(r.repo_id),
+      file: String(r.file),
+      kind: r.kind as AstNodeRecord['kind'],
+      name: String(r.name),
+      qualifiedName: String(r.qualified_name),
+      lineStart: Number(r.line_start),
+      lineEnd: Number(r.line_end),
+      signature: r.signature ? String(r.signature) : undefined,
+      language: String(r.language)
+    }));
+  }
+
+  getAstEdgesForRepo(repoId: string): AstEdgeRecord[] {
+    const rows = this.db.prepare('SELECT * FROM ast_edges WHERE repo_id = ?').all(repoId) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      repoId: String(r.repo_id),
+      sourceNodeId: String(r.source_node_id),
+      targetName: String(r.target_name),
+      targetNodeId: r.target_node_id ? String(r.target_node_id) : undefined,
+      kind: r.kind as AstEdgeRecord['kind'],
+      file: String(r.file),
+      line: Number(r.line)
+    }));
+  }
+
+  // --- Findings ---
+  saveFindings(jobId: string, repoId: string, findings: ReviewFinding[]): void {
+    const now = new Date().toISOString();
+    const stmt = this.db.prepare(
+      `INSERT OR REPLACE INTO findings (
+        id, job_id, repo_id, severity, tier, confidence, category, title, body,
+        file, line_start, line_end, symbol, source, rule_id, blast_radius_json,
+        recommendation, patch_suggestion, evidence, debate_json, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    this.db.exec('BEGIN');
+    try {
+      for (const f of findings) {
+        stmt.run(
+          f.id,
+          jobId,
+          repoId,
+          f.severity,
+          f.tier ?? null,
+          f.confidence,
+          f.category,
+          maskSecrets(f.title),
+          maskSecrets(f.body),
+          f.file,
+          f.line_start,
+          f.line_end,
+          f.symbol ?? null,
+          f.source,
+          f.rule_id ?? null,
+          JSON.stringify(f.blast_radius),
+          maskSecrets(f.recommendation),
+          f.patch_suggestion ? maskSecrets(f.patch_suggestion) : null,
+          f.evidence ? maskSecrets(f.evidence) : null,
+          f.debate ? JSON.stringify(f.debate) : null,
+          f.status,
+          now,
+          now
+        );
+      }
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  getFindingsByJob(jobId: string): ReviewFinding[] {
+    const rows = this.db.prepare('SELECT * FROM findings WHERE job_id = ?').all(jobId) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapFinding(r));
+  }
+
+  getFinding(findingId: string): (ReviewFinding & { jobId: string; repoId: string }) | null {
+    const row = this.db.prepare('SELECT * FROM findings WHERE id = ?').get(findingId) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      ...this.mapFinding(row),
+      jobId: String(row.job_id),
+      repoId: String(row.repo_id)
+    };
+  }
+
+  updateFindingStatus(findingId: string, status: FindingStatus): void {
+    this.db.prepare('UPDATE findings SET status = ?, updated_at = ? WHERE id = ?').run(status, new Date().toISOString(), findingId);
+  }
+
+  private mapFinding(row: Record<string, unknown>): ReviewFinding {
+    return {
+      id: String(row.id),
+      severity: row.severity as ReviewFinding['severity'],
+      tier: row.tier ? (String(row.tier) as ReviewFinding['tier']) : undefined,
+      confidence: Number(row.confidence),
+      category: row.category as ReviewFinding['category'],
+      title: String(row.title),
+      body: String(row.body),
+      file: String(row.file),
+      line_start: Number(row.line_start),
+      line_end: Number(row.line_end),
+      symbol: row.symbol ? String(row.symbol) : undefined,
+      source: row.source as ReviewFinding['source'],
+      rule_id: row.rule_id ? String(row.rule_id) : undefined,
+      blast_radius: JSON.parse(String(row.blast_radius_json)),
+      recommendation: String(row.recommendation),
+      patch_suggestion: row.patch_suggestion ? String(row.patch_suggestion) : undefined,
+      evidence: row.evidence ? String(row.evidence) : undefined,
+      debate: row.debate_json ? JSON.parse(String(row.debate_json)) : undefined,
+      status: row.status as FindingStatus
+    };
+  }
+
+  // --- Slices (Semantic Feature Map) ---
+  upsertSlice(slice: Omit<SliceRecord, 'updatedAt'>): SliceRecord {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO slices (id, repo_id, job_id, name, domain, files_json, tree_sha, status, risk_score, summary, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           files_json = excluded.files_json, tree_sha = excluded.tree_sha, status = excluded.status,
+           risk_score = excluded.risk_score, summary = excluded.summary, updated_at = excluded.updated_at`
+      )
+      .run(
+        slice.id,
+        slice.repoId,
+        slice.jobId,
+        slice.name,
+        slice.domain,
+        JSON.stringify(slice.files),
+        slice.treeSha,
+        slice.status,
+        slice.riskScore,
+        slice.summary,
+        now
+      );
+    return { ...slice, updatedAt: now };
+  }
+
+  listSlices(repoId: string, jobId?: string): SliceRecord[] {
+    const rows = jobId
+      ? (this.db.prepare('SELECT * FROM slices WHERE repo_id = ? AND job_id = ?').all(repoId, jobId) as Array<Record<string, unknown>>)
+      : (this.db.prepare('SELECT * FROM slices WHERE repo_id = ?').all(repoId) as Array<Record<string, unknown>>);
+    return rows.map((r) => ({
+      id: String(r.id),
+      repoId: String(r.repo_id),
+      jobId: r.job_id ? String(r.job_id) : null,
+      name: String(r.name),
+      domain: String(r.domain),
+      files: JSON.parse(String(r.files_json)) as string[],
+      treeSha: r.tree_sha ? String(r.tree_sha) : null,
+      status: r.status as SliceRecord['status'],
+      riskScore: Number(r.risk_score),
+      summary: r.summary ? String(r.summary) : null,
+      updatedAt: String(r.updated_at)
+    }));
+  }
+
+  // --- Patch Attempts ---
+  savePatchAttempt(attempt: Omit<PatchAttemptRecord, 'createdAt' | 'revalidatedAt'>): PatchAttemptRecord {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO patch_attempts
+         (id, finding_id, repo_id, worktree_path, branch_name, diff_patch, checks_passed, checks_output, status, pr_url, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        attempt.id,
+        attempt.findingId,
+        attempt.repoId,
+        attempt.worktreePath,
+        attempt.branchName,
+        maskSecrets(attempt.diffPatch),
+        attempt.checksPassed ? 1 : 0,
+        attempt.checksOutput ? maskSecrets(attempt.checksOutput) : null,
+        attempt.status,
+        attempt.prUrl ?? null,
+        now
+      );
+    return { ...attempt, createdAt: now, revalidatedAt: null };
+  }
+
+  updatePatchAttemptStatus(id: string, status: PatchAttemptRecord['status'], prUrl?: string): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare('UPDATE patch_attempts SET status = ?, pr_url = COALESCE(?, pr_url), revalidated_at = ? WHERE id = ?')
+      .run(status, prUrl ?? null, now, id);
+  }
+
+  listPatchAttempts(repoId?: string): PatchAttemptRecord[] {
+    const rows = repoId
+      ? (this.db.prepare('SELECT * FROM patch_attempts WHERE repo_id = ? ORDER BY created_at DESC').all(repoId) as Array<Record<string, unknown>>)
+      : (this.db.prepare('SELECT * FROM patch_attempts ORDER BY created_at DESC').all() as Array<Record<string, unknown>>);
+    return rows.map((r) => ({
+      id: String(r.id),
+      findingId: String(r.finding_id),
+      repoId: String(r.repo_id),
+      worktreePath: String(r.worktree_path),
+      branchName: String(r.branch_name),
+      diffPatch: String(r.diff_patch),
+      checksPassed: Number(r.checks_passed) === 1,
+      checksOutput: r.checks_output ? String(r.checks_output) : null,
+      status: r.status as PatchAttemptRecord['status'],
+      prUrl: r.pr_url ? String(r.pr_url) : null,
+      createdAt: String(r.created_at),
+      revalidatedAt: r.revalidated_at ? String(r.revalidated_at) : null
+    }));
+  }
+
+  // --- Output Rules ---
+  upsertOutputRule(rule: Omit<OutputRuleRecord, 'updatedAt'>): OutputRuleRecord {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO output_rules (id, repo_id, export_dir, filename_template, auto_save, post_github_comments, comment_policy, min_severity, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           export_dir = excluded.export_dir, filename_template = excluded.filename_template,
+           auto_save = excluded.auto_save, post_github_comments = excluded.post_github_comments,
+           comment_policy = excluded.comment_policy, min_severity = excluded.min_severity, updated_at = excluded.updated_at`
+      )
+      .run(
+        rule.id,
+        rule.repoId,
+        rule.exportDir,
+        rule.filenameTemplate,
+        rule.autoSave ? 1 : 0,
+        rule.postGithubComments ? 1 : 0,
+        rule.commentPolicy,
+        rule.minSeverity,
+        now
+      );
+    return { ...rule, updatedAt: now };
+  }
+
+  getOutputRuleForRepo(repoId: string | null): OutputRuleRecord | null {
+    const row = repoId
+      ? (this.db.prepare('SELECT * FROM output_rules WHERE repo_id = ?').get(repoId) as Record<string, unknown> | undefined)
+      : undefined;
+    const fallback = row ?? (this.db.prepare('SELECT * FROM output_rules WHERE repo_id IS NULL').get() as Record<string, unknown> | undefined);
+    if (!fallback) return null;
+    return {
+      id: String(fallback.id),
+      repoId: fallback.repo_id ? String(fallback.repo_id) : null,
+      exportDir: String(fallback.export_dir),
+      filenameTemplate: String(fallback.filename_template),
+      autoSave: Number(fallback.auto_save) === 1,
+      postGithubComments: Number(fallback.post_github_comments) === 1,
+      commentPolicy: fallback.comment_policy as OutputRuleRecord['commentPolicy'],
+      minSeverity: fallback.min_severity as OutputRuleRecord['minSeverity'],
+      updatedAt: String(fallback.updated_at)
+    };
+  }
+
+  // --- Settings ---
+  setSetting(key: string, value: unknown): void {
+    this.db
+      .prepare(
+        `INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
+      )
+      .run(key, JSON.stringify(value), new Date().toISOString());
+  }
+
+  getSetting<T = unknown>(key: string, defaultValue?: T): T | undefined {
+    const row = this.db.prepare('SELECT value_json FROM settings WHERE key = ?').get(key) as { value_json: string } | undefined;
+    if (!row) return defaultValue;
+    return JSON.parse(row.value_json) as T;
+  }
+
+  // --- PR Threads (babysit-pr) ---
+  upsertPrThread(thread: Omit<PrThreadRecord, 'updatedAt'>): PrThreadRecord {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO pr_threads (id, repo_id, pr_number, github_comment_id, file, line, finding_id, status, last_commit_sha, round_number, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           status = excluded.status, last_commit_sha = excluded.last_commit_sha,
+           round_number = excluded.round_number, updated_at = excluded.updated_at`
+      )
+      .run(
+        thread.id,
+        thread.repoId,
+        thread.prNumber,
+        thread.githubCommentId,
+        thread.file,
+        thread.line,
+        thread.findingId,
+        thread.status,
+        thread.lastCommitSha,
+        thread.roundNumber,
+        now
+      );
+    return { ...thread, updatedAt: now };
+  }
+
+  listPrThreads(repoId: string, prNumber: number): PrThreadRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM pr_threads WHERE repo_id = ? AND pr_number = ?')
+      .all(repoId, prNumber) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      repoId: String(r.repo_id),
+      prNumber: Number(r.pr_number),
+      githubCommentId: r.github_comment_id ? String(r.github_comment_id) : null,
+      file: String(r.file),
+      line: Number(r.line),
+      findingId: r.finding_id ? String(r.finding_id) : null,
+      status: r.status as PrThreadRecord['status'],
+      lastCommitSha: r.last_commit_sha ? String(r.last_commit_sha) : null,
+      roundNumber: Number(r.round_number),
+      updatedAt: String(r.updated_at)
+    }));
+  }
+}

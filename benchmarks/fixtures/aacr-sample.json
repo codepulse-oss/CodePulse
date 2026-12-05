@@ -1,0 +1,54 @@
+[
+  {
+    "id": "aacr-01-sqli",
+    "category": "security",
+    "file": "src/db/users.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-SQL",
+    "code": "export async function findUser(db: any, id: string) {\n  return db.query(`SELECT * FROM users WHERE id = ${id}`);\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-02-postgrest",
+    "category": "security",
+    "file": "src/api/search.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-SQL",
+    "code": "export async function searchItems(supabase: any, q: string) {\n  return supabase.from('items').select('*').or(`title.ilike.%${q}%`);\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-03-finance-float",
+    "category": "finance",
+    "file": "src/billing/invoice.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-FIN",
+    "code": "export function computeTax(amount: string) {\n  return parseFloat(amount) * 0.14;\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-04-xss",
+    "category": "security",
+    "file": "src/ui/profile.tsx",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-XSS",
+    "code": "export function Bio({ html }: { html: string }) {\n  return <div dangerouslySetInnerHTML={{ __html: html }} />;\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-05-clean-parameterized",
+    "category": "security",
+    "file": "src/db/safe.ts",
+    "expectedBug": false,
+    "code": "export async function getOrder(db: any, id: string) {\n  return db.query('SELECT * FROM orders WHERE id = $1', [id]);\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-06-clean-cents",
+    "category": "finance",
+    "file": "src/billing/safe-cents.ts",
+    "expectedBug": false,
+    "code": "export function computeFeeCents(amountCents: number): number {\n  return Math.round((amountCents * 290) / 10000);\n}\n",
+    "noiseLines": 40
+  }
+]

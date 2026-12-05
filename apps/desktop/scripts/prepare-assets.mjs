@@ -1,0 +1,184 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import esbuild from 'esbuild';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const desktopRoot = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(desktopRoot, '../..');
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) {
+      c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const typeBuf = Buffer.from(type, 'ascii');
+  const lenBuf = Buffer.alloc(4);
+  lenBuf.writeUInt32BE(data.length, 0);
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
+}
+
+/**
+ * Generate a crisp 256x256 CodePulse PNG icon (dark shield + emerald pulse line)
+ * and wrap it into a valid Windows Vista+ PNG-compressed .ico file.
+ */
+function generateIcons() {
+  const size = 256;
+  const raw = Buffer.alloc((size * 4 + 1) * size);
+  for (let y = 0; y < size; y++) {
+    const rowStart = y * (size * 4 + 1);
+    raw[rowStart] = 0; // filter 0
+    for (let x = 0; x < size; x++) {
+      const px = rowStart + 1 + x * 4;
+      // Rounded dark background #0B0F17
+      let r = 11, g = 15, b = 23, a = 255;
+
+      // Blue border frame
+      if (x > 24 && x < 232 && y > 24 && y < 232 && (x < 34 || x > 222 || y < 34 || y > 222)) {
+        r = 59; g = 130; b = 246;
+      }
+
+      // Emerald pulse line in middle
+      const inPulseY = Math.abs(y - 128) <= 6;
+      const inSpike =
+        (x >= 96 && x <= 114 && Math.abs(y - (128 - (x - 96) * 3)) <= 6) ||
+        (x >= 114 && x <= 140 && Math.abs(y - (74 + (x - 114) * 4)) <= 6) ||
+        (x >= 140 && x <= 160 && Math.abs(y - (178 - (x - 140) * 2.5)) <= 6);
+      if ((inPulseY && ((x >= 46 && x <= 96) || (x >= 160 && x <= 210))) || inSpike) {
+        r = 16; g = 185; b = 129;
+      }
+
+      raw[px] = r;
+      raw[px + 1] = g;
+      raw[px + 2] = b;
+      raw[px + 3] = a;
+    }
+  }
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // RGBA
+  const idat = zlib.deflateSync(raw);
+  const png = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', idat),
+    pngChunk('IEND', Buffer.alloc(0))
+  ]);
+
+  // Wrap 256x256 PNG inside standard ICO container
+  const icoHeader = Buffer.alloc(6);
+  icoHeader.writeUInt16LE(0, 0);
+  icoHeader.writeUInt16LE(1, 2);
+  icoHeader.writeUInt16LE(1, 4);
+
+  const dirEntry = Buffer.alloc(16);
+  dirEntry[0] = 0; // 256px
+  dirEntry[1] = 0;
+  dirEntry[2] = 0;
+  dirEntry[3] = 0;
+  dirEntry.writeUInt16LE(1, 4);
+  dirEntry.writeUInt16LE(32, 6);
+  dirEntry.writeUInt32LE(png.length, 8);
+  dirEntry.writeUInt32LE(22, 12);
+
+  return { png, ico: Buffer.concat([icoHeader, dirEntry, png]) };
+}
+
+async function copyDir(src, dest) {
+  await fs.mkdir(dest, { recursive: true });
+  const entries = await fs.readdir(src, { withFileTypes: true });
+  for (const e of entries) {
+    const s = path.join(src, e.name);
+    const d = path.join(dest, e.name);
+    if (e.isDirectory()) {
+      await copyDir(s, d);
+    } else if (e.isFile()) {
+      await fs.copyFile(s, d);
+    }
+  }
+}
+
+async function main() {
+  const buildDir = path.join(desktopRoot, 'build');
+  const resourcesDir = path.join(desktopRoot, 'resources');
+  const distDir = path.join(desktopRoot, 'dist');
+  await fs.mkdir(buildDir, { recursive: true });
+  await fs.mkdir(resourcesDir, { recursive: true });
+  await fs.mkdir(distDir, { recursive: true });
+
+  // 1. Icons
+  const { png, ico } = generateIcons();
+  await fs.writeFile(path.join(buildDir, 'icon.png'), png);
+  await fs.writeFile(path.join(buildDir, 'icon.ico'), ico);
+  await fs.writeFile(path.join(resourcesDir, 'icon.png'), png);
+
+  // 2. Copy Cockpit UI static files
+  await copyDir(path.join(repoRoot, 'apps', 'web', 'public'), path.join(resourcesDir, 'public'));
+
+  // 3. Copy Tree-sitter WASM grammars & runtime
+  const wasmOut = path.join(resourcesDir, 'wasm');
+  await fs.mkdir(wasmOut, { recursive: true });
+  const wasmsDir = path.join(repoRoot, 'node_modules', 'tree-sitter-wasms', 'out');
+  const wtsWasm = path.join(repoRoot, 'node_modules', 'web-tree-sitter', 'tree-sitter.wasm');
+  await fs.copyFile(wtsWasm, path.join(wasmOut, 'tree-sitter.wasm'));
+  await copyDir(wasmsDir, wasmOut);
+
+  // 4. Bundle main.ts + all @codepulse/* packages into single self-contained CommonJS file for Electron
+  await esbuild.build({
+    entryPoints: [path.join(desktopRoot, 'src', 'main.ts')],
+    outfile: path.join(distDir, 'main.cjs'),
+    bundle: true,
+    platform: 'node',
+    target: 'node22',
+    format: 'cjs',
+    external: ['electron', 'node:sqlite'],
+    define: {
+      'import.meta.url': 'importMetaUrl'
+    },
+    banner: {
+      js: 'const importMetaUrl = require("url").pathToFileURL(__filename).href;'
+    }
+  });
+
+  // 5. Stage clean dependency-free app directory for electron-builder
+  const stageDir = path.join(desktopRoot, 'app-stage');
+  await fs.mkdir(path.join(stageDir, 'dist'), { recursive: true });
+  await fs.copyFile(path.join(distDir, 'main.cjs'), path.join(stageDir, 'dist', 'main.cjs'));
+  const pkg = JSON.parse(await fs.readFile(path.join(desktopRoot, 'package.json'), 'utf8'));
+  await fs.writeFile(
+    path.join(stageDir, 'package.json'),
+    JSON.stringify(
+      {
+        name: 'codepulse',
+        version: pkg.version,
+        author: pkg.author || 'ymorningstar',
+        license: pkg.license || 'AGPL-3.0-only',
+        description: pkg.description,
+        main: './dist/main.cjs'
+      },
+      null,
+      2
+    ) + '\n',
+    'utf8'
+  );
+
+  console.log('Desktop assets and Electron main.cjs bundle prepared successfully.');
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

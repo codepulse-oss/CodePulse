@@ -1,0 +1,100 @@
+name: "CodePulse AI Code Review"
+description: "Hybrid AST Blast-Radius + SAST + Two-Persona Debate code review & security gate powered by a single BYOK AI key."
+author: "CodePulse Maintainers"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  mode:
+    description: "Review mode: fast | deep | debate | adversarial | security"
+    required: false
+    default: "debate"
+  target:
+    description: "Scan target: branch_diff | main_full | directory"
+    required: false
+    default: "branch_diff"
+  base_ref:
+    description: "Base git ref for diff comparison"
+    required: false
+    default: "origin/main"
+  head_ref:
+    description: "Head git ref for diff comparison"
+    required: false
+    default: "HEAD"
+  ai_provider:
+    description: "Single-key BYOK provider: gemini | openai | anthropic | openrouter | ollama"
+    required: false
+    default: "gemini"
+  ai_model:
+    description: "Model override for the chosen AI provider"
+    required: false
+    default: ""
+  ai_api_key:
+    description: "Single AI API key (pass via secrets)"
+    required: false
+    default: ""
+  github_token:
+    description: "GitHub token for posting inline PR suggestions & summary"
+    required: false
+    default: "${{ github.token }}"
+  fail_on_blocker:
+    description: "Fail the workflow step if Critical or High blockers remain open"
+    required: false
+    default: "true"
+  save_md:
+    description: "Optional relative folder to save Markdown report artifact"
+    required: false
+    default: ""
+
+outputs:
+  verdict:
+    description: "Review verdict: approve | needs-attention"
+    value: ${{ steps.run_codepulse.outputs.verdict }}
+  merge_gate_passed:
+    description: "Boolean string indicating whether the merge gate passed"
+    value: ${{ steps.run_codepulse.outputs.merge_gate_passed }}
+  blockers_count:
+    description: "Count of open Critical blockers"
+    value: ${{ steps.run_codepulse.outputs.blockers_count }}
+  report_path:
+    description: "Path to saved Markdown report if save_md was set"
+    value: ${{ steps.run_codepulse.outputs.report_path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Node.js 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - name: Run CodePulse Review
+      id: run_codepulse
+      shell: bash
+      env:
+        CODEPULSE_AI_PROVIDER: ${{ inputs.ai_provider }}
+        CODEPULSE_AI_MODEL: ${{ inputs.ai_model }}
+        CODEPULSE_AI_API_KEY: ${{ inputs.ai_api_key }}
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+      run: |
+        WAIT_FLAG=""
+        if [ "${{ inputs.fail_on_blocker }}" = "true" ]; then
+          WAIT_FLAG="--wait"
+        fi
+        SAVE_FLAG=""
+        if [ -n "${{ inputs.save_md }}" ]; then
+          SAVE_FLAG="--save-md ${{ inputs.save_md }}"
+        fi
+        if [ -f "${{ github.action_path }}/packages/cli/dist/index.js" ]; then
+          CMD="node ${{ github.action_path }}/packages/cli/dist/index.js"
+        else
+          CMD="npx -y codepulse@latest"
+        fi
+        $CMD review --from "${{ inputs.base_ref }}" --to "${{ inputs.head_ref }}" --mode "${{ inputs.mode }}" --json $WAIT_FLAG $SAVE_FLAG > codepulse-result.json || EXIT_CODE=$?
+        VERDICT=$(node -e "const r=JSON.parse(require('fs').readFileSync('codepulse-result.json','utf8')); console.log(r.verdict)")
+        PASSED=$(node -e "const r=JSON.parse(require('fs').readFileSync('codepulse-result.json','utf8')); console.log(r.merge_gate.passed)")
+        BLOCKERS=$(node -e "const r=JSON.parse(require('fs').readFileSync('codepulse-result.json','utf8')); console.log(r.merge_gate.blockers_count)")
+        echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
+        echo "merge_gate_passed=$PASSED" >> "$GITHUB_OUTPUT"
+        echo "blockers_count=$BLOCKERS" >> "$GITHUB_OUTPUT"
+        exit "${EXIT_CODE:-0}"

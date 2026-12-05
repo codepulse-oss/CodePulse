@@ -1,0 +1,36 @@
+name: Bug Report
+description: Report a bug, false positive, or Windows/Linux platform issue in CodePulse
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Concise description of the bug or unexpected finding.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+        - macOS
+        - Docker
+    validations:
+      required: true
+  - type: input
+    id: node_version
+    attributes:
+      label: Node.js Version
+      placeholder: "v24.11.0"
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction Steps / Logs
+      render: shell
+    validations:
+      required: true

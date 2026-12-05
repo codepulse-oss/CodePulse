@@ -1,0 +1,46 @@
+appId: dev.codepulse.desktop
+productName: CodePulse
+electronVersion: 35.7.5
+copyright: Copyright © 2026 ymorningstar (AGPL-3.0-only)
+directories:
+  app: app-stage
+  output: release
+  buildResources: build
+files:
+  - dist/main.cjs
+  - package.json
+extraResources:
+  - from: resources/public
+    to: public
+  - from: resources/wasm
+    to: wasm
+  - from: resources/icon.png
+    to: icon.png
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CodePulse
+  artifactName: CodePulse-Setup-${version}-${arch}.${ext}
+portable:
+  artifactName: CodePulse-Portable-${version}-${arch}.${ext}
+linux:
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: tar.gz
+      arch:
+        - x64
+  category: Development
+  artifactName: CodePulse-${version}-${arch}.${ext}

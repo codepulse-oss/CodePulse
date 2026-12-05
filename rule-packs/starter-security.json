@@ -1,0 +1,26 @@
+{
+  "name": "starter-security",
+  "version": "1.0.0",
+  "tier": "community",
+  "description": "Free AGPL community security starter pack for SSRF, prototype pollution, and unsafe CORS.",
+  "rules": [
+    {
+      "id": "PACK-SEC-CORS-001",
+      "severity": "high",
+      "category": "security",
+      "extensions": [".ts", ".tsx", ".js", ".jsx"],
+      "pattern": "Access-Control-Allow-Origin['\"]?\\s*[:,]\\s*['\"]\\*['\"]|origin\\s*:\\s*true",
+      "message": "Wildcard CORS or reflected origin: true detected; verify whether credentials are allowed.",
+      "suggestion": "Restrict CORS origins to an explicit allowlist of trusted domains."
+    },
+    {
+      "id": "PACK-SEC-PROTO-001",
+      "severity": "medium",
+      "category": "security",
+      "extensions": [".ts", ".tsx", ".js", ".jsx"],
+      "pattern": "Object\\.assign\\([^,]+,\\s*(?:req\\.body|req\\.query|payload)\\b",
+      "message": "Unvalidated request payload merged directly via Object.assign (mass assignment / prototype pollution risk).",
+      "suggestion": "Pick explicit validated fields with Zod before assigning onto objects."
+    }
+  ]
+}
