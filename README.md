@@ -23,14 +23,15 @@
   <strong>English</strong> | <a href="./README.ar.md">العربية (Arabic)</a>
 </p>
 
-> **One BYOK AI API key. Zero VPS or cloud subscription required.** Double-click the native Windows Desktop App (`CodePulse-Setup-0.2.0-x64.exe`), finish the 3-step Onboarding Wizard (AI Key + 1-Click GitHub Device Flow + Repo Picker), and run AST Blast-Radius + SAST + Two-Persona Debate reviews, whole-`main` audits, auto-docs, or closed-loop MCP verification right from your PC.
+> **One BYOK AI API key. Zero VPS or cloud subscription required.** Double-click the native Windows Desktop App (`CodePulse-Setup-0.3.0-x64.exe`), finish the 3-step Onboarding Wizard (AI Key + 1-Click GitHub Device Flow + Repo Picker), and run AST Blast-Radius + SAST + Two-Persona Debate reviews, whole-`main` audits, auto-docs, or closed-loop MCP verification right from your PC.
 
 ---
 
-## What's New in `v0.2.0`
+## What's New in `v0.3.0`
 
+- **4-Language Cockpit UI (`EN / ES / AR / FR`):** English (`en`, LTR) by default on first launch, with instant switching and persistent Settings storage across **English**, **Español**, **العربية (RTL)**, and **Français**.
 - **True Native Windows Desktop Window & System Tray:** Launches directly inside Electron's native dark window (`1400×900`, zero external browser popup) with Windows System Tray (`Open CodePulse`, `Check for Updates`, `Status`, `Quit`) and native folder picker.
-- **Smart In-App Auto-Updater (`latest.yml` + `electron-updater`):** Persistent header version pill (`v0.2.0 ✓`) checks GitHub Releases, prompts before downloading, shows live progress, and installs on restart.
+- **Smart In-App Auto-Updater (`latest.yml` + `electron-updater`):** Persistent header version pill (`v0.3.0 ✓`) checks GitHub Releases, prompts before downloading, shows live progress, and installs on restart.
 - **In-App AI Key Vault & Connection Tester:** Pick Provider (`Google Gemini`, `OpenAI`, `Anthropic Claude`, `OpenRouter`, `Ollama`, `Custom OpenAI-Compatible`), pick a curated or custom model, and click **Save & Test Connection** (encrypted locally via Electron `safeStorage` / `.env`).
 - **1-Click GitHub Device Flow (`CodePulsebot`) + Live Repo Picker & Open PR Launcher:** Sign in via `github.com/login/device`, browse all accessible public & private repos, pick any open PR from a dropdown, choose scan mode (`Debate`, `Adversarial`, `Security`, `Deep`, `Fast`), and auto-publish inline PR comments back to GitHub with zero open ports.
 
@@ -57,7 +58,7 @@ flowchart LR
 
 ## CodePulse vs CodeRabbit SaaS & Raw Diff Bots
 
-| Capability | CodePulse (`v0.2.0`) | CodeRabbit / Cloud SaaS Bots | Raw Diff Prompt Bots |
+| Capability | CodePulse (`v0.3.0`) | CodeRabbit / Cloud SaaS Bots | Raw Diff Prompt Bots |
 | --- | --- | --- | --- |
 | **Native Windows Desktop `.exe` + System Tray + Auto-Updater** | **Yes** (`Setup.exe` & `Portable.exe`) | Cloud-only | DIY scripts |
 | **Zero-Config In-App Setup (AI Key + Device Flow + PR Picker)** | **Yes** (3-step wizard, zero `.env` editing) | Cloud OAuth | Manual env/CLI |
@@ -75,8 +76,8 @@ flowchart LR
 
 ### 1. Windows 10/11 Native Desktop `.exe` (Recommended — Zero Node.js Required)
 Download directly from [**GitHub Releases**](https://github.com/ymorningstar/CodePulse/releases/latest):
-- **Installer (with Auto-Updates):** `CodePulse-Setup-0.2.0-x64.exe` (Desktop shortcut, Start Menu, System Tray, Uninstaller)
-- **Portable:** `CodePulse-Portable-0.2.0-x64.exe` (Run anywhere without installation)
+- **Installer (with Auto-Updates):** `CodePulse-Setup-0.3.0-x64.exe` (Desktop shortcut, Start Menu, System Tray, Uninstaller)
+- **Portable:** `CodePulse-Portable-0.3.0-x64.exe` (Run anywhere without installation)
 
 Or via Windows package managers:
 ```powershell

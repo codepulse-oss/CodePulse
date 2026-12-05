@@ -1,5 +1,7 @@
+const { DEFAULT_LOCALE, LOCALE_META, I18N } = globalThis.CODEPULSE_I18N;
+
 const state = {
-  lang: 'en',
+  lang: localStorage.getItem('codepulse_lang') || DEFAULT_LOCALE || 'en',
   repos: [],
   selectedRepoId: null,
   jobs: [],
@@ -7,65 +9,18 @@ const state = {
   modelCatalog: {},
   githubRepos: [],
   onboardingChecked: false,
-  devicePollTimer: null
+  devicePollTimer: null,
+  lastUpdateState: null
 };
 
-const I18N = {
-  en: {
-    appTitle: 'CodePulse',
-    appSub: 'Hybrid AST+SAST & Closed-Loop Verification',
-    wizardBtn: 'Setup Wizard',
-    projects: 'Repositories',
-    quickActions: 'Quick Actions',
-    liveQueue: 'Parallel Queue',
-    btnReviewLocal: 'Review Local',
-    btnAdversarial: 'Adversarial',
-    btnScanMain: 'Scan Main',
-    btnDocs: 'Gen Docs',
-    btnRevalidate: 'Revalidate Fixes',
-    btnPollGithub: 'Sync / Poll GitHub Now',
-    launcherTitle: 'Choose What & How to Scan',
-    btnStartScan: 'Start Scan',
-    tabFindings: 'Findings & Code',
-    tabGraph: 'Blast Radius Graph',
-    tabMainAudit: 'Main Audit',
-    tabDocs: 'Project Docs',
-    tabRules: 'Rules & Output Routing',
-    tabBridge: 'Agent Bridge (MCP)',
-    quickDials: 'AI & GitHub Key Vault',
-    commanderTitle: 'Natural Chat Commander',
-    connectAgents: 'Connect My Agents (1-Click)',
-    refreshGraph: 'Refresh AST Graph',
-    outputRoutingTitle: 'Automated Markdown (.md) & GitHub Routing'
-  },
-  ar: {
-    appTitle: 'CodePulse',
-    appSub: 'تحليل هجين AST+SAST وحلقة تحقق مغلقة',
-    wizardBtn: 'معالج الإعداد',
-    projects: 'المستودعات',
-    quickActions: 'إجراءات سريعة',
-    liveQueue: 'الطابور المتوازي',
-    btnReviewLocal: 'مراجعة المحلي',
-    btnAdversarial: 'فحص هجومي',
-    btnScanMain: 'فحص main',
-    btnDocs: 'توليد التوثيق',
-    btnRevalidate: 'إعادة التحقق',
-    btnPollGithub: 'مزامنة وفحص GitHub الآن',
-    launcherTitle: 'اختر ماذا وكيف تفحص',
-    btnStartScan: 'بدء الفحص',
-    tabFindings: 'النتائج والكود',
-    tabGraph: 'رسم نطاق التأثير',
-    tabMainAudit: 'تدقيق main',
-    tabDocs: 'توثيق المشروع',
-    tabRules: 'القواعد وحفظ التقارير',
-    tabBridge: 'جسر الوكلاء (MCP)',
-    quickDials: 'خزنة مفاتيح AI و GitHub',
-    commanderTitle: 'مساعد الأوامر الذكي',
-    connectAgents: 'ربط وكلاء البرمجة بنقرة واحدة',
-    refreshGraph: 'تحديث رسم AST',
-    outputRoutingTitle: 'توجيه وحفظ تقارير Markdown (.md) تلقائياً'
+function t(key, vars = {}) {
+  const dict = I18N[state.lang] || I18N.en;
+  let str = dict[key] ?? I18N.en[key] ?? key;
+  for (const [k, v] of Object.entries(vars)) {
+    str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
   }
-};
+  return str;
+}
 
 async function api(url, opts = {}) {
   const res = await fetch(url, {
@@ -76,18 +31,43 @@ async function api(url, opts = {}) {
 }
 
 function applyLang() {
+  if (!I18N[state.lang]) state.lang = 'en';
+  const meta = LOCALE_META[state.lang] || LOCALE_META.en;
   document.documentElement.lang = state.lang;
-  document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
-  const dict = I18N[state.lang];
+  document.documentElement.dir = meta.dir;
+
+  const headerSel = document.getElementById('headerLangSelect');
+  const settingsSel = document.getElementById('settingsLangSelect');
+  if (headerSel) headerSel.value = state.lang;
+  if (settingsSel) settingsSel.value = state.lang;
+
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
-    if (dict[key]) el.textContent = dict[key];
+    const val = t(key);
+    if (val) el.textContent = val;
   });
+
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    const val = t(key);
+    if (val) el.setAttribute('placeholder', val);
+  });
+
+  if (state.lastUpdateState) {
+    renderUpdateState(state.lastUpdateState);
+  }
 }
 
-document.getElementById('langToggleBtn').onclick = () => {
-  state.lang = state.lang === 'en' ? 'ar' : 'en';
+window.setLanguage = async (nextLang, persist = true) => {
+  state.lang = I18N[nextLang] ? nextLang : 'en';
+  localStorage.setItem('codepulse_lang', state.lang);
   applyLang();
+  if (persist) {
+    await api('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ language: state.lang })
+    }).catch(() => undefined);
+  }
 };
 
 document.querySelectorAll('#mainTabs .tab').forEach((btn) => {
@@ -105,12 +85,13 @@ document.getElementById('onboardingBtn').onclick = () => openOnboardingWizard(0)
 // --- Auto-Updater Version Pill & Banner ---
 function renderUpdateState(u) {
   if (!u) return;
+  state.lastUpdateState = u;
   const pill = document.getElementById('versionPill');
   const banner = document.getElementById('updateBanner');
   const bannerText = document.getElementById('updateBannerText');
   const bannerActions = document.getElementById('updateBannerActions');
 
-  const ver = u.currentVersion || '0.2.0';
+  const ver = u.currentVersion || '0.3.0';
   if (u.status === 'checking') {
     pill.textContent = `v${ver} ⟳`;
     pill.className = 'pill pill-accent clickable';
@@ -118,31 +99,25 @@ function renderUpdateState(u) {
     pill.textContent = `Update v${u.latestVersion} Available`;
     pill.className = 'pill pill-warn clickable';
     banner.classList.remove('hidden');
-    bannerText.innerHTML =
-      state.lang === 'ar'
-        ? `يتوفر إصدار جديد <strong>v${escapeHtml(u.latestVersion || '')}</strong> — هل تريد تنزيله الآن؟`
-        : `New release <strong>v${escapeHtml(u.latestVersion || '')}</strong> is available — download now?`;
+    bannerText.textContent = t('updAvailableText', { version: u.latestVersion || '' });
     bannerActions.innerHTML = `
-      <button class="btn btn-sm btn-primary" onclick="downloadAppUpdate()">Download Update</button>
-      <button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">Skip / Later</button>`;
+      <button class="btn btn-sm btn-primary" onclick="downloadAppUpdate()">${escapeHtml(t('updBtnDownload'))}</button>
+      <button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnSkip'))}</button>`;
   } else if (u.status === 'downloading') {
     const pct = u.downloadPercent ?? 0;
     pill.textContent = `Downloading ${pct}%`;
     pill.className = 'pill pill-accent clickable';
     banner.classList.remove('hidden');
-    bannerText.textContent = `Downloading CodePulse v${u.latestVersion || ''} (${pct}%)...`;
+    bannerText.textContent = t('updDownloadingText', { version: u.latestVersion || '', percent: pct });
     bannerActions.innerHTML = '';
   } else if (u.status === 'downloaded') {
     pill.textContent = `Restart for v${u.latestVersion}`;
     pill.className = 'pill pill-warn clickable';
     banner.classList.remove('hidden');
-    bannerText.innerHTML =
-      state.lang === 'ar'
-        ? `تم تنزيل التحديث <strong>v${escapeHtml(u.latestVersion || '')}</strong> — هل تريد التثبيت وإعادة التشغيل الآن؟`
-        : `Update <strong>v${escapeHtml(u.latestVersion || '')}</strong> downloaded — install and restart now?`;
+    bannerText.textContent = t('updDownloadedText', { version: u.latestVersion || '' });
     bannerActions.innerHTML = `
-      <button class="btn btn-sm btn-primary" onclick="installAppUpdate()">Install & Restart Now</button>
-      <button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">Install on Quit</button>`;
+      <button class="btn btn-sm btn-primary" onclick="installAppUpdate()">${escapeHtml(t('updBtnInstall'))}</button>
+      <button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnOnQuit'))}</button>`;
   } else {
     pill.textContent = `v${ver} ✓`;
     pill.className = 'pill pill-ok clickable';
@@ -684,6 +659,9 @@ document.getElementById('outputRuleForm').onsubmit = async (e) => {
 
 window.loadSettings = async () => {
   const s = await api('/api/settings');
+  if (s.language && !localStorage.getItem('codepulse_lang')) {
+    await setLanguage(s.language, false);
+  }
   document.getElementById('dialProvider').value = s.provider || 'gemini';
   populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', s.model);
   document.getElementById('wizProvider').value = s.provider || 'gemini';

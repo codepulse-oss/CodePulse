@@ -8,7 +8,7 @@
     {
       "name": "codepulse",
       "description": "Hybrid AST+SAST code review, two-persona debate, main-branch audit, and closed-loop verification MCP server.",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "license": "AGPL-3.0-only",
       "source": "./",
       "mcpServers": {

@@ -393,7 +393,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '0.2.0',
+      version: options.appVersion ?? '0.3.0',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -777,6 +777,8 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     return val.length > 4 ? `****${val.slice(-4)}` : '****';
   }
 
+  const SUPPORTED_LOCALES = new Set(['en', 'es', 'ar', 'fr']);
+
   app.get('/api/settings', async () => {
     const cfg = resolveAiConfigFromEnv({
       provider: db.getSetting<AiProviderKind>('ai.provider'),
@@ -784,11 +786,13 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       baseUrl: db.getSetting<string>('ai.baseUrl')
     });
     const ghToken = process.env.GITHUB_TOKEN;
+    const savedLang = db.getSetting<string>('ui.language') ?? 'en';
     return {
       provider: cfg.provider,
       model: cfg.model,
       fastModel: cfg.fastModel ?? '',
       baseUrl: cfg.baseUrl ?? '',
+      language: SUPPORTED_LOCALES.has(savedLang) ? savedLang : 'en',
       hasApiKey: Boolean(cfg.apiKey && cfg.apiKey.length > 0),
       maskedKey: maskSecretTail(cfg.apiKey),
       hasGithubToken: Boolean(ghToken && ghToken.length > 0),
@@ -805,15 +809,19 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       model?: string;
       baseUrl?: string;
       apiKey?: string;
+      language?: string;
     };
     if (body.provider) db.setSetting('ai.provider', body.provider);
     if (body.model) db.setSetting('ai.model', body.model);
     if (body.baseUrl !== undefined) db.setSetting('ai.baseUrl', body.baseUrl);
+    if (body.language && SUPPORTED_LOCALES.has(body.language)) {
+      db.setSetting('ui.language', body.language);
+    }
     if (body.apiKey) {
       process.env.CODEPULSE_AI_API_KEY = body.apiKey;
       process.env.CODEPULSE_AI_PROVIDER = body.provider ?? process.env.CODEPULSE_AI_PROVIDER ?? 'gemini';
     }
-    return { ok: true };
+    return { ok: true, language: db.getSetting<string>('ui.language') ?? 'en' };
   });
 
   /**
@@ -1025,7 +1033,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '0.2.0';
+  const currentVersion = options.appVersion ?? '0.3.0';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {

@@ -146,14 +146,23 @@ body {
 .finding-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-left: 4px solid var(--accent);
+  border-inline-start: 4px solid var(--accent);
   border-radius: 8px;
   padding: 12px;
 }
-.finding-card.sev-critical { border-left-color: var(--red); }
-.finding-card.sev-high { border-left-color: var(--amber); }
-.finding-card.sev-medium { border-left-color: var(--accent); }
-.finding-card.sev-low { border-left-color: var(--muted); }
+.finding-card.sev-critical { border-inline-start-color: var(--red); }
+.finding-card.sev-high { border-inline-start-color: var(--amber); }
+.finding-card.sev-medium { border-inline-start-color: var(--accent); }
+.finding-card.sev-low { border-inline-start-color: var(--muted); }
+
+.lang-select {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 12px;
+}
 
 .finding-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .finding-meta { font-size: 11px; color: var(--muted); margin: 6px 0; }
