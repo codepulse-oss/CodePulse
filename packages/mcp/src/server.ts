@@ -1,6 +1,8 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import {
   ByokAiClient,
@@ -318,4 +320,27 @@ export async function startStdioMcpServer(deps: McpServerDeps): Promise<McpServe
   const transport = new StdioServerTransport();
   await server.connect(transport);
   return server;
+}
+
+/**
+ * Handle Streamable HTTP / SSE MCP requests on `/mcp` for Docker/cloud/remote AI coding agents.
+ * Uses stateless JSON/SSE responses per HTTP call so any remote MCP client can connect cleanly.
+ */
+export async function handleMcpHttpRequest(
+  deps: McpServerDeps,
+  req: IncomingMessage,
+  res: ServerResponse,
+  parsedBody?: unknown
+): Promise<void> {
+  const server = createCodePulseMcpServer(deps);
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true
+  });
+  res.on('close', () => {
+    void transport.close();
+    void server.close();
+  });
+  await server.connect(transport);
+  await transport.handleRequest(req, res, parsedBody);
 }

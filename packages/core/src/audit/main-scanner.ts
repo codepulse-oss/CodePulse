@@ -6,7 +6,10 @@ import type { CodePulseDatabase } from '../db/database.js';
 import { GitAdapter } from '../git/git-adapter.js';
 import { TreeSitterGraphIndexer } from '../graph/tree-sitter-indexer.js';
 import { buildValidatedReviewOutput, validateAndFilterFindings } from '../review/validator.js';
+import { filterFindingsByMemory } from '../review/memory.js';
+import { scanDependenciesWithOsv } from '../sast/osv-scanner.js';
 import { runSastSuite } from '../sast/runner.js';
+import { runCrossLayerDriftRadar } from './cross-layer-radar.js';
 import {
   mapSeverityToTier,
   type AstNodeRecord,
@@ -76,6 +79,37 @@ export async function scanMainBranch(
 
   // Cross-module deterministic detector 2: Unauthenticated route handlers
   findings.push(...(await detectUnguardedRoutes(repoPath, nodes)));
+
+  // Cross-layer Contract & Drift Radar (DB <-> TS <-> API Routes <-> Frontend Fetch)
+  findings.push(...(await runCrossLayerDriftRadar(repoPath, nodes)));
+
+  // Zero-token OSV Dependency CVE scan (gracefully offline-safe)
+  const osvRes = await scanDependenciesWithOsv({ repoPath });
+  for (const d of osvRes.diagnostics) {
+    const blast = indexer.queryBlastRadius(repoId, [d.file]);
+    findings.push({
+      id: `osv-${crypto.createHash('sha1').update(`${d.ruleId}:${d.file}:${d.lineStart}`).digest('hex').slice(0, 10)}`,
+      severity: d.severity,
+      tier: mapSeverityToTier(d.severity),
+      confidence: 0.96,
+      category: d.category,
+      title: `[OSV CVE] ${d.ruleId}: ${d.message.slice(0, 90)}`,
+      body: d.message,
+      file: d.file,
+      line_start: d.lineStart,
+      line_end: d.lineEnd,
+      source: 'sast',
+      rule_id: d.ruleId,
+      blast_radius: {
+        risk_score: blast.riskScore,
+        direct_callers: blast.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`),
+        affected_tests: blast.affectedTests,
+        impacted_files: blast.dependents
+      },
+      recommendation: d.suggestion ?? 'Upgrade dependency to a patched version.',
+      status: 'open'
+    });
+  }
 
   const total = Math.max(1, slices.length);
   for (let i = 0; i < slices.length; i++) {
@@ -182,9 +216,11 @@ Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low"
   }
 
   onProgress?.(92, 'Validating coordinates and finalizing Main Audit report...');
-  const { findings: validated } = await validateAndFilterFindings(repoPath, findings, {
+  const { findings: validatedRaw } = await validateAndFilterFindings(repoPath, findings, {
     astNodes: nodes
   });
+  const memFiltered = await filterFindingsByMemory(repoPath, validatedRaw);
+  const validated = memFiltered.findings;
 
   if (isGit) {
     const sha = await git.getHeadSha();

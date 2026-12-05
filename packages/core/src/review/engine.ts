@@ -6,7 +6,10 @@ import type { CodePulseDatabase } from '../db/database.js';
 import { GitAdapter, type DiffFile } from '../git/git-adapter.js';
 import { TreeSitterGraphIndexer } from '../graph/tree-sitter-indexer.js';
 import { filterDiagnosticsToDiff } from '../sast/normalizer.js';
+import { scanDependenciesWithOsv } from '../sast/osv-scanner.js';
 import { runSastSuite } from '../sast/runner.js';
+import { runCrossLayerDriftRadar } from '../audit/cross-layer-radar.js';
+import { filterFindingsByMemory } from './memory.js';
 import {
   mapSeverityToTier,
   type BlastRadiusQueryResult,
@@ -40,6 +43,7 @@ export interface ReviewRunRequest {
   headRef?: string;
   directoryPath?: string;
   enableExternalSast?: boolean;
+  enableOsv?: boolean;
   minSeverity?: FindingSeverity;
   aiClient?: ByokAiClient;
   concurrency?: number;
@@ -150,6 +154,21 @@ export class CodePulseReviewEngine {
       this.diagnosticToFinding(d, blastByFile.get(d.file))
     );
 
+    // 2b. Zero-Token OSV Dependency CVE Scan & Cross-Layer Contract Radar
+    const manifestChanged = changedPaths.some((f) =>
+      /(package\.json|requirements\.txt|Cargo\.toml|go\.mod)$/i.test(f)
+    );
+    if (req.enableOsv !== false && (manifestChanged || req.mode === 'security' || req.mode === 'deep')) {
+      const osv = await scanDependenciesWithOsv({ repoPath: req.repoPath });
+      for (const d of osv.diagnostics) {
+        candidates.push(this.diagnosticToFinding(d, blastByFile.get(d.file)));
+      }
+    }
+    if (req.mode === 'deep' || req.mode === 'security' || req.target === 'directory') {
+      const radarFindings = await runCrossLayerDriftRadar(req.repoPath, nodes);
+      candidates.push(...radarFindings);
+    }
+
     // 3. Smart File Bundling & Concurrent Multi-Lane AI Review (if AI key configured)
     const bundles = buildReviewBundles(diffFiles, nodes, edges);
     if (req.aiClient?.isConfigured() && req.mode !== 'fast') {
@@ -170,18 +189,20 @@ export class CodePulseReviewEngine {
       this.emit(req, 'ai', 'deterministic_only', 70, 'No AI key configured — using deterministic AST + SAST results.');
     }
 
-    // 4. Deterministic Position-Drift Validation & Reflection Filter
+    // 4. Deterministic Position-Drift Validation, Memory Suppression & Reflection Filter
     this.emit(req, 'validator', 'position_validation', 85, 'Validating file coordinates, symbols, and reflection filter...');
-    const { findings, stats } = await validateAndFilterFindings(req.repoPath, candidates, {
+    const { findings: validatedFindings, stats } = await validateAndFilterFindings(req.repoPath, candidates, {
       astNodes: nodes,
       minSeverity: req.minSeverity ?? 'low',
       validFiles: new Set(changedPaths)
     });
+    const memFiltered = await filterFindingsByMemory(req.repoPath, validatedFindings);
+    const findings = memFiltered.findings;
 
     const summary = [
       `Scanned ${changedPaths.length} file(s) across ${bundles.length} cohesive bundle(s) in \`${req.mode}\` mode.`,
       `Tools: ${sastRes.toolsExecuted.join(', ')}.`,
-      `Findings: ${findings.length} verified (${stats.droppedDrift} coordinate-drift dropped, ${stats.deduplicated} deduplicated).`
+      `Findings: ${findings.length} verified (${stats.droppedDrift} coordinate-drift dropped, ${stats.deduplicated} deduplicated, ${memFiltered.suppressedCount} muted by team memory).`
     ].join(' ');
 
     this.emit(req, 'core', 'completed', 100, 'Review complete.');

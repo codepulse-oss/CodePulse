@@ -180,4 +180,19 @@ CREATE TABLE IF NOT EXISTS pr_threads (
 );
 
 CREATE INDEX IF NOT EXISTS idx_pr_threads_repo_pr ON pr_threads(repo_id, pr_number);
+
+CREATE TABLE IF NOT EXISTS pulse_history (
+  id TEXT PRIMARY KEY,
+  repo_id TEXT NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  job_id TEXT REFERENCES jobs(id) ON DELETE SET NULL,
+  pulse_score INTEGER NOT NULL,
+  critical_count INTEGER NOT NULL DEFAULT 0,
+  high_count INTEGER NOT NULL DEFAULT 0,
+  medium_count INTEGER NOT NULL DEFAULT 0,
+  low_count INTEGER NOT NULL DEFAULT 0,
+  total_findings INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pulse_history_repo ON pulse_history(repo_id, created_at);
 `;

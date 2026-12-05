@@ -35,6 +35,17 @@ export interface MappedPrComments {
   inlineComments: GitHubInlineComment[];
   summaryFindings: ReviewFinding[];
   summaryBody: string;
+  reviewEffortScore: number;
+}
+
+export function computeReviewEffortScore(diffFiles: DiffFile[], findings: ReviewFinding[]): number {
+  const totalLines = diffFiles.reduce(
+    (sum, df) => sum + df.hunks.reduce((hs, h) => hs + h.addedLines.length + h.deletedLines.length, 0),
+    0
+  );
+  const blockers = findings.filter((f) => f.severity === 'critical' || f.severity === 'high').length;
+  const raw = 1 + Math.min(2, Math.floor(totalLines / 150)) + Math.min(2, blockers);
+  return Math.max(1, Math.min(5, raw));
 }
 
 function isLineInsideDiffHunks(diffFile: DiffFile, lineStart: number, lineEnd: number): boolean {
@@ -129,15 +140,35 @@ export function mapFindingsToGitHubPr(
   }
 
   const gateText = output.merge_gate.passed ? 'PASS' : 'NEEDS ATTENTION';
+  const effortScore = computeReviewEffortScore(diffFiles, output.findings);
+  const effortLabel =
+    effortScore >= 5 ? 'Very High' : effortScore === 4 ? 'High' : effortScore === 3 ? 'Moderate' : effortScore === 2 ? 'Low' : 'Trivial';
   const summaryLines: string[] = [
     `<!-- codepulse-summary -->`,
     `## CodePulse Review Summary — ${gateText}`,
     '',
-    `**Verdict:** \`${output.verdict}\` | **Critical:** ${output.merge_gate.blockers_count} | **High:** ${output.merge_gate.high_count} | **Total Findings:** ${output.findings.length}`,
+    `**Verdict:** \`${output.verdict}\` | **Review Effort:** ${effortScore}/5 (${effortLabel}) | **Critical:** ${output.merge_gate.blockers_count} | **High:** ${output.merge_gate.high_count} | **Total Findings:** ${output.findings.length}`,
     '',
     maskSecrets(output.summary),
     ''
   ];
+
+  if (diffFiles.length > 0) {
+    summaryLines.push(`<details><summary>Files Walkthrough (${diffFiles.length} file(s))</summary>`);
+    summaryLines.push('');
+    summaryLines.push('| File | Changes | Blast Findings |');
+    summaryLines.push('| --- | --- | --- |');
+    for (const df of diffFiles.slice(0, 40)) {
+      const p = toPosixPath(df.newPath);
+      const added = df.hunks.reduce((s, h) => s + h.addedLines.length, 0);
+      const deleted = df.hunks.reduce((s, h) => s + h.deletedLines.length, 0);
+      const count = output.findings.filter((f) => toPosixPath(f.file) === p).length;
+      summaryLines.push(`| \`${p}\` | +${added} / -${deleted} | ${count} |`);
+    }
+    summaryLines.push('');
+    summaryLines.push('</details>');
+    summaryLines.push('');
+  }
 
   if (summaryFindings.length > 0) {
     summaryLines.push('### Additional Findings (Outside Modified Hunks)');
@@ -191,7 +222,8 @@ export function mapFindingsToGitHubPr(
   return {
     inlineComments,
     summaryFindings,
-    summaryBody: summaryLines.join('\n')
+    summaryBody: summaryLines.join('\n'),
+    reviewEffortScore: effortScore
   };
 }
 
@@ -277,8 +309,22 @@ export async function publishPrReview(options: {
     postedInline = mapped.inlineComments.length;
   }
 
-  // 3. Publish GitHub Check Run status (best-effort if token has checks:write)
+  // 3. Publish GitHub Check Run status with inline annotations (best-effort if token has checks:write)
   try {
+    const annotations = output.findings.slice(0, 50).map((f) => ({
+      path: toPosixPath(f.file),
+      start_line: Math.max(1, f.line_start),
+      end_line: Math.max(1, f.line_end || f.line_start),
+      annotation_level:
+        f.severity === 'critical' || f.severity === 'high'
+          ? ('failure' as const)
+          : f.severity === 'medium'
+            ? ('warning' as const)
+            : ('notice' as const),
+      title: maskSecrets(f.title).slice(0, 120),
+      message: maskSecrets(`${f.body}\nRecommendation: ${f.recommendation}`).slice(0, 1000)
+    }));
+
     await octokit.checks.create({
       owner,
       repo,
@@ -288,7 +334,8 @@ export async function publishPrReview(options: {
       conclusion: output.merge_gate.passed ? 'success' : 'action_required',
       output: {
         title: output.merge_gate.reason,
-        summary: mapped.summaryBody.slice(0, 65_000)
+        summary: mapped.summaryBody.slice(0, 65_000),
+        annotations
       }
     });
   } catch {

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional release tag name (e.g. v0.1.0)"
+        description: "Optional release tag name (e.g. v1.0.0)"
         required: false
-        default: "v0.1.0"
+        default: "v1.0.0"
 
 permissions:
   contents: write
@@ -41,7 +41,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run pack:win --workspace=apps/desktop
-      - name: Package Windows CLI & Updater Metadata
+      - name: Stage Windows Installers, Updater Metadata & CLI Bundle
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-artifacts | Out-Null
@@ -54,8 +54,8 @@ jobs:
           name: windows-artifacts
           path: dist-artifacts/*
 
-  build-linux-docker:
-    name: Build Linux Desktop & Push GHCR Docker Image
+  build-linux-desktop:
+    name: Build Linux Desktop & CLI Tarball
     needs: verify
     runs-on: ubuntu-latest
     steps:
@@ -66,13 +66,26 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run pack:linux --workspace=apps/desktop
+      - name: Stage Linux Desktop & CLI Artifacts
+        shell: bash
+        run: |
+          mkdir -p dist-linux
+          cp apps/desktop/release/*.AppImage dist-linux/ || true
+          cp apps/desktop/release/*.tar.gz dist-linux/
+          cp apps/desktop/release/latest-linux*.yml dist-linux/ || true
+          tar -czf dist-linux/codepulse-cli-linux-x64.tar.gz packages/cli/dist scripts/codepulse.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: linux-artifacts
-          path: |
-            apps/desktop/release/*.AppImage
-            apps/desktop/release/*.tar.gz
-            apps/desktop/release/latest-linux*.yml
+          path: dist-linux/*
+
+  push-docker-image:
+    name: Push GHCR Docker Image
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -92,22 +105,28 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [build-windows, build-linux-docker]
+    needs: [build-windows, build-linux-desktop]
+    if: always() && needs.build-windows.result == 'success' && needs.build-linux-desktop.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Generate SHA256SUMS.txt
+      - name: Collect Artifacts & Compute SHA256SUMS.txt
         shell: bash
         run: |
           mkdir -p release-files
           find artifacts -type f -exec cp {} release-files/ \;
+          ls -la release-files/
           (cd release-files && sha256sum * > SHA256SUMS.txt)
+          cat release-files/SHA256SUMS.txt
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
           generate_release_notes: true
           files: |
             release-files/*

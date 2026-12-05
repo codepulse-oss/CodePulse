@@ -36,7 +36,34 @@
     "noiseLines": 40
   },
   {
-    "id": "aacr-05-clean-parameterized",
+    "id": "aacr-05-hardcoded-secret",
+    "category": "security",
+    "file": "src/config/keys.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-SEC",
+    "code": "export const stripeSecret = 'sk-proj-99887766554433221100aabbccddeeff';\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-06-auth-failopen",
+    "category": "auth",
+    "file": "src/auth/verify.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AUTH",
+    "code": "export function parseUnverified(jwt: any, token: string) {\n  return jwt.decode(token);\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-07-eval-rce",
+    "category": "security",
+    "file": "src/calc/expr.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-XSS",
+    "code": "export function runExpr(input: string) {\n  return eval(input);\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-08-clean-parameterized",
     "category": "security",
     "file": "src/db/safe.ts",
     "expectedBug": false,
@@ -44,11 +71,19 @@
     "noiseLines": 40
   },
   {
-    "id": "aacr-06-clean-cents",
+    "id": "aacr-09-clean-cents",
     "category": "finance",
     "file": "src/billing/safe-cents.ts",
     "expectedBug": false,
     "code": "export function computeFeeCents(amountCents: number): number {\n  return Math.round((amountCents * 290) / 10000);\n}\n",
+    "noiseLines": 40
+  },
+  {
+    "id": "aacr-10-clean-placeholder-env",
+    "category": "security",
+    "file": "src/config/safe-env.ts",
+    "expectedBug": false,
+    "code": "export const apiKey = process.env.STRIPE_API_KEY || '';\n",
     "noiseLines": 40
   }
 ]

@@ -16,7 +16,12 @@
       </div>
     </div>
     <div class="topbar-actions">
-      <button id="versionPill" class="pill pill-ok clickable" title="Check for updates">v0.3.0 ✓</button>
+      <button id="cmdPaletteBtn" class="btn btn-sm btn-ghost" onclick="openCommandPalette()">
+        <span data-i18n="btnCmdPalette">Search / Commands</span>
+        <span class="kbd-hint">Ctrl+K</span>
+      </button>
+      <span id="pulseScorePill" class="pill pill-ok clickable" onclick="switchTab('mainAudit')">Pulse: 100/100</span>
+      <button id="versionPill" class="pill pill-ok clickable" title="Check for updates">v1.0.0 ✓</button>
       <span id="aiStatusPill" class="pill pill-muted">AI: Checking...</span>
       <span id="ghStatusPill" class="pill pill-muted clickable" onclick="openGithubConnectModal()">GitHub: Connect</span>
       <span id="queuePill" class="pill pill-accent">Queue: 0/4</span>
@@ -67,13 +72,13 @@
       <section class="card grow">
         <div class="card-header">
           <h3 data-i18n="liveQueue">Parallel Queue</h3>
-          <span id="queueCounter" class="badge">0/4</span>
+          <span id="queueCounter" class="badge mono">0/4</span>
         </div>
         <div id="jobList" class="list"></div>
       </section>
     </aside>
 
-    <!-- Zone 2: Center Workspace -->
+    <!-- Zone 2: Center Workbench -->
     <section class="panel center-workspace">
       <nav class="tabs" id="mainTabs">
         <button class="tab active" data-tab="findings" data-i18n="tabFindings">Findings & Code</button>
@@ -85,11 +90,13 @@
       </nav>
 
       <div id="tab-findings" class="tab-content active">
-        <!-- Choose What & How to Scan Launcher -->
         <div class="card launcher-card">
           <div class="card-header">
             <h3 data-i18n="launcherTitle">Choose What & How to Scan</h3>
-            <button class="btn btn-sm btn-ghost" onclick="refreshOpenPrs()" data-i18n="btnRefreshPrs">Refresh PRs</button>
+            <div class="row-gap">
+              <button class="btn btn-sm btn-ghost" onclick="exportContextPack('markdown')" data-i18n="btnContextPack">Context Pack (.md)</button>
+              <button class="btn btn-sm btn-ghost" onclick="refreshOpenPrs()" data-i18n="btnRefreshPrs">Refresh PRs</button>
+            </div>
           </div>
           <div class="launcher-grid">
             <label><span data-i18n="lblScanTarget">Scan Target</span>
@@ -110,7 +117,7 @@
               <input type="text" id="launchDirInput" data-i18n-placeholder="phDirPath" placeholder="src/payments" />
             </label>
             <label><span data-i18n="lblScanMode">Scan Mode</span>
-              <select id="launchMode">
+              <select id="launchMode" onchange="refreshPreFlightEstimate()">
                 <option value="debate" data-i18n="optModeDebate">Debate Review (Best Accuracy)</option>
                 <option value="adversarial" data-i18n="optModeAdversarial">Adversarial (Security & Races)</option>
                 <option value="security" data-i18n="optModeSecurity">Security SAST</option>
@@ -118,6 +125,10 @@
                 <option value="fast" data-i18n="optModeFast">Fast (SAST Only - 0 Tokens)</option>
               </select>
             </label>
+          </div>
+          <div id="estimateStrip" class="estimate-strip">
+            <span id="estimateSummary" data-i18n="estimatePending">Pre-Flight Cost & AST Token Estimate ready when a repository is selected.</span>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="refreshPreFlightEstimate()" data-i18n="btnRecalcEst">Recalculate</button>
           </div>
           <div class="launcher-footer">
             <div class="pill-toggles">
@@ -129,6 +140,18 @@
           </div>
         </div>
 
+        <div class="toolbar" id="findingsToolbar">
+          <select id="findingsSeverityFilter" onchange="renderSelectedJob()">
+            <option value="all" data-i18n="optAllSeverities">All Severities</option>
+            <option value="blockers" data-i18n="optBlockersOnly">Critical & High Blockers</option>
+          </select>
+          <select id="diffViewMode" onchange="renderSelectedJob()">
+            <option value="unified" data-i18n="optDiffUnified">Diff View: Unified</option>
+            <option value="split" data-i18n="optDiffSplit">Diff View: Side-by-Side</option>
+          </select>
+          <span id="findingsCountLabel" class="muted mono"></span>
+        </div>
+
         <div id="jobHeaderBanner" class="banner muted-banner" data-i18n="emptyFindingsBanner">
           Select or run a scan to inspect verified findings, blast radius, and patch suggestions.
         </div>
@@ -138,15 +161,34 @@
       <div id="tab-graph" class="tab-content">
         <div class="toolbar">
           <button class="btn btn-secondary" onclick="loadGraph()" data-i18n="refreshGraph">Refresh AST Graph</button>
-          <span id="graphStats" class="muted"></span>
+          <input type="text" id="graphSearchInput" data-i18n-placeholder="phGraphSearch" placeholder="Filter file or symbol..." oninput="renderGraphSvg()" />
+          <button class="btn btn-sm btn-ghost" onclick="zoomGraph(1.2)">+</button>
+          <button class="btn btn-sm btn-ghost" onclick="zoomGraph(0.8)">-</button>
+          <button class="btn btn-sm btn-ghost" onclick="resetGraphZoom()" data-i18n="btnResetView">Reset</button>
+          <span id="graphStats" class="muted mono"></span>
         </div>
-        <div id="graphContainer" class="graph-container"></div>
+        <div class="graph-split">
+          <div id="graphContainer" class="graph-canvas-wrap"></div>
+          <aside id="graphInspector" class="card">
+            <h3 style="margin-top:0;font-size:12px" data-i18n="graphInspectorTitle">Node Blast Inspector</h3>
+            <div id="graphInspectorBody" class="muted" data-i18n="graphInspectorHint">Click any node in the graph to inspect callers, dependent files, and impacted tests.</div>
+          </aside>
+        </div>
       </div>
 
       <div id="tab-mainAudit" class="tab-content">
         <div class="toolbar">
           <button class="btn btn-primary" onclick="runAction('main_full', 'deep')" data-i18n="btnScanMain">Scan Main Branch</button>
+          <button class="btn btn-secondary" onclick="loadPulseAndSlices()" data-i18n="btnRefreshPulse">Refresh Pulse & Slices</button>
           <span class="muted" data-i18n="mainAuditHint">Incremental semantic feature slices with SHA caching</span>
+        </div>
+        <div id="pulseChartCard" class="card pulse-grid">
+          <div>
+            <div class="muted" data-i18n="lblPulseScore">Project Pulse Score</div>
+            <div id="pulseBigNumber" class="pulse-score-big">100</div>
+            <div id="pulseBreakdown" class="muted mono" style="margin-top:4px">0 Critical · 0 High</div>
+          </div>
+          <div id="pulseSparklineWrap"></div>
         </div>
         <div id="slicesContainer" class="slices-grid"></div>
       </div>
@@ -154,8 +196,15 @@
       <div id="tab-docs" class="tab-content">
         <div class="toolbar">
           <button class="btn btn-primary" onclick="generateDocsAction()" data-i18n="btnGenDocsFull">Generate Project Docs</button>
+          <button class="btn btn-secondary" onclick="exportContextPack('xml')" data-i18n="btnContextXml">Export XML Context</button>
+          <div class="row-gap">
+            <button class="btn btn-sm btn-ghost" onclick="selectDocSection('architectureMd')">ARCHITECTURE</button>
+            <button class="btn btn-sm btn-ghost" onclick="selectDocSection('apiCatalogMd')">API CATALOG</button>
+            <button class="btn btn-sm btn-ghost" onclick="selectDocSection('databaseErdMd')">DATABASE ERD</button>
+            <button class="btn btn-sm btn-ghost" onclick="selectDocSection('rbacMatrixMd')">RBAC MATRIX</button>
+          </div>
         </div>
-        <div id="docsOutput" class="docs-grid"></div>
+        <div id="docsOutput" class="form-stack"></div>
       </div>
 
       <div id="tab-rules" class="tab-content">
@@ -185,12 +234,32 @@
             <button type="submit" class="btn btn-primary" data-i18n="btnSaveRule">Save Output Rule</button>
           </form>
         </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 data-i18n="memoryRulesTitle">Team Feedback Memory (.codepulse/memory.json)</h3>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="loadMemoryRules()" data-i18n="btnReload">Reload</button>
+          </div>
+          <div id="memoryRulesList" class="list"></div>
+        </div>
       </div>
 
       <div id="tab-bridge" class="tab-content">
         <div class="toolbar">
           <button class="btn btn-primary" onclick="installAllDetectedAgents()" data-i18n="connectAgents">Connect My Agents (1-Click)</button>
+          <button class="btn btn-secondary" onclick="testMcpHealth()" data-i18n="btnTestMcp">Test MCP Health</button>
           <button class="btn btn-ghost" onclick="loadBridgePlatforms()" data-i18n="btnRescanAgents">Rescan Machine</button>
+          <span id="mcpHealthStatus" class="muted mono"></span>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 data-i18n="mcpEndpointCardTitle">Streamable HTTP (/mcp) for Docker & Remote Agents + Local Stdio</h3>
+            <div class="row-gap">
+              <button class="btn btn-sm btn-secondary" onclick="copyMcpConfig('stdio')" data-i18n="btnCopyStdio">Copy Stdio Config</button>
+              <button class="btn btn-sm btn-primary" onclick="copyMcpConfig('http')" data-i18n="btnCopyHttpMcp">Copy /mcp HTTP Config</button>
+            </div>
+          </div>
+          <pre id="mcpConfigSnippet" class="code-block"></pre>
         </div>
         <div id="bridgeList" class="bridge-grid"></div>
       </div>
@@ -278,8 +347,6 @@
         <button class="tab" id="wizTab1" onclick="showWizardStep(1)" data-i18n="wizStep2Tab">2. Connect GitHub</button>
         <button class="tab" id="wizTab2" onclick="showWizardStep(2)" data-i18n="wizStep3Tab">3. Select Repository</button>
       </div>
-
-      <!-- Step 1: AI -->
       <div id="wizStep0" class="form-stack">
         <label><span data-i18n="lblProvider">AI Provider</span>
           <select id="wizProvider" onchange="populateModelDropdown('wizProvider','wizModel','wizCustomModel')">
@@ -303,8 +370,6 @@
           <button type="button" class="btn btn-primary" onclick="wizardSaveAndTestAi()" data-i18n="btnWizSaveTest">Save & Test Connection →</button>
         </div>
       </div>
-
-      <!-- Step 2: GitHub -->
       <div id="wizStep1" class="form-stack hidden">
         <p class="muted" data-i18n="wizGhDesc">Sign in once with GitHub Device Flow (public Client ID, zero secrets stored in app) to browse public & private repos, open PRs, and post comments.</p>
         <button type="button" class="btn btn-primary" onclick="startDeviceFlow('wizDeviceBox')" data-i18n="btnSignInGh">Sign in with GitHub (1-Click)</button>
@@ -318,8 +383,6 @@
           <button type="button" class="btn btn-ghost" onclick="showWizardStep(2)" data-i18n="btnNextRepo">Next: Select Repository →</button>
         </div>
       </div>
-
-      <!-- Step 3: Repo Picker -->
       <div id="wizStep2" class="form-stack hidden">
         <div class="row-gap">
           <input type="text" id="wizRepoSearch" data-i18n-placeholder="phRepoSearch" placeholder="Search your GitHub public & private repos..." oninput="filterGithubRepos()" style="flex:1" />
@@ -331,7 +394,7 @@
     </div>
   </dialog>
 
-  <!-- Dedicated Connect GitHub Modal (with 4 methods) -->
+  <!-- Dedicated Connect GitHub Modal -->
   <dialog id="githubConnectModal" class="modal modal-lg">
     <div class="form-stack">
       <div class="card-header">
@@ -393,6 +456,31 @@
     </form>
   </dialog>
 
+  <!-- Command Palette (Ctrl+K / Cmd+K) -->
+  <dialog id="cmdPaletteModal" class="modal modal-lg">
+    <div class="form-stack">
+      <div class="card-header">
+        <h3 data-i18n="cmdPaletteTitle">Command Palette</h3>
+        <button class="btn btn-sm btn-ghost" onclick="document.getElementById('cmdPaletteModal').close()" data-i18n="btnClose">Close</button>
+      </div>
+      <input type="text" id="cmdPaletteInput" data-i18n-placeholder="phCmdPalette" placeholder="Type action, tab, repo, or job..." oninput="renderCommandPaletteResults()" />
+      <div id="cmdPaletteResults" class="list" style="max-height:280px"></div>
+    </div>
+  </dialog>
+
+  <!-- Docker / Remote Access Token Modal -->
+  <dialog id="authModal" class="modal">
+    <form id="authModalForm" class="form-stack">
+      <h3 data-i18n="authModalTitle">Access Token Required</h3>
+      <p class="muted" data-i18n="authModalDesc">This CodePulse server requires CODEPULSE_AUTH_TOKEN. Enter your bearer token to authenticate API, MCP, and live WebSocket streams.</p>
+      <input type="password" id="authTokenInput" data-i18n-placeholder="phAuthToken" placeholder="CODEPULSE_AUTH_TOKEN" />
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary" data-i18n="btnUnlock">Unlock Workbench</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/vendor/mermaid.min.js"></script>
   <script src="/i18n.js"></script>
   <script src="/app.js"></script>
 </body>

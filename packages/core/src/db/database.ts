@@ -742,4 +742,93 @@ export class CodePulseDatabase {
       updatedAt: String(r.updated_at)
     }));
   }
+
+  // --- Project Pulse History ---
+  recordPulseScore(input: {
+    repoId: string;
+    jobId?: string | null;
+    findings: ReviewFinding[];
+  }): PulseHistoryRecord {
+    const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+    for (const f of input.findings) {
+      if (f.status === 'dismissed' || f.status === 'verified_fixed') continue;
+      if (f.severity === 'critical') counts.critical++;
+      else if (f.severity === 'high') counts.high++;
+      else if (f.severity === 'medium') counts.medium++;
+      else counts.low++;
+    }
+    const pulseScore = computePulseScore(counts);
+    const record: PulseHistoryRecord = {
+      id: `pulse-${crypto.randomUUID().slice(0, 12)}`,
+      repoId: input.repoId,
+      jobId: input.jobId ?? null,
+      pulseScore,
+      criticalCount: counts.critical,
+      highCount: counts.high,
+      mediumCount: counts.medium,
+      lowCount: counts.low,
+      totalFindings: counts.critical + counts.high + counts.medium + counts.low,
+      createdAt: new Date().toISOString()
+    };
+    this.db
+      .prepare(
+        `INSERT INTO pulse_history (id, repo_id, job_id, pulse_score, critical_count, high_count, medium_count, low_count, total_findings, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        record.id,
+        record.repoId,
+        record.jobId,
+        record.pulseScore,
+        record.criticalCount,
+        record.highCount,
+        record.mediumCount,
+        record.lowCount,
+        record.totalFindings,
+        record.createdAt
+      );
+    return record;
+  }
+
+  listPulseHistory(repoId: string, limit = 30): PulseHistoryRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM pulse_history WHERE repo_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(repoId, limit) as Array<Record<string, unknown>>;
+    return rows.reverse().map((r) => ({
+      id: String(r.id),
+      repoId: String(r.repo_id),
+      jobId: r.job_id ? String(r.job_id) : null,
+      pulseScore: Number(r.pulse_score),
+      criticalCount: Number(r.critical_count),
+      highCount: Number(r.high_count),
+      mediumCount: Number(r.medium_count),
+      lowCount: Number(r.low_count),
+      totalFindings: Number(r.total_findings),
+      createdAt: String(r.created_at)
+    }));
+  }
+}
+
+export interface PulseHistoryRecord {
+  id: string;
+  repoId: string;
+  jobId: string | null;
+  pulseScore: number;
+  criticalCount: number;
+  highCount: number;
+  mediumCount: number;
+  lowCount: number;
+  totalFindings: number;
+  createdAt: string;
+}
+
+export function computePulseScore(counts: {
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+}): number {
+  const penalty =
+    counts.critical * 22 + counts.high * 10 + counts.medium * 4 + counts.low * 1;
+  return Math.max(0, Math.min(100, 100 - penalty));
 }

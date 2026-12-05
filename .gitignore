@@ -6,6 +6,7 @@ apps/desktop/release/
 apps/desktop/resources/
 apps/desktop/build/
 apps/desktop/app-stage/
+apps/web/public/vendor/
 *.tsbuildinfo
 .env
 .env.local

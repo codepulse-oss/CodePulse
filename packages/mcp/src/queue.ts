@@ -224,6 +224,11 @@ export class JobQueueManager {
       if (this.cancelledJobs.has(jobId)) return;
 
       this.db.saveFindings(jobId, repoId, output.findings);
+      this.db.recordPulseScore({
+        repoId,
+        jobId,
+        findings: output.findings
+      });
       const tokensUsed = aiClient.budgeter.getUsedTokens();
       const costUsd = aiClient.budgeter.estimateCostUsd(aiClient.config.model);
 

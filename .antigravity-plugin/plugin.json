@@ -1,9 +1,9 @@
 {
   "id": "codepulse",
   "name": "CodePulse",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "license": "AGPL-3.0-only",
-  "description": "Hybrid AST+SAST AI code review, blast-radius graph, main-branch audit, and closed-loop MCP verification.",
+  "description": "Hybrid AST+SAST AI code review, Cross-Layer Drift Radar, OSV CVE scanner, blast-radius graph, main-branch audit, and closed-loop MCP verification.",
   "mcpServers": {
     "codepulse": {
       "command": "npx",
@@ -11,6 +11,8 @@
     }
   },
   "skills": [
-    "./skills/codepulse/SKILL.md"
+    "./skills/codepulse/SKILL.md",
+    "./skills/codepulse-security/SKILL.md",
+    "./skills/codepulse-architecture/SKILL.md"
   ]
 }

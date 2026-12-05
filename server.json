@@ -7,12 +7,12 @@
     "url": "https://github.com/ymorningstar/CodePulse",
     "source": "github"
   },
-  "version": "0.3.0",
+  "version": "1.0.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "codepulse",
-      "version": "0.3.0",
+      "version": "1.0.0",
       "transport": {
         "type": "stdio"
       },

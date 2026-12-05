@@ -8,6 +8,8 @@ export type SlashCommandName =
   | 'security'
   | 'scan-main'
   | 'docs'
+  | 'describe'
+  | 'add_docs'
   | 'improve'
   | 'autofix'
   | 'revalidate'
@@ -36,6 +38,12 @@ const SLASH_ALIASES: Record<string, SlashCommandName> = {
   '/codepulse scan-main': 'scan-main',
   '/docs': 'docs',
   '/codepulse docs': 'docs',
+  '/describe': 'describe',
+  '/codepulse describe': 'describe',
+  '/add_docs': 'add_docs',
+  '/codepulse add_docs': 'add_docs',
+  '/add-docs': 'add_docs',
+  '/codepulse add-docs': 'add_docs',
   '/improve': 'improve',
   '/codepulse improve': 'improve',
   '/autofix': 'autofix',

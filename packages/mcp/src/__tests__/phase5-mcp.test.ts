@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -10,6 +11,7 @@ import {
   JobQueueManager,
   createCodePulseMcpServer,
   detectInstalledPlatforms,
+  handleMcpHttpRequest,
   installAgentBridges,
   resolveMcpInvocation
 } from '../index.js';
@@ -118,4 +120,65 @@ test('Universal Agent Bridge detects platforms and supports safe --dry-run insta
   assert.equal(fallback.args[1], 'mcp');
   assert.equal(fallback.args[2], '--stdio');
   assert.ok(path.isAbsolute(fallback.args[0]!));
+});
+
+test('Streamable HTTP /mcp handler serves MCP initialize and tools/list over HTTP POST', async () => {
+  const db = new CodePulseDatabase(':memory:');
+  const queue = new JobQueueManager(db, 2);
+  const srv = http.createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(Buffer.from(c));
+    const parsed = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
+    await handleMcpHttpRequest({ db, queue }, req, res, parsed);
+  });
+
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const addr = srv.address() as { port: number };
+  const mcpUrl = `http://127.0.0.1:${addr.port}/mcp`;
+
+  try {
+    const initRes = await fetch(mcpUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream'
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-03-26',
+          capabilities: {},
+          clientInfo: { name: 'http-test', version: '1.0.0' }
+        }
+      })
+    });
+    assert.equal(initRes.status, 200);
+    const initJson = (await initRes.json()) as { result?: { serverInfo?: { name?: string } } };
+    assert.equal(initJson.result?.serverInfo?.name, 'codepulse');
+
+    const toolsRes = await fetch(mcpUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream'
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/list',
+        params: {}
+      })
+    });
+    assert.equal(toolsRes.status, 200);
+    const toolsJson = (await toolsRes.json()) as { result?: { tools?: Array<{ name: string }> } };
+    const names = (toolsJson.result?.tools ?? []).map((t) => t.name);
+    assert.ok(names.includes('start_scan'));
+    assert.ok(names.includes('get_blast_radius'));
+    assert.ok(names.includes('revalidate_findings'));
+  } finally {
+    await new Promise<void>((resolve) => srv.close(() => resolve()));
+    db.close();
+  }
 });

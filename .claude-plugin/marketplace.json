@@ -7,8 +7,8 @@
   "plugins": [
     {
       "name": "codepulse",
-      "description": "Hybrid AST+SAST code review, two-persona debate, main-branch audit, and closed-loop verification MCP server.",
-      "version": "0.3.0",
+      "description": "Hybrid AST+SAST code review, Cross-Layer Drift Radar, OSV CVE scanner, two-persona debate, main-branch audit, and closed-loop verification MCP server.",
+      "version": "1.0.0",
       "license": "AGPL-3.0-only",
       "source": "./",
       "mcpServers": {
@@ -17,7 +17,11 @@
           "args": ["-y", "codepulse", "mcp", "--stdio"]
         }
       },
-      "skills": ["./skills/codepulse/SKILL.md"]
+      "skills": [
+        "./skills/codepulse/SKILL.md",
+        "./skills/codepulse-security/SKILL.md",
+        "./skills/codepulse-architecture/SKILL.md"
+      ]
     }
   ]
 }

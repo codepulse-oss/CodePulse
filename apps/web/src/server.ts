@@ -10,10 +10,16 @@ import {
   CodePulseDatabase,
   GitAdapter,
   TreeSitterGraphIndexer,
+  addIgnoredPattern,
+  computePulseScore,
+  estimateScanPreFlight,
   generateProjectDocs,
+  generateSmartContextPack,
   loadCodePulseRepoConfig,
+  loadFeedbackMemory,
   maskSecrets,
   persistEnvVariables,
+  removeIgnoredPattern,
   renderReviewMarkdown,
   resolveAiConfigFromEnv,
   revalidateFindings,
@@ -47,9 +53,17 @@ import {
 import {
   JobQueueManager,
   detectInstalledPlatforms,
+  handleMcpHttpRequest,
   installAgentBridges,
   type AgentPlatform
 } from '@codepulse/mcp';
+
+function verifyAuthToken(provided: string | undefined, expected: string): boolean {
+  if (!provided) return false;
+  const a = crypto.createHash('sha256').update(provided).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -204,21 +218,42 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const shouldPublishGithub = outputRule ? outputRule.postGithubComments : true;
     const cmd = trigger.command?.command;
 
-    // Handle natural-language PR question or /explain directly
-    if (cmd === 'question' || cmd === 'explain') {
+    // Handle natural-language PR question, /explain, /describe, or /add_docs directly
+    if (cmd === 'question' || cmd === 'explain' || cmd === 'describe' || cmd === 'add_docs') {
       if (ghClient && shouldPublishGithub) {
-        const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
-        const replyBody = await answerNaturalLanguagePrQuestion({
-          question: trigger.command?.args || trigger.command?.rawText || 'Explain this PR',
-          astNodes: db.getAstNodesForRepo(repo.id),
-          aiClient
-        });
-        await ghClient.octokit.issues.createComment({
-          owner: trigger.owner,
-          repo: trigger.repo,
-          issue_number: trigger.prNumber,
-          body: replyBody
-        });
+        if (cmd === 'add_docs') {
+          const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+          const docs = await generateProjectDocs({
+            db,
+            repoId: repo.id,
+            repoPath,
+            repoName: repo.name,
+            aiClient
+          });
+          await ghClient.octokit.issues.createComment({
+            owner: trigger.owner,
+            repo: trigger.repo,
+            issue_number: trigger.prNumber,
+            body: `### CodePulse Architecture Docs Updated\n\nGenerated ${docs.writtenFiles.length} doc artifact(s) from the AST graph.\n\n${docs.architectureMd.slice(0, 4000)}`
+          });
+        } else {
+          const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+          const prompt =
+            cmd === 'describe'
+              ? 'Provide a structured PR Walkthrough summary grouped by module, key changes, and blast radius risks.'
+              : trigger.command?.args || trigger.command?.rawText || 'Explain this PR';
+          const replyBody = await answerNaturalLanguagePrQuestion({
+            question: prompt,
+            astNodes: db.getAstNodesForRepo(repo.id),
+            aiClient
+          });
+          await ghClient.octokit.issues.createComment({
+            owner: trigger.owner,
+            repo: trigger.repo,
+            issue_number: trigger.prNumber,
+            body: replyBody
+          });
+        }
       }
       return;
     }
@@ -351,17 +386,27 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     // Public dir optional in unit test mode
   }
 
-  // Optional API token guard for server/Docker deployments
+  // Timing-safe API, MCP & WebSocket token guard for server/Docker deployments
   app.addHook('onRequest', async (request, reply) => {
     if (!authToken) return;
-    if (!request.url.startsWith('/api/') || request.url === '/api/health' || request.url === '/api/webhooks/github') {
+    const rawPath = request.url.split('?')[0] ?? request.url;
+    const isProtected = rawPath.startsWith('/api/') || rawPath === '/mcp' || rawPath.startsWith('/mcp/') || rawPath === '/ws';
+    if (!isProtected || rawPath === '/api/health' || rawPath === '/api/webhooks/github') {
       return;
     }
     const header = request.headers.authorization ?? '';
-    const token = header.replace(/^Bearer\s+/i, '').trim();
-    if (token !== authToken) {
+    const bearer = header.replace(/^Bearer\s+/i, '').trim();
+    const queryToken = (request.query as { token?: string } | undefined)?.token;
+    const candidate = bearer || queryToken || '';
+    if (!verifyAuthToken(candidate, authToken)) {
       return reply.code(401).send({ error: 'Unauthorized: invalid or missing CODEPULSE_AUTH_TOKEN' });
     }
+  });
+
+  // Streamable HTTP / SSE MCP Endpoint for Docker, Cloud & IDE agents
+  app.all('/mcp', async (request, reply) => {
+    reply.hijack();
+    await handleMcpHttpRequest({ db, queue }, request.raw, reply.raw, request.body);
   });
 
   // WebSocket live job stream
@@ -377,7 +422,17 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
   });
 
-  app.get('/ws', { websocket: true }, (socket) => {
+  app.get('/ws', { websocket: true }, (socket, request) => {
+    if (authToken) {
+      const urlObj = new URL(request.url, 'http://localhost');
+      const header = request.headers.authorization ?? '';
+      const bearer = header.replace(/^Bearer\s+/i, '').trim();
+      const candidate = bearer || urlObj.searchParams.get('token') || '';
+      if (!verifyAuthToken(candidate, authToken)) {
+        socket.close(4001, 'Unauthorized');
+        return;
+      }
+    }
     wsClients.add(socket);
     socket.on('close', () => wsClients.delete(socket));
   });
@@ -393,7 +448,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '0.3.0',
+      version: options.appVersion ?? '1.0.0',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -404,7 +459,8 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       aiConfigured: aiClient.isConfigured(),
       githubConnected: Boolean(ghAuth || options.octokitOverride),
       reposCount: db.listRepos().length,
-      isDesktop: Boolean(options.desktopBridge)
+      isDesktop: Boolean(options.desktopBridge),
+      authRequired: Boolean(authToken)
     };
   });
 
@@ -583,6 +639,52 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     return { job };
   });
 
+  app.post('/api/jobs/:id/retry', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const prev = db.getJob(id);
+    if (!prev) return reply.code(404).send({ error: 'Job not found' });
+    const repo = db.getRepo(prev.repoId);
+    if (!repo?.localPath) return reply.code(400).send({ error: 'Repository localPath unavailable for retry' });
+    const retried = queue.enqueueScan({
+      repoId: repo.id,
+      repoPath: repo.localPath,
+      target: prev.target as ReviewTarget,
+      mode: prev.mode as ReviewMode,
+      baseRef: prev.baseRef ?? undefined,
+      headRef: prev.headRef ?? undefined,
+      prNumber: prev.prNumber ?? undefined
+    });
+    return { job: retried };
+  });
+
+  app.post('/api/jobs/estimate', async (request, reply) => {
+    const body = (request.body ?? {}) as {
+      repoId?: string;
+      repoPath?: string;
+      target?: ReviewTarget;
+      baseRef?: string;
+      headRef?: string;
+      model?: string;
+    };
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    const repoPath = body.repoPath ?? repo?.localPath;
+    if (!repoPath) return reply.code(400).send({ error: 'repoId or repoPath required for pre-flight estimate' });
+    const aiCfg = resolveAiConfigFromEnv({
+      provider: db.getSetting<AiProviderKind>('ai.provider'),
+      model: db.getSetting<string>('ai.model')
+    });
+    const estimate = await estimateScanPreFlight({
+      db,
+      repoId: repo?.id ?? 'preview',
+      repoPath,
+      target: body.target ?? 'local_uncommitted',
+      baseRef: body.baseRef,
+      headRef: body.headRef,
+      model: body.model ?? aiCfg.model
+    });
+    return { estimate };
+  });
+
   app.get('/api/jobs/:id/markdown', async (request, reply) => {
     const { id } = request.params as { id: string };
     const job = db.getJob(id);
@@ -725,6 +827,100 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       aiClient
     });
     return docs;
+  });
+
+  // --- Dismiss / Feedback Memory, Pulse Score & Smart Context Pack ---
+  app.post('/api/findings/:id/ignore', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as { reason?: string };
+    const finding = db.getFinding(id);
+    if (!finding) return reply.code(404).send({ error: 'Finding not found' });
+    const repo = db.getRepo(finding.repoId);
+    db.updateFindingStatus(id, 'dismissed');
+    let rule = null;
+    if (repo?.localPath) {
+      rule = await addIgnoredPattern(repo.localPath, {
+        finding,
+        reason: body.reason || 'Dismissed via CodePulse Workbench'
+      });
+    }
+    return { ok: true, findingId: id, rule };
+  });
+
+  app.get('/api/findings/:id/context', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const finding = db.getFinding(id);
+    if (!finding) return reply.code(404).send({ error: 'Finding not found' });
+    const repo = db.getRepo(finding.repoId);
+    if (!repo?.localPath) return { lines: [], startLine: 1, highlightStart: finding.line_start, highlightEnd: finding.line_end };
+    try {
+      const targetAbs = path.resolve(repo.localPath, finding.file);
+      const repoRootAbs = path.resolve(repo.localPath);
+      if (!targetAbs.startsWith(repoRootAbs + path.sep) && targetAbs !== repoRootAbs) {
+        return reply.code(403).send({ error: 'Path traversal blocked' });
+      }
+      const raw = await fs.readFile(targetAbs, 'utf8');
+      const allLines = raw.split(/\r?\n/);
+      const start = Math.max(1, finding.line_start - 12);
+      const end = Math.min(allLines.length, Math.max(finding.line_end, finding.line_start) + 12);
+      const snippetLines = allLines.slice(start - 1, end).map((text, idx) => ({
+        line: start + idx,
+        text: maskSecrets(text)
+      }));
+      return {
+        file: finding.file,
+        startLine: start,
+        highlightStart: finding.line_start,
+        highlightEnd: finding.line_end,
+        lines: snippetLines,
+        patchSuggestion: finding.patch_suggestion ?? null
+      };
+    } catch {
+      return { lines: [], startLine: 1, highlightStart: finding.line_start, highlightEnd: finding.line_end, patchSuggestion: finding.patch_suggestion ?? null };
+    }
+  });
+
+  app.get('/api/memory/:repoId', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repo with localPath not found' });
+    const memory = await loadFeedbackMemory(repo.localPath);
+    return { memory };
+  });
+
+  app.delete('/api/memory/:repoId/:ruleId', async (request, reply) => {
+    const { repoId, ruleId } = request.params as { repoId: string; ruleId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repo with localPath not found' });
+    const removed = await removeIgnoredPattern(repo.localPath, ruleId);
+    return { removed };
+  });
+
+  app.get('/api/pulse/:repoId', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repo not found' });
+    const history = db.listPulseHistory(repoId, 30);
+    const currentScore =
+      history.length > 0
+        ? history[history.length - 1]!.pulseScore
+        : computePulseScore({ critical: 0, high: 0, medium: 0, low: 0 });
+    return { currentScore, history };
+  });
+
+  app.get('/api/context-pack/:repoId', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const q = request.query as { format?: 'markdown' | 'xml' };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repo with localPath not found' });
+    const pack = await generateSmartContextPack({
+      db,
+      repoId: repo.id,
+      repoPath: repo.localPath,
+      repoName: repo.name,
+      format: q.format === 'xml' ? 'xml' : 'markdown'
+    });
+    return { pack };
   });
 
   app.get('/api/graph/:repoId', async (request, reply) => {
@@ -1033,7 +1229,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '0.3.0';
+  const currentVersion = options.appVersion ?? '1.0.0';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {
@@ -1171,6 +1367,17 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const q = request.query as { workspacePath?: string };
     const platforms = await detectInstalledPlatforms(q.workspacePath ?? process.cwd());
     return { platforms };
+  });
+
+  app.post('/api/mcp/health', async () => {
+    return {
+      ok: true,
+      endpoint: '/mcp',
+      transport: 'streamable-http',
+      toolsCount: 10,
+      authProtected: Boolean(authToken),
+      activeJobs: queue.getActiveCount()
+    };
   });
 
   app.post('/api/bridge/install', async (request) => {

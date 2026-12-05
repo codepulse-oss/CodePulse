@@ -18,6 +18,9 @@ test('Slash command and Arabic/English natural-language parser handles PR mentio
   assert.equal(parsePrCommentCommand('/adversarial focus on billing')?.command, 'adversarial');
   assert.equal(parsePrCommentCommand('/autofix CP-SQL-001')?.command, 'autofix');
   assert.equal(parsePrCommentCommand('/revalidate')?.command, 'revalidate');
+  assert.equal(parsePrCommentCommand('/describe')?.command, 'describe');
+  assert.equal(parsePrCommentCommand('/add_docs')?.command, 'add_docs');
+  assert.equal(parsePrCommentCommand('/codepulse add-docs')?.command, 'add_docs');
 
   const ar = parsePrCommentCommand('@codepulse هل دالة الدفع آمنة من التكرار؟');
   assert.equal(ar?.command, 'question');
@@ -83,6 +86,10 @@ test('PR hunk mapper places inline suggestions inside diff hunks and overflows o
   assert.ok(mapped.inlineComments[0]?.body.includes('```suggestion'));
   assert.equal(mapped.summaryFindings.length, 1);
   assert.equal(mapped.summaryFindings[0]?.id, 'f-outside');
+  assert.ok(mapped.reviewEffortScore >= 1 && mapped.reviewEffortScore <= 5);
+  assert.ok(mapped.summaryBody.includes('Review Effort:'));
+  assert.ok(mapped.summaryBody.includes('Files Walkthrough'));
+  assert.ok(mapped.summaryBody.includes('src/pay.ts'));
 });
 
 test('PR Thread Babysitter resolves fixed threads across commit rounds', async () => {

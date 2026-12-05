@@ -16,24 +16,25 @@
   <img src="https://img.shields.io/badge/Windows-.exe%20Native%20App%20%7C%20Auto--Update-0078D6.svg" alt="Windows .exe" />
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-24292F.svg" alt="GitHub App" /></a>
   <a href="./server.json"><img src="https://img.shields.io/badge/MCP-Closed--Loop%20Server-10B981.svg" alt="MCP Server" /></a>
-  <a href="./benchmarks/run-eval.ts"><img src="https://img.shields.io/badge/AACR%20Sample-F1%20100%25%20%7C%2094%25%20Token%20Saved-brightgreen.svg" alt="AACR Benchmark" /></a>
+  <a href="./benchmarks/run-eval.ts"><img src="https://img.shields.io/badge/AACR%20Sample-F1%20100%25%20%7C%2095%25%20Token%20Saved-brightgreen.svg" alt="AACR Benchmark" /></a>
 </p>
 
 <p align="center">
   <strong>English</strong> | <a href="./README.ar.md">العربية (Arabic)</a>
 </p>
 
-> **One BYOK AI API key. Zero VPS or cloud subscription required.** Double-click the native Windows Desktop App (`CodePulse-Setup-0.3.0-x64.exe`), finish the 3-step Onboarding Wizard (AI Key + 1-Click GitHub Device Flow + Repo Picker), and run AST Blast-Radius + SAST + Two-Persona Debate reviews, whole-`main` audits, auto-docs, or closed-loop MCP verification right from your PC.
+> **One BYOK AI API key. Zero VPS or cloud subscription required.** Double-click the native Windows Desktop App (`CodePulse-Setup-1.0.0-x64.exe`), finish the 3-step Onboarding Wizard (AI Key + 1-Click GitHub Device Flow + Repo Picker), and run AST Blast-Radius + OSV CVE + Cross-Layer Drift Radar + Two-Persona Debate reviews, whole-`main` audits, auto-docs, or closed-loop MCP verification right from your PC or Docker (`/mcp`).
 
 ---
 
-## What's New in `v0.3.0`
+## What's New in `v1.0.0`
 
-- **4-Language Cockpit UI (`EN / ES / AR / FR`):** English (`en`, LTR) by default on first launch, with instant switching and persistent Settings storage across **English**, **Español**, **العربية (RTL)**, and **Français**.
-- **True Native Windows Desktop Window & System Tray:** Launches directly inside Electron's native dark window (`1400×900`, zero external browser popup) with Windows System Tray (`Open CodePulse`, `Check for Updates`, `Status`, `Quit`) and native folder picker.
-- **Smart In-App Auto-Updater (`latest.yml` + `electron-updater`):** Persistent header version pill (`v0.3.0 ✓`) checks GitHub Releases, prompts before downloading, shows live progress, and installs on restart.
-- **In-App AI Key Vault & Connection Tester:** Pick Provider (`Google Gemini`, `OpenAI`, `Anthropic Claude`, `OpenRouter`, `Ollama`, `Custom OpenAI-Compatible`), pick a curated or custom model, and click **Save & Test Connection** (encrypted locally via Electron `safeStorage` / `.env`).
-- **1-Click GitHub Device Flow (`CodePulsebot`) + Live Repo Picker & Open PR Launcher:** Sign in via `github.com/login/device`, browse all accessible public & private repos, pick any open PR from a dropdown, choose scan mode (`Debate`, `Adversarial`, `Security`, `Deep`, `Fast`), and auto-publish inline PR comments back to GitHub with zero open ports.
+- **Obsidian Anti-AI Workbench UI (`Ctrl+K` Command Palette + 4 Languages `EN / ES / AR / FR`):** Crisp `#0c0e12` split-pane layout with tabular monospace telemetry, `Ctrl+K` / `Cmd+K` quick launcher, English (`en`, LTR) default, and full RTL/LTR switching.
+- **Interactive SVG Blast-Radius Graph & Offline Bundled Mermaid Renderer:** Pan, zoom, search, and inspect node callers/tests in an interactive SVG dependency map, plus locally bundled Mermaid diagrams (zero CDN, offline-safe in Electron & Docker).
+- **Cross-Layer Contract & Drift Radar + Zero-Token OSV CVE Scanner:** Links SQL/Prisma schemas, TypeScript models, unguarded `/admin` or cookie/CSRF routes, and frontend `fetch` endpoints — alongside batch `osv.dev` CVE checks across `package.json`, `requirements.txt`, `Cargo.toml`, and `go.mod`.
+- **Pre-Flight Cost Estimator, Smart Context Pack & Team Feedback Memory:** Preview AST-sliced token savings & estimated BYOK cost before running, copy 1-click Markdown/XML context packs, and dismiss false positives into `.codepulse/memory.json`.
+- **Project Pulse Score (`0–100`) & Timeline + Unified/Side-by-Side Diff Viewer:** Track health scores across runs in SQLite, inspect colorized diffs and two-persona debate threads (`Persona A -> Persona B -> Judge`).
+- **Streamable HTTP `/mcp` Endpoint + 3 Modular Agent Skills (`codepulse`, `codepulse-security`, `codepulse-architecture`):** Connect both local IDEs (`--stdio`) and Docker/cloud agents (`POST /mcp` protected by `CODEPULSE_AUTH_TOKEN`), plus `/describe` and `/add_docs` PR commands and GitHub Check Run annotations.
 
 ---
 
@@ -58,7 +59,7 @@ flowchart LR
 
 ## CodePulse vs CodeRabbit SaaS & Raw Diff Bots
 
-| Capability | CodePulse (`v0.3.0`) | CodeRabbit / Cloud SaaS Bots | Raw Diff Prompt Bots |
+| Capability | CodePulse (`v1.0.0`) | CodeRabbit / Cloud SaaS Bots | Raw Diff Prompt Bots |
 | --- | --- | --- | --- |
 | **Native Windows Desktop `.exe` + System Tray + Auto-Updater** | **Yes** (`Setup.exe` & `Portable.exe`) | Cloud-only | DIY scripts |
 | **Zero-Config In-App Setup (AI Key + Device Flow + PR Picker)** | **Yes** (3-step wizard, zero `.env` editing) | Cloud OAuth | Manual env/CLI |
@@ -76,8 +77,8 @@ flowchart LR
 
 ### 1. Windows 10/11 Native Desktop `.exe` (Recommended — Zero Node.js Required)
 Download directly from [**GitHub Releases**](https://github.com/ymorningstar/CodePulse/releases/latest):
-- **Installer (with Auto-Updates):** `CodePulse-Setup-0.3.0-x64.exe` (Desktop shortcut, Start Menu, System Tray, Uninstaller)
-- **Portable:** `CodePulse-Portable-0.3.0-x64.exe` (Run anywhere without installation)
+- **Installer (with Auto-Updates):** `CodePulse-Setup-1.0.0-x64.exe` (Desktop shortcut, Start Menu, System Tray, Uninstaller)
+- **Portable:** `CodePulse-Portable-1.0.0-x64.exe` (Run anywhere without installation)
 
 Or via Windows package managers:
 ```powershell
@@ -161,7 +162,7 @@ jobs:
 ## PR Comment Slash Commands & Natural Chat
 
 Comment directly on any connected GitHub Pull Request (in **English or Arabic**):
-- `/codepulse review` or `/review` · `/deep-review` · `/debate` · `/adversarial` · `/security` · `/scan-main` · `/docs` · `/improve` · `/explain` · `/autofix <findingId>` · `/revalidate`
+- `/codepulse review` or `/review` · `/deep-review` · `/debate` · `/adversarial` · `/security` · `/scan-main` · `/describe` · `/add_docs` · `/docs` · `/improve` · `/explain` · `/autofix <findingId>` · `/revalidate`
 - **Free-form Q&A:** `@codepulse Why is this payment check flagged?` or `@codepulse هل دالة الدفع آمنة من التكرار؟`
 
 ---
@@ -210,8 +211,8 @@ Measured on [`benchmarks/fixtures/aacr-sample.json`](./benchmarks/fixtures/aacr-
 | Precision | **100.0%** | — |
 | Recall | **100.0%** | — |
 | F1 Score | **100.0%** | — |
-| Wall-Clock Time | **3993 ms** | — |
-| Context Tokens | **182** | 2962 (**94% saved**) |
+| Wall-Clock Time | **2339 ms** | — |
+| Context Tokens | **258** | 4892 (**95% saved**) |
 
 ---
 
