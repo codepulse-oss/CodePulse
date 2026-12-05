@@ -12,6 +12,7 @@ import {
   generateProjectDocs,
   loadCodePulseRepoConfig,
   maskSecrets,
+  persistEnvVariables,
   renderReviewMarkdown,
   resolveAiConfigFromEnv,
   revalidateFindings,
@@ -21,18 +22,22 @@ import {
   type ReviewMode,
   type ReviewTarget
 } from '@codepulse/core';
+import type { Octokit } from '@octokit/rest';
 import {
+  GitHubRepoPoller,
   answerNaturalLanguagePrQuestion,
   babysitPrThreads,
   buildGitHubAppManifest,
   createOctokitClient,
   createWebhookRouter,
+  ensureManagedRepoClone,
   exchangeGitHubAppManifestCode,
   persistGitHubAppCredentialsToEnv,
   publishPrReview,
   renderGitHubManifestRedirectHtml,
   resolveGitHubAuth,
-  verifyGitHubWebhookSignature
+  verifyGitHubWebhookSignature,
+  type PrEventTrigger
 } from '@codepulse/github';
 import {
   JobQueueManager,
@@ -52,6 +57,8 @@ export interface ServerOptions {
   concurrency?: number;
   publicDir?: string;
   fetchImpl?: typeof fetch;
+  octokitOverride?: Octokit;
+  pollIntervalSeconds?: number;
 }
 
 export interface CodePulseAppInstance {
@@ -59,6 +66,7 @@ export interface CodePulseAppInstance {
   db: CodePulseDatabase;
   queue: JobQueueManager;
   url: string;
+  pollNow: () => Promise<{ polledRepos: number; triggers: PrEventTrigger[] }>;
   close: () => Promise<void>;
 }
 
@@ -67,12 +75,207 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const host = options.host ?? process.env.CODEPULSE_HOST ?? '127.0.0.1';
   const dbPath = options.dbPath ?? process.env.CODEPULSE_DB_PATH ?? path.join(process.cwd(), '.codepulse', 'codepulse.db');
   const envPath = options.envPath ?? path.join(process.cwd(), '.env');
+  const reposCacheRoot =
+    dbPath === ':memory:'
+      ? path.join(process.cwd(), '.codepulse', 'repos')
+      : path.join(path.dirname(path.resolve(dbPath)), 'repos');
   const authToken = options.authToken ?? (process.env.CODEPULSE_AUTH_TOKEN || undefined);
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
 
   const db = new CodePulseDatabase(dbPath);
   const queue = new JobQueueManager(db, options.concurrency);
   const app = Fastify({ logger: false });
+
+  let activePoller: GitHubRepoPoller | null = null;
+  const pollIntervalSeconds =
+    options.pollIntervalSeconds ?? Number(process.env.CODEPULSE_GITHUB_POLL_SECONDS ?? 60);
+
+  async function resolveRepoOctokit(installationId?: number): Promise<{ octokit: Octokit; token?: string } | null> {
+    if (options.octokitOverride) {
+      return { octokit: options.octokitOverride, token: process.env.GITHUB_TOKEN };
+    }
+    const auth = await resolveGitHubAuth({ installationId });
+    if (!auth) return null;
+    try {
+      const octokit = await createOctokitClient(auth);
+      return { octokit, token: auth.token };
+    } catch {
+      return null;
+    }
+  }
+
+  async function handlePrEventTrigger(trigger: PrEventTrigger): Promise<void> {
+    let repo = db
+      .listRepos()
+      .find((r) => r.githubOwner === trigger.owner && r.githubRepo === trigger.repo);
+
+    if (!repo) {
+      repo = db.upsertRepo({
+        name: `${trigger.owner}/${trigger.repo}`,
+        githubOwner: trigger.owner,
+        githubRepo: trigger.repo,
+        defaultBranch: trigger.baseRef || 'main',
+        authMode: 'pat'
+      });
+    }
+
+    const ghClient = await resolveRepoOctokit(trigger.installationId);
+
+    // Auto-clone remote GitHub repo into managed workspace cache if no localPath exists yet
+    if (!repo.localPath) {
+      try {
+        const clonedPath = await ensureManagedRepoClone({
+          reposCacheRoot,
+          owner: trigger.owner,
+          repo: trigger.repo,
+          token: ghClient?.token,
+          prNumber: trigger.prNumber,
+          baseRef: trigger.baseRef
+        });
+        repo = db.upsertRepo({
+          id: repo.id,
+          name: repo.name,
+          localPath: clonedPath,
+          githubOwner: repo.githubOwner,
+          githubRepo: repo.githubRepo,
+          defaultBranch: repo.defaultBranch,
+          authMode: repo.authMode,
+          autofixEnabled: repo.autofixEnabled
+        });
+      } catch {
+        // If remote clone is unreachable, cannot enqueue local filesystem review
+        return;
+      }
+    }
+
+    const repoPath = repo.localPath!;
+    const outputRule = db.getOutputRuleForRepo(repo.id);
+    const shouldPublishGithub = outputRule ? outputRule.postGithubComments : true;
+    const cmd = trigger.command?.command;
+
+    // Handle natural-language PR question or /explain directly
+    if (cmd === 'question' || cmd === 'explain') {
+      if (ghClient && shouldPublishGithub) {
+        const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+        const replyBody = await answerNaturalLanguagePrQuestion({
+          question: trigger.command?.args || trigger.command?.rawText || 'Explain this PR',
+          astNodes: db.getAstNodesForRepo(repo.id),
+          aiClient
+        });
+        await ghClient.octokit.issues.createComment({
+          owner: trigger.owner,
+          repo: trigger.repo,
+          issue_number: trigger.prNumber,
+          body: replyBody
+        });
+      }
+      return;
+    }
+
+    const mode: ReviewMode =
+      cmd === 'adversarial'
+        ? 'adversarial'
+        : cmd === 'security'
+          ? 'security'
+          : cmd === 'fast' as unknown as string
+            ? 'fast'
+            : 'debate';
+
+    const usesManagedPrRefs = repoPath.startsWith(path.resolve(reposCacheRoot));
+    const job = queue.enqueueScan({
+      repoId: repo.id,
+      repoPath,
+      target: cmd === 'scan-main' ? 'main_full' : 'branch_diff',
+      mode,
+      baseRef: usesManagedPrRefs && trigger.baseRef ? `origin/${trigger.baseRef}` : trigger.baseRef,
+      headRef: usesManagedPrRefs && trigger.prNumber ? `origin/pr-${trigger.prNumber}` : trigger.headRef || 'HEAD',
+      prNumber: trigger.prNumber
+    });
+
+    if (ghClient && shouldPublishGithub && trigger.prNumber) {
+      void queue
+        .waitForJob(job.id, 180_000)
+        .then(async (done) => {
+          if (!done.resultJson) return;
+          const pr = await ghClient.octokit.pulls.get({
+            owner: trigger.owner,
+            repo: trigger.repo,
+            pull_number: trigger.prNumber
+          });
+          const diffRes = await ghClient.octokit.pulls.get({
+            owner: trigger.owner,
+            repo: trigger.repo,
+            pull_number: trigger.prNumber,
+            mediaType: { format: 'diff' }
+          });
+          const prDiffText = String(diffRes.data);
+          const repoCfg = await loadCodePulseRepoConfig(repoPath);
+          await publishPrReview({
+            octokit: ghClient.octokit,
+            owner: trigger.owner,
+            repo: trigger.repo,
+            prNumber: trigger.prNumber,
+            commitSha: pr.data.head.sha,
+            output: done.resultJson,
+            prDiffText,
+            commentPolicy: outputRule?.commentPolicy,
+            attribution: repoCfg.attribution
+          });
+          await babysitPrThreads({
+            db,
+            octokit: ghClient.octokit,
+            repoId: repo.id,
+            owner: trigger.owner,
+            repo: trigger.repo,
+            prNumber: trigger.prNumber,
+            headSha: pr.data.head.sha,
+            latestReview: done.resultJson,
+            prDiffText
+          });
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  async function refreshPoller(): Promise<void> {
+    if (activePoller) {
+      activePoller.stop();
+      activePoller = null;
+    }
+    if (pollIntervalSeconds <= 0) return;
+
+    const ghClient = await resolveRepoOctokit();
+    if (!ghClient) return;
+
+    const ghRepos = db
+      .listRepos()
+      .filter((r) => Boolean(r.githubOwner && r.githubRepo))
+      .map((r) => ({ owner: r.githubOwner!, repo: r.githubRepo! }));
+
+    activePoller = new GitHubRepoPoller(ghClient.octokit, db, handlePrEventTrigger);
+    if (ghRepos.length > 0) {
+      activePoller.startPolling(ghRepos, pollIntervalSeconds);
+    }
+  }
+
+  async function pollNow(): Promise<{ polledRepos: number; triggers: PrEventTrigger[] }> {
+    const ghClient = await resolveRepoOctokit();
+    if (!ghClient) {
+      throw new Error('GitHub credentials not configured (set GITHUB_TOKEN or connect GitHub App).');
+    }
+    const poller = activePoller ?? new GitHubRepoPoller(ghClient.octokit, db, handlePrEventTrigger);
+    const ghRepos = db
+      .listRepos()
+      .filter((r) => Boolean(r.githubOwner && r.githubRepo))
+      .map((r) => ({ owner: r.githubOwner!, repo: r.githubRepo! }));
+
+    const allTriggers: PrEventTrigger[] = [];
+    for (const r of ghRepos) {
+      const trigs = await poller.pollRepoOnce(r.owner, r.repo);
+      allTriggers.push(...trigs);
+    }
+    return { polledRepos: ghRepos.length, triggers: allTriggers };
+  }
 
   // Preserve exact raw payload string for timing-safe GitHub HMAC signature verification
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
@@ -179,6 +382,9 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       authMode: body.authMode ?? (body.githubOwner ? 'pat' : 'local'),
       autofixEnabled: Boolean(body.autofixEnabled)
     });
+    if (repo.githubOwner && repo.githubRepo) {
+      await refreshPoller();
+    }
     return { repo };
   });
 
@@ -428,19 +634,29 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     return { rule };
   });
 
+  function maskSecretTail(val: string | undefined): string {
+    if (!val) return '';
+    return val.length > 4 ? `****${val.slice(-4)}` : '****';
+  }
+
   app.get('/api/settings', async () => {
     const cfg = resolveAiConfigFromEnv({
       provider: db.getSetting<AiProviderKind>('ai.provider'),
       model: db.getSetting<string>('ai.model'),
       baseUrl: db.getSetting<string>('ai.baseUrl')
     });
+    const ghToken = process.env.GITHUB_TOKEN;
     return {
       provider: cfg.provider,
       model: cfg.model,
       fastModel: cfg.fastModel ?? '',
       baseUrl: cfg.baseUrl ?? '',
       hasApiKey: Boolean(cfg.apiKey && cfg.apiKey.length > 0),
-      maskedKey: cfg.apiKey ? `${cfg.apiKey.slice(0, 4)}...${cfg.apiKey.slice(-2)}` : '',
+      maskedKey: maskSecretTail(cfg.apiKey),
+      hasGithubToken: Boolean(ghToken && ghToken.length > 0),
+      maskedGithubToken: maskSecretTail(ghToken),
+      pollSeconds: pollIntervalSeconds,
+      pollerActive: Boolean(activePoller),
       autofixDefault: process.env.CODEPULSE_AUTOFIX_ENABLED === 'true'
     };
   });
@@ -456,11 +672,78 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     if (body.model) db.setSetting('ai.model', body.model);
     if (body.baseUrl !== undefined) db.setSetting('ai.baseUrl', body.baseUrl);
     if (body.apiKey) {
-      // Hold in-memory for current process only; never persist raw secret keys into SQLite!
       process.env.CODEPULSE_AI_API_KEY = body.apiKey;
       process.env.CODEPULSE_AI_PROVIDER = body.provider ?? process.env.CODEPULSE_AI_PROVIDER ?? 'gemini';
     }
     return { ok: true };
+  });
+
+  /**
+   * In-App Key Vault: persist Single AI API Key and/or GITHUB_TOKEN locally into `.env`
+   * (userData/.env in Desktop) ONLY — never written to SQLite or git, and strictly masked on GET.
+   */
+  app.post('/api/settings/secrets', async (request) => {
+    const body = (request.body ?? {}) as {
+      provider?: AiProviderKind;
+      model?: string;
+      baseUrl?: string;
+      apiKey?: string;
+      githubToken?: string;
+    };
+
+    if (body.provider) db.setSetting('ai.provider', body.provider);
+    if (body.model) db.setSetting('ai.model', body.model);
+    if (body.baseUrl !== undefined) db.setSetting('ai.baseUrl', body.baseUrl);
+
+    const activeProvider =
+      body.provider ?? db.getSetting<AiProviderKind>('ai.provider') ?? (process.env.CODEPULSE_AI_PROVIDER as AiProviderKind) ?? 'gemini';
+
+    const envUpdates: Record<string, string | undefined> = {};
+    if (body.provider) envUpdates.CODEPULSE_AI_PROVIDER = body.provider;
+    if (body.model) envUpdates.CODEPULSE_AI_MODEL = body.model;
+    if (body.baseUrl !== undefined && body.baseUrl !== '') envUpdates.CODEPULSE_AI_BASE_URL = body.baseUrl;
+
+    if (body.apiKey && body.apiKey.trim()) {
+      const trimmedKey = body.apiKey.trim();
+      const providerKeyEnv: Record<AiProviderKind, string> = {
+        gemini: 'GEMINI_API_KEY',
+        openai: 'OPENAI_API_KEY',
+        anthropic: 'ANTHROPIC_API_KEY',
+        openrouter: 'OPENROUTER_API_KEY',
+        ollama: 'CODEPULSE_AI_API_KEY',
+        'openai-compatible': 'CODEPULSE_AI_API_KEY'
+      };
+      envUpdates[providerKeyEnv[activeProvider]] = trimmedKey;
+      envUpdates.CODEPULSE_AI_API_KEY = trimmedKey;
+    }
+
+    if (body.githubToken && body.githubToken.trim()) {
+      envUpdates.GITHUB_TOKEN = body.githubToken.trim();
+    }
+
+    if (Object.keys(envUpdates).length > 0) {
+      await persistEnvVariables(envPath, envUpdates);
+    }
+
+    if (body.githubToken) {
+      await refreshPoller();
+    }
+
+    return {
+      ok: true,
+      hasApiKey: Boolean(process.env.CODEPULSE_AI_API_KEY || process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.OPENROUTER_API_KEY),
+      hasGithubToken: Boolean(process.env.GITHUB_TOKEN),
+      pollerActive: Boolean(activePoller)
+    };
+  });
+
+  app.post('/api/github/poll-now', async (_request, reply) => {
+    try {
+      const result = await pollNow();
+      return { ok: true, polledRepos: result.polledRepos, triggersCount: result.triggers.length, triggers: result.triggers };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
   });
 
   // --- Natural Language Commander (Arabic + English) ---
@@ -618,78 +901,8 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       return reply.code(401).send({ error: 'Invalid X-Hub-Signature-256 webhook signature' });
     }
 
-    const webhooks = createWebhookRouter(secret, async (trigger) => {
-      const matchingRepo = db
-        .listRepos()
-        .find((r) => r.githubOwner === trigger.owner && r.githubRepo === trigger.repo);
-
-      const cmd = trigger.command?.command;
-      const mode: ReviewMode =
-        cmd === 'adversarial'
-          ? 'adversarial'
-          : cmd === 'security'
-            ? 'security'
-            : cmd === 'deep-review' || cmd === 'debate'
-              ? 'debate'
-              : 'debate';
-
-      if (matchingRepo?.localPath) {
-        const job = queue.enqueueScan({
-          repoId: matchingRepo.id,
-          repoPath: matchingRepo.localPath,
-          target: cmd === 'scan-main' ? 'main_full' : 'branch_diff',
-          mode,
-          baseRef: trigger.baseRef,
-          headRef: trigger.headRef || 'HEAD',
-          prNumber: trigger.prNumber
-        });
-
-        // If GitHub App installation credentials are configured, publish review + babysit threads upon completion
-        const auth = await resolveGitHubAuth({ installationId: trigger.installationId });
-        if (auth) {
-          void queue
-            .waitForJob(job.id, 180_000)
-            .then(async (done) => {
-              if (!done.resultJson) return;
-              const octokit = await createOctokitClient(auth);
-              const pr = await octokit.pulls.get({
-                owner: trigger.owner,
-                repo: trigger.repo,
-                pull_number: trigger.prNumber
-              });
-              const diffRes = await octokit.pulls.get({
-                owner: trigger.owner,
-                repo: trigger.repo,
-                pull_number: trigger.prNumber,
-                mediaType: { format: 'diff' }
-              });
-              const prDiffText = String(diffRes.data);
-              const repoCfg = await loadCodePulseRepoConfig(matchingRepo.localPath ?? process.cwd());
-              await publishPrReview({
-                octokit,
-                owner: trigger.owner,
-                repo: trigger.repo,
-                prNumber: trigger.prNumber,
-                commitSha: pr.data.head.sha,
-                output: done.resultJson,
-                prDiffText,
-                attribution: repoCfg.attribution
-              });
-              await babysitPrThreads({
-                db,
-                octokit,
-                repoId: matchingRepo.id,
-                owner: trigger.owner,
-                repo: trigger.repo,
-                prNumber: trigger.prNumber,
-                headSha: pr.data.head.sha,
-                latestReview: done.resultJson,
-                prDiffText
-              });
-            })
-            .catch(() => undefined);
-        }
-      }
+    const webhooks = createWebhookRouter(secret, (trigger) => {
+      void handlePrEventTrigger(trigger).catch(() => undefined);
     });
 
     await webhooks.verifyAndReceive({
@@ -701,6 +914,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     return { ok: true };
   });
 
+  await refreshPoller();
   await app.listen({ port, host });
   const address = app.server.address();
   const actualPort = typeof address === 'object' && address ? address.port : port;
@@ -711,7 +925,10 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     db,
     queue,
     url,
+    pollNow,
     close: async () => {
+      activePoller?.stop();
+      activePoller = null;
       await app.close();
       db.close();
     }

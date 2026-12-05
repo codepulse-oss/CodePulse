@@ -19,6 +19,7 @@ const I18N = {
     btnScanMain: 'Scan Main',
     btnDocs: 'Gen Docs',
     btnRevalidate: 'Revalidate Fixes',
+    btnPollGithub: 'Sync / Poll GitHub Now',
     tabFindings: 'Findings & Code',
     tabGraph: 'Blast Radius Graph',
     tabMainAudit: 'Main Audit',
@@ -43,6 +44,7 @@ const I18N = {
     btnScanMain: 'فحص main',
     btnDocs: 'توليد التوثيق',
     btnRevalidate: 'إعادة التحقق',
+    btnPollGithub: 'مزامنة وفحص GitHub الآن',
     tabFindings: 'النتائج والكود',
     tabGraph: 'رسم نطاق التأثير',
     tabMainAudit: 'تدقيق main',
@@ -305,17 +307,38 @@ document.getElementById('outputRuleForm').onsubmit = async (e) => {
   alert('Output routing rule saved.');
 };
 
+window.loadSettings = async () => {
+  const s = await api('/api/settings');
+  document.getElementById('dialProvider').value = s.provider || 'gemini';
+  document.getElementById('dialModel').value = s.model || 'gemini-2.5-pro';
+  document.getElementById('vaultStatus').textContent =
+    `AI Key: ${s.hasApiKey ? s.maskedKey : 'Not set'} · GitHub PAT: ${s.hasGithubToken ? s.maskedGithubToken : 'Not set'} · Poller: ${s.pollerActive ? 'Active' : 'Idle'}`;
+};
+
 window.saveAiSettings = async () => {
-  await api('/api/settings', {
-    method: 'PUT',
+  const res = await api('/api/settings/secrets', {
+    method: 'POST',
     body: JSON.stringify({
       provider: document.getElementById('dialProvider').value,
       model: document.getElementById('dialModel').value,
-      apiKey: document.getElementById('dialApiKey').value || undefined
+      apiKey: document.getElementById('dialApiKey').value || undefined,
+      githubToken: document.getElementById('dialGithubToken').value || undefined
     })
   });
   document.getElementById('dialApiKey').value = '';
-  await refreshHealth();
+  document.getElementById('dialGithubToken').value = '';
+  await Promise.all([refreshHealth(), loadSettings()]);
+  if (!res.ok && res.error) alert(res.error);
+};
+
+window.pollGithubNow = async () => {
+  const res = await api('/api/github/poll-now', { method: 'POST', body: '{}' });
+  if (res.error) {
+    alert(res.error);
+    return;
+  }
+  alert(`Polled ${res.polledRepos} GitHub repo(s): ${res.triggersCount} new trigger(s) queued.`);
+  await refreshJobs();
 };
 
 window.loadBridgePlatforms = async () => {
@@ -365,7 +388,7 @@ function escapeHtml(s) {
 }
 
 async function refreshAll() {
-  await Promise.all([refreshHealth(), refreshRepos(), refreshJobs(), loadBridgePlatforms(), loadOutputRule()]);
+  await Promise.all([refreshHealth(), refreshRepos(), refreshJobs(), loadBridgePlatforms(), loadOutputRule(), loadSettings()]);
 }
 
 applyLang();

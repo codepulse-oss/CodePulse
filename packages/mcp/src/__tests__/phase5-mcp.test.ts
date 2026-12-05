@@ -10,7 +10,8 @@ import {
   JobQueueManager,
   createCodePulseMcpServer,
   detectInstalledPlatforms,
-  installAgentBridges
+  installAgentBridges,
+  resolveMcpInvocation
 } from '../index.js';
 
 test('MCP closed-loop workflow: start_scan -> wait_for_scan -> get_scan_result -> fix -> revalidate_findings -> PASS', async () => {
@@ -110,4 +111,11 @@ test('Universal Agent Bridge detects platforms and supports safe --dry-run insta
     dryRun: true
   });
   assert.equal(dry.filter((r) => r.action === 'dry_run').length, 2);
+
+  // When codepulse is not on PATH, fallback resolves [process.execPath, <abs cli/dist/index.js>, "mcp", "--stdio"]
+  const fallback = await resolveMcpInvocation({ forceAbsoluteFallback: true });
+  assert.equal(fallback.command, process.execPath);
+  assert.equal(fallback.args[1], 'mcp');
+  assert.equal(fallback.args[2], '--stdio');
+  assert.ok(path.isAbsolute(fallback.args[0]!));
 });

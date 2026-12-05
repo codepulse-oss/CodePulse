@@ -72,6 +72,48 @@ export async function writeJsonAtomic(filePath: string, data: unknown): Promise<
   await writeFileAtomic(filePath, JSON.stringify(data, null, 2) + '\n');
 }
 
+/**
+ * Atomically update or append key=value entries in a local `.env` file
+ * without overwriting unrelated keys. Never commit `.env` to git.
+ */
+export async function persistEnvVariables(
+  envFilePath: string,
+  updates: Record<string, string | undefined>
+): Promise<void> {
+  const absPath = path.resolve(envFilePath);
+  const existing = await fs.readFile(absPath, 'utf8').catch(() => '');
+  const lines = existing ? existing.split(/\r?\n/) : [];
+  const formatted: Record<string, string> = {};
+
+  for (const [k, v] of Object.entries(updates)) {
+    if (v === undefined) continue;
+    const escaped = v.replace(/\r?\n/g, '\\n');
+    formatted[k] = /[\s#"']|\\n/.test(escaped) ? `"${escaped.replace(/"/g, '\\"')}"` : escaped;
+    process.env[k] = v;
+  }
+
+  const seen = new Set<string>();
+  const outLines = lines.map((line) => {
+    const m = /^([A-Za-z0-9_]+)\s*=/.exec(line);
+    if (m && m[1] && m[1] in formatted) {
+      seen.add(m[1]);
+      return `${m[1]}=${formatted[m[1]]}`;
+    }
+    return line;
+  });
+
+  for (const [k, v] of Object.entries(formatted)) {
+    if (!seen.has(k)) {
+      outLines.push(`${k}=${v}`);
+    }
+  }
+
+  await writeFileAtomic(
+    absPath,
+    outLines.filter((l, idx, arr) => idx < arr.length - 1 || l !== '').join('\n') + '\n'
+  );
+}
+
 export function sha256(input: string | Buffer): string {
   return crypto.createHash('sha256').update(input).digest('hex');
 }

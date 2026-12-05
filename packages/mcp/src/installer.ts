@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { writeFileAtomic, writeJsonAtomic } from '@codepulse/core';
+import { fileURLToPath } from 'node:url';
+import { commandExists, writeFileAtomic, writeJsonAtomic } from '@codepulse/core';
 
 export type AgentPlatform =
   | 'antigravity'
@@ -30,6 +31,57 @@ export interface InstallOptions {
   dryRun?: boolean;
   includeHooks?: boolean;
   codepulseCommand?: string;
+  forceAbsoluteCommandFallback?: boolean;
+}
+
+export interface ResolvedMcpInvocation {
+  command: string;
+  args: string[];
+  env?: Record<string, string>;
+}
+
+/**
+ * Resolve the MCP launch command safely for Windows & POSIX:
+ * - If `codepulse` exists on PATH (unless forced fallback), use `codepulse mcp --stdio`.
+ * - Otherwise fall back to `[process.execPath, <absolute cli/dist/index.js>, "mcp", "--stdio"]`
+ *   so agents connect immediately on Windows without requiring `npm link`.
+ */
+export async function resolveMcpInvocation(options: {
+  codepulseCommand?: string;
+  forceAbsoluteFallback?: boolean;
+} = {}): Promise<ResolvedMcpInvocation> {
+  if (options.codepulseCommand && !options.forceAbsoluteFallback) {
+    return { command: options.codepulseCommand, args: ['mcp', '--stdio'] };
+  }
+
+  if (!options.forceAbsoluteFallback && (await commandExists('codepulse'))) {
+    return { command: 'codepulse', args: ['mcp', '--stdio'] };
+  }
+
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.resolve(__dirname, '../../cli/dist/index.js'),
+    path.resolve(__dirname, '../../../packages/cli/dist/index.js'),
+    path.resolve(process.cwd(), 'packages/cli/dist/index.js')
+  ];
+
+  let cliEntry = candidates[0]!;
+  for (const cand of candidates) {
+    try {
+      await fs.access(cand);
+      cliEntry = cand;
+      break;
+    } catch {
+      // try next
+    }
+  }
+
+  const isElectron = Boolean((process.versions as Record<string, string | undefined>).electron);
+  return {
+    command: process.execPath,
+    args: [cliEntry, 'mcp', '--stdio'],
+    ...(isElectron ? { env: { ELECTRON_RUN_AS_NODE: '1' } } : {})
+  };
 }
 
 export interface InstallActionResult {
@@ -202,7 +254,10 @@ export async function installAgentBridges(options: InstallOptions = {}): Promise
   const workspacePath = options.workspacePath ?? process.cwd();
   const dryRun = options.dryRun ?? false;
   const includeHooks = options.includeHooks ?? true;
-  const cmd = options.codepulseCommand ?? 'codepulse';
+  const invocation = await resolveMcpInvocation({
+    codepulseCommand: options.codepulseCommand,
+    forceAbsoluteFallback: options.forceAbsoluteCommandFallback
+  });
   const descriptors = getPlatformDescriptors(workspacePath);
   const detected = await detectInstalledPlatforms(workspacePath);
 
@@ -228,24 +283,36 @@ export async function installAgentBridges(options: InstallOptions = {}): Promise
     if (!dryRun) {
       if (desc.format === 'codex_toml') {
         const existing = await fs.readFile(desc.configPath, 'utf8').catch(() => '');
+        const tomlArgs = invocation.args.map((a) => JSON.stringify(a)).join(', ');
+        const tomlBlock = `\n[mcp_servers.codepulse]\ncommand = ${JSON.stringify(invocation.command)}\nargs = [${tomlArgs}]\n`;
         if (!existing.includes('[mcp_servers.codepulse]')) {
-          const snippet = `\n[mcp_servers.codepulse]\ncommand = "${cmd}"\nargs = ["mcp", "--stdio"]\n`;
-          await writeFileAtomic(desc.configPath, existing + snippet);
+          await writeFileAtomic(desc.configPath, existing + tomlBlock);
+        } else {
+          const updated = existing.replace(/\n?\[mcp_servers\.codepulse\][\s\S]*?(?=\n\[|$)/g, tomlBlock);
+          await writeFileAtomic(desc.configPath, updated);
         }
         filesWritten.push(desc.configPath);
       } else {
         const json = await readJsonSafe(desc.configPath);
         if (desc.format === 'mcpServers') {
           const servers = (json.mcpServers as Record<string, unknown>) ?? {};
-          servers.codepulse = { command: cmd, args: ['mcp', '--stdio'] };
+          servers.codepulse = {
+            command: invocation.command,
+            args: invocation.args,
+            ...(invocation.env ? { env: invocation.env } : {})
+          };
           json.mcpServers = servers;
         } else if (desc.format === 'opencode') {
           const mcp = (json.mcp as Record<string, unknown>) ?? {};
-          mcp.codepulse = { type: 'local', command: [cmd, 'mcp', '--stdio'], enabled: true };
+          mcp.codepulse = {
+            type: 'local',
+            command: [invocation.command, ...invocation.args],
+            enabled: true
+          };
           json.mcp = mcp;
         } else if (desc.format === 'zed') {
           const ctx = (json.context_servers as Record<string, unknown>) ?? {};
-          ctx.codepulse = { command: { path: cmd, args: ['mcp', '--stdio'] } };
+          ctx.codepulse = { command: { path: invocation.command, args: invocation.args } };
           json.context_servers = ctx;
         }
         await writeJsonAtomic(desc.configPath, json);
@@ -268,13 +335,17 @@ export async function installAgentBridges(options: InstallOptions = {}): Promise
       if (includeHooks && desc.hookPath && desc.platform === 'claude-code') {
         const hookJson = await readJsonSafe(desc.hookPath);
         const hooks = (hookJson.hooks as Record<string, unknown>) ?? {};
+        const gateCmdPrefix =
+          invocation.args.length === 3
+            ? `"${invocation.command}" "${invocation.args[0]}"`
+            : `"${invocation.command}"`;
         hooks.Stop = [
           {
             matcher: '',
             hooks: [
               {
                 type: 'command',
-                command: `${cmd} stop-gate --repo "${workspacePath}"`
+                command: `${gateCmdPrefix} stop-gate --repo "${workspacePath}"`
               }
             ]
           }

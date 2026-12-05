@@ -44,6 +44,7 @@
           <button class="btn btn-secondary" onclick="runAction('main_full', 'deep')" data-i18n="btnScanMain">Scan Main</button>
           <button class="btn btn-secondary" onclick="generateDocsAction()" data-i18n="btnDocs">Gen Docs</button>
           <button class="btn btn-ghost full-span" onclick="revalidateAction()" data-i18n="btnRevalidate">Revalidate Fixes</button>
+          <button class="btn btn-secondary full-span" onclick="pollGithubNow()" data-i18n="btnPollGithub">Sync / Poll GitHub Now</button>
         </div>
       </section>
 
@@ -157,10 +158,15 @@
             <input type="text" id="dialModel" value="gemini-2.5-pro" />
           </label>
           <label class="dial-row">
-            <span>API Key (BYOK)</span>
-            <input type="password" id="dialApiKey" placeholder="Paste single API key..." />
+            <span>API Key (BYOK — Saved Locally)</span>
+            <input type="password" id="dialApiKey" placeholder="Paste single AI API key..." />
           </label>
-          <button class="btn btn-sm btn-secondary" onclick="saveAiSettings()">Apply Key & Provider</button>
+          <label class="dial-row">
+            <span>GitHub Token (PAT — Saved Locally)</span>
+            <input type="password" id="dialGithubToken" placeholder="ghp_... / github_pat_..." />
+          </label>
+          <div id="vaultStatus" class="muted"></div>
+          <button class="btn btn-sm btn-primary" onclick="saveAiSettings()">Save Keys & Provider</button>
           <div class="pill-toggles">
             <label class="toggle-pill"><input type="checkbox" id="toggleDebate" checked /> Debate Mode</label>
             <label class="toggle-pill"><input type="checkbox" id="toggleAdversarial" /> Adversarial</label>

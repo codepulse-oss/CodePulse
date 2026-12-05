@@ -4,3 +4,4 @@ export * from './hunk-mapper.js';
 export * from './commands.js';
 export * from './babysitter.js';
 export * from './poller.js';
+export * from './repo-cache.js';
