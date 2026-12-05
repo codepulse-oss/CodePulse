@@ -37,6 +37,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+  deleteAppDataOnUninstall: false
   shortcutName: CodePulse
   include: build/installer.nsh
   artifactName: CodePulse-Setup-${version}-${arch}.${ext}

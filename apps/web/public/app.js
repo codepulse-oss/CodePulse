@@ -284,7 +284,7 @@ window.checkForUpdatesFromSettings = async (btnEl) => {
     if (box) {
       box.textContent = st.status === 'available'
         ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}`
-        : `Status: ${st.status} (Current v${st.currentVersion || '2.0.0'})`;
+        : `Status: ${st.status} (Current v${st.currentVersion || '2.0.1'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -387,7 +387,7 @@ function renderUpdateState(u) {
   const bannerText = document.getElementById('updateBannerText');
   const bannerActions = document.getElementById('updateBannerActions');
 
-  const ver = u.currentVersion || '2.0.0';
+  const ver = u.currentVersion || '2.0.1';
   if (u.status === 'checking') {
     pill.textContent = `v${ver} ⟳`;
     pill.className = 'pill pill-accent clickable';
@@ -427,7 +427,7 @@ function renderUpdateState(u) {
 document.getElementById('versionPill').onclick = async () => {
   const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
   renderUpdateState(st);
-  showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '2.0.0'} is up to date.`);
+  showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '2.0.1'} is up to date.`);
 };
 
 window.downloadAppUpdate = async () => {

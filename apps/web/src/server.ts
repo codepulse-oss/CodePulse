@@ -175,7 +175,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
 
   const db = new CodePulseDatabase(dbPath);
-  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '2.0.0');
+  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '2.0.1');
   const app = Fastify({ logger: false });
 
   function resolveHttpWorkspacePath(candidate: string | undefined, repoLocalPath?: string | null): string | undefined {
@@ -581,7 +581,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '2.0.0',
+      version: options.appVersion ?? '2.0.1',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -1485,7 +1485,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.get('/api/telemetry/preview', async () => {
-    const ver = options.appVersion ?? '2.0.0';
+    const ver = options.appVersion ?? '2.0.1';
     return {
       stats: queue.telemetry.getLocalStats(),
       samplePayload: queue.telemetry.buildSanitizedPayload({
@@ -1496,7 +1496,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.post('/api/telemetry/flush', async () => {
-    const ver = options.appVersion ?? '2.0.0';
+    const ver = options.appVersion ?? '2.0.1';
     return queue.telemetry.recordAndFlush({
       eventType: 'app_heartbeat',
       appVersion: ver
@@ -1747,7 +1747,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '2.0.0';
+  const currentVersion = options.appVersion ?? '2.0.1';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {

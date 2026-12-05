@@ -1,4 +1,4 @@
-# Welcome to the CodePulse Wiki (`v2.0.0`)
+# Welcome to the CodePulse Wiki (`v2.0.1`)
 
 **CodePulse** is an open-source, self-hostable, and cross-platform **AI Code Intelligence, Security & Visibility Cockpit** combining AST Blast-Radius & Exploit Reachability Analysis, Diff Test Coverage + AI Unit Test Generation, Multi-Turn Agentic Ultrareview, Cross-Layer Contract Drift Radar, OSV Dependency CVEs, Compliance Packs, Technical SEO & GEO AI Visibility, Auto-Documentation, Controlled Auto-Fix, and Closed-Loop Agent Verification powered by a **single BYOK AI API key**.
 

@@ -384,7 +384,7 @@ async function main() {
       await cmdGithubApp(rest, flags);
       break;
     default:
-      console.log(`CodePulse CLI v2.0.0
+      console.log(`CodePulse CLI v2.0.1
 Usage:
   codepulse ui [--port 4310]                  Launch Web Cockpit + WebSocket queue
   codepulse install [--dry-run] [--platform]  Connect installed AI coding agents (MCP + skills + hooks)

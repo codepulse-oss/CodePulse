@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="CodePulse Logo" />
 
-<h1>CodePulse <code>v2.0.0</code></h1>
+<h1>CodePulse <code>v2.0.1</code></h1>
 
 <p><strong>AI Code Intelligence, Security, Reachability, Coverage &amp; Closed-Loop Verification Cockpit</strong></p>
 <p>Local-first Tree-sitter AST Blast Radius · Exploit Reachability Taint Paths · Diff Test Coverage &amp; Unit Test Gen · Multi-Turn Agentic Ultrareview · Compliance Packs &amp; PDF Audit Export · GitHub, GitLab &amp; Bitbucket</p>
@@ -16,15 +16,30 @@
 
 <p>
   <a href="https://github.com/ymorningstar/CodePulse/actions/workflows/ci.yml"><img src="https://github.com/ymorningstar/CodePulse/actions/workflows/ci.yml/badge.svg" alt="CodePulse CI" /></a>
-  <a href="https://github.com/ymorningstar/CodePulse/actions/workflows/codeql.yml"><img src="https://github.com/ymorningstar/CodePulse/actions/workflows/codeql.yml/badge.svg" alt="CodeQL Security" /></a>
-  <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/github/v/release/ymorningstar/CodePulse?display_name=tag" alt="Latest Release" /></a>
-  <a href="https://www.npmjs.com/package/@codepulse-oss/cli"><img src="https://img.shields.io/npm/v/@codepulse-oss/cli?label=%40codepulse-oss%2Fcli" alt="npm @codepulse-oss/cli" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/actions/workflows/release.yml"><img src="https://github.com/ymorningstar/CodePulse/actions/workflows/release.yml/badge.svg" alt="Release Workflow" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/github/v/release/ymorningstar/CodePulse?display_name=tag&logo=github" alt="Latest Release" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/releases"><img src="https://img.shields.io/github/downloads/ymorningstar/CodePulse/total?color=22c55e&logo=github" alt="GitHub Downloads" /></a>
+  <a href="https://www.npmjs.com/package/@codepulse-oss/cli"><img src="https://img.shields.io/npm/v/@codepulse-oss/cli?label=npm&logo=npm" alt="npm Version" /></a>
+  <a href="https://www.npmjs.com/package/@codepulse-oss/cli"><img src="https://img.shields.io/npm/dm/@codepulse-oss/cli?color=cb3837&logo=npm" alt="npm Monthly Downloads" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/pkgs/container/codepulse"><img src="https://img.shields.io/badge/Docker-ghcr.io%2Fymorningstar%2Fcodepulse-2496ED?logo=docker&logoColor=white" alt="Docker GHCR" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse"><img src="https://img.shields.io/github/stars/ymorningstar/CodePulse?style=flat&logo=github&color=f59e0b" alt="GitHub Stars" /></a>
 </p>
 <p>
+  <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%202.0.1-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code &amp; Cursor Extension" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Git Hosts" /></a>
+  <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
+  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="MCP Protocol" /></a>
+</p>
+<p>
+  <img src="https://img.shields.io/badge/Node-%3E%3D22.0.1-339933?logo=nodedotjs&logoColor=white" alt="Node &gt;=22" />
+  <img src="https://img.shields.io/badge/UI%20Languages-EN%20%7C%20ES%20%7C%20AR%20%7C%20FR-7c3aed" alt="UI Languages" />
+  <a href="./benchmarks/run-benchmark.mjs"><img src="https://img.shields.io/badge/AACR%20Benchmark-Precision%20Verified-10b981" alt="AACR Benchmark" /></a>
+  <a href="https://github.com/ymorningstar/CodePulse/security/policy"><img src="https://img.shields.io/badge/Security%20Policy-SECURITY.md-16a34a?logo=github&logoColor=white" alt="Security Policy" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
-  <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/SDK%20%26%20Skills-MIT-emerald.svg" alt="SDK & Skills: MIT" /></a>
-  <a href="https://github.com/ymorningstar/CodePulse/pkgs/container/codepulse"><img src="https://img.shields.io/badge/Docker-ghcr.io%2Fymorningstar%2Fcodepulse-2496ED?logo=docker&logoColor=white" alt="Docker Image" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code-Companion%202.0-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>
+  <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/SDK%20%26%20Skills-MIT-10b981.svg" alt="SDK &amp; Skills: MIT" /></a>
 </p>
 
 <p>
@@ -38,7 +53,7 @@
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="CodePulse v2.0 Workbench Overview" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="CodePulse v2.0.1 Workbench Overview" />
 
 </div>
 
@@ -57,7 +72,7 @@ Most AI code review tools stream raw text diffs straight to a remote SaaS cloud�
 
 ## How CodePulse Compares
 
-| Capability | **CodePulse `v2.0.0`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| Capability | **CodePulse `v2.0.1`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **100% Local-First + OS Key Vault (`0` Cloud Telemetry)** | **Yes** | No (SaaS) | No (SaaS) | Self-host server | CLI / SaaS |
 | **Single-Key BYOK (Gemini / OpenAI / Claude / Ollama)** | **Yes** | Enterprise only | No | No | SaaS AI |
@@ -71,7 +86,7 @@ Most AI code review tools stream raw text diffs straight to a remote SaaS cloud�
 
 ---
 
-## Architecture (`v2.0.0`)
+## Architecture (`v2.0.1`)
 
 ```mermaid
 flowchart LR
@@ -155,16 +170,16 @@ flowchart LR
 
 ---
 
-## Installation (`v2.0.0`)
+## Installation (`v2.0.1`)
 
 ### 1. Desktop App (Windows, macOS & Linux)
-Download official installers from [**GitHub Releases (`v2.0.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v2.0.0):
+Download official installers from [**GitHub Releases (`v2.0.1`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v2.0.1):
 
 | Platform | Artifacts | Highlights |
 | --- | --- | --- |
-| **Windows (`x64`)** | `CodePulse-Setup-2.0.0-x64.exe` (NSIS) · `CodePulse-Portable-2.0.0-x64.exe` | System Tray, auto-updater (`latest.yml`), clean uninstaller data-retention dialog (`keep` or `erase` `%APPDATA%\CodePulse`). |
-| **macOS (`arm64` & `x64`)** | `CodePulse-2.0.0-arm64.dmg` / `.zip` · `CodePulse-2.0.0-x64.dmg` / `.zip` | Apple Silicon & Intel builds (`identity: null` free OSS). See [macOS First-Launch Guide](https://github.com/ymorningstar/CodePulse/wiki/Installation-and-Setup#macos-troubleshooting). |
-| **Linux (`x64`)** | `CodePulse-2.0.0-x86_64.AppImage` · `CodePulse-2.0.0-amd64.deb` · `CodePulse-2.0.0-x86_64.rpm` · `CodePulse-2.0.0-x64.tar.gz` | Native packages for Ubuntu/Debian/Mint, Fedora/RHEL/openSUSE, Arch, and universal AppImage. |
+| **Windows (`x64`)** | `CodePulse-Setup-2.0.1-x64.exe` (NSIS) · `CodePulse-Portable-2.0.1-x64.exe` | System Tray, auto-updater (`latest.yml`), clean uninstaller data-retention dialog (`keep` or `erase` `%APPDATA%\CodePulse`). |
+| **macOS (`arm64` & `x64`)** | `CodePulse-2.0.1-arm64.dmg` / `.zip` · `CodePulse-2.0.1-x64.dmg` / `.zip` | Apple Silicon & Intel builds (`identity: null` free OSS). See [macOS First-Launch Guide](https://github.com/ymorningstar/CodePulse/wiki/Installation-and-Setup#macos-troubleshooting). |
+| **Linux (`x64`)** | `CodePulse-2.0.1-x86_64.AppImage` · `CodePulse-2.0.1-amd64.deb` · `CodePulse-2.0.1-x86_64.rpm` · `CodePulse-2.0.1-x64.tar.gz` | Native packages for Ubuntu/Debian/Mint, Fedora/RHEL/openSUSE, Arch, and universal AppImage. |
 
 ```powershell
 # Windows Package Managers
@@ -203,7 +218,7 @@ Open `extensions/vscode-codepulse/` (`npm install && npm run build`) to get inli
 
 ## Benchmarks, Security, Privacy & Licensing
 
-- **Verified Benchmark ([`benchmarks/run-eval.ts`](benchmarks/run-eval.ts)):** Across 18 curated fixtures (`npm run benchmark`), CodePulse v2.0.0 achieves **100.0% Precision**, **100.0% Recall**, **100.0% F1**, **866 ms** wall-clock execution, and **94% Context Token Savings**.
+- **Verified Benchmark ([`benchmarks/run-eval.ts`](benchmarks/run-eval.ts)):** Across 18 curated fixtures (`npm run benchmark`), CodePulse v2.0.1 achieves **100.0% Precision**, **100.0% Recall**, **100.0% F1**, **866 ms** wall-clock execution, and **94% Context Token Savings**.
 - **Privacy & Opt-In Telemetry:** Source code, AST indexes, SQLite DBs, and BYOK API keys never leave your machine. Telemetry defaults strictly **OFF** (anonymous aggregate counts only when opted in; inspect payload live in Settings). See [`PRIVACY.md`](./PRIVACY.md) and [`TERMS.md`](./TERMS.md).
 - **Security Policy:** Read [`SECURITY.md`](./SECURITY.md) — `npm audit --omit=dev` has **0 vulnerabilities** (`critical: 0, high: 0, moderate: 0`), and all 39 CodeQL findings were remediated in `v2.0.0`.
 - **Dual Licensing & Governance:**

@@ -8,7 +8,7 @@
     {
       "name": "codepulse",
       "description": "Hybrid AST+SAST code review, Cross-Layer Drift Radar, OSV CVE scanner, two-persona debate, main-branch audit, and closed-loop verification MCP server.",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "license": "AGPL-3.0-only",
       "source": "./",
       "mcpServers": {

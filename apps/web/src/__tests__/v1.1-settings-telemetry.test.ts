@@ -28,7 +28,7 @@ test('v1.1 Settings Center, Theme/Concurrency/Telemetry APIs, lightweight jobs l
     dbPath,
     skipRemoteSync: true,
     pollIntervalSeconds: 0,
-    appVersion: '2.0.0'
+    appVersion: '2.0.1'
   });
 
   try {

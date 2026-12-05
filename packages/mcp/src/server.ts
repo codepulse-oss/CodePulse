@@ -35,7 +35,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
 
   const server = new McpServer({
     name: 'codepulse',
-    version: '2.0.0'
+    version: '2.0.1'
   });
 
   const resolveRepo = (repoPath?: string) => {

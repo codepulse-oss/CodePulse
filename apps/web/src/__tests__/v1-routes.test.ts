@@ -33,7 +33,7 @@ test('v1.0 APIs: timing-safe auth (/api, /mcp, /ws), pre-flight estimate, retry,
     assert.equal(healthRes.status, 200);
     const healthJson = (await healthRes.json()) as { authRequired?: boolean; version?: string };
     assert.equal(healthJson.authRequired, true);
-    assert.equal(healthJson.version, '2.0.0');
+    assert.equal(healthJson.version, '2.0.1');
 
     // 2. Protected /api/* and /mcp reject missing token with 401
     const unauthApi = await fetch(`${server.url}/api/repos`);

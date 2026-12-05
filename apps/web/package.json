@@ -1,6 +1,6 @@
 {
   "name": "@codepulse-oss/web",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -31,9 +31,9 @@
     "test": "node --test dist/__tests__/*.test.js"
   },
   "dependencies": {
-    "@codepulse-oss/core": "^2.0.0",
-    "@codepulse-oss/github": "^2.0.0",
-    "@codepulse-oss/mcp": "^2.0.0",
+    "@codepulse-oss/core": "^2.0.1",
+    "@codepulse-oss/github": "^2.0.1",
+    "@codepulse-oss/mcp": "^2.0.1",
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.0.2",

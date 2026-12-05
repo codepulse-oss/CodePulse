@@ -31,7 +31,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v2.0.0'));
+    assert.ok(res.stdout.includes('v2.0.1'));
   }
 });
 
@@ -100,10 +100,26 @@ test('DesktopUpdaterManager state machine transitions cleanly and handles offlin
       html_url: 'https://github.com/ymorningstar/CodePulse/releases/tag/v9.9.9'
     })
   });
-  const macMgr = new DesktopUpdaterManager('2.0.0', null, true, 'darwin', macMockFetch);
+  const macMgr = new DesktopUpdaterManager('2.0.1', null, true, 'darwin', macMockFetch);
   const macCheck = await macMgr.checkForUpdates();
   assert.equal(macCheck.status, 'available');
   assert.equal(macCheck.manualDownloadOnly, true);
   assert.equal(macCheck.latestVersion, '9.9.9');
   assert.ok(macCheck.releaseUrl.includes('v9.9.9'));
+});
+
+test('Windows NSIS installer.nsh uses nsDialogs checkbox page (no MessageBox or fragile IfSilent +7) and preserves user data by default', async () => {
+  const nsh = await fs.readFile(path.join(desktopRoot, 'build', 'installer.nsh'), 'utf8');
+  const yml = await fs.readFile(path.join(desktopRoot, 'electron-builder.yml'), 'utf8');
+
+  assert.match(nsh, /nsDialogs\.nsh/);
+  assert.match(nsh, /NSD_CreateCheckbox/);
+  assert.match(nsh, /UninstPage\s+custom\s+un\.UserDataOptionsPage\s+un\.UserDataOptionsLeave/);
+  assert.match(nsh, /SetShellVarContext\s+current/);
+  assert.match(nsh, /IfSilent\s+done_userdata_cleanup/);
+  assert.match(nsh, /\$DeleteUserData\s*==\s*\$\{BST_CHECKED\}/);
+  assert.doesNotMatch(nsh, /MessageBox\s+MB_YESNO/);
+  assert.doesNotMatch(nsh, /IfSilent\s+\+7/);
+
+  assert.match(yml, /deleteAppDataOnUninstall:\s*false/);
 });
