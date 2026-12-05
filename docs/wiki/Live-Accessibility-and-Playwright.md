@@ -1,4 +1,4 @@
-# Live Accessibility & Hydrated Web Audit (`v3.1.1`)
+# Live Accessibility & Hydrated Web Audit (`v3.1.2`)
 
 ## Playwright Live Runtime WCAG 2.1 AA + Hydrated SEO/GEO Check
 In addition to static HTML/React source scanning (`CP-SEO-*`, `CP-GEO-*`, `CP-A11Y-*`), CodePulse can launch headless Chromium via Playwright against any running local/staging URL:

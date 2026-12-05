@@ -34,7 +34,7 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   const bannerActions = document.getElementById('updateBannerActions');
   if (!pill || !banner || !bannerText || !bannerActions) return;
 
-  const ver = String(u.currentVersion || '3.1.1');
+  const ver = String(u.currentVersion || '3.1.2');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
   if (status === 'checking') {
@@ -615,7 +615,7 @@ win.checkForUpdatesFromSettings = async (btnEl: HTMLElement | null) => {
     renderUpdateState(st);
     const box = document.getElementById('settingsUpdateStatus');
     if (box) {
-      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.1'})`;
+      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.2'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -696,7 +696,7 @@ if (verPill) {
   verPill.onclick = async () => {
     const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
     renderUpdateState(st);
-    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.1'} is up to date.`);
+    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.2'} is up to date.`);
   };
 }
 win.downloadAppUpdate = async () => renderUpdateState(await api('/api/app/update-download', { method: 'POST', body: '{}' }));

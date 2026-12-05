@@ -505,8 +505,8 @@ html[lang="ar"] body {
   font-size: 12.5px;
 }
 .warn-banner {
-  border-color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 10%, var(--surface));
+  border-color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 12%, var(--surface));
 }
 .finding-select-cb {
   width: 15px;

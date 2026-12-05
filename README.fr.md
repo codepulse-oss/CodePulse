@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="Logo CodePulse" />
 
-<h1>CodePulse <code>v3.1.1</code></h1>
+<h1>CodePulse <code>v3.1.2</code></h1>
 
 <p><strong>Plateforme Structurelle Tree-sitter AST, DevSecOps d’Entreprise &amp; Vérification IA en Boucle Fermée</strong></p>
 <p>36 Grammaires Tree-sitter WASM &amp; Requêtes <code>.scm</code> · Pare-Feu de Confidentialité Zéro-Fuite · Détecteur de Slop IA · Diff Split Interactif &amp; Archéologie Git · SARIF v2.1.0 &amp; GitHub Check Runs · Tendances 30/90j · Hooks Git <code>0-Token</code></p>
@@ -28,15 +28,15 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.0-007ACC?logo=visualstudiocode&logoColor=white" alt="Extension VS Code" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.2-007ACC?logo=visualstudiocode&logoColor=white" alt="Extension VS Code" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Git Hosts" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="MCP" /></a>
 </p>
 <p>
-  <img src="https://img.shields.io/badge/Node-%3E%3D22.0.1-339933?logo=nodedotjs&logoColor=white" alt="Node &gt;=22" />
+  <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-339933?logo=nodedotjs&logoColor=white" alt="Node &gt;=22" />
   <img src="https://img.shields.io/badge/Langues%20UI-EN%20%7C%20ES%20%7C%20AR%20%7C%20FR-7c3aed" alt="Langues UI" />
-  <a href="./benchmarks/run-benchmark.mjs"><img src="https://img.shields.io/badge/Benchmark%20AACR-V%C3%A9rifi%C3%A9-10b981" alt="Benchmark AACR" /></a>
+  <a href="./benchmarks/run-public-cves.ts"><img src="https://img.shields.io/badge/Public%20CVE%20Bench-100%25%20F1-10b981" alt="Benchmark Public CVE" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/security/policy"><img src="https://img.shields.io/badge/S%C3%A9curit%C3%A9-SECURITY.md-16a34a?logo=github&logoColor=white" alt="Sécurité" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/Licence-AGPL--3.0-blue.svg" alt="AGPL-3.0" /></a>
   <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/SDK%20%26%20Skills-MIT-10b981.svg" alt="MIT" /></a>
@@ -53,7 +53,7 @@
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="Aperçu CodePulse v2.0" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="Aperçu CodePulse v3.1.2" />
 
 </div>
 
@@ -71,7 +71,7 @@ La plupart des outils envoient des diffs bruts vers un cloud SaaS externe sans v
 
 ## Comparatif
 
-| Capacité | **CodePulse `v3.1.1`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| Capacité | **CodePulse `v3.1.2`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **Pare-Feu Confidentialité Zéro-Fuite + Coffre OS** | **Oui (ON)** | Non (SaaS) | Non (SaaS) | Sans IA | SaaS IA |
 | **36 Grammaires Tree-sitter + `.scm` + Atteignabilité** | **Oui** | Graphe | Stack graph | Limité | Pro |
@@ -79,19 +79,19 @@ La plupart des outils envoient des diffs bruts vers un cloud SaaS externe sans v
 | **Diff Split Interactif + Archéologie + Tendances 30/90j** | **Oui** | Web SaaS | Web SaaS | Serveur | Web SaaS |
 | **SARIF v2.1.0 + GitHub Check Runs + Baseline Signée** | **Oui** | Enterprise | Non | Commercial | Pro |
 | **Estimateur USD Pré-Vol + Bascule 429 + Streaming SSE** | **Oui** | Non | Non | N/A | N/A |
-| **Hooks `codepulse init` (`0-Token`) + 11 Outils MCP** | **Oui** | CLI bêta | Non | Bêta | CLI |
+| **Hooks `codepulse init` (`0-Token`) + 16 Outils MCP** | **Oui** | CLI bêta | Non | Bêta | CLI |
 
 ---
 
-## Architecture (`v3.1.1`)
+## Architecture (`v3.1.2`)
 
 ```mermaid
 flowchart LR
   subgraph Entry["Surfaces Développeur"]
-    UI["Cockpit Modulaire TS (Diff Split · Tendances · j/k)"]
-    IDE["Extension VS Code & Cursor + Liens Profonds"]
-    CLI["npx @codepulse-oss/cli@3 init · hook --staged · SARIF"]
-    MCP["MCP Fermé (11 Outils · stdio & /mcp)"]
+    UI["Cockpit Modulaire TS (@pierre/diffs · ECharts · + URL Git · PR Contributeur)"]
+    IDE["Extension VS Code & Cursor + codepulse://"]
+    CLI["npx @codepulse-oss/cli@3 init · scan <url> · hook · sbom · seo-geo"]
+    MCP["MCP Fermé (16 Outils · stdio & /mcp)"]
   end
 
   subgraph Firewall["Pare-Feu Local & Routage"]
@@ -142,14 +142,14 @@ flowchart LR
 
 ---
 
-## Installation (`v3.1.1`) & Benchmarks Reproductibles
+## Installation (`v3.1.2`) & Benchmarks Reproductibles
 
-Téléchargez les paquets depuis [**GitHub Releases (`v3.1.1`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.1) :
-- **Windows (`x64`) :** `CodePulse-Setup-3.1.1-x64.exe`, `CodePulse-Portable-3.1.1-x64.exe`, **Scoop**, **WinGet**.
-- **macOS (`arm64` / `x64`) :** `CodePulse-3.1.1-arm64.dmg` / `.zip`, `CodePulse-3.1.1-x64.dmg` / `.zip`, **Homebrew Cask**.
+Téléchargez les paquets depuis [**GitHub Releases (`v3.1.2`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.2) :
+- **Windows (`x64`) :** `CodePulse-Setup-3.1.2-x64.exe`, `CodePulse-Portable-3.1.2-x64.exe`, **Scoop**, **WinGet**.
+- **macOS (`arm64` / `x64`) :** `CodePulse-3.1.2-arm64.dmg` / `.zip`, `CodePulse-3.1.2-x64.dmg` / `.zip`, **Homebrew Cask**.
 - **Linux (`x64`) :** `.deb`, `.rpm`, `.AppImage`, `.tar.gz`.
 - **Benchmarks (`npm run benchmark:public` & `npm run benchmark`) :** **100.0 % Précision / 100.0 % Rappel / 100.0 % F1** sur 28 cas CVE publics & OWASP Juice Shop (`86 %` d’économie de tokens, 0 token en mode `Fast`), et **91,7 % Précision / 100,0 % Rappel / 95,7 % F1** sur 18 cas AACR (`94 %` d’économie de tokens), vérifiés par Playwright E2E (`npm run test:e2e`).
-- **Nouveautés majeures `v3.1.1` :** Bouton **`+ URL Git`** & CLI **`codepulse scan <https://github.com/...>`** (clonage superficiel anonyme sur GitHub/GitLab/Bitbucket) et **Mode Contributeur Responsable** (**`Rédiger avis PR`** éditable sans spam + **`Contribuer via PR`** avec fork vérifié) ; en plus de RepoMap `PageRank`, `@pierre/diffs`, `Shiki`, `Monaco Diff`, `Apache ECharts`, `@xterm/xterm`, `@ast-grep/napi`, `oxlint`, `155+` secrets, **SBOM CycloneDX v1.5 / SPDX**, scan IaC Cloud/K8s/TF, `PII`/`PCI`/`PHI` et audit Playwright WCAG 2.1 AA (**16 outils MCP**).
+- **Nouveautés majeures `v3.1.2` :** Bouton **`+ URL Git`** & CLI **`codepulse scan <https://github.com/...>`** (clonage superficiel anonyme sur GitHub/GitLab/Bitbucket) et **Mode Contributeur Responsable** (**`Rédiger avis PR`** éditable sans spam + **`Contribuer via PR`** avec fork vérifié) ; en plus de RepoMap `PageRank`, `@pierre/diffs`, `Shiki`, `Monaco Diff`, `Apache ECharts`, `@xterm/xterm`, `@ast-grep/napi`, `oxlint`, `155+` secrets, **SBOM CycloneDX v1.5 / SPDX**, scan IaC Cloud/K8s/TF, `PII`/`PCI`/`PHI` et audit Playwright WCAG 2.1 AA (**16 outils MCP**).
 
 ```bash
 npx -y @codepulse-oss/cli@3 scan https://github.com/owner/repo --mode fast

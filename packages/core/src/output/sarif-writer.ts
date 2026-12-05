@@ -45,7 +45,7 @@ function extractCweTags(f: ReviewFinding): string[] {
  */
 export function renderSarifReport(output: ReviewOutput, options: SarifExportOptions = {}): Record<string, unknown> {
   const toolName = options.toolName ?? 'CodePulse';
-  const toolVersion = options.toolVersion ?? '3.1.1';
+  const toolVersion = options.toolVersion ?? '3.1.2';
   const infoUri = options.informationUri ?? 'https://github.com/ymorningstar/CodePulse';
 
   const ruleMap = new Map<string, Record<string, unknown>>();

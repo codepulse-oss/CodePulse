@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="CodePulse Logo" />
 
-<h1>CodePulse <code>v3.1.1</code></h1>
+<h1>CodePulse <code>v3.1.2</code></h1>
 
 <p><strong>The Open-Source Intelligence &amp; Enterprise DevSecOps Platform</strong></p>
 <p>Weighted <code>PageRank</code> RepoMap · 36 Tree-sitter WASM + <code>@ast-grep/napi</code> Rewrites + <code>oxlint</code> · <code>155+</code> Secrets · Knip Dead-Code &amp; Layer Guards · CycloneDX/SPDX SBOM + Deep Cloud/K8s/TF IaC · Data Exposure Map · <code>@pierre/diffs</code> + <code>Shiki</code> + lazy <code>Monaco Diff</code> + <code>Apache ECharts</code> + <code>@xterm/xterm</code> · <code>16</code> MCP Tools · Playwright Live WCAG &amp; SEO Audit</p>
@@ -28,7 +28,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.0-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code &amp; Cursor Extension" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.2-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code &amp; Cursor Extension" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Git Hosts" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="MCP Protocol" /></a>
@@ -53,15 +53,15 @@
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="CodePulse v3.1.1 Workbench Overview" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="CodePulse v3.1.2 Workbench Overview" />
 
 </div>
 
 ---
 
-## Why CodePulse `v3.1.1` — The Open-Source Intelligence Powerhouse?
+## Why CodePulse `v3.1.2` — The Open-Source Intelligence Powerhouse?
 
-**CodePulse `v3.1.1`** unifies CodePulse's local-first AST+SAST core with top permissive (`MIT` / `Apache-2.0` / `ISC`) open-source engineering tools (all documented cleanly in [`NOTICE`](./NOTICE)):
+**CodePulse `v3.1.2`** unifies CodePulse's local-first AST+SAST core with top permissive (`MIT` / `Apache-2.0` / `ISC`) open-source engineering tools (all documented cleanly in [`NOTICE`](./NOTICE)):
 
 - **Weighted `PageRank` RepoMap & Repomix Context Compressor:** Prioritizes high-centrality architectural modules and API entrypoints instead of flat truncation, while scrubbing secrets cleanly via **Privacy Firewall**.
 - **Interactive Clickable Mermaid Architecture & `sequenceDiagram`:** Click any domain/table node to jump directly to Cockpit findings, trace Route -> Service -> Store sequences, and export diagrams as `.svg` / `.png` / `.mmd`.
@@ -69,13 +69,13 @@
 - **Zero-Token Analysis Powerhouse (`@ast-grep/napi` + Rust `oxlint` + `155+` Secret Rules + `Knip` Dead Code + `Dependency-Cruiser` Layer Boundaries):** Deterministic AST rewrites (`.codepulse/ast-rules/*.yml`), sub-100ms JS/TS linting with Biome/Prettier formatting respect, orphaned file/unused dep detection, and `.codepulse.yml` circular/layer rules.
 - **Supply Chain SBOM, Deep IaC & Live Runtime Audit:** Native **CycloneDX v1.5 / SPDX** generator (`codepulse sbom` + MCP `generate_sbom`), **Dockerfile / Compose / Kubernetes / Terraform / GitHub Actions** IaC scanning, **Sensitive Data Exposure Maps (`PII`/`PCI`/`PHI`)**, and **Playwright WCAG 2.1 AA + Hydrated SEO/GEO (`codepulse seo-geo --live-url`)**.
 - **`SEARCH/REPLACE` Surgical Auto-Fix + Pre-Fix Snapshot Undo + 16 MCP Tools:** Fuzzy whitespace-tolerant hunk application, selective hunk toggles, 1-click snapshot restore, and 16 MCP tools (`find_circular_deps`, `detect_layer_violations`, `get_symbol_call_hierarchy`, `generate_sbom`, `get_repo_pagerank_map`, etc.).
-- **1-Click Public URL & Responsible Open-Source Contributor Mode (`v3.1.1`):** Paste any GitHub, GitLab, or Bitbucket Repo/PR URL via **`+ Git URL`** or `codepulse scan <url>` (anonymous shallow clone ready), draft strictly human-reviewed **`Draft PR Feedback`** (`Copy Markdown` or `COMMENT` review), or **`Contribute Fix via PR`** (forks to your GitHub account, pushes only verified fix files, and opens an upstream PR).
+- **1-Click Public URL & Responsible Open-Source Contributor Mode (`v3.1.2`):** Paste any GitHub, GitLab, or Bitbucket Repo/PR URL via **`+ Git URL`** or `codepulse scan <url>` (anonymous shallow clone ready), draft strictly human-reviewed **`Draft PR Feedback`** (`Copy Markdown` or `COMMENT` review), or **`Contribute Fix via PR`** (forks to your GitHub account, pushes only verified fix files, and opens an upstream PR).
 
 ---
 
 ## How CodePulse Compares
 
-| Capability | **CodePulse `v3.1.1`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| Capability | **CodePulse `v3.1.2`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **Zero-Leak Local Privacy Firewall (`155+` Secrets + Entropy)** | **Yes (Default ON)** | No (SaaS) | No (SaaS) | No AI | SaaS AI |
 | **36 Tree-sitter + `.scm` + `@ast-grep/napi` + `oxlint` + `PageRank`** | **Yes (0-token base)** | Graph context | Stack graph | Proprietary | Pro |
@@ -87,15 +87,15 @@
 
 ---
 
-## Architecture (`v3.1.1`)
+## Architecture (`v3.1.2`)
 
 ```mermaid
 flowchart LR
   subgraph Entry["Developer Surfaces"]
-    UI["Modular TS Cockpit (Split Diff · Trends · Walkthrough · Keyboard j/k)"]
-    IDE["VS Code & Cursor Extension + Deep Links"]
-    CLI["npx @codepulse-oss/cli@3 init · hook --staged · SARIF"]
-    MCP["Closed-Loop MCP (11 Tools · stdio & /mcp)"]
+    UI["Modular TS Cockpit (@pierre/diffs · ECharts · + Git URL · Contributor PR)"]
+    IDE["VS Code & Cursor Extension + codepulse:// Deep Links"]
+    CLI["npx @codepulse-oss/cli@3 init · scan <url> · hook · sbom · seo-geo"]
+    MCP["Closed-Loop MCP (16 Tools · stdio & /mcp)"]
   end
 
   subgraph Firewall["Privacy Firewall & Routing"]
@@ -143,7 +143,7 @@ flowchart LR
 
 ---
 
-## Installation & Quickstart (`v3.1.1`)
+## Installation & Quickstart (`v3.1.2`)
 
 ### 1. Zero-Friction CLI (`npx @codepulse-oss/cli@3 init`) & Docker
 ```bash
@@ -177,13 +177,13 @@ docker compose up -d
 ```
 
 ### 2. Desktop App (Windows, macOS & Linux)
-Download official installers from [**GitHub Releases (`v3.1.1`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.1):
+Download official installers from [**GitHub Releases (`v3.1.2`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.2):
 
 | Platform | Artifacts | Package Managers & Notes |
 | --- | --- | --- |
-| **Windows (`x64`)** | `CodePulse-Setup-3.1.1-x64.exe` · `CodePulse-Portable-3.1.1-x64.exe` | Native `nsDialogs` Uninstaller Checkbox (unchecked by default preserving user data). `scoop` / `winget` supported. |
-| **macOS (`arm64` & `x64`)** | `CodePulse-3.1.1-arm64.dmg` / `.zip` · `CodePulse-3.1.1-x64.dmg` / `.zip` | Homebrew Cask (`packaging/homebrew/Casks/codepulse.rb`). See [macOS Guide](https://github.com/ymorningstar/CodePulse/wiki/Installation-and-Setup#macos-troubleshooting). |
-| **Linux (`x64`)** | `CodePulse-3.1.1-x86_64.AppImage` · `CodePulse-3.1.1-amd64.deb` · `CodePulse-3.1.1-x86_64.rpm` · `CodePulse-3.1.1-x64.tar.gz` | Native packages for Ubuntu/Debian/Mint, Fedora/RHEL/openSUSE, Arch, and universal AppImage. |
+| **Windows (`x64`)** | `CodePulse-Setup-3.1.2-x64.exe` · `CodePulse-Portable-3.1.2-x64.exe` | Native `nsDialogs` Uninstaller Checkbox (unchecked by default preserving user data). `scoop` / `winget` supported. |
+| **macOS (`arm64` & `x64`)** | `CodePulse-3.1.2-arm64.dmg` / `.zip` · `CodePulse-3.1.2-x64.dmg` / `.zip` | Homebrew Cask (`packaging/homebrew/Casks/codepulse.rb`). See [macOS Guide](https://github.com/ymorningstar/CodePulse/wiki/Installation-and-Setup#macos-troubleshooting). |
+| **Linux (`x64`)** | `CodePulse-3.1.2-x86_64.AppImage` · `CodePulse-3.1.2-amd64.deb` · `CodePulse-3.1.2-x86_64.rpm` · `CodePulse-3.1.2-x64.tar.gz` | Native packages for Ubuntu/Debian/Mint, Fedora/RHEL/openSUSE, Arch, and universal AppImage. |
 
 ```powershell
 # Windows Scoop & WinGet

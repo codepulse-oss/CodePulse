@@ -198,7 +198,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
 
   const db = new CodePulseDatabase(dbPath);
-  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '3.1.1');
+  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '3.1.2');
   const app = Fastify({ logger: false });
 
   function resolveHttpWorkspacePath(candidate: string | undefined, repoLocalPath?: string | null): string | undefined {
@@ -604,7 +604,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '3.1.1',
+      version: options.appVersion ?? '3.1.2',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -1046,7 +1046,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const { id } = request.params as { id: string };
     const job = db.getJob(id);
     if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
-    const sarif = renderSarifReport(job.resultJson, { toolVersion: options.appVersion ?? '3.1.1' });
+    const sarif = renderSarifReport(job.resultJson, { toolVersion: options.appVersion ?? '3.1.2' });
     return reply.type('application/sarif+json; charset=utf-8').send(sarif);
   });
 
@@ -2104,7 +2104,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.get('/api/telemetry/preview', async () => {
-    const ver = options.appVersion ?? '3.1.1';
+    const ver = options.appVersion ?? '3.1.2';
     return {
       stats: queue.telemetry.getLocalStats(),
       samplePayload: queue.telemetry.buildSanitizedPayload({
@@ -2115,7 +2115,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.post('/api/telemetry/flush', async () => {
-    const ver = options.appVersion ?? '3.1.1';
+    const ver = options.appVersion ?? '3.1.2';
     return queue.telemetry.recordAndFlush({
       eventType: 'app_heartbeat',
       appVersion: ver
@@ -2123,13 +2123,20 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.get('/api/legal/docs', async () => {
-    const repoRoot = path.resolve(__dirname, '../../..');
+    const candidates = [
+      path.resolve(__dirname, '../../..'),
+      ...(options.publicDir ? [path.dirname(options.publicDir)] : []),
+      process.cwd()
+    ];
     const readDoc = async (name: string, fallback: string) => {
-      try {
-        return await fs.readFile(path.join(repoRoot, name), 'utf8');
-      } catch {
-        return fallback;
+      for (const baseDir of candidates) {
+        try {
+          return await fs.readFile(path.join(baseDir, name), 'utf8');
+        } catch {
+          // try next candidate root
+        }
       }
+      return fallback;
     };
     const [termsMd, privacyMd, licenseTxt] = await Promise.all([
       readDoc('TERMS.md', '# Terms of Service\nAGPL-3.0-only core / MIT SDK & templates. Visit https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md'),
@@ -2361,7 +2368,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
         const res = await fetchFn(
           `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&per_page=25`,
           {
-            headers: { 'User-Agent': 'CodePulse-Client/3.1.1', Accept: 'application/vnd.github+json' },
+            headers: { 'User-Agent': 'CodePulse-Client/3.1.2', Accept: 'application/vnd.github+json' },
             signal: AbortSignal.timeout(8000)
           }
         );
@@ -2395,7 +2402,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '3.1.1';
+  const currentVersion = options.appVersion ?? '3.1.2';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {

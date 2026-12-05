@@ -1,4 +1,4 @@
-# Welcome to the CodePulse Wiki (`v3.1.1`)
+# Welcome to the CodePulse Wiki (`v3.1.2`)
 
 **CodePulse** is an open-source, local-first **Open-Source Intelligence & Enterprise DevSecOps Platform** uniting **36 Tree-sitter WASM grammars**, **Weighted `PageRank` RepoMap**, **`@ast-grep/napi` rewrites**, **Rust-powered `oxlint`**, **`155+` pure-TS SaaS secret rules**, **`Knip`-grade Dead Code & Unused Dep analysis**, **`Dependency-Cruiser` circular/layer rules**, **CycloneDX v1.5 / SPDX SBOM**, **Cloud/Terraform/K8s/Actions IaC scanning**, **Sensitive Data Exposure Maps (`PII`/`PCI`/`PHI`)**, **Live Playwright WCAG 2.1 AA + Hydrated SEO/GEO auditing**, and a **`@pierre/diffs` + `Shiki` + lazy `Monaco Diff` + `Apache ECharts` + `@xterm/xterm` Cockpit** powered by **16 MCP tools** and a **Zero-Leak Local Privacy Firewall**.
 

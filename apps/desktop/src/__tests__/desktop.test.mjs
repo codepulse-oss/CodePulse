@@ -16,6 +16,8 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
   await fs.access(path.join(desktopRoot, 'build', 'icon.ico'));
   await fs.access(path.join(desktopRoot, 'resources', 'public', 'index.html'));
   await fs.access(path.join(desktopRoot, 'resources', 'wasm', 'tree-sitter.wasm'));
+  await fs.access(path.join(desktopRoot, 'resources', 'PRIVACY.md'));
+  await fs.access(path.join(desktopRoot, 'resources', 'TERMS.md'));
 
   const electronBin = path.resolve(
     desktopRoot,
@@ -31,7 +33,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v3.1.1'));
+    assert.ok(res.stdout.includes('v3.1.2'));
   }
 });
 
@@ -100,7 +102,7 @@ test('DesktopUpdaterManager state machine transitions cleanly and handles offlin
       html_url: 'https://github.com/ymorningstar/CodePulse/releases/tag/v9.9.9'
     })
   });
-  const macMgr = new DesktopUpdaterManager('3.1.1', null, true, 'darwin', macMockFetch);
+  const macMgr = new DesktopUpdaterManager('3.1.2', null, true, 'darwin', macMockFetch);
   const macCheck = await macMgr.checkForUpdates();
   assert.equal(macCheck.status, 'available');
   assert.equal(macCheck.manualDownloadOnly, true);

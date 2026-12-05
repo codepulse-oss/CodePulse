@@ -176,9 +176,11 @@ const JS_TS_RULES: ScmRule[] = [
     predicate: (m, node) => {
       const arg = captureNode(m, 'cmd');
       if (!arg) return false;
-      const fnExpr = node.childForFieldName('function')?.text ?? '';
+      const fnNode = node.childForFieldName('function');
+      const fnExpr = fnNode?.text ?? '';
+      const objNode = fnNode?.childForFieldName('object');
       // Avoid flagging safe RegExp.prototype.exec
-      if (fnExpr === 'exec' || /regex|pattern|re\./i.test(fnExpr)) return false;
+      if (objNode?.type === 'regex' || fnExpr.startsWith('/') || /regex|pattern|re\./i.test(fnExpr)) return false;
       return (
         arg.type === 'template_string' && arg.text.includes('${')
       ) || arg.type === 'binary_expression' || arg.type === 'identifier';
@@ -237,7 +239,13 @@ const JS_TS_RULES: ScmRule[] = [
       )
       (#match? @method "^(save|update|delete|create|insert|transfer|charge|commit)$")
     `,
-    predicate: (_m, node) => isInsideAsyncFunction(node) && !hasAwaitOrThenParent(node),
+    predicate: (_m, node, file) => {
+      if (/\.test\.|\.spec\.|__tests__/i.test(file)) return false;
+      const fnExpr = node.childForFieldName('function')?.text ?? '';
+      // Synchronous Map/Set mutations (.delete / .set / in-memory collections) are not unawaited promises
+      if (/\.(?:set|pending\w+|seen\w+|cache|map|ids)\.delete$/i.test(fnExpr)) return false;
+      return isInsideAsyncFunction(node) && !hasAwaitOrThenParent(node);
+    },
     message: 'Async DB/state mutation called inside `async` function without `await` or `.catch()`.',
     suggestion: 'Await the mutation promise so errors propagate cleanly and race conditions do not occur.'
   },

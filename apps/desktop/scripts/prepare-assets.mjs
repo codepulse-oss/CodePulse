@@ -129,8 +129,11 @@ async function main() {
   await fs.writeFile(path.join(buildDir, 'icon.ico'), ico);
   await fs.writeFile(path.join(resourcesDir, 'icon.png'), png);
 
-  // 2. Copy Cockpit UI static files
+  // 2. Copy Cockpit UI static files & full offline legal documents
   await copyDir(path.join(repoRoot, 'apps', 'web', 'public'), path.join(resourcesDir, 'public'));
+  for (const legalName of ['PRIVACY.md', 'TERMS.md', 'LICENSE']) {
+    await fs.copyFile(path.join(repoRoot, legalName), path.join(resourcesDir, legalName)).catch(() => undefined);
+  }
 
   // 3. Copy Tree-sitter WASM grammars & runtime
   const wasmOut = path.join(resourcesDir, 'wasm');

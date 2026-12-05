@@ -1,4 +1,4 @@
-# AST Rewrite Rules, Dead Code & Layer Boundaries (`v3.1.1`)
+# AST Rewrite Rules, Dead Code & Layer Boundaries (`v3.1.2`)
 
 ## 1. Deterministic `@ast-grep/napi` Search & Autofix Rules
 CodePulse runs **zero-token** structural AST rules using `@ast-grep/napi` alongside Tree-sitter `.scm` queries. Author custom YAML rules inside `.codepulse/ast-rules/*.yml` with `fix:` structural rewrite templates:

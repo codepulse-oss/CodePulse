@@ -1,24 +1,82 @@
-# CodePulse Terms of Service
+# CodePulse Terms of Use
 
-_Effective Date: December 5, 2026_
+_Effective Date: December 5, 2026_ · _Applies to CodePulse `v3.1.2` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Container, VS Code Extension, and `CodePulsebot`)_
 
-Welcome to **CodePulse**. By downloading, installing, or running the CodePulse Desktop App, CLI, Server, Docker image, or GitHub App (`CodePulsebot`), you agree to these Terms.
+Welcome to **CodePulse**. By downloading, installing, accessing, or running any component of the CodePulse software suite (**"the Software"**), you agree to be bound by these Terms of Use (**"Terms"**). If you do not agree to these Terms, do not install or use the Software.
 
-## 1. Open-Source & Dual Licensing
-- Core CodePulse engine, server, desktop app, CLI, and web UI are licensed under the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)** — see [`LICENSE`](./LICENSE).
-- Client SDKs (`packages/mcp-client-sdk`), IDE skill templates (`templates/`), and workflow definitions (`action.yml`) are licensed under **MIT** — see [`templates/LICENSE`](./templates/LICENSE).
-- Organizations wishing to run CodePulse as proprietary private SaaS or white-label commercial software without AGPL obligations may acquire a commercial license — see [`COMMERCIAL-LICENSE.md`](./COMMERCIAL-LICENSE.md).
+---
 
-## 2. Bring Your Own AI Key & Third-Party Providers
-- You are solely responsible for complying with the terms, rate limits, and billing policies of your chosen AI provider (Google Gemini, OpenAI, Anthropic, OpenRouter, Ollama, or self-hosted endpoints) and GitHub API usage limits.
-- CodePulse provides AI-assisted findings, blast-radius analysis, SEO/GEO suggestions, and optional isolated git worktree auto-fix patches as developer engineering aids.
+## 1. Acceptance, Open-Source Licensing & Dual-License Boundaries
 
-## 3. Acceptable Use & Developer Verification Responsibility
-- **Always review automated patches and SAST/AI recommendations before merging into production.** CodePulse enforces `revalidate` verification before promoting findings to `verified_fixed`, but final merge approval and deployment responsibility rest with your engineering team.
-- You agree not to use `CodePulsebot` or CodePulse automation to abuse third-party repositories or automate unauthorized spam/scraping.
+CodePulse uses a dual-licensing model designed to empower individual engineers, open-source maintainers, and enterprise teams:
 
-## 4. Disclaimer of Warranties & Limitation of Liability
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+1. **Core Platform (`AGPL-3.0-only`):**
+   The CodePulse analysis engine (`packages/core`), GitHub/GitLab/Bitbucket integration engine (`packages/github`), MCP Server (`packages/mcp`), CLI (`packages/cli`), Web Workbench (`apps/web`), Electron Desktop App (`apps/desktop`), and IDE extension (`extensions/vscode-codepulse`) are licensed under the **GNU Affero General Public License v3.0** (`AGPL-3.0-only`). Full license text is provided in [`LICENSE`](./LICENSE). If you run a modified version of the Core Platform as a network service accessible to external users, AGPL-3.0 network-interaction obligations apply.
+2. **SDK, Templates & Workflow Actions (`MIT`):**
+   Client SDK packages (`@codepulse-oss/mcp-client-sdk` inside `packages/mcp-client-sdk`), reusable skill/config templates under `templates/`, and GitHub Action workflow definitions (`action.yml`) are licensed permissively under the **MIT License** — see [`templates/LICENSE`](./templates/LICENSE).
+3. **Third-Party Permissive Components (`MIT` / `Apache-2.0` / `ISC` / `SIL OFL`):**
+   Bundled open-source libraries, grammars, UI widgets, and offline typefaces carry their respective permissive notices as documented in [`NOTICE`](./NOTICE).
+4. **Commercial & Enterprise Licensing:**
+   Organizations seeking proprietary modifications, white-label distribution, private SaaS hosting without AGPL-3.0 source-disclosure requirements, or custom SLAs may obtain a commercial agreement — see [`COMMERCIAL-LICENSE.md`](./COMMERCIAL-LICENSE.md).
 
-## 5. Trademark
-`CodePulse` and associated branding remain protected trademarks — see [`TRADEMARK.md`](./TRADEMARK.md).
+---
+
+## 2. Bring Your Own Key (BYOK), AI Provider Terms & Cost Estimates
+
+1. **Third-Party Accounts & Billing Responsibility:**
+   CodePulse does **not** sell AI tokens or act as a commercial API broker. When you configure an API key or endpoint for Google Gemini, OpenAI, Anthropic, OpenRouter, custom OpenAI-compatible gateways, or Git hosting providers (GitHub, GitLab, Bitbucket), you are solely responsible for complying with those providers' terms of service, acceptable-use rules, rate limits, and any API usage charges incurred.
+2. **Pre-Flight Token & Cost Estimates:**
+   Token counts and USD estimates generated by CodePulse (`estimateScanBudget` / Pre-Flight UI / `--estimate`) are **best-effort approximations** computed locally prior to execution and do not constitute billing guarantees. Actual provider billing depends on final context windows, multi-turn agentic iterations (`ultrareview`), and provider rate tables.
+3. **Zero-Cost / Local Execution:**
+   `Fast` mode, deterministic Tree-sitter `.scm` queries, `@ast-grep/napi`, `oxlint`, `codepulse hook run`, SBOM export, and local `Ollama` inference incur **zero third-party API fees** when used without external cloud keys.
+
+---
+
+## 3. Developer Aids, Auto-Fix & Compliance Disclaimers
+
+1. **Not a Substitute for Human Review or Security Audits:**
+   All SAST/AST alerts, exploit reachability paths, data-flow sensitivity labels (`PII` / `PCI` / `PHI`), SEO/GEO scores, Playwright accessibility results, generated unit tests, and AI debate findings are **automated developer assistance tools**. False positives and false negatives can occur in any static or AI-assisted analyzer. Final architectural approval, security sign-off, and production merge accountability rest exclusively with you and your engineering organization.
+2. **Worktree Auto-Fix & `/commit-fix` Guardrails:**
+   Auto-Fix (`SEARCH/REPLACE` or Monaco patch preview) operates cleanly inside isolated worktrees or explicit human-approved diffs and marks candidate patches `uncertain` until `revalidate` verification passes. Even after automated revalidation or green unit tests, **you must inspect and test all code changes prior to merging or deploying to production environments**.
+3. **Compliance Packs & SBOM Disclaimer (`No Legal or Regulatory Certification`):**
+   Mapping rules against standards such as **OWASP ASVS**, **PCI-DSS**, **HIPAA**, **Saudi NCA ECC**, **GDPR**, **WCAG 2.1 AA**, or generating **CycloneDX / SPDX SBOMs** are engineering workflow aids only. Output from CodePulse **does not constitute formal security accreditation, regulatory compliance certification, legal advice, or a formal penetration test**.
+
+---
+
+## 4. Responsible Use & Open-Source Contributor Anti-Spam Rules
+
+CodePulse provides **1-Click Public Repo / PR Scanning (`+ Git URL`, `codepulse scan <url>`)** and **Responsible Contributor Mode (`Draft PR Feedback` & `Contribute Fix via PR`)** specifically to help engineers audit dependencies and assist open-source maintainers constructively. You explicitly agree **NOT** to use CodePulse, `CodePulsebot`, or any forked automation to:
+
+1. Send automated, unreviewed, high-volume, or low-value ("AI slop") Pull Requests, Issues, or review comments to external third-party repositories.
+2. Bypass the Software's built-in human verification, editable preview, or explicit confirmation safeguards to conduct automated spamming, harassment, or denial-of-service against open-source maintainers or Git hosting APIs.
+3. Access private repositories, endpoints, or live web URLs (`--live-url`) without authorization from the respective owner or operator.
+4. Misuse secret-detection features to harvest credentials or exploit vulnerabilities discovered in public repositories rather than reporting or responsibly contributing verified fixes.
+
+Maintainers reserve the right to block abuse patterns or revoke official `CodePulsebot` integrations from abusive accounts.
+
+---
+
+## 5. Contributions, Trademarks & Community Governance
+
+1. **Contributor Agreement (`DCO`):**
+   Pull requests submitted directly to `ymorningstar/CodePulse` require Developer Certificate of Origin sign-off (`git commit -s` / `Signed-off-by: Name <email>`) and adherence to [`CONTRIBUTING.md`](./CONTRIBUTING.md) and [`CLA.md`](./CLA.md).
+2. **Trademarks:**
+   `"CodePulse"`, `"CodePulsebot"`, and associated logos remain protected trademarks — please consult [`TRADEMARK.md`](./TRADEMARK.md) before redistributing binaries or using the marks commercially.
+
+---
+
+## 6. Disclaimer of Warranties
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE SOFTWARE IS PROVIDED **"AS IS"** AND **"AS AVAILABLE"**, WITHOUT WARRANTY OF ANY KIND, EXPRESS, IMPLIED, OR STATUTORY, INCLUDING WITHOUT LIMITATION ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY, NON-INFRINGEMENT, OR UNINTERRUPTED OPERATION. YOU ASSUME ALL RISK ASSOCIATED WITH RUNNING STATIC ANALYSIS, EXECUTING TESTS, CLONING REPOSITORIES, APPLYING PATCHES, OR INTERACTING WITH THIRD-PARTY AI OR GIT APIS.
+
+---
+
+## 7. Limitation of Liability
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE AUTHORS, MAINTAINERS, OR COPYRIGHT HOLDERS OF CODEPULSE BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, EXEMPLARY, OR PUNITIVE DAMAGES (INCLUDING LOSS OF PROFITS, SOURCE CODE, DATA, GOODWILL, API QUOTA CHARGES, SERVICE DOWNTIME, OR SECURITY INCIDENTS) ARISING OUT OF OR RELATED TO YOUR USE OF OR INABILITY TO USE THE SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+---
+
+## 8. Changes to These Terms & Contact
+
+We may revise these Terms cleanly across tagged Software releases; material updates will accompany release notes and updated effective dates in this repository. For questions regarding licensing, commercial terms, privacy, or abuse reports, please open an issue at [github.com/ymorningstar/CodePulse/issues](https://github.com/ymorningstar/CodePulse/issues) or inspect [`PRIVACY.md`](./PRIVACY.md) and [`SECURITY.md`](./SECURITY.md).
