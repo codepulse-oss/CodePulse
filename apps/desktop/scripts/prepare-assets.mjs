@@ -148,7 +148,16 @@ async function main() {
     platform: 'node',
     target: 'node22',
     format: 'cjs',
-    external: ['electron', 'node:sqlite'],
+    external: [
+      'electron',
+      'node:sqlite',
+      'playwright',
+      '@playwright/test',
+      '@ast-grep/napi',
+      '@ast-grep/napi-*',
+      'oxlint',
+      '@oxlint/*'
+    ],
     define: {
       'import.meta.url': 'importMetaUrl',
       '__CODEPULSE_TELEMETRY_ENDPOINT__': JSON.stringify(process.env.CODEPULSE_TELEMETRY_ENDPOINT || '')
@@ -175,7 +184,16 @@ async function main() {
     platform: 'node',
     target: 'node22',
     format: 'cjs',
-    external: ['electron', 'node:sqlite'],
+    external: [
+      'electron',
+      'node:sqlite',
+      'playwright',
+      '@playwright/test',
+      '@ast-grep/napi',
+      '@ast-grep/napi-*',
+      'oxlint',
+      '@oxlint/*'
+    ],
     define: {
       'import.meta.url': 'importMetaUrl',
       '__CODEPULSE_TELEMETRY_ENDPOINT__': JSON.stringify(process.env.CODEPULSE_TELEMETRY_ENDPOINT || '')

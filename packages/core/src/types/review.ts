@@ -58,6 +58,15 @@ export const BlastRadiusSummarySchema = z.object({
   impacted_files: z.array(z.string()).default([])
 });
 
+export const DataClassSchema = z.enum([
+  'PII',
+  'PCI',
+  'PHI',
+  'CREDENTIAL',
+  'INTERNAL'
+]);
+export type SensitiveDataClass = z.infer<typeof DataClassSchema>;
+
 export const ReachabilitySchema = z.enum([
   'external_reachable',
   'internal_callable',
@@ -90,11 +99,14 @@ export const ReviewFindingSchema = z.object({
   symbol: z.string().optional(),
   source: z.enum(['sast', 'ast', 'ai', 'debate', 'adversarial', 'ultrareview', 'hybrid']).default('hybrid'),
   rule_id: z.string().optional(),
+  cwe: z.string().optional(),
   blast_radius: BlastRadiusSummarySchema,
   recommendation: z.string().min(1),
   patch_suggestion: z.string().optional(),
   evidence: z.string().optional(),
   reachability: ReachabilitySchema.optional(),
+  data_class: DataClassSchema.optional(),
+  data_classification_reasons: z.array(z.string()).optional(),
   call_path: z.array(z.string()).optional(),
   compliance_tags: z.array(z.string()).optional(),
   archeology: z.object({
@@ -169,6 +181,7 @@ export interface NormalizedDiagnostic {
   columnStart?: number;
   columnEnd?: number;
   message: string;
+  cwe?: string;
   suggestion?: string;
   snippet?: string;
 }

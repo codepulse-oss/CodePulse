@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { PrivacyFirewall } from '../ai/privacy-firewall.js';
 import { TokenBudgeter } from '../ai/provider.js';
 import type { CodePulseDatabase } from '../db/database.js';
 import { GitAdapter } from '../git/git-adapter.js';
+import { computeWeightedPageRank } from '../graph/pagerank-map.js';
 import { TreeSitterGraphIndexer } from '../graph/tree-sitter-indexer.js';
 import type { ReviewTarget } from '../types/review.js';
 import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
@@ -97,9 +99,90 @@ export async function estimateScanPreFlight(options: {
   };
 }
 
+export interface CompressedContextResult {
+  compressedText: string;
+  originalTokens: number;
+  compressedTokens: number;
+  compressionRatio: number;
+  tokensSavedPercent: number;
+  firewallRedactions: number;
+}
+
 /**
- * Generate a `repomix`-style secret-masked architectural context pack (Markdown or XML)
- * containing the Tree-sitter AST graph summary + source files, ready to paste into any AI agent.
+ * Repomix-inspired deterministic Context Compressor:
+ * strips redundant block comments/excess whitespace while keeping signatures,
+ * routes, imports, and code density intact, and scrubs secrets via PrivacyFirewall.
+ */
+export function compressContextDeterministic(
+  filesAndContents: Array<{ file: string; content: string; rankScore?: number }>,
+  options?: { maxChars?: number; stripComments?: boolean; enablePrivacyFirewall?: boolean }
+): CompressedContextResult {
+  const maxChars = options?.maxChars ?? 64_000;
+  const stripComments = options?.stripComments !== false;
+  const enableFirewall = options?.enablePrivacyFirewall !== false;
+
+  const sorted = [...filesAndContents].sort((a, b) => (b.rankScore ?? 50) - (a.rankScore ?? 50));
+  const rawChars = sorted.reduce((acc, item) => acc + item.content.length, 0);
+  const originalTokens = Math.max(1, TokenBudgeter.estimateTokens('x'.repeat(rawChars)));
+
+  const firewall = new PrivacyFirewall();
+  let firewallRedactions = 0;
+  const chunks: string[] = [];
+  let usedChars = 0;
+
+  for (const item of sorted) {
+    let body = item.content;
+    if (stripComments) {
+      // Strip multiline /* ... */ comments while preserving JSDoc @route / TODO annotations when compact
+      body = body.replace(/\/\*[\s\S]*?\*\//g, (m) => (/(?:TODO|FIXME|@route|@security)/i.test(m) ? m : ''));
+      // Remove blank/whitespace-only bloat (>1 empty line -> 1 line) and trim trailing spaces
+      body = body
+        .split(/\r?\n/)
+        .map((line) => line.replace(/[ \t]+$/g, ''))
+        .filter((line, idx, arr) => line.length > 0 || (idx > 0 && arr[idx - 1]!.length > 0))
+        .join('\n');
+    }
+
+    if (enableFirewall) {
+      const res = firewall.redact(body);
+      body = res.redacted;
+      firewallRedactions += res.entries.length;
+    } else {
+      body = maskSecrets(body);
+    }
+
+    const header = `## ${item.file}${item.rankScore !== undefined ? ` (centrality=${item.rankScore})` : ''}\n\`\`\`\n`;
+    const footer = `\n\`\`\`\n`;
+    const budgetLeft = maxChars - usedChars;
+    if (budgetLeft <= header.length + footer.length + 80) break;
+
+    const slicedBody = body.length + header.length + footer.length > budgetLeft
+      ? `${body.slice(0, budgetLeft - header.length - footer.length - 30)}\n/* ...truncated by centrality budget... */`
+      : body;
+    const section = `${header}${slicedBody}${footer}`;
+    chunks.push(section);
+    usedChars += section.length;
+  }
+
+  const compressedText = maskSecrets(chunks.join('\n'));
+  const compressedTokens = Math.max(1, TokenBudgeter.estimateTokens(compressedText));
+  const compressionRatio = Number((originalTokens / compressedTokens).toFixed(2));
+  const tokensSavedPercent =
+    originalTokens > compressedTokens ? Math.round(((originalTokens - compressedTokens) / originalTokens) * 100) : 0;
+
+  return {
+    compressedText,
+    originalTokens,
+    compressedTokens,
+    compressionRatio,
+    tokensSavedPercent,
+    firewallRedactions
+  };
+}
+
+/**
+ * Generate a `repomix`-style secret-masked & PageRank-prioritized architectural context pack
+ * (Markdown or XML) containing the Tree-sitter AST graph summary + compressed source files.
  */
 export async function generateSmartContextPack(options: {
   db: CodePulseDatabase;
@@ -108,39 +191,63 @@ export async function generateSmartContextPack(options: {
   repoName: string;
   format?: 'markdown' | 'xml';
   maxFiles?: number;
-}): Promise<{ content: string; fileCount: number; estimatedTokens: number }> {
-  const { db, repoId, repoPath, repoName, format = 'markdown', maxFiles = 60 } = options;
+  compress?: boolean;
+}): Promise<{ content: string; fileCount: number; estimatedTokens: number; compressionRatio: number }> {
+  const { db, repoId, repoPath, repoName, format = 'markdown', maxFiles = 60, compress = true } = options;
   const indexer = new TreeSitterGraphIndexer(db);
   await indexer.indexRepository(repoId, repoPath);
 
   const nodes = db.getAstNodesForRepo(repoId);
+  const edges = db.getAstEdgesForRepo(repoId);
   const slices = db.listSlices(repoId);
-  const files = Array.from(new Set(nodes.map((n) => n.file))).slice(0, maxFiles);
+  const ranked = computeWeightedPageRank(nodes, edges);
+  const scoreMap = new Map(ranked.map((r) => [r.file, r.normalizedScore]));
+  const files = ranked.length > 0
+    ? ranked.slice(0, maxFiles).map((r) => r.file)
+    : Array.from(new Set(nodes.map((n) => n.file))).slice(0, maxFiles);
 
+  const loadedFiles: Array<{ file: string; content: string; rankScore: number }> = [];
+  for (const f of files) {
+    const text = await fs.readFile(path.join(repoPath, f), 'utf8').catch(() => '');
+    loadedFiles.push({ file: f, content: text, rankScore: scoreMap.get(f) ?? 50 });
+  }
+
+  let compressionRatio = 1;
   const chunks: string[] = [];
   if (format === 'xml') {
-    chunks.push(`<codepulse_context repo="${repoName}">`);
+    const compressed = compress
+      ? compressContextDeterministic(loadedFiles, { maxChars: 96_000 })
+      : null;
+    compressionRatio = compressed?.compressionRatio ?? 1;
+    chunks.push(`<codepulse_context repo="${repoName}" compression_ratio="${compressionRatio}">`);
     chunks.push('  <ast_summary>');
     for (const s of slices) {
       chunks.push(`    <slice domain="${s.domain}" risk="${s.riskScore}" files="${s.files.length}" />`);
     }
     chunks.push('  </ast_summary>');
     chunks.push('  <files>');
-    for (const f of files) {
-      const text = await fs.readFile(path.join(repoPath, f), 'utf8').catch(() => '');
-      chunks.push(`    <file path="${f}">\n${maskSecrets(text.slice(0, 8000))}\n    </file>`);
+    for (const item of loadedFiles) {
+      chunks.push(`    <file path="${item.file}" centrality="${item.rankScore}">\n${maskSecrets(item.content.slice(0, 8000))}\n    </file>`);
     }
     chunks.push('  </files>');
     chunks.push('</codepulse_context>');
+  } else if (compress) {
+    const compressed = compressContextDeterministic(loadedFiles, { maxChars: 96_000 });
+    compressionRatio = compressed.compressionRatio;
+    chunks.push(`# Smart Context Pack — ${repoName}`);
+    chunks.push(
+      `Indexed ${files.length} PageRank-prioritized files (${nodes.length} AST symbols). Compression: ${compressed.compressionRatio}x (${compressed.tokensSavedPercent}% tokens saved).`
+    );
+    chunks.push('');
+    chunks.push(compressed.compressedText);
   } else {
     chunks.push(`# Smart Context Pack — ${repoName}`);
     chunks.push(`Indexed ${files.length} files (${nodes.length} AST symbols).`);
     chunks.push('');
-    for (const f of files) {
-      const text = await fs.readFile(path.join(repoPath, f), 'utf8').catch(() => '');
-      chunks.push(`## \`${f}\``);
+    for (const item of loadedFiles) {
+      chunks.push(`## \`${item.file}\``);
       chunks.push('```');
-      chunks.push(maskSecrets(text.slice(0, 8000)));
+      chunks.push(maskSecrets(item.content.slice(0, 8000)));
       chunks.push('```');
       chunks.push('');
     }
@@ -150,6 +257,7 @@ export async function generateSmartContextPack(options: {
   return {
     content,
     fileCount: files.length,
-    estimatedTokens: TokenBudgeter.estimateTokens(content)
+    estimatedTokens: TokenBudgeter.estimateTokens(content),
+    compressionRatio
   };
 }

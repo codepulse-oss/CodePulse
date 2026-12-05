@@ -4,7 +4,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="شعار CodePulse" />
 
-<h1>CodePulse <code>v3.0.0</code></h1>
+<h1>CodePulse <code>v3.1.0</code></h1>
 
 <p><strong>منصة التحليل الهيكلي Tree-sitter AST وأمن DevSecOps والتحقق المغلق بالذكاء الاصطناعي</strong></p>
 <p>36 لغة Tree-sitter WASM واستعلامات <code>.scm</code> · جدار حماية محلي يمنع تسريب الأسرار · كشف هلوسة الكود <code>CP-SLOP-*</code> · عارض الفروقات المقسم Split Diff وأركيولوجيا Git · تقارير SARIF v2.1.0 وبوابات GitHub Check Runs · مؤشرات الأمان 30/90 يوماً</p>
@@ -30,7 +30,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.0.0-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.0-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Git Hosts" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="MCP" /></a>
@@ -67,7 +67,7 @@
 
 - **تشغيل محلي كامل (`100% Local-First`):** يعمل على ويندوز وماك (`arm64` و `x64`) ولينكس أو عبر Docker مع تشفير المفاتيح محلياً عبر النظام (`safeStorage`).
 - **مفتاح ذكاء اصطناعي واحد (BYOK):** يدعم **Google Gemini**، **OpenAI**، **Anthropic Claude**، **OpenRouter**، **Ollama** (محلي بالكامل)، أو أي مزود متوافق مع OpenAI.
-- **توفير 94% من التوكنات ودقة 100%:** يحقق **`100.0%` Precision** و **`100.0%` Recall** (`1.00` F1) خلال **`866 ms`** على اختبار [AACR-Bench](benchmarks/run-eval.ts).
+- **توفير 94% من التوكنات و `95.7%` F1:** يحقق **`91.7%` Precision** و **`100.0%` Recall** (**`95.7%`** F1، و`556` مقابل `9,563` توكن) على [AACR-Bench](benchmarks/run-eval.ts)، ودقة **`100.0%` F1** على حزمة 28 ثغرة حقيقية (CVE + Juice Shop).
 - **مزامنة GitHub بدون هدر:** الفحص التلقائي للـ PRs معطل افتراضياً لتجنب استهلاك التوكنات دون موافقتك.
 
 ---
@@ -76,7 +76,7 @@
 
 <div dir="ltr">
 
-| Capability | **CodePulse `v3.0.0`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| Capability | **CodePulse `v3.1.0`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **جدار حماية محلي ضد تسريب الأسرار + خزنة مشفرة** | **نعم (مفعّل تلقائياً)** | لا (سحابي) | لا (سحابي) | بدون AI | سحابي |
 | **36 لغة Tree-sitter + استعلامات `.scm` + Reachability** | **نعم** | سياق جزئي | Stack graph | محدود | Pro |
@@ -90,7 +90,7 @@
 
 ---
 
-## المعمارية (`v3.0.0`)
+## المعمارية (`v3.1.0`)
 
 ```mermaid
 flowchart LR
@@ -135,8 +135,10 @@ flowchart LR
 - **`ultrareview` *(الوكيل الذكي)*:** يحقق عبر 5 جولات بأدوات قراءة آمنة (`read_file_lines`, `get_symbol_definition`, `find_callers`, `inspect_db_schema`) قبل التقرير النهائي.
 - أوضاع أخرى: `debate`، `adversarial`، `security`، `seo-geo`، `deep`، `main_full`، `fast` (`0` توكنات)، و `docs`.
 
-### أبرز المحركات الجديدة في `v3.0.0` & `v3.0.0`
-- **محرك AST الهيكلي (36 لغة + استعلامات `.scm`) وجدار الخصوصية وكاشف الهلوسة (`CP-SLOP`):** فحص دلالي حقيقي عبر Tree-sitter مع تشويش الأسرار محلياً قبل إرسال أي سياق للذكاء الاصطناعي.
+### أبرز المحركات الجديدة في `v3.1.0` — منظومة الذكاء المفتوح المصدر
+- **خريطة `PageRank` وضغط السياق + 16 أداة MCP وذكر `@`:** ترتيب الملفات الأكثر مركزية تلقائياً مع ضغط السياق، ومخططات Mermaid تفاعلية قابلة للنقر (`sequenceDiagram`)، و5 أدوات MCP إضافية ليصل الإجمالي إلى **16 أداة**، وروابط سطح المكتب `codepulse://`.
+- **واجهة الجيل التالي المفتوحة:** عرض الفروقات عبر **`@pierre/diffs`** و **`Shiki`** و **`Monaco Diff`** وأيقونات **`Lucide`** ورسوم **`Apache ECharts`** وطرفية **`@xterm/xterm`** والقوائم الافتراضية **`@tanstack/virtual-core`** وإشعارات **`Sonner`**.
+- **محرك تحليل بدون توكنات + SBOM و IaC وفحص Playwright الحي:** قواعد **`@ast-grep/napi`** ومسرّع **`oxlint`** و **+155** نمط أسرار، وكشف الكود الميت وحدود الطبقات، وتوليد **CycloneDX / SPDX SBOM**، وفحص **Docker / Terraform / Kubernetes / Actions**، وتصنيف البيانات الحساسة (`PII`/`PCI`/`PHI`)، وترقيع **`SEARCH/REPLACE`** مع تراجع فوري، وفحص التوافقية **`WCAG 2.1 AA`** عبر `codepulse seo-geo --live-url`.
 - **تغطية التعديلات وتوليد الاختبارات (`CP-COV`):** يدعم `lcov.info` و Istanbul و Cobertura و Go `cover.out` مع توليد اختبارات قابلة للتشغيل لـ **Vitest / Jest / `node:test` / `pytest` / `go test`**.
 - **تتبّع قابلية الاستغلال (Reachability):** يميز الثغرات القابلة للوصول خارجياً (`external_reachable`) عن الدوال الداخلية أو المعزولة (`isolated_unreachable`).
 - **حزم الامتثال وتصدير PDF:** تفعيل فوري لـ **`OWASP ASVS`**، **`PCI-DSS`**، **`HIPAA`**، و **`السعودية NCA ECC / GDPR`** مع تصدير PDF تنفيذي بضغطة زر.
@@ -155,18 +157,20 @@ flowchart LR
 
 ---
 
-## التثبيت والتشغيل (`v3.0.0`) والاختبارات المعيارية
+## التثبيت والتشغيل (`v3.1.0`) والاختبارات المعيارية
 
-حمّل المثبّتات الرسمية من [**إصدارات GitHub (`v3.0.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.0.0):
-- **ويندوز (`x64`):** `CodePulse-Setup-3.0.0-x64.exe` (بمربع اختيار أصلي لحفظ البيانات) و `CodePulse-Portable-3.0.0-x64.exe` أو عبر **Scoop / WinGet**.
-- **ماك (`arm64` / `x64`):** `CodePulse-3.0.0-arm64.dmg` و `CodePulse-3.0.0-x64.dmg` و **Homebrew Cask**.
+حمّل المثبّتات الرسمية من [**إصدارات GitHub (`v3.1.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.0):
+- **ويندوز (`x64`):** `CodePulse-Setup-3.1.0-x64.exe` (بمربع اختيار أصلي لحفظ البيانات) و `CodePulse-Portable-3.1.0-x64.exe` أو عبر **Scoop / WinGet**.
+- **ماك (`arm64` / `x64`):** `CodePulse-3.1.0-arm64.dmg` و `CodePulse-3.1.0-x64.dmg` و **Homebrew Cask**.
 - **لينكس (`x64`):** حزم `.deb` و `.rpm` و `.AppImage` و `.tar.gz`.
-- **الاختبارات المعيارية (`benchmark:public` و `benchmark`):** دقة **100.0% Precision** و **100.0% Recall** (`1.00 F1`) عبر 22 حالة CVE حقيقية (توفير **85%** من التوكنات) و18 حالة AACR (توفير **94%** من التوكنات)، مع اختبارات المتصفح التلقائية Playwright (`npm run test:e2e`).
+- **الاختبارات المعيارية (`benchmark:public` و `benchmark`):** دقة **100.0% Precision** و **100.0% Recall** (`100.0% F1`) عبر **28** حالة CVE حقيقية و OWASP Juice Shop (توفير **86%** من التوكنات، و**0** توكنات في `Fast`) و **91.7% Precision / 100.0% Recall / 95.7% F1** على 18 حالة AACR (توفير **94%**)، مع اختبارات المتصفح Playwright (`npm run test:e2e`).
 
 <div dir="ltr">
 
 ```bash
 npx -y @codepulse-oss/cli@3 init
+npx -y @codepulse-oss/cli@3 sbom --format cyclonedx --out sbom.cdx.json
+npx -y @codepulse-oss/cli@3 seo-geo --live-url http://localhost:3000
 npx -y @codepulse-oss/cli@3 ui
 npx -y @codepulse-oss/cli@3 review --local --mode debate --format sarif --out codepulse.sarif
 npx -y @codepulse-oss/cli@3 hook run --staged

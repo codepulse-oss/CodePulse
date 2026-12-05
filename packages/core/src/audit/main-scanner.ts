@@ -13,6 +13,9 @@ import { runCrossLayerDriftRadar } from './cross-layer-radar.js';
 import { runExtendedDetectors } from './extended-detectors.js';
 import { annotateFindingsReachability } from './reachability.js';
 import { detectAiSlopAndHallucinations } from './slop-detector.js';
+import { analyzeDeadCodeAndUnusedDeps } from './dead-code-analyzer.js';
+import { detectArchitectureLayerViolations } from './architecture-guard.js';
+import { runDeepIacScanner } from './iac-scanner.js';
 import { filterFindingsByBaseline } from './baseline.js';
 import { enrichFindingsArcheology } from './archeology.js';
 import { scanSeoAndGeo } from './seo-geo-scanner.js';
@@ -157,6 +160,23 @@ export async function scanMainBranch(
       evidence: d.snippet,
       status: 'open'
     });
+  }
+
+  // Deep Cloud, Container, Kubernetes, Terraform & GitHub Actions IaC scanner + Architecture boundaries
+  const iacRes = await runDeepIacScanner(repoPath, files);
+  findings.push(...iacRes.findings);
+
+  const astEdgesForRepo = db.getAstEdgesForRepo(repoId);
+  const archRes = await detectArchitectureLayerViolations({
+    repoPath,
+    nodes,
+    edges: astEdgesForRepo
+  });
+  findings.push(...archRes.findings);
+
+  if (options.mode === 'comprehensive') {
+    const knipRes = await analyzeDeadCodeAndUnusedDeps(repoPath, nodes, astEdgesForRepo);
+    findings.push(...knipRes.findings);
   }
 
   let seoScore: number | undefined;

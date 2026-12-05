@@ -17,11 +17,16 @@ import {
   buildGuidedWalkthrough,
   computeHotspotMatrix,
   computePulseScore,
+  computeWeightedPageRank,
+  createPreFixSnapshot,
+  detectArchitectureLayerViolations,
   estimateScanBudget,
   estimateScanPreFlight,
   generateProjectDocs,
+  generateProjectSbom,
   generateSmartContextPack,
   generateUnitTestsForTarget,
+  getSymbolCallHierarchy,
   loadCodePulseRepoConfig,
   loadFeedbackMemory,
   maskSecrets,
@@ -29,13 +34,16 @@ import {
   removeBaselineSuppression,
   removeIgnoredPattern,
   renderExecutiveAuditHtml,
+  renderRepoPageRankMap,
   renderReviewMarkdown,
   renderSarifReport,
   resolveAiConfigFromEnv,
+  restorePreFixSnapshot,
   revalidateFindings,
   runCommand,
   runControlledAutoFix,
   runCrossLayerDriftRadar,
+  runLiveRuntimeAccessibilityAndSeoAudit,
   saveMarkdownReport,
   upsertBaselineSuppression,
   verifyTeamBaseline,
@@ -183,7 +191,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
 
   const db = new CodePulseDatabase(dbPath);
-  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '3.0.0');
+  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '3.1.0');
   const app = Fastify({ logger: false });
 
   function resolveHttpWorkspacePath(candidate: string | undefined, repoLocalPath?: string | null): string | undefined {
@@ -589,7 +597,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '3.0.0',
+      version: options.appVersion ?? '3.1.0',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -905,7 +913,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const { id } = request.params as { id: string };
     const job = db.getJob(id);
     if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
-    const sarif = renderSarifReport(job.resultJson, { toolVersion: options.appVersion ?? '3.0.0' });
+    const sarif = renderSarifReport(job.resultJson, { toolVersion: options.appVersion ?? '3.1.0' });
     return reply.type('application/sarif+json; charset=utf-8').send(sarif);
   });
 
@@ -1042,25 +1050,55 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     return { published };
   });
 
-  // --- Auto-Fix & Revalidate ---
+  // --- Auto-Fix, Patch Snapshots & Revalidate ---
   app.post('/api/findings/:id/autofix', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const body = (request.body ?? {}) as { optIn?: boolean };
+    const body = (request.body ?? {}) as {
+      optIn?: boolean;
+      manualPatchedContent?: string;
+      selectedHunkIndices?: number[];
+    };
     const finding = db.getFinding(id);
     if (!finding) return reply.code(404).send({ error: 'Finding not found' });
     const repo = db.getRepo(finding.repoId);
     if (!repo?.localPath) return reply.code(400).send({ error: 'Repo has no localPath' });
 
     try {
+      const snapshot = await createPreFixSnapshot(repo.localPath, finding.file).catch(() => null);
       const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
       const attempt = await runControlledAutoFix(db, {
         repoId: repo.id,
         repoPath: repo.localPath,
         findingId: id,
         optIn: body.optIn,
-        aiClient
+        aiClient,
+        manualPatchedContent: body.manualPatchedContent,
+        selectedHunkIndices: body.selectedHunkIndices
       });
-      return { attempt };
+      return { attempt, snapshotId: snapshot?.snapshotId ?? null };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/autofix/snapshot', async (request, reply) => {
+    const body = (request.body ?? {}) as { repoId?: string; file?: string };
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.localPath || !body.file) return reply.code(400).send({ error: 'repoId and file required' });
+    try {
+      const snapshot = await createPreFixSnapshot(repo.localPath, body.file);
+      return snapshot;
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/autofix/undo', async (request, reply) => {
+    const body = (request.body ?? {}) as { repoId?: string; snapshotId?: string };
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.localPath || !body.snapshotId) return reply.code(400).send({ error: 'repoId and snapshotId required' });
+    try {
+      return await restorePreFixSnapshot(repo.localPath, body.snapshotId);
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -1499,6 +1537,67 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     };
   });
 
+  // PageRank Centrality RepoMap, Circular Dependencies & Layer Violations, Symbol Hierarchy, SBOM & Live Runtime Audit
+  app.get('/api/graph/:repoId/pagerank', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repo not found' });
+    if (repo.localPath && db.getAstNodesForRepo(repoId).length === 0) {
+      await new TreeSitterGraphIndexer(db).indexRepository(repoId, repo.localPath);
+    }
+    const nodes = db.getAstNodesForRepo(repoId);
+    const edges = db.getAstEdgesForRepo(repoId);
+    return {
+      ranked: computeWeightedPageRank(nodes, edges).slice(0, 80),
+      ...renderRepoPageRankMap(nodes, edges)
+    };
+  });
+
+  app.get('/api/graph/:repoId/architecture', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repo not found' });
+    if (repo.localPath && db.getAstNodesForRepo(repoId).length === 0) {
+      await new TreeSitterGraphIndexer(db).indexRepository(repoId, repo.localPath);
+    }
+    return detectArchitectureLayerViolations({
+      repoPath: repo.localPath ?? undefined,
+      nodes: db.getAstNodesForRepo(repoId),
+      edges: db.getAstEdgesForRepo(repoId)
+    });
+  });
+
+  app.get('/api/graph/:repoId/hierarchy', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const q = request.query as { symbol?: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repo not found' });
+    if (!q.symbol?.trim()) return reply.code(400).send({ error: 'symbol query parameter required' });
+    return getSymbolCallHierarchy(db.getAstNodesForRepo(repoId), db.getAstEdgesForRepo(repoId), q.symbol.trim());
+  });
+
+  app.get('/api/sbom/:repoId', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const q = request.query as { format?: 'cyclonedx' | 'spdx' };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    return generateProjectSbom({
+      repoPath: repo.localPath,
+      repoName: repo.name,
+      format: q.format === 'spdx' ? 'spdx' : 'cyclonedx'
+    });
+  });
+
+  app.post('/api/seo-geo/live', async (request, reply) => {
+    const body = (request.body ?? {}) as { url?: string };
+    if (!body.url?.trim()) return reply.code(400).send({ error: 'url is required' });
+    try {
+      return await runLiveRuntimeAccessibilityAndSeoAudit({ url: body.url.trim() });
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
   // 1-Click Run Affected Unit Tests from What-If Simulator
   app.post('/api/testing/run-affected', async (request, reply) => {
     const body = (request.body ?? {}) as { repoId?: string; testFiles?: string[] };
@@ -1731,7 +1830,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.get('/api/telemetry/preview', async () => {
-    const ver = options.appVersion ?? '3.0.0';
+    const ver = options.appVersion ?? '3.1.0';
     return {
       stats: queue.telemetry.getLocalStats(),
       samplePayload: queue.telemetry.buildSanitizedPayload({
@@ -1742,7 +1841,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.post('/api/telemetry/flush', async () => {
-    const ver = options.appVersion ?? '3.0.0';
+    const ver = options.appVersion ?? '3.1.0';
     return queue.telemetry.recordAndFlush({
       eventType: 'app_heartbeat',
       appVersion: ver
@@ -1993,7 +2092,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '3.0.0';
+  const currentVersion = options.appVersion ?? '3.1.0';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {
@@ -2234,11 +2333,44 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const aiClient = new ByokAiClient(aiCfg);
 
     if (aiClient.isConfigured()) {
-      const nodes = repo ? db.getAstNodesForRepo(repo.id).slice(0, 60) : [];
+      const nodes = repo ? db.getAstNodesForRepo(repo.id) : [];
+      const edges = repo ? db.getAstEdgesForRepo(repo.id) : [];
+      const pinnedExtras: string[] = [];
+
+      // Resolve @-mentions (@graph, @trends, @finding, @blast-radius, @diff, @file:<path>) deterministically
+      if (/@graph\b/i.test(msg) && nodes.length > 0) {
+        pinnedExtras.push(renderRepoPageRankMap(nodes, edges, { maxFiles: 12, maxTokens: 900 }).mapText);
+      }
+      if (/@trends\b/i.test(msg) && repo) {
+        pinnedExtras.push(`Security Trends (30d): ${JSON.stringify(db.getSecurityTrends(repo.id, 30))}`);
+      }
+      if (/@finding\b/i.test(msg) && repo) {
+        const recent = db.listJobs(3).find((j) => j.repoId === repo.id && j.resultJson)?.resultJson?.findings.slice(0, 8) ?? [];
+        pinnedExtras.push(`Open Findings:\n${recent.map((f) => `- [${f.severity}] ${f.file}:${f.line_start} ${f.title}`).join('\n')}`);
+      }
+      if (/@diff\b/i.test(msg) && repo?.localPath) {
+        const diff = await new GitAdapter(repo.localPath).getLocalUncommittedDiff().catch(() => []);
+        if (diff.length > 0) {
+          pinnedExtras.push(`Uncommitted Diff Summary:\n${diff.slice(0, 5).map((d) => `${d.newPath}:\n${maskSecrets(d.rawDiff.slice(0, 800))}`).join('\n')}`);
+        }
+      }
+      const fileMention = /@file:([^\s]+)/i.exec(msg)?.[1];
+      if (fileMention && repo?.localPath) {
+        try {
+          const safeAbs = path.resolve(repo.localPath, fileMention);
+          if (safeAbs.startsWith(path.resolve(repo.localPath) + path.sep)) {
+            const rawF = await fs.readFile(safeAbs, 'utf8');
+            pinnedExtras.push(`Pinned File ${fileMention}:\n${maskSecrets(rawF.slice(0, 2400))}`);
+          }
+        } catch {
+          // skip unreadable file
+        }
+      }
+
       const res = await aiClient.completeStream(
         {
           systemPrompt: 'You are CodePulse, an interactive local-first AI code security & architecture assistant.',
-          userPrompt: `Question: ${maskSecrets(msg)}\n\nKnown Symbols:\n${nodes.map((n) => `${n.file}:${n.lineStart} ${n.kind} ${n.name}`).join('\n')}`,
+          userPrompt: `Question: ${maskSecrets(msg)}\n\n${pinnedExtras.length > 0 ? `Pinned @-Context:\n${pinnedExtras.join('\n\n')}\n\n` : ''}Known Symbols:\n${nodes.slice(0, 60).map((n) => `${n.file}:${n.lineStart} ${n.kind} ${n.name}`).join('\n')}`,
           temperature: 0.2
         },
         (chunk) => write({ type: 'chunk', delta: chunk })
@@ -2275,7 +2407,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       ok: true,
       endpoint: '/mcp',
       transport: 'streamable-http',
-      toolsCount: 11,
+      toolsCount: 16,
       authProtected: Boolean(authToken),
       activeJobs: queue.getActiveCount()
     };

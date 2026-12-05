@@ -1,4 +1,7 @@
+import { FileDiff, parseDiffFromFile } from '@pierre/diffs';
 import { api, showToast, withButtonLoading } from './api';
+import { iconSvg } from './icons';
+import { logToRunnerTerminal } from './terminal-runner';
 import { escapeHtml, state, type FindingItem } from './types';
 
 interface DiffLineEntry {
@@ -22,11 +25,27 @@ interface SplitDiffResponse {
   finding?: FindingItem;
 }
 
+const CODEPULSE_TO_SHIKI_THEME: Record<string, string> = {
+  obsidian: 'github-dark',
+  slate: 'nord',
+  nord: 'nord',
+  tokyo: 'tokyo-night',
+  emerald: 'vitesse-dark',
+  rose: 'rose-pine',
+  dracula: 'dracula',
+  amber: 'monokai',
+  light: 'github-light',
+  paper: 'vitesse-light'
+};
+
 function highlightCodeHtml(raw: string): string {
   let html = escapeHtml(raw);
   html = html.replace(/(\/\/.*$|#.*$)/g, '<span class="tok-comment">$1</span>');
   html = html.replace(/(&#39;[^&#]*&#39;|&quot;[^&]*&quot;)/g, '<span class="tok-str">$1</span>');
-  html = html.replace(/\b(export|import|from|async|await|function|const|let|return|if|else|try|catch|throw|class|def|func|SELECT|FROM|WHERE)\b/g, '<span class="tok-kw">$1</span>');
+  html = html.replace(
+    /\b(export|import|from|async|await|function|const|let|return|if|else|try|catch|throw|class|def|func|SELECT|FROM|WHERE)\b/g,
+    '<span class="tok-kw">$1</span>'
+  );
   return html;
 }
 
@@ -55,19 +74,174 @@ export function renderInlinePatchPreview(patchText: string, mode: string): strin
 }
 
 let currentDiffPayload: SplitDiffResponse | null = null;
-let diffModalMode: 'split' | 'unified' | 'autofix' = 'split';
+let diffModalMode: 'split' | 'unified' | 'autofix' | 'monaco' = 'split';
 let collapseCleanLines = false;
+let activeMonacoEditor: { getModifiedValue: () => string; dispose: () => void } | null = null;
+let activeDiffWidget: FileDiff | null = null;
+let selectedHunkIndices: Set<number> | null = null;
+
+function parseClientSearchReplace(text: string): Array<{ index: number; search: string; replace: string }> {
+  const blocks: Array<{ index: number; search: string; replace: string }> = [];
+  const re = /<<<<<<<\s*SEARCH\r?\n([\s\S]*?)\r?\n=======\r?\n([\s\S]*?)\r?\n>>>>>>>\s*REPLACE/g;
+  let m: RegExpExecArray | null;
+  let i = 0;
+  while ((m = re.exec(text)) !== null) {
+    blocks.push({ index: i++, search: m[1]!, replace: m[2]! });
+  }
+  return blocks;
+}
+
+async function ensureMonacoScriptLoaded(): Promise<void> {
+  const g = globalThis as unknown as { CodePulseMonacoDiff?: unknown };
+  if (g.CodePulseMonacoDiff) return;
+  await new Promise<void>((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = '/dist/monaco-diff.bundle.js';
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('Failed to load offline Monaco Diff Editor bundle'));
+    document.head.appendChild(s);
+  });
+}
+
+function mountPierreDiffWidget(host: HTMLElement, file: string, beforeText: string, afterText: string, viewType: 'split' | 'unified'): void {
+  try {
+    activeDiffWidget?.cleanUp();
+    const shikiTheme = CODEPULSE_TO_SHIKI_THEME[state.theme] || 'github-dark';
+    const isLight = state.theme === 'light' || state.theme === 'paper';
+    const diffMeta = parseDiffFromFile({ name: file, contents: beforeText }, { name: file, contents: afterText });
+    const instance = new FileDiff({
+      diffStyle: viewType === 'unified' ? 'unified' : 'split',
+      theme: shikiTheme as never,
+      themeType: isLight ? 'light' : 'dark',
+      overflow: 'wrap',
+      disableFileHeader: true
+    });
+    activeDiffWidget = instance;
+    instance.render({
+      fileDiff: diffMeta,
+      containerWrapper: host
+    });
+  } catch {
+    host.textContent = '';
+  }
+}
 
 function renderDiffBody(): void {
   const container = document.getElementById('splitDiffBody');
   if (!container || !currentDiffPayload) return;
   const d = currentDiffPayload;
 
+  activeMonacoEditor?.dispose();
+  activeMonacoEditor = null;
+
+  if (diffModalMode === 'monaco') {
+    const origText = d.afterLines.map((l) => l.text).join('\n');
+    const modText = d.patchSuggestion || origText;
+    container.innerHTML = `
+      <div class="card-header" style="margin-bottom:8px">
+        <span class="pill pill-accent">${iconSvg('code', 13)} Live Manual Patch Refinement (Monaco Diff Editor · Offline)</span>
+        <button type="button" id="applyMonacoPatchBtn" class="btn btn-sm btn-primary">${iconSvg('check', 13)} Apply Edited Patch to Worktree</button>
+      </div>
+      <div id="monacoDiffHost" class="monaco-diff-host"><div class="muted" style="padding:14px">Loading offline Monaco Diff Editor...</div></div>`;
+
+    const host = document.getElementById('monacoDiffHost');
+    if (host) {
+      void ensureMonacoScriptLoaded()
+        .then(() => {
+          const g = globalThis as unknown as {
+            CodePulseMonacoDiff?: {
+              mount: (el: HTMLElement, o: { original: string; modified: string; language?: string; theme?: string }) => { getModifiedValue: () => string; dispose: () => void };
+            };
+          };
+          if (g.CodePulseMonacoDiff) {
+            activeMonacoEditor = g.CodePulseMonacoDiff.mount(host, {
+              original: origText,
+              modified: modText,
+              language: d.file,
+              theme: state.theme
+            });
+          }
+        })
+        .catch((err: Error) => {
+          host.innerHTML = `<div class="muted" style="padding:12px">${escapeHtml(err.message)}</div>`;
+        });
+    }
+
+    const applyBtn = document.getElementById('applyMonacoPatchBtn') as HTMLButtonElement | null;
+    if (applyBtn && d.finding) {
+      applyBtn.onclick = async () => {
+        const edited = activeMonacoEditor?.getModifiedValue();
+        if (!edited || !d.finding) return;
+        await withButtonLoading(applyBtn, async () => {
+          const res = await api<{ attempt?: { branchName?: string; checksOutput?: string; checksPassed?: boolean }; snapshotId?: string; error?: string }>(
+            `/api/findings/${encodeURIComponent(d.finding!.id)}/autofix`,
+            {
+              method: 'POST',
+              body: JSON.stringify({ optIn: true, manualPatchedContent: edited })
+            }
+          );
+          if (res.error) return showToast('err', res.error);
+          if (res.attempt?.checksOutput) {
+            logToRunnerTerminal(`Worktree Auto-Fix (${res.attempt.branchName})`, res.attempt.checksOutput, !res.attempt.checksPassed);
+          }
+          showToast(
+            'ok',
+            `Manual patch staged in ${res.attempt?.branchName || 'worktree'}.`,
+            6500,
+            res.snapshotId && state.selectedRepoId
+              ? {
+                  label: 'Undo Snapshot',
+                  onClick: async () => {
+                    const undo = await api<{ restoredFile?: string }>('/api/autofix/undo', {
+                      method: 'POST',
+                      body: JSON.stringify({ repoId: state.selectedRepoId, snapshotId: res.snapshotId })
+                    });
+                    showToast('info', `Restored snapshot for ${undo.restoredFile || d.file}.`);
+                  }
+                }
+              : undefined
+          );
+        });
+      };
+    }
+    return;
+  }
+
   if (diffModalMode === 'autofix') {
     if (!d.patchSuggestion) {
-      container.innerHTML = '<div class="card muted">No automated patch proposal generated for this finding yet — click Apply to Worktree to synthesize one via AI/deterministic fixer.</div>';
+      container.innerHTML =
+        '<div class="card muted">No automated patch proposal generated for this finding yet — click Apply to Worktree or switch to Manual Edit (Monaco) to author one directly.</div>';
       return;
     }
+    const srBlocks = parseClientSearchReplace(d.patchSuggestion);
+    if (srBlocks.length > 0) {
+      if (!selectedHunkIndices) {
+        selectedHunkIndices = new Set(srBlocks.map((b) => b.index));
+      }
+      const hunksHtml = srBlocks
+        .map(
+          (b) => `
+          <div class="card" style="margin-bottom:8px">
+            <label class="finding-top" style="margin-bottom:6px;cursor:pointer">
+              <span class="mono">Hunk #${b.index + 1} (SEARCH / REPLACE)</span>
+              <input type="checkbox" ${selectedHunkIndices?.has(b.index) ? 'checked' : ''} onchange="toggleAutofixHunk(${b.index}, this.checked)" />
+            </label>
+            ${renderInlinePatchPreview(
+              `${b.search.split('\n').map((l) => `- ${l}`).join('\n')}\n${b.replace.split('\n').map((l) => `+ ${l}`).join('\n')}`,
+              'split'
+            )}
+          </div>`
+        )
+        .join('');
+      container.innerHTML = `
+        <div class="card-header" style="margin-bottom:6px">
+          <span class="pill pill-accent">Proposed Auto-Fix Patch Preview (Side-by-Side · Selective Hunks)</span>
+          <button type="button" class="btn btn-sm btn-primary" onclick="applySelectedHunksToWorktree(this)">Apply Selected Hunks</button>
+        </div>
+        ${hunksHtml}`;
+      return;
+    }
+
     container.innerHTML = `
       <div class="card-header" style="margin-bottom:6px">
         <span class="pill pill-accent">Proposed Auto-Fix Patch Preview (Side-by-Side)</span>
@@ -82,17 +256,25 @@ function renderDiffBody(): void {
   };
 
   if (diffModalMode === 'unified') {
-    const rows = d.afterLines
-      .filter(filterFn)
-      .map((l) => {
-        const cls = l.highlight ? 'diff-line-hl' : l.changed ? 'diff-line-add' : '';
-        const pin =
-          l.line === d.highlightStart && d.finding
-            ? `<div class="diff-inline-pin"><span><strong>${escapeHtml(d.finding.severity.toUpperCase())}</strong> · ${escapeHtml(d.finding.title)}</span><span class="muted">${escapeHtml(d.finding.recommendation)}</span></div>`
-            : '';
-        return `<div class="diff-row ${cls}"><span class="diff-ln">${l.line}</span><span>${highlightCodeHtml(l.text)}</span></div>${pin}`;
-      });
-    container.innerHTML = `<div class="diff-panel">${rows.join('') || '<div class="muted" style="padding:12px">Source lines unavailable.</div>'}</div>`;
+    const rows = d.afterLines.filter(filterFn).map((l) => {
+      const cls = l.highlight ? 'diff-line-hl' : l.changed ? 'diff-line-add' : '';
+      const pin =
+        l.line === d.highlightStart && d.finding
+          ? `<div class="diff-inline-pin"><span><strong>${escapeHtml(d.finding.severity.toUpperCase())}</strong> · ${escapeHtml(d.finding.title)}</span><span class="muted">${escapeHtml(d.finding.recommendation)}</span></div>`
+          : '';
+      return `<div class="diff-row ${cls}"><span class="diff-ln">${l.line}</span><span>${highlightCodeHtml(l.text)}</span></div>${pin}`;
+    });
+    container.innerHTML = `<div class="diff-panel">${rows.join('') || '<div class="muted" style="padding:12px">Source lines unavailable.</div>'}</div><div id="pierreDiffHost" style="margin-top:10px"></div>`;
+    const pierreHost = document.getElementById('pierreDiffHost');
+    if (pierreHost && (d.beforeLines.length > 0 || d.afterLines.length > 0)) {
+      mountPierreDiffWidget(
+        pierreHost,
+        d.file,
+        d.beforeLines.map((l) => l.text).join('\n'),
+        d.afterLines.map((l) => l.text).join('\n'),
+        'unified'
+      );
+    }
     return;
   }
 
@@ -119,48 +301,48 @@ function renderDiffBody(): void {
         <div class="diff-col-hdr">After (Working Tree / PR)</div>
         ${rightRows.join('') || '<div class="muted" style="padding:10px">No working lines</div>'}
       </div>
-    </div>`;
+    </div>
+    <div id="pierreDiffHost" style="margin-top:10px"></div>`;
+
+  const pierreHost = document.getElementById('pierreDiffHost');
+  if (pierreHost && (d.beforeLines.length > 0 || d.afterLines.length > 0)) {
+    mountPierreDiffWidget(
+      pierreHost,
+      d.file,
+      d.beforeLines.map((l) => l.text).join('\n'),
+      d.afterLines.map((l) => l.text).join('\n'),
+      'split'
+    );
+  }
 }
 
-export async function openSplitDiffModal(findingId: string, btnEl?: HTMLElement | null): Promise<void> {
-  const dlg = document.getElementById('splitDiffModal') as HTMLDialogElement | null;
-  if (!dlg) return;
+export function toggleAutofixHunk(index: number, checked: boolean): void {
+  if (!selectedHunkIndices) selectedHunkIndices = new Set();
+  if (checked) selectedHunkIndices.add(index);
+  else selectedHunkIndices.delete(index);
+}
 
+export async function applySelectedHunksToWorktree(btnEl?: HTMLElement | null): Promise<void> {
+  if (!currentDiffPayload?.finding) return;
+  const fid = currentDiffPayload.finding.id;
+  const indices = selectedHunkIndices ? Array.from(selectedHunkIndices) : undefined;
   await withButtonLoading(btnEl, async () => {
-    const data = await api<SplitDiffResponse>(`/api/findings/${encodeURIComponent(findingId)}/diff`);
-    currentDiffPayload = data;
-    diffModalMode = 'split';
-    collapseCleanLines = false;
-
-    const titleEl = document.getElementById('splitDiffTitle');
-    if (titleEl) {
-      const arch = data.archeology ? ` · Blame ${data.archeology.commitSha} (${data.archeology.ageDays}d ago by ${data.archeology.author})` : '';
-      titleEl.textContent = `${data.file}:${data.highlightStart}${arch}`;
+    const res = await api<{ attempt?: { branchName?: string; checksOutput?: string; checksPassed?: boolean }; snapshotId?: string; error?: string }>(
+      `/api/findings/${encodeURIComponent(fid)}/autofix`,
+      { method: 'POST', body: JSON.stringify({ optIn: true, selectedHunkIndices: indices }) }
+    );
+    if (res.error) return showToast('err', res.error);
+    if (res.attempt?.checksOutput) {
+      logToRunnerTerminal(`Selective Auto-Fix (${res.attempt.branchName})`, res.attempt.checksOutput, !res.attempt.checksPassed);
     }
-
-    const ideLinks = document.getElementById('splitDiffIdeLinks');
-    if (ideLinks) {
-      ideLinks.innerHTML = `
-        ${data.vscodeUri ? `<a class="btn btn-sm btn-ghost" href="${escapeHtml(data.vscodeUri)}">Open in VS Code</a>` : ''}
-        ${data.cursorUri ? `<a class="btn btn-sm btn-ghost" href="${escapeHtml(data.cursorUri)}">Open in Cursor</a>` : ''}
-        <button type="button" class="btn btn-sm btn-secondary" onclick="autofixFinding('${escapeHtml(findingId)}', this)">Apply to Worktree</button>
-        <button type="button" class="btn btn-sm btn-primary" onclick="revalidateFromDiff('${escapeHtml(findingId)}', this)">Test Fix & Verify</button>
-        <button type="button" class="btn btn-sm btn-ghost" onclick="generateTestsForFinding('${escapeHtml(data.file)}', '${escapeHtml(findingId)}', this)">Generate Unit Test</button>
-        <button type="button" class="btn btn-sm btn-ghost" onclick="suppressToBaseline('${escapeHtml(findingId)}', this)">Suppress to Baseline</button>`;
-    }
-
-    const proofSlot = document.getElementById('splitDiffProofSlot');
-    if (proofSlot) proofSlot.innerHTML = '';
-
-    renderDiffBody();
-    dlg.showModal();
+    showToast('ok', `Applied ${indices?.length ?? 'all'} hunk(s) in ${res.attempt?.branchName || 'worktree'}.`);
   });
 }
 
-export function setSplitDiffMode(mode: 'split' | 'unified' | 'autofix'): void {
+export function setSplitDiffMode(mode: 'split' | 'unified' | 'autofix' | 'monaco'): void {
   diffModalMode = mode;
-  document.querySelectorAll('.diff-mode-tab').forEach((el) => {
-    el.classList.toggle('active', (el as HTMLElement).dataset.diffmode === mode);
+  document.querySelectorAll('#splitDiffModal .diff-mode-tab').forEach((btn) => {
+    btn.classList.toggle('active', (btn as HTMLElement).dataset.diffmode === mode);
   });
   renderDiffBody();
 }
@@ -170,37 +352,89 @@ export function toggleCollapseCleanLines(): void {
   renderDiffBody();
 }
 
+export async function openSplitDiffModal(findingId: string): Promise<void> {
+  const modal = document.getElementById('splitDiffModal') as HTMLDialogElement | null;
+  const body = document.getElementById('splitDiffBody');
+  const titleEl = document.getElementById('splitDiffTitle');
+  const ideEl = document.getElementById('splitDiffIdeLinks');
+  const proofEl = document.getElementById('splitDiffProofSlot');
+  if (!modal || !body) return;
+
+  selectedHunkIndices = null;
+  diffModalMode = 'split';
+  if (titleEl) titleEl.textContent = 'Loading Diff...';
+  body.innerHTML = '<div class="muted" style="padding:16px">Loading HEAD vs Working Tree diff...</div>';
+  modal.showModal();
+
+  const data = await api<SplitDiffResponse & { error?: string }>(`/api/findings/${encodeURIComponent(findingId)}/diff`);
+  if (data.error) {
+    body.innerHTML = `<div class="muted" style="padding:16px">${escapeHtml(data.error)}</div>`;
+    return;
+  }
+
+  currentDiffPayload = data;
+  if (titleEl) {
+    titleEl.textContent = `${data.file}:${data.highlightStart}${data.finding?.rule_id ? ` · ${data.finding.rule_id}` : ''}`;
+  }
+
+  if (ideEl) {
+    const archHtml = data.archeology
+      ? `<span class="pill pill-muted mono" title="${escapeHtml(data.archeology.summary)}">Introduced ${data.archeology.ageDays}d ago · ${escapeHtml(data.archeology.commitSha)} · ${escapeHtml(data.archeology.author)}</span>`
+      : '';
+    ideEl.innerHTML = `
+      ${data.vscodeUri ? `<a class="btn btn-xs btn-secondary" href="${escapeHtml(data.vscodeUri)}">Open in VS Code</a>` : ''}
+      ${data.cursorUri ? `<a class="btn btn-xs btn-secondary" href="${escapeHtml(data.cursorUri)}">Open in Cursor</a>` : ''}
+      ${archHtml}
+      <button type="button" class="btn btn-xs btn-primary" onclick="revalidateFromDiff('${escapeHtml(findingId)}', this)">Revalidate Fix</button>
+      <button type="button" class="btn btn-xs btn-ghost" onclick="suppressToBaseline('${escapeHtml(findingId)}', this)">Suppress to Team Baseline</button>
+    `;
+  }
+
+  if (proofEl) {
+    const f = data.finding;
+    const callChain =
+      f?.call_path && f.call_path.length > 0
+        ? `<div class="mono" style="font-size:11px;margin-top:4px"><strong>Call Path:</strong> ${f.call_path.map((c) => escapeHtml(c)).join(' → ')}</div>`
+        : '';
+    const dataBadge =
+      f && (f as unknown as { data_class?: string }).data_class && (f as unknown as { data_class?: string }).data_class !== 'INTERNAL'
+        ? `<span class="pill pill-warn" style="margin-inline-start:6px">${escapeHtml(String((f as unknown as { data_class?: string }).data_class))} Data Flow</span>`
+        : '';
+    proofEl.innerHTML = f
+      ? `<div class="card" style="padding:8px 10px;margin-bottom:8px">
+          <div class="row-gap"><strong>${escapeHtml(f.title)}</strong>${f.reachability ? `<span class="pill pill-accent">${escapeHtml(f.reachability)}</span>` : ''}${dataBadge}</div>
+          ${callChain}
+        </div>`
+      : '';
+  }
+
+  setSplitDiffMode('split');
+}
+
 export async function revalidateFromDiff(findingId: string, btnEl?: HTMLElement | null): Promise<void> {
   if (!state.selectedRepoId) return;
   await withButtonLoading(btnEl, async () => {
-    const res = await api<{ verifiedFixedIds?: string[]; stillOpenIds?: string[]; output?: { summary?: string } }>('/api/revalidate', {
+    const res = await api<{ verifiedFixedIds?: string[]; stillOpenIds?: string[] }>('/api/revalidate', {
       method: 'POST',
       body: JSON.stringify({ repoId: state.selectedRepoId, baseScanId: state.selectedJobId, findingIds: [findingId] })
     });
-    const fixed = res.verifiedFixedIds?.includes(findingId);
-    const proof = document.getElementById('splitDiffProofSlot');
-    if (proof) {
-      proof.innerHTML = fixed
-        ? `<div class="banner pill-ok">Before: <b>FAIL</b> → After Revalidation: <b>VERIFIED GREEN ✓</b></div>`
-        : `<div class="banner pill-warn">Verification status: <b>STILL OPEN</b> — apply fix to working tree or run Auto-Fix first.</div>`;
-    }
-    showToast(fixed ? 'ok' : 'info', fixed ? 'Fix verified green!' : 'Finding still reproduces locally.');
+    showToast(
+      res.verifiedFixedIds?.includes(findingId) ? 'ok' : 'info',
+      res.verifiedFixedIds?.includes(findingId) ? 'Confirmed fixed (verified_fixed).' : 'Still detected in working tree.'
+    );
   });
 }
 
 export async function suppressToBaseline(findingId: string, btnEl?: HTMLElement | null): Promise<void> {
   if (!state.selectedRepoId) return;
-  const reason = prompt('Team Baseline suppression reason (committed in .codepulse/baseline.json):', 'Accepted risk / mitigated externally');
-  if (reason === null) return;
+  const reason = prompt('Team Baseline suppression rationale (audit trail):', 'Mitigated upstream / accepted risk');
+  if (!reason) return;
   await withButtonLoading(btnEl, async () => {
-    const res = await api<{ ok?: boolean; error?: string }>(`/api/baseline/${encodeURIComponent(state.selectedRepoId!)}/suppress`, {
+    const res = await api<{ error?: string }>(`/api/baseline/${encodeURIComponent(state.selectedRepoId!)}/suppress`, {
       method: 'POST',
       body: JSON.stringify({ findingId, reason })
     });
     if (res.error) return showToast('err', res.error);
-    if (state.selectedJobId) delete state.fullJobCache[state.selectedJobId];
-    showToast('ok', 'Suppressed cleanly to signed .codepulse/baseline.json');
-    const win = window as unknown as { refreshJobs?: () => Promise<void> };
-    if (win.refreshJobs) await win.refreshJobs();
+    showToast('ok', 'Added signed entry to .codepulse/baseline.json.');
   });
 }

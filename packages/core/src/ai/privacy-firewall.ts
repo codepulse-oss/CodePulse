@@ -1,3 +1,5 @@
+import { SECRET_SIGNATURE_RULES, shannonEntropy } from '../sast/secret-registry.js';
+
 export type RedactedKind = 'SECRET' | 'PEM_KEY' | 'JWT' | 'DB_URI' | 'EMAIL' | 'INTERNAL_IP';
 
 export interface RedactionEntry {
@@ -117,6 +119,23 @@ export class PrivacyFirewall {
         const match = String(args[0]);
         if (match.startsWith('[REDACTED_')) return match;
         return registerToken(match, rule.kind, rule.isSecret);
+      });
+    }
+
+    // Apply all 155+ registry secret signatures with entropy check
+    for (const sig of SECRET_SIGNATURE_RULES) {
+      const globalRe = new RegExp(
+        sig.pattern.source,
+        sig.pattern.flags.includes('g') ? sig.pattern.flags : `${sig.pattern.flags}g`
+      );
+      output = output.replace(globalRe, (...args) => {
+        const captured = typeof args[1] === 'string' && args[1].length > 0 ? args[1] : String(args[0]);
+        if (captured.startsWith('[REDACTED_')) return String(args[0]);
+        if (sig.minEntropy !== undefined && shannonEntropy(captured) < sig.minEntropy) return String(args[0]);
+        const token = registerToken(captured, 'SECRET', true);
+        return typeof args[1] === 'string' && args[1] !== String(args[0])
+          ? String(args[0]).replace(captured, token)
+          : token;
       });
     }
 

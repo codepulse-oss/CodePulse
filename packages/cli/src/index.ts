@@ -9,11 +9,13 @@ import {
   commandExists,
   estimateScanBudget,
   generateProjectDocs,
+  generateProjectSbom,
   renderReviewMarkdown,
   renderSarifReport,
   resolveAiConfigFromEnv,
   revalidateFindings,
   runControlledAutoFix,
+  runLiveRuntimeAccessibilityAndSeoAudit,
   saveMarkdownReport,
   scanMainBranch,
   upsertBaselineSuppression,
@@ -395,7 +397,7 @@ async function renderOutputByFormat(
   context: { repoName: string; mode: ReviewMode; target: ReviewTarget }
 ): Promise<string> {
   if (format === 'sarif') {
-    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.0.0' }), null, 2);
+    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.1.0' }), null, 2);
   }
   if (format === 'json') {
     return JSON.stringify(output, null, 2);
@@ -474,9 +476,46 @@ async function cmdBaseline(rest: string[], flags: Record<string, string | boolea
   throw new Error(`Unknown baseline subcommand "${sub}". Use: verify | update`);
 }
 
+async function cmdSbom(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const format = typeof flags.format === 'string' && flags.format.toLowerCase() === 'spdx' ? 'spdx' : 'cyclonedx';
+  const res = await generateProjectSbom({ repoPath, format });
+  if (typeof flags.out === 'string') {
+    const outPath = path.resolve(flags.out);
+    await fs.mkdir(path.dirname(outPath), { recursive: true });
+    await fs.writeFile(outPath, res.serializedJson + '\n', 'utf8');
+    console.log(`Wrote ${format.toUpperCase()} SBOM (${res.componentCount} components) -> ${outPath}`);
+  } else {
+    console.log(res.serializedJson);
+  }
+}
+
+async function cmdSeoGeo(flags: Record<string, string | boolean>) {
+  const liveUrl = typeof flags['live-url'] === 'string' ? flags['live-url'] : undefined;
+  if (liveUrl) {
+    const res = await runLiveRuntimeAccessibilityAndSeoAudit({ url: liveUrl });
+    if (flags.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`Live Audit: ${res.url} (reachable=${res.reachable}, a11yScore=${res.a11yScore}/100, seoScore=${res.liveSeoScore}/100, axeUsed=${res.axeUsed})`);
+      for (const f of res.findings) {
+        console.log(`- [${f.severity.toUpperCase()}] ${f.rule_id ?? f.category}: ${f.title}`);
+      }
+    }
+    return;
+  }
+  await cmdScanMain({ ...flags, 'seo-geo': true });
+}
+
 async function main() {
   const { command, rest, flags } = parseArgs(process.argv.slice(2));
   switch (command) {
+    case 'sbom':
+      await cmdSbom(flags);
+      break;
+    case 'seo-geo':
+      await cmdSeoGeo(flags);
+      break;
     case 'init':
       await cmdInit(flags);
       break;
@@ -523,9 +562,11 @@ async function main() {
       await cmdGithubApp(rest, flags);
       break;
     default:
-      console.log(`CodePulse CLI v3.0.0
+      console.log(`CodePulse CLI v3.1.0
 Usage:
   codepulse init [--no-workflow] [--no-hooks] Zero-friction setup (.codepulse.yml, SARIF workflow, baseline, hooks)
+  codepulse sbom [--format cyclonedx|spdx]    Generate CycloneDX v1.5 / SPDX SBOM from lockfiles
+  codepulse seo-geo [--live-url <url>]        Run SEO/GEO + live hydrated WCAG 2.1 AA Playwright audit
   codepulse hook install|run --staged         0-token git staged secret & AST vulnerability guard
   codepulse baseline verify|update            Signed team suppression baseline (.codepulse/baseline.json)
   codepulse ui [--port 4310]                  Launch Web Cockpit + SSE/WebSocket queue

@@ -13,5 +13,11 @@ contextBridge.exposeInMainWorld('codepulseDesktop', {
     const handler = (_event: unknown, status: unknown) => cb(status);
     ipcRenderer.on('codepulse:update-status-changed', handler);
     return () => ipcRenderer.removeListener('codepulse:update-status-changed', handler);
+  },
+  onDeepLink: (cb: (payload: { action: string; repo?: string; file?: string; line?: number; mode?: string }) => void) => {
+    const handler = (_event: unknown, payload: { action: string; repo?: string; file?: string; line?: number; mode?: string }) =>
+      cb(payload);
+    ipcRenderer.on('codepulse:deep-link', handler);
+    return () => ipcRenderer.removeListener('codepulse:deep-link', handler);
   }
 });

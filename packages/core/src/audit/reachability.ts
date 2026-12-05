@@ -1,7 +1,100 @@
-import type { AstEdgeRecord, AstNodeRecord, FindingReachability, ReviewFinding } from '../types/review.js';
+import type {
+  AstEdgeRecord,
+  AstNodeRecord,
+  FindingReachability,
+  ReviewFinding,
+  SensitiveDataClass
+} from '../types/review.js';
 
 const ENTRYPOINT_FILE_RE = /(?:^|\/)(?:routes?|controllers?|handlers?|api|pages\/api|app\/api|server|worker|cli|bin|index)\b/i;
 const PUBLIC_SINK_CATEGORY_RE = /(?:security|auth|finance|migration-drift|env-config)/i;
+
+const DATA_CLASS_RULES: Array<{ dataClass: SensitiveDataClass; label: string; regex: RegExp }> = [
+  {
+    dataClass: 'PCI',
+    label: 'Payment Card / Checkout / Financial Transaction Data',
+    regex: /\b(?:card[_-]?number|cvv|cvc|pan|iban|stripe|checkout|payment|billing|invoice|payout|wallet|ledger|amount|refund)\b/i
+  },
+  {
+    dataClass: 'PHI',
+    label: 'Protected Health / Medical Record Data',
+    regex: /\b(?:patient|diagnosis|medical|prescription|hipaa|ehr|fhir|clinical|blood|health[_-]?record)\b/i
+  },
+  {
+    dataClass: 'CREDENTIAL',
+    label: 'Authentication Token / Password / Secret Material',
+    regex: /\b(?:password|passwd|secret|api[_-]?key|jwt|bearer|token|session|oauth|private[_-]?key|credential|cookie)\b/i
+  },
+  {
+    dataClass: 'PII',
+    label: 'Personally Identifiable Information (PII)',
+    regex: /\b(?:email|phone|mobile|ssn|passport|national[_-]?id|dob|birth|address|full[_-]?name|user[_-]?id|customer|profile)\b/i
+  }
+];
+
+export function classifySensitiveDataForFinding(finding: ReviewFinding): {
+  dataClass: SensitiveDataClass;
+  reasons: string[];
+} {
+  const haystack = [
+    finding.file,
+    finding.symbol ?? '',
+    finding.title,
+    finding.body,
+    finding.evidence ?? '',
+    ...(finding.call_path ?? [])
+  ].join(' ');
+
+  const matchedReasons: string[] = [];
+  let chosen: SensitiveDataClass | null = null;
+  for (const rule of DATA_CLASS_RULES) {
+    if (rule.regex.test(haystack)) {
+      if (!chosen) chosen = rule.dataClass;
+      matchedReasons.push(rule.label);
+    }
+  }
+  return {
+    dataClass: chosen ?? 'INTERNAL',
+    reasons: matchedReasons.length > 0 ? matchedReasons : ['Internal application logic / non-regulated data flow']
+  };
+}
+
+export function buildDataExposureMap(findings: ReviewFinding[]): {
+  byClass: Record<SensitiveDataClass, number>;
+  externalSensitiveCount: number;
+  entries: Array<{ id: string; title: string; file: string; dataClass: SensitiveDataClass; reachability: string; reasons: string[] }>;
+} {
+  const byClass: Record<SensitiveDataClass, number> = {
+    PII: 0,
+    PCI: 0,
+    PHI: 0,
+    CREDENTIAL: 0,
+    INTERNAL: 0
+  };
+  const entries: Array<{ id: string; title: string; file: string; dataClass: SensitiveDataClass; reachability: string; reasons: string[] }> = [];
+  let externalSensitiveCount = 0;
+
+  for (const f of findings) {
+    const dc = f.data_class ?? classifySensitiveDataForFinding(f).dataClass;
+    const reasons = f.data_classification_reasons ?? classifySensitiveDataForFinding(f).reasons;
+    byClass[dc] += 1;
+    if (dc !== 'INTERNAL' && f.reachability === 'external_reachable') {
+      externalSensitiveCount += 1;
+    }
+    if (dc !== 'INTERNAL') {
+      entries.push({
+        id: f.id,
+        title: f.title,
+        file: f.file,
+        dataClass: dc,
+        reachability: f.reachability ?? 'isolated_unreachable',
+        reasons
+      });
+    }
+  }
+
+  return { byClass, externalSensitiveCount, entries: entries.slice(0, 40) };
+}
 
 /**
  * Compute exploit reachability (`external_reachable` | `internal_callable` | `isolated_unreachable`)
@@ -52,10 +145,16 @@ export function annotateFindingsReachability(
       const entryLabel = containingNode
         ? `${containingNode.name} (${finding.file}:${finding.line_start})`
         : `${finding.file}:${finding.line_start}`;
-      return {
+      const enrichedBase: ReviewFinding = {
         ...finding,
         reachability: 'external_reachable',
         call_path: [entryLabel]
+      };
+      const { dataClass, reasons } = classifySensitiveDataForFinding(enrichedBase);
+      return {
+        ...enrichedBase,
+        data_class: dataClass,
+        data_classification_reasons: reasons
       };
     }
 
@@ -134,10 +233,16 @@ export function annotateFindingsReachability(
       reachability = 'internal_callable';
     }
 
-    return {
+    const enrichedBase: ReviewFinding = {
       ...finding,
       reachability,
       call_path: callPath
+    };
+    const { dataClass, reasons } = classifySensitiveDataForFinding(enrichedBase);
+    return {
+      ...enrichedBase,
+      data_class: dataClass,
+      data_classification_reasons: reasons
     };
   });
 }

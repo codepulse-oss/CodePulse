@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { DiffFile } from '../git/git-adapter.js';
+import { computeWeightedPageRank } from '../graph/pagerank-map.js';
 import type { AstEdgeRecord, AstNodeRecord } from '../types/review.js';
 import { toPosixPath } from '../utils/platform.js';
 
@@ -123,8 +124,16 @@ export function buildReviewBundles(
     }
   }
 
-  // Sort high-risk domains first (database -> auth -> finance -> api -> core -> ui -> tests)
-  return bundles.sort((a, b) => b.priorityScore - a.priorityScore);
+  const pageRankScores = new Map(
+    computeWeightedPageRank(nodes, edges).map((entry) => [entry.file, entry.normalizedScore])
+  );
+
+  // Sort high-risk & PageRank-central bundles first
+  return bundles.sort((a, b) => {
+    const rankA = Math.max(0, ...a.files.map((f) => pageRankScores.get(toPosixPath(f.newPath)) ?? 0));
+    const rankB = Math.max(0, ...b.files.map((f) => pageRankScores.get(toPosixPath(f.newPath)) ?? 0));
+    return b.priorityScore + Math.round(rankB * 0.25) - (a.priorityScore + Math.round(rankA * 0.25));
+  });
 }
 
 function makeBundle(index: number, files: DiffFile[], estimatedTokens: number): ReviewBundle {

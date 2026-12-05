@@ -65,7 +65,9 @@ export async function runBenchmarkSuite(
     await runCommand('git', ['commit', '-m', 'init'], { cwd: tmpRepo });
 
     for (const c of cases) {
-      const noise = c.noiseLines ? 'export const helper = (n: number) => n + 1;\n'.repeat(c.noiseLines) : '';
+      const noise = c.noiseLines
+        ? Array.from({ length: c.noiseLines }, (_, idx) => `export const helper_${idx} = (n: number) => n + ${idx + 1};`).join('\n') + '\n'
+        : '';
       const fullContent = `${c.code}\n${noise}`;
       const absFile = path.join(tmpRepo, c.file);
       await fs.mkdir(path.dirname(absFile), { recursive: true });

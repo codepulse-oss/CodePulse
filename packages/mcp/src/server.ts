@@ -9,8 +9,13 @@ import {
   CodePulseDatabase,
   GitAdapter,
   TreeSitterGraphIndexer,
+  detectArchitectureLayerViolations,
+  detectCircularDependencies,
   generateProjectDocs,
+  generateProjectSbom,
   generateUnitTestsForTarget,
+  getSymbolCallHierarchy,
+  renderRepoPageRankMap,
   resolveAiConfigFromEnv,
   revalidateFindings,
   runControlledAutoFix,
@@ -27,7 +32,7 @@ export interface McpServerDeps {
 }
 
 /**
- * Create the CodePulse Closed-Loop MCP Server exposing all 10 tools for
+ * Create the CodePulse Closed-Loop MCP Server exposing all 16 tools for
  * AI coding agents (Antigravity, Claude Code, Codex, Cursor, Windsurf, OpenCode, Gemini CLI).
  */
 export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
@@ -35,7 +40,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
 
   const server = new McpServer({
     name: 'codepulse',
-    version: '3.0.0'
+    version: '3.1.0'
   });
 
   const resolveRepo = (repoPath?: string) => {
@@ -348,6 +353,162 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
         writeToDisk
       });
       return { content: [{ type: 'text', text: JSON.stringify(generated, null, 2) }] };
+    }
+  );
+
+  // 12. find_circular_deps
+  server.tool(
+    'find_circular_deps',
+    'Detect exact circular dependency cycles (A -> B -> C -> A) across the Tree-sitter AST import graph.',
+    {
+      repoPath: z.string().optional()
+    },
+    async ({ repoPath }) => {
+      const repo = resolveRepo(repoPath);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      if (db.getAstNodesForRepo(repo.id).length === 0) {
+        await new TreeSitterGraphIndexer(db).indexRepository(repo.id, absRepo);
+      }
+      const cycles = detectCircularDependencies(db.getAstNodesForRepo(repo.id), db.getAstEdgesForRepo(repo.id));
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ cycleCount: cycles.length, cycles }, null, 2) }]
+      };
+    }
+  );
+
+  // 13. detect_layer_violations
+  server.tool(
+    'detect_layer_violations',
+    'Enforce `.codepulse.yml` architectural boundaries (and circular rules) across AST imports.',
+    {
+      repoPath: z.string().optional()
+    },
+    async ({ repoPath }) => {
+      const repo = resolveRepo(repoPath);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      if (db.getAstNodesForRepo(repo.id).length === 0) {
+        await new TreeSitterGraphIndexer(db).indexRepository(repo.id, absRepo);
+      }
+      const res = await detectArchitectureLayerViolations({
+        repoPath: absRepo,
+        nodes: db.getAstNodesForRepo(repo.id),
+        edges: db.getAstEdgesForRepo(repo.id)
+      });
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                cycleCount: res.cycles.length,
+                violationCount: res.violations.length,
+                violations: res.violations
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
+  // 14. get_symbol_call_hierarchy
+  server.tool(
+    'get_symbol_call_hierarchy',
+    'Trace callers and callees across up to 5 AST hops for any function, class, route, or method.',
+    {
+      symbol: z.string(),
+      repoPath: z.string().optional(),
+      maxDepth: z.number().int().min(1).max(6).default(3)
+    },
+    async ({ symbol, repoPath, maxDepth }) => {
+      const repo = resolveRepo(repoPath);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      if (db.getAstNodesForRepo(repo.id).length === 0) {
+        await new TreeSitterGraphIndexer(db).indexRepository(repo.id, absRepo);
+      }
+      const hierarchy = getSymbolCallHierarchy(
+        db.getAstNodesForRepo(repo.id),
+        db.getAstEdgesForRepo(repo.id),
+        symbol,
+        maxDepth
+      );
+      return { content: [{ type: 'text', text: JSON.stringify(hierarchy, null, 2) }] };
+    }
+  );
+
+  // 15. generate_sbom
+  server.tool(
+    'generate_sbom',
+    'Generate a CycloneDX v1.5 or SPDX v2.3 Software Bill of Materials from repository lockfiles.',
+    {
+      repoPath: z.string().optional(),
+      format: z.enum(['cyclonedx', 'spdx']).default('cyclonedx')
+    },
+    async ({ repoPath, format }) => {
+      const repo = resolveRepo(repoPath);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      const sbom = await generateProjectSbom({
+        repoPath: absRepo,
+        repoName: repo.name,
+        format
+      });
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                format: sbom.format,
+                componentCount: sbom.componentCount,
+                manifestsScanned: sbom.manifestsScanned,
+                document: sbom.document
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
+  // 16. get_repo_pagerank_map
+  server.tool(
+    'get_repo_pagerank_map',
+    'Compute Aider-style weighted PageRank centrality RepoMap highlighting core entrypoints and top symbols.',
+    {
+      repoPath: z.string().optional(),
+      maxFiles: z.number().int().min(5).max(100).default(35),
+      maxTokens: z.number().int().min(500).max(16000).default(4000)
+    },
+    async ({ repoPath, maxFiles, maxTokens }) => {
+      const repo = resolveRepo(repoPath);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      if (db.getAstNodesForRepo(repo.id).length === 0) {
+        await new TreeSitterGraphIndexer(db).indexRepository(repo.id, absRepo);
+      }
+      const map = renderRepoPageRankMap(db.getAstNodesForRepo(repo.id), db.getAstEdgesForRepo(repo.id), {
+        maxFiles,
+        maxTokens
+      });
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                estimatedTokens: map.estimatedTokens,
+                topFiles: map.rankedFiles.slice(0, maxFiles),
+                mapText: map.mapText
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
     }
   );
 

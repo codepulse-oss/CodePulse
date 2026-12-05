@@ -11,6 +11,7 @@ export interface GeneratedProjectDocs {
   apiCatalogMd: string;
   databaseErdMd: string;
   rbacMatrixMd: string;
+  sequenceDiagramMd: string;
   writtenFiles: string[];
 }
 
@@ -77,7 +78,17 @@ export async function generateProjectDocs(options: {
     '',
     '```mermaid',
     'flowchart TD',
-    ...slices.map((s) => `  ${s.domain.replace(/[^a-z0-9]/gi, '_')}["${s.domain} (${s.files.length} files)"]`)
+    ...slices.map((s) => {
+      const nid = s.domain.replace(/[^a-z0-9]/gi, '_');
+      return `  ${nid}["${s.domain} (${s.files.length} files)"]`;
+    }),
+    ...slices
+      .filter((s) => s.files.length > 0)
+      .map((s) => {
+        const nid = s.domain.replace(/[^a-z0-9]/gi, '_');
+        const target = (s.files[0] ?? '').replace(/"/g, '');
+        return `  click ${nid} call codepulseOpenFromDiagram("${target}") "Jump to ${s.domain}"`;
+      })
   ];
 
   // Add cross-slice edges derived from AST imports
@@ -127,6 +138,7 @@ export async function generateProjectDocs(options: {
     ...tables.map((t) => `| \`${t.name}\` | \`${t.file}\` | ${t.lineStart} |`),
     ''
   ];
+  // Add interactive clickable ERD nodes for tables
   if (tables.length > 0) {
     dbLines.push('```mermaid', 'erDiagram');
     for (const t of tables.slice(0, 25)) {
@@ -136,6 +148,53 @@ export async function generateProjectDocs(options: {
     }
     dbLines.push('```', '');
   }
+
+  // Auto-generate live Request Flow Sequence Diagram from AST call chains
+  const seqLines: string[] = [
+    `# ${repoName} — Request Call Sequence Diagram`,
+    '',
+    '```mermaid',
+    'sequenceDiagram',
+    '  autonumber',
+    '  participant Client',
+    '  participant Route as HTTP Route',
+    '  participant Service as Handler / Service',
+    '  participant Store as Data Store'
+  ];
+
+  const routeFlows = routes.slice(0, 6);
+  const callsByFile = new Map<string, string[]>();
+  for (const e of edges) {
+    if (e.kind !== 'calls') continue;
+    const arr = callsByFile.get(e.file) ?? [];
+    arr.push(e.targetName);
+    callsByFile.set(e.file, arr);
+  }
+  if (routeFlows.length > 0) {
+    for (const r of routeFlows) {
+      const callees = (callsByFile.get(r.file) ?? []).slice(0, 3);
+      const svc = callees.find((c) => !/(query|execute|select|insert|update|delete|db|sql)/i.test(c)) ?? path.basename(r.file, path.extname(r.file));
+      const storeCall = callees.find((c) => /(query|execute|select|insert|update|delete|db|sql|save|find)/i.test(c)) ?? (tables[0]?.name ? `sql:${tables[0].name}` : 'Database');
+      seqLines.push(`  Client->>Route: ${r.name.replace(/[^\w /:-]/g, '')}`);
+      seqLines.push(`  Route->>Service: ${svc.replace(/[^\w.:-]/g, '')}()`);
+      seqLines.push(`  Service->>Store: ${storeCall.replace(/[^\w.:-]/g, '')}()`);
+      seqLines.push(`  Store-->>Service: Result rows`);
+      seqLines.push(`  Service-->>Client: JSON response`);
+    }
+  } else {
+    const entryFiles = Array.from(new Set(nodes.map((n) => n.file))).slice(0, 4);
+    for (const f of entryFiles) {
+      const syms = nodes.filter((n) => n.file === f && n.kind !== 'module').slice(0, 2);
+      const firstCall = (callsByFile.get(f) ?? [])[0] ?? 'process';
+      seqLines.push(`  Client->>Route: ${path.basename(f)}`);
+      seqLines.push(`  Route->>Service: ${syms[0]?.name ?? 'run'}()`);
+      seqLines.push(`  Service->>Store: ${firstCall.replace(/[^\w.:-]/g, '')}()`);
+    }
+  }
+  seqLines.push('```', '');
+
+  // Embed live sequence diagram inside ARCHITECTURE.md too so both files & UI get it
+  archLines.push('## Live AST Request Flow Sequence', '', ...seqLines.slice(2));
 
   // 4. Auth / RBAC Permission Matrix
   const rbacLines: string[] = [
@@ -151,6 +210,7 @@ export async function generateProjectDocs(options: {
   const apiCatalogMd = maskSecrets(apiLines.join('\n'));
   const databaseErdMd = maskSecrets(dbLines.join('\n'));
   const rbacMatrixMd = maskSecrets(rbacLines.join('\n'));
+  const sequenceDiagramMd = maskSecrets(seqLines.join('\n'));
 
   const writtenFiles: string[] = [];
   if (outputDir) {
@@ -174,6 +234,7 @@ export async function generateProjectDocs(options: {
     apiCatalogMd,
     databaseErdMd,
     rbacMatrixMd,
+    sequenceDiagramMd,
     writtenFiles
   };
 }

@@ -1,16 +1,71 @@
+import { iconSvg } from './icons';
 import { escapeHtml, state } from './types';
 
 let toastSeq = 0;
 
-export function showToast(type: string, message: string, timeoutMs = 4200): string | null {
+export interface ToastAction {
+  label: string;
+  onClick: () => void | Promise<void>;
+}
+
+/**
+ * Sonner-style stacked interactive toast cards with Lucide iconography & Undo/Action button support.
+ */
+export function showToast(
+  type: string,
+  message: string,
+  timeoutMs = 4400,
+  action?: ToastAction
+): string | null {
   const stack = document.getElementById('toastStack');
   if (!stack) return null;
+  while (stack.childElementCount >= 4) {
+    stack.firstElementChild?.remove();
+  }
   const id = `toast-${++toastSeq}`;
   const el = document.createElement('div');
   el.id = id;
-  el.className = `toast toast-${type}`;
-  const spinner = type === 'loading' ? '<span class="spin"></span>' : '';
-  el.innerHTML = `<div class="row-gap">${spinner}<span>${escapeHtml(message)}</span></div><button type="button" class="btn btn-xs btn-ghost" onclick="this.parentElement.remove()">×</button>`;
+  el.className = `toast toast-${type} sonner-toast`;
+
+  const row = document.createElement('div');
+  row.className = 'row-gap';
+  if (type === 'loading') {
+    const sp = document.createElement('span');
+    sp.className = 'spin';
+    row.appendChild(sp);
+  } else {
+    const icoWrap = document.createElement('span');
+    icoWrap.className = 'toast-ico';
+    icoWrap.innerHTML = iconSvg(type === 'ok' ? 'check' : type === 'err' ? 'warn' : 'shield', 14);
+    row.appendChild(icoWrap);
+  }
+  const msgSpan = document.createElement('span');
+  msgSpan.textContent = message;
+  row.appendChild(msgSpan);
+
+  const controls = document.createElement('div');
+  controls.className = 'row-gap';
+  if (action) {
+    const actBtn = document.createElement('button');
+    actBtn.type = 'button';
+    actBtn.className = 'btn btn-xs btn-secondary';
+    actBtn.textContent = action.label;
+    actBtn.addEventListener('click', () => {
+      void action.onClick();
+      el.remove();
+    });
+    controls.appendChild(actBtn);
+  }
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'btn btn-xs btn-ghost';
+  closeBtn.setAttribute('aria-label', 'Dismiss toast');
+  closeBtn.innerHTML = iconSvg('x', 12);
+  closeBtn.addEventListener('click', () => el.remove());
+  controls.appendChild(closeBtn);
+
+  el.appendChild(row);
+  el.appendChild(controls);
   stack.appendChild(el);
   if (timeoutMs > 0 && type !== 'loading') {
     setTimeout(() => el.remove(), timeoutMs);

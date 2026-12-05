@@ -31,7 +31,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v3.0.0'));
+    assert.ok(res.stdout.includes('v3.1.0'));
   }
 });
 
@@ -100,7 +100,7 @@ test('DesktopUpdaterManager state machine transitions cleanly and handles offlin
       html_url: 'https://github.com/ymorningstar/CodePulse/releases/tag/v9.9.9'
     })
   });
-  const macMgr = new DesktopUpdaterManager('3.0.0', null, true, 'darwin', macMockFetch);
+  const macMgr = new DesktopUpdaterManager('3.1.0', null, true, 'darwin', macMockFetch);
   const macCheck = await macMgr.checkForUpdates();
   assert.equal(macCheck.status, 'available');
   assert.equal(macCheck.manualDownloadOnly, true);
@@ -122,4 +122,18 @@ test('Windows NSIS installer.nsh uses nsDialogs checkbox page (no MessageBox or 
   assert.doesNotMatch(nsh, /IfSilent\s+\+7/);
 
   assert.match(yml, /deleteAppDataOnUninstall:\s*false/);
+});
+
+test('Desktop registers codepulse:// deep-link protocol, JumpList/Dock actions, Tray status & offline Monaco bundle', async () => {
+  const mainTs = await fs.readFile(path.join(desktopRoot, 'src', 'main.ts'), 'utf8');
+  const preloadTs = await fs.readFile(path.join(desktopRoot, 'src', 'preload.ts'), 'utf8');
+
+  assert.match(mainTs, /setAsDefaultProtocolClient\('codepulse'\)/);
+  assert.match(mainTs, /setUserTasks\(/);
+  assert.match(mainTs, /parseCodePulseDeepLink/);
+  assert.match(preloadTs, /onDeepLink:/);
+
+  const publicFiles = await fs.readdir(path.join(desktopRoot, 'resources', 'public', 'dist'));
+  assert.ok(publicFiles.includes('app.bundle.js'));
+  assert.ok(publicFiles.includes('monaco-diff.bundle.js'));
 });

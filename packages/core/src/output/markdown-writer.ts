@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { buildDataExposureMap } from '../audit/reachability.js';
 import type { ReviewFinding, ReviewOutput } from '../types/review.js';
 import { maskSecrets, safeResolveInside, writeFileAtomic } from '../utils/platform.js';
 
@@ -200,6 +201,7 @@ export function renderExecutiveAuditHtml(
     )
     .join('\n');
 
+  const exposureMap = buildDataExposureMap(output.findings);
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -214,6 +216,7 @@ export function renderExecutiveAuditHtml(
   .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
   .card .k { font-size: 11px; text-transform: uppercase; color: #475569; }
   .card .v { font-size: 20px; font-weight: 700; margin-top: 4px; }
+  .exposure { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-bottom: 18px; background: #f8fafc; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
   th, td { border: 1px solid #cbd5e1; padding: 7px 8px; text-align: left; vertical-align: top; }
   th { background: #e2e8f0; font-weight: 600; }
@@ -243,8 +246,12 @@ export function renderExecutiveAuditHtml(
   </section>
   <p>${escapeHtmlSafe(maskSecrets(output.summary))}</p>
   ${context.compliancePacks?.length ? `<p class="meta">Compliance Packs: ${escapeHtmlSafe(context.compliancePacks.join(', '))}</p>` : ''}
+  <section class="exposure">
+    <strong>Sensitive Data Exposure Map:</strong>
+    PII: ${exposureMap.byClass.PII} · PCI: ${exposureMap.byClass.PCI} · PHI: ${exposureMap.byClass.PHI} · CREDENTIAL: ${exposureMap.byClass.CREDENTIAL} · External-Reachable Sensitive Flows: <strong>${exposureMap.externalSensitiveCount}</strong>
+  </section>
   <table>
-    <thead><tr><th>Severity</th><th>Location</th><th>Finding</th><th>Reachability</th><th>Recommendation</th></tr></thead>
+    <thead><tr><th>Severity</th><th>Location</th><th>Finding</th><th>Reachability &amp; Data Class</th><th>Recommendation</th></tr></thead>
     <tbody>${rows || '<tr><td colspan="5">No open findings verified.</td></tr>'}</tbody>
   </table>
 </body>

@@ -24,6 +24,104 @@ let workerProc: UtilityProcess | null = null;
 let updaterManager: DesktopUpdaterManager | null = null;
 let isQuitting = false;
 let queueStats = { active: 0, pending: 0, concurrency: 4 };
+let pendingDeepLinkUrl: string | null = null;
+
+interface ParsedDeepLink {
+  action: 'open' | 'scan' | 'settings' | 'sync-prs';
+  repo?: string;
+  file?: string;
+  line?: number;
+  mode?: string;
+}
+
+function parseCodePulseDeepLink(rawUrl: string): ParsedDeepLink | null {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'codepulse:') return null;
+    const action = (u.hostname || u.pathname.replace(/^\/+/, '') || 'open').toLowerCase();
+    if (action !== 'open' && action !== 'scan' && action !== 'settings' && action !== 'sync-prs') {
+      return null;
+    }
+    const lineNum = Number(u.searchParams.get('line') ?? '0');
+    return {
+      action,
+      ...(u.searchParams.get('repo') ? { repo: u.searchParams.get('repo')! } : {}),
+      ...(u.searchParams.get('file') ? { file: u.searchParams.get('file')! } : {}),
+      ...(Number.isFinite(lineNum) && lineNum > 0 ? { line: lineNum } : {}),
+      ...(u.searchParams.get('mode') ? { mode: u.searchParams.get('mode')! } : {})
+    };
+  } catch {
+    return null;
+  }
+}
+
+function handleDeepLink(rawUrl: string): void {
+  const parsed = parseCodePulseDeepLink(rawUrl);
+  if (!parsed) return;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    mainWindow.webContents.send('codepulse:deep-link', parsed);
+  } else {
+    pendingDeepLinkUrl = rawUrl;
+  }
+  if (parsed.action === 'scan' && parsed.repo && workerProc) {
+    workerProc.postMessage({
+      type: 'enqueue_scan',
+      repoPath: parsed.repo,
+      target: 'main_full',
+      mode: parsed.mode || 'comprehensive'
+    });
+  }
+}
+
+function registerDesktopPlatformQuickActions(): void {
+  if (process.platform === 'win32') {
+    try {
+      app.setUserTasks([
+        {
+          program: process.execPath,
+          arguments: 'codepulse://scan?mode=comprehensive',
+          iconPath: process.execPath,
+          iconIndex: 0,
+          title: 'Run Comprehensive Audit',
+          description: 'Launch full AST, SAST, IaC & Dead-Code audit'
+        },
+        {
+          program: process.execPath,
+          arguments: 'codepulse://sync-prs',
+          iconPath: process.execPath,
+          iconIndex: 0,
+          title: 'Sync GitHub PRs',
+          description: 'Fetch open Pull Requests in Cockpit'
+        },
+        {
+          program: process.execPath,
+          arguments: 'codepulse://settings',
+          iconPath: process.execPath,
+          iconIndex: 0,
+          title: 'Open Settings',
+          description: 'Open CodePulse Settings & Key Vault'
+        }
+      ]);
+    } catch {
+      // Ignore if Windows JumpList blocked in restricted container
+    }
+  } else if (process.platform === 'darwin' && app.dock) {
+    try {
+      app.dock.setMenu(
+        Menu.buildFromTemplate([
+          { label: 'Run Comprehensive Audit', click: () => handleDeepLink('codepulse://scan?mode=comprehensive') },
+          { label: 'Sync GitHub PRs', click: () => handleDeepLink('codepulse://sync-prs') },
+          { label: 'Open Settings', click: () => handleDeepLink('codepulse://settings') }
+        ])
+      );
+    } catch {
+      // Ignore Dock errors
+    }
+  }
+}
 let desktopPrefs: DesktopPreferences = {
   closeAction: 'tray',
   openAtLogin: false,
@@ -270,7 +368,14 @@ function rebuildTrayMenu(): void {
   ]);
 
   tray.setContextMenu(menu);
-  tray.setToolTip(`CodePulse v${app.getVersion()} — ${active}/${concurrency} active jobs`);
+  const updateAvail = updaterManager?.getStatus().status === 'available' ? ' | Update available' : '';
+  const stateText =
+    active > 0
+      ? `Running ${active} job(s)${pending > 0 ? `, ${pending} queued` : ''}`
+      : pending > 0
+        ? `${pending} job(s) queued`
+        : 'Idle';
+  tray.setToolTip(`CodePulse v${app.getVersion()} — ${stateText} (${active}/${concurrency})${updateAvail}`);
 }
 
 async function boot(): Promise<void> {
@@ -373,6 +478,13 @@ async function boot(): Promise<void> {
 
     if (msg.type === 'ready' && msg.url) {
       mainWindow = createWindow(msg.url);
+      mainWindow.webContents.once('did-finish-load', () => {
+        if (pendingDeepLinkUrl) {
+          const pending = pendingDeepLinkUrl;
+          pendingDeepLinkUrl = null;
+          handleDeepLink(pending);
+        }
+      });
 
       const iconPath = path.join(resourcesRoot, 'icon.png');
       const trayIcon = fs.existsSync(iconPath)
@@ -501,11 +613,32 @@ const isSmokeMode = process.argv.includes('--smoke-test') || process.env.CODEPUL
 if (isSmokeMode) {
   app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'codepulse-smoke-')));
 }
+const initialDeepLink = process.argv.find((arg) => arg.startsWith('codepulse://'));
+if (initialDeepLink) pendingDeepLinkUrl = initialDeepLink;
+
 const gotLock = isSmokeMode ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  if (!isSmokeMode) {
+    try {
+      app.setAsDefaultProtocolClient('codepulse');
+    } catch {
+      // Ignore protocol registration restriction
+    }
+  }
+
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    handleDeepLink(url);
+  });
+
+  app.on('second-instance', (_event, argv) => {
+    const deepUrl = argv.find((arg) => arg.startsWith('codepulse://'));
+    if (deepUrl) {
+      handleDeepLink(deepUrl);
+      return;
+    }
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
@@ -520,6 +653,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    if (!isSmokeMode) registerDesktopPlatformQuickActions();
     void boot().catch((err) => {
       dialog.showErrorBox('CodePulse Startup Error', (err as Error).message);
       app.exit(1);

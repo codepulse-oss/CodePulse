@@ -1,7 +1,11 @@
-## CodePulse Wiki (`v3.0.0`)
+## CodePulse Wiki (`v3.1.0`)
 
 - [Home](./Home)
 - [Installation & Setup](./Installation-and-Setup)
+- [SBOM, Cloud IaC & Compliance](./SBOM-IaC-and-Compliance)
+- [AST Rules, Dead Code & Layer Boundaries](./AST-Rules-DeadCode-and-Layers)
+- [Live Accessibility & Playwright Runtime Audit](./Live-Accessibility-and-Playwright)
+- [Benchmarks & Permissive OSS Stack](./Benchmark-and-OSS-Stack)
 - [Privacy Firewall & AST Queries](./Privacy-Firewall-and-AST-Queries)
 - [SARIF v2.1.0 & Check Runs](./SARIF-and-Check-Runs)
 - [Git Hooks & Signed Team Baseline](./Git-Hooks-and-Team-Baseline)

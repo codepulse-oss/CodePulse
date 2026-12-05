@@ -1,6 +1,6 @@
 {
   "name": "@codepulse-oss/web",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -32,9 +32,9 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@codepulse-oss/core": "^3.0.0",
-    "@codepulse-oss/github": "^3.0.0",
-    "@codepulse-oss/mcp": "^3.0.0",
+    "@codepulse-oss/core": "^3.1.0",
+    "@codepulse-oss/github": "^3.1.0",
+    "@codepulse-oss/mcp": "^3.1.0",
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.0.2",
@@ -45,7 +45,17 @@
     "mermaid": "^12.4.1"
   },
   "devDependencies": {
+    "@pierre/diffs": "^1.7.2",
+    "@pierre/trees": "^1.1.1",
     "@playwright/test": "^1.65.2",
-    "esbuild": "^0.25.12"
+    "@tanstack/virtual-core": "^3.19.17",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "@xyflow/system": "^1.0.1",
+    "echarts": "^6.1.0",
+    "esbuild": "^0.25.12",
+    "lucide": "^1.88.0",
+    "monaco-editor": "^0.52.2",
+    "shiki": "^4.6.0"
   }
 }

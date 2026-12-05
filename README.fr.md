@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="Logo CodePulse" />
 
-<h1>CodePulse <code>v3.0.0</code></h1>
+<h1>CodePulse <code>v3.1.0</code></h1>
 
 <p><strong>Plateforme Structurelle Tree-sitter AST, DevSecOps d’Entreprise &amp; Vérification IA en Boucle Fermée</strong></p>
 <p>36 Grammaires Tree-sitter WASM &amp; Requêtes <code>.scm</code> · Pare-Feu de Confidentialité Zéro-Fuite · Détecteur de Slop IA · Diff Split Interactif &amp; Archéologie Git · SARIF v2.1.0 &amp; GitHub Check Runs · Tendances 30/90j · Hooks Git <code>0-Token</code></p>
@@ -28,7 +28,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.0.0-007ACC?logo=visualstudiocode&logoColor=white" alt="Extension VS Code" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.0-007ACC?logo=visualstudiocode&logoColor=white" alt="Extension VS Code" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Git Hosts" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="MCP" /></a>
@@ -65,13 +65,13 @@ La plupart des outils envoient des diffs bruts vers un cloud SaaS externe sans v
 
 - **100 % Local-First :** Fonctionne sur Windows, macOS (`arm64` / `x64`), Linux (`.deb`, `.rpm`, `.AppImage`, `.tar.gz`) ou Docker avec chiffrement natif des clés (`safeStorage`).
 - **BYOK Clé Unique :** Utilisez une seule clé **Google Gemini**, **OpenAI**, **Anthropic Claude**, **OpenRouter**, **Ollama** (local) ou tout proxy compatible OpenAI.
-- **94 % d’Économie de Tokens et 100 % F1 :** Réduit le contexte de `8 896` à `556` tokens tout en atteignant **100,0 % de précision** et **100,0 % de rappel** en **`866 ms`** ([AACR-Bench](benchmarks/run-eval.ts)).
+- **94 % d’Économie de Tokens et 95,7 % F1 :** Réduit le contexte de `9 563` à `556` tokens tout en atteignant **91,7 % de précision** et **100,0 % de rappel** (**95,7 %** F1) sur [AACR-Bench](benchmarks/run-eval.ts), et **100,0 % F1** sur les 28 cas CVE/OWASP Juice Shop.
 
 ---
 
 ## Comparatif
 
-| Capacité | **CodePulse `v3.0.0`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| Capacité | **CodePulse `v3.1.0`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **Pare-Feu Confidentialité Zéro-Fuite + Coffre OS** | **Oui (ON)** | Non (SaaS) | Non (SaaS) | Sans IA | SaaS IA |
 | **36 Grammaires Tree-sitter + `.scm` + Atteignabilité** | **Oui** | Graphe | Stack graph | Limité | Pro |
@@ -83,7 +83,7 @@ La plupart des outils envoient des diffs bruts vers un cloud SaaS externe sans v
 
 ---
 
-## Architecture (`v3.0.0`)
+## Architecture (`v3.1.0`)
 
 ```mermaid
 flowchart LR
@@ -142,16 +142,19 @@ flowchart LR
 
 ---
 
-## Installation (`v3.0.0`) & Benchmarks Reproductibles
+## Installation (`v3.1.0`) & Benchmarks Reproductibles
 
-Téléchargez les paquets depuis [**GitHub Releases (`v3.0.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.0.0) :
-- **Windows (`x64`) :** `CodePulse-Setup-3.0.0-x64.exe`, `CodePulse-Portable-3.0.0-x64.exe`, **Scoop**, **WinGet**.
-- **macOS (`arm64` / `x64`) :** `CodePulse-3.0.0-arm64.dmg` / `.zip`, `CodePulse-3.0.0-x64.dmg` / `.zip`, **Homebrew Cask**.
+Téléchargez les paquets depuis [**GitHub Releases (`v3.1.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.0) :
+- **Windows (`x64`) :** `CodePulse-Setup-3.1.0-x64.exe`, `CodePulse-Portable-3.1.0-x64.exe`, **Scoop**, **WinGet**.
+- **macOS (`arm64` / `x64`) :** `CodePulse-3.1.0-arm64.dmg` / `.zip`, `CodePulse-3.1.0-x64.dmg` / `.zip`, **Homebrew Cask**.
 - **Linux (`x64`) :** `.deb`, `.rpm`, `.AppImage`, `.tar.gz`.
-- **Benchmarks (`npm run benchmark:public` & `npm run benchmark`) :** **100.0 % Précision / 100.0 % Rappel / 100.0 % F1** sur 22 cas CVE publics (`85 %` d’économie de tokens) et 18 cas AACR (`94 %` d’économie de tokens), vérifiés par Playwright E2E (`npm run test:e2e`).
+- **Benchmarks (`npm run benchmark:public` & `npm run benchmark`) :** **100.0 % Précision / 100.0 % Rappel / 100.0 % F1** sur 28 cas CVE publics & OWASP Juice Shop (`86 %` d’économie de tokens, 0 token en mode `Fast`), et **91,7 % Précision / 100,0 % Rappel / 95,7 % F1** sur 18 cas AACR (`94 %` d’économie de tokens), vérifiés par Playwright E2E (`npm run test:e2e`).
+- **Nouveautés majeures `v3.1.0` :** RepoMap `PageRank`, compresseur Repomix, diagrammes Mermaid cliquables + `sequenceDiagram`, **16 outils MCP**, protocole `codepulse://`, UI `@pierre/diffs` + `Shiki` + `Monaco Diff` + `Lucide` + `Apache ECharts` + `@xterm/xterm` + `@tanstack/virtual-core`, réécritures `@ast-grep/napi`, `oxlint`, `155+` secrets, analyseur Knip + frontières de couches, **SBOM CycloneDX v1.5 / SPDX**, scan IaC Cloud/K8s/Terraform/Actions, classification `PII`/`PCI`/`PHI`, correctifs `SEARCH/REPLACE` avec annulation par snapshot et audit live Playwright WCAG 2.1 AA (`codepulse seo-geo --live-url`).
 
 ```bash
 npx -y @codepulse-oss/cli@3 init
+npx -y @codepulse-oss/cli@3 sbom --format cyclonedx --out sbom.cdx.json
+npx -y @codepulse-oss/cli@3 seo-geo --live-url http://localhost:3000
 npx -y @codepulse-oss/cli@3 ui
 npx -y @codepulse-oss/cli@3 review --local --mode debate --format sarif --out codepulse.sarif
 npx -y @codepulse-oss/cli@3 hook run --staged

@@ -3,8 +3,134 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import type { ByokAiClient } from '../ai/provider.js';
 import type { CodePulseDatabase, PatchAttemptRecord } from '../db/database.js';
+import { detectRepoFormattingStyle } from '../sast/oxlint-runner.js';
 import { commandExists, runCommand } from '../utils/process.js';
 import { maskSecrets, safeResolveInside, toPosixPath, writeFileAtomic } from '../utils/platform.js';
+
+export interface SearchReplaceBlock {
+  index: number;
+  search: string;
+  replace: string;
+}
+
+export interface PatchSnapshotRecord {
+  snapshotId: string;
+  file: string;
+  createdAt: string;
+  originalContent: string;
+}
+
+/**
+ * Parse Aider-style `<<<<<<< SEARCH ... ======= ... >>>>>>> REPLACE` blocks cleanly.
+ */
+export function parseSearchReplaceBlocks(text: string): SearchReplaceBlock[] {
+  const blocks: SearchReplaceBlock[] = [];
+  const re = /<<<<<<<\s*SEARCH\r?\n([\s\S]*?)\r?\n=======\r?\n([\s\S]*?)\r?\n>>>>>>>\s*REPLACE/g;
+  let m: RegExpExecArray | null;
+  let idx = 0;
+  while ((m = re.exec(text)) !== null) {
+    blocks.push({ index: idx++, search: m[1]!, replace: m[2]! });
+  }
+  return blocks;
+}
+
+/**
+ * Apply parsed `SEARCH/REPLACE` blocks with exact match first and whitespace-tolerant
+ * line-trim fallback, optionally filtered to specific hunk indices (`GitButler` style).
+ */
+export function applySearchReplaceBlocks(
+  originalContent: string,
+  blocks: SearchReplaceBlock[],
+  selectedIndices?: number[]
+): { updatedContent: string; appliedCount: number; failedCount: number } {
+  let content = originalContent;
+  let appliedCount = 0;
+  let failedCount = 0;
+  const allowSet = selectedIndices ? new Set(selectedIndices) : null;
+
+  for (const block of blocks) {
+    if (allowSet && !allowSet.has(block.index)) continue;
+    if (!block.search) {
+      failedCount++;
+      continue;
+    }
+
+    if (content.includes(block.search)) {
+      content = content.replace(block.search, block.replace);
+      appliedCount++;
+      continue;
+    }
+
+    // Fuzzy whitespace-tolerant line match fallback
+    const norm = (s: string) => s.split(/\r?\n/).map((l) => l.trimEnd());
+    const contentLines = content.split(/\r?\n/);
+    const searchLines = norm(block.search);
+    let matchedStart = -1;
+    for (let i = 0; i <= contentLines.length - searchLines.length; i++) {
+      let ok = true;
+      for (let j = 0; j < searchLines.length; j++) {
+        if (contentLines[i + j]!.trim() !== searchLines[j]!.trim()) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        matchedStart = i;
+        break;
+      }
+    }
+
+    if (matchedStart >= 0) {
+      const replacementLines = block.replace.split(/\r?\n/);
+      const nextLines = [
+        ...contentLines.slice(0, matchedStart),
+        ...replacementLines,
+        ...contentLines.slice(matchedStart + searchLines.length)
+      ];
+      content = nextLines.join('\n');
+      appliedCount++;
+    } else {
+      failedCount++;
+    }
+  }
+
+  return { updatedContent: content, appliedCount, failedCount };
+}
+
+/**
+ * Save a GitButler-style pre-fix snapshot before mutating a workspace file for 1-click Undo.
+ */
+export async function createPreFixSnapshot(repoPath: string, fileRel: string): Promise<PatchSnapshotRecord> {
+  const cleanRel = toPosixPath(fileRel);
+  const absFile = safeResolveInside(repoPath, cleanRel);
+  const originalContent = await fs.readFile(absFile, 'utf8');
+  const snapshotId = `snap-${crypto.randomBytes(6).toString('hex')}`;
+  const snapDir = path.join(repoPath, '.codepulse', 'snapshots');
+  await fs.mkdir(snapDir, { recursive: true });
+  const record: PatchSnapshotRecord = {
+    snapshotId,
+    file: cleanRel,
+    createdAt: new Date().toISOString(),
+    originalContent
+  };
+  await writeFileAtomic(safeResolveInside(snapDir, `${snapshotId}.json`), JSON.stringify(record), snapDir);
+  return record;
+}
+
+/**
+ * Restore a file to its exact pre-fix snapshot state (1-Click Undo).
+ */
+export async function restorePreFixSnapshot(repoPath: string, snapshotId: string): Promise<{ restoredFile: string; snapshotId: string }> {
+  if (!/^snap-[0-9a-f]{12}$/i.test(snapshotId)) {
+    throw new Error('Invalid snapshot ID.');
+  }
+  const snapDir = path.join(repoPath, '.codepulse', 'snapshots');
+  const snapFile = safeResolveInside(snapDir, `${snapshotId}.json`);
+  const record = JSON.parse(await fs.readFile(snapFile, 'utf8')) as PatchSnapshotRecord;
+  const targetAbs = safeResolveInside(repoPath, record.file);
+  await writeFileAtomic(targetAbs, record.originalContent, repoPath);
+  return { restoredFile: record.file, snapshotId };
+}
 
 export interface AutoFixRequest {
   repoId: string;
@@ -14,6 +140,8 @@ export interface AutoFixRequest {
   validationCommand?: string[];
   aiClient?: ByokAiClient;
   keepWorktree?: boolean;
+  selectedHunkIndices?: number[];
+  manualPatchedContent?: string;
 }
 
 /**
@@ -68,11 +196,23 @@ export async function runControlledAutoFix(
     await fs.mkdir(path.dirname(targetFileAbs), { recursive: true });
     await fs.writeFile(targetFileAbs, originalContent, 'utf8');
 
+    const fmtProfile = await detectRepoFormattingStyle(req.repoPath);
     let patchedContent: string | null = null;
-    if (req.aiClient?.isConfigured()) {
+    if (req.manualPatchedContent && req.manualPatchedContent !== originalContent) {
+      patchedContent = req.manualPatchedContent;
+    } else if (req.aiClient?.isConfigured()) {
+      const quoteHint = fmtProfile.singleQuote ? 'single quotes' : 'double quotes';
+      const semiHint = fmtProfile.semi ? 'semicolons' : 'no semicolons';
       const aiRes = await req.aiClient.complete({
-        systemPrompt: `You are fixing a verified code finding safely.
-Return ONLY the complete updated content of the file "${targetFileRel}" with the minimal fix applied. No markdown fences.`,
+        systemPrompt: `You are fixing a verified code finding safely using surgical SEARCH/REPLACE blocks.
+Follow repo style (${fmtProfile.tool}: ${fmtProfile.tabWidth}-space indent, ${quoteHint}, ${semiHint}).
+Preferred output format (one or more blocks):
+<<<<<<< SEARCH
+exact existing lines from the file
+=======
+minimal replacement lines
+>>>>>>> REPLACE
+Or return ONLY the complete updated file "${targetFileRel}" if multiple disjoint edits are needed. No markdown fences.`,
         userPrompt: JSON.stringify({
           finding: {
             title: finding.title,
@@ -87,16 +227,30 @@ Return ONLY the complete updated content of the file "${targetFileRel}" with the
         temperature: 0.05
       });
       const candidate = aiRes.text.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/i, '');
-      if (candidate.trim().length > 0 && candidate !== originalContent) {
+      const blocks = parseSearchReplaceBlocks(candidate);
+      if (blocks.length > 0) {
+        const applied = applySearchReplaceBlocks(originalContent, blocks, req.selectedHunkIndices);
+        if (applied.appliedCount > 0 && applied.updatedContent !== originalContent) {
+          patchedContent = applied.updatedContent;
+        }
+      } else if (candidate.trim().length > 0 && candidate !== originalContent) {
         patchedContent = candidate;
       }
     } else if (finding.patch_suggestion && !finding.patch_suggestion.startsWith('---')) {
-      // Deterministic line-range replacement when patch_suggestion contains replacement lines
-      const lines = originalContent.split(/\r?\n/);
-      const before = lines.slice(0, finding.line_start - 1);
-      const after = lines.slice(finding.line_end);
-      const replacementLines = finding.patch_suggestion.split(/\r?\n/);
-      patchedContent = [...before, ...replacementLines, ...after].join('\n');
+      const blocks = parseSearchReplaceBlocks(finding.patch_suggestion);
+      if (blocks.length > 0) {
+        const applied = applySearchReplaceBlocks(originalContent, blocks, req.selectedHunkIndices);
+        if (applied.appliedCount > 0 && applied.updatedContent !== originalContent) {
+          patchedContent = applied.updatedContent;
+        }
+      } else {
+        // Deterministic line-range replacement when patch_suggestion contains replacement lines
+        const lines = originalContent.split(/\r?\n/);
+        const before = lines.slice(0, finding.line_start - 1);
+        const after = lines.slice(finding.line_end);
+        const replacementLines = finding.patch_suggestion.split(/\r?\n/);
+        patchedContent = [...before, ...replacementLines, ...after].join('\n');
+      }
     }
 
     if (!patchedContent) {

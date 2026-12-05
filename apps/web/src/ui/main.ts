@@ -1,6 +1,6 @@
 import { api, openExternalDoc, showToast, streamChatSse, subscribeJobSse, withButtonLoading } from './api';
 import { inspectGraphNode, loadGraph, renderGraphSvg, resetGraphZoom, runAffectedTestsUi, simulateGraphImpact, zoomGraph } from './blast-simulator';
-import { openSplitDiffModal, revalidateFromDiff, setSplitDiffMode, suppressToBaseline, toggleCollapseCleanLines } from './diff-viewer';
+import { applySelectedHunksToWorktree, openSplitDiffModal, revalidateFromDiff, setSplitDiffMode, suppressToBaseline, toggleAutofixHunk, toggleCollapseCleanLines } from './diff-viewer';
 import { registerKeyboardShortcuts } from './keyboard';
 import {
   applyLang,
@@ -17,7 +17,8 @@ import {
   stopDevicePolling,
   toggleCustomModel
 } from './settings';
-import { loadSecurityTrends, removeBaselineSuppressionUi } from './trends-dashboard';
+import { clearRunnerTerminal, logToRunnerTerminal, toggleRunnerDrawer } from './terminal-runner';
+import { exportSbomFromTrendsUi, loadSecurityTrends, removeBaselineSuppressionUi } from './trends-dashboard';
 import { THEMES_CATALOG, escapeHtml, state, t } from './types';
 import { downloadSarif, renderSelectedJob, setAllFindingsExpanded, showMoreInGroup, toggleWalkthroughMode } from './virtual-list';
 
@@ -33,7 +34,7 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   const bannerActions = document.getElementById('updateBannerActions');
   if (!pill || !banner || !bannerText || !bannerActions) return;
 
-  const ver = String(u.currentVersion || '3.0.0');
+  const ver = String(u.currentVersion || '3.1.0');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
   if (status === 'checking') {
@@ -340,6 +341,68 @@ function maybeShowFirstScanStarPrompt(): void {
   stack.appendChild(el);
 }
 
+// Global click handler invoked directly by interactive Mermaid diagrams (`click nodeId call codepulseOpenFromDiagram(...)`)
+win.codepulseOpenFromDiagram = (fileOrSymbol: string) => {
+  if (!fileOrSymbol) return;
+  const search = document.getElementById('findingsSearchInput') as HTMLInputElement | null;
+  if (search) search.value = fileOrSymbol;
+  win.switchTab('findings');
+  void renderSelectedJob();
+  showToast('info', `Filtered findings to "${fileOrSymbol}" from architecture diagram.`);
+};
+
+win.exportMermaidDiagram = async (boxId: string, format: 'svg' | 'png' | 'mmd', rawSrcEncoded: string) => {
+  const box = document.getElementById(boxId);
+  if (format === 'mmd') {
+    const raw = decodeURIComponent(rawSrcEncoded);
+    const blob = new Blob([raw], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${boxId}.mmd`;
+    a.click();
+    showToast('ok', 'Exported Mermaid (.mmd) source.');
+    return;
+  }
+  const svgEl = box?.querySelector('svg');
+  if (!svgEl) return showToast('err', 'SVG diagram unavailable to export.');
+  const svgText = new XMLSerializer().serializeToString(svgEl);
+  if (format === 'svg') {
+    const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${boxId}.svg`;
+    a.click();
+    showToast('ok', 'Exported diagram as SVG.');
+    return;
+  }
+  // PNG conversion via canvas
+  const img = new Image();
+  const svgBlob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(svgBlob);
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(800, img.width * 2);
+    canvas.height = Math.max(480, img.height * 2);
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#0f172a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((pngBlob) => {
+        if (pngBlob) {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(pngBlob);
+          a.download = `${boxId}.png`;
+          a.click();
+          showToast('ok', 'Exported diagram as PNG.');
+        }
+      });
+    }
+    URL.revokeObjectURL(url);
+  };
+  img.src = url;
+};
+
 async function renderMarkdownWithMermaid(markdown: string): Promise<void> {
   const outEl = document.getElementById('docsOutput');
   if (!outEl) return;
@@ -355,11 +418,29 @@ async function renderMarkdownWithMermaid(markdown: string): Promise<void> {
       pre.textContent = chunk.trim();
       outEl.appendChild(pre);
     } else {
+      const boxId = `mmd-box-${Date.now()}-${i}`;
+      const wrap = document.createElement('div');
+      wrap.className = 'card form-stack';
+      const toolbar = document.createElement('div');
+      toolbar.className = 'card-header';
+      const enc = encodeURIComponent(chunk.trim());
+      toolbar.innerHTML = `
+        <span class="pill pill-accent">Interactive Architecture Diagram (Click nodes to jump)</span>
+        <div class="row-gap">
+          <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'svg', '${enc}')">SVG</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'png', '${enc}')">PNG</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'mmd', '${enc}')">.mmd</button>
+        </div>`;
       const box = document.createElement('div');
+      box.id = boxId;
       box.className = 'mermaid-box';
       if (mmd?.render) {
         try {
-          mmd.initialize({ startOnLoad: false, theme: state.theme === 'light' || state.theme === 'paper' ? 'default' : 'dark' });
+          mmd.initialize({
+            startOnLoad: false,
+            securityLevel: 'loose',
+            theme: state.theme === 'light' || state.theme === 'paper' ? 'default' : 'dark'
+          });
           const { svg } = await mmd.render(`mmd-${Date.now()}-${i}`, chunk.trim());
           box.innerHTML = svg;
         } catch {
@@ -368,7 +449,9 @@ async function renderMarkdownWithMermaid(markdown: string): Promise<void> {
       } else {
         box.innerHTML = `<pre class="code-block">${escapeHtml(chunk)}</pre>`;
       }
-      outEl.appendChild(box);
+      wrap.appendChild(toolbar);
+      wrap.appendChild(box);
+      outEl.appendChild(wrap);
     }
   }
 }
@@ -442,10 +525,15 @@ win.renderSelectedJob = renderSelectedJob;
 win.openSplitDiffModal = openSplitDiffModal;
 win.setSplitDiffMode = setSplitDiffMode;
 win.toggleCollapseCleanLines = toggleCollapseCleanLines;
+win.toggleAutofixHunk = toggleAutofixHunk;
+win.applySelectedHunksToWorktree = applySelectedHunksToWorktree;
 win.revalidateFromDiff = revalidateFromDiff;
 win.suppressToBaseline = suppressToBaseline;
 win.loadSecurityTrends = loadSecurityTrends;
+win.exportSbomFromTrendsUi = exportSbomFromTrendsUi;
 win.removeBaselineSuppressionUi = removeBaselineSuppressionUi;
+win.toggleRunnerDrawer = toggleRunnerDrawer;
+win.clearRunnerTerminal = clearRunnerTerminal;
 win.zoomGraph = zoomGraph;
 win.resetGraphZoom = resetGraphZoom;
 win.loadGraph = loadGraph;
@@ -517,7 +605,7 @@ win.checkForUpdatesFromSettings = async (btnEl: HTMLElement | null) => {
     renderUpdateState(st);
     const box = document.getElementById('settingsUpdateStatus');
     if (box) {
-      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.0.0'})`;
+      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.0'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -533,15 +621,32 @@ win.openCommandPalette = () => {
 
 win.renderCommandPaletteResults = () => {
   const q = ((document.getElementById('cmdPaletteInput') as HTMLInputElement).value || '').toLowerCase();
+  const cachedJob =
+    (state.selectedJobId && state.fullJobCache[state.selectedJobId]) || state.jobs.find((j) => j.id === state.selectedJobId);
+  const findingItems = (cachedJob?.resultJson?.findings || []).slice(0, 25).map((f) => ({
+    label: `Finding: ${f.title.slice(0, 64)}`,
+    hint: `${f.severity.toUpperCase()} · ${f.file}:${f.line_start}`,
+    run: () => void openSplitDiffModal(f.id)
+  }));
+  const astFileItems = Array.from(new Set(state.graphData.nodes.map((n) => n.file)))
+    .slice(0, 20)
+    .map((file) => ({
+      label: `File: ${file}`,
+      hint: 'Filter findings / Inspect AST',
+      run: () => win.codepulseOpenFromDiagram(file)
+    }));
+
   const commands = [
-    { label: 'Run Full Spectrum Audit (All Engines)', hint: 'AST + SAST + Extended + OSV + Radar + SEO/GEO + Debate', run: () => win.runAction('directory', 'comprehensive') },
+    { label: 'Run Full Spectrum Audit (All Engines)', hint: 'AST + ast-grep + oxlint + IaC + SAST + Debate', run: () => win.runAction('directory', 'comprehensive') },
+    { label: 'Toggle Live Runner Console (xterm.js)', hint: 'Bottom stdout/stderr drawer', run: () => toggleRunnerDrawer() },
+    { label: 'Export CycloneDX SBOM', hint: 'Generate sbom.cdx.json', run: () => void exportSbomFromTrendsUi() },
     { label: 'Run Local Debate Review', hint: 'Scan local_uncommitted', run: () => win.runAction('local_uncommitted', 'debate') },
-    { label: 'Open Security Trends Dashboard (30/90d)', hint: 'Pulse Velocity, MTTR & Hotspots', run: () => win.switchTab('trends') },
-    { label: 'Open 30s Guided PR Walkthrough', hint: 'Architectural Story Order', run: () => { win.switchTab('findings'); void toggleWalkthroughMode(); } },
+    { label: 'Open Security Trends Dashboard (30/90d)', hint: 'Apache ECharts Velocity & Hotspots', run: () => win.switchTab('trends') },
+    { label: 'Open 30s Guided PR Walkthrough', hint: 'Architectural Story Order + @pierre/trees', run: () => { win.switchTab('findings'); void toggleWalkthroughMode(); } },
     { label: 'Run SEO & GEO AI Search Audit', hint: 'Mode: seo-geo', run: () => win.runAction('directory', 'seo-geo') },
     { label: 'Run Adversarial Security Scan', hint: 'Scan security & races', run: () => win.runAction('branch_diff', 'adversarial') },
     { label: 'Scan Main Branch (Full Audit)', hint: 'main_full + Pulse', run: () => win.runAction('main_full', 'comprehensive') },
-    { label: 'Generate Living Architecture Docs', hint: 'ARCHITECTURE.md + Mermaid', run: () => win.generateDocsAction() },
+    { label: 'Generate Living Architecture Docs', hint: 'ARCHITECTURE.md + Sequence + Clickable Mermaid', run: () => win.generateDocsAction() },
     { label: 'Open Preferences / Settings', hint: 'Ctrl+, · Privacy Firewall, Themes, AI', run: () => win.openSettingsModal('general') },
     { label: 'Re-run Guided Onboarding', hint: 'Step-by-step AI, GitHub & Repo wizard', run: () => win.openOnboardingWizard(0) },
     { label: 'Language: English', hint: 'LTR', run: () => setLanguage('en') },
@@ -549,10 +654,12 @@ win.renderCommandPaletteResults = () => {
     { label: 'Language: Español', hint: 'LTR', run: () => setLanguage('es') },
     { label: 'Language: Français', hint: 'LTR', run: () => setLanguage('fr') },
     ...THEMES_CATALOG.map((th) => ({ label: `Theme: ${th.label}`, hint: `Switch palette (${th.id})`, run: () => setTheme(th.id) })),
-    { label: 'Open Blast Radius Graph', hint: 'Tab: Graph & What-If Simulator', run: () => win.switchTab('graph') },
+    { label: 'Open Blast Radius Graph', hint: 'Tab: Graph, PageRank & Layer Boundaries', run: () => win.switchTab('graph') },
     { label: 'Open Main Audit & Pulse Score', hint: 'Tab: Main Audit', run: () => win.switchTab('mainAudit') },
-    { label: 'Open Agent Bridge (/mcp)', hint: 'Tab: Bridge', run: () => win.switchTab('bridge') },
-    ...state.repos.map((r) => ({ label: `Select Repo: ${r.name}`, hint: r.localPath || `${r.githubOwner}/${r.githubRepo}`, run: () => win.selectRepo(r.id) }))
+    { label: 'Open Agent Bridge (/mcp)', hint: 'Tab: 16 MCP Tools', run: () => win.switchTab('bridge') },
+    ...state.repos.map((r) => ({ label: `Select Repo: ${r.name}`, hint: r.localPath || `${r.githubOwner}/${r.githubRepo}`, run: () => win.selectRepo(r.id) })),
+    ...findingItems,
+    ...astFileItems
   ].filter((c) => !q || c.label.toLowerCase().includes(q) || (c.hint || '').toLowerCase().includes(q));
 
   win.__paletteActions = commands;
@@ -576,7 +683,7 @@ if (verPill) {
   verPill.onclick = async () => {
     const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
     renderUpdateState(st);
-    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.0.0'} is up to date.`);
+    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.0'} is up to date.`);
   };
 }
 win.downloadAppUpdate = async () => renderUpdateState(await api('/api/app/update-download', { method: 'POST', body: '{}' }));
@@ -979,7 +1086,44 @@ win.autofixFinding = async (findingId: string, btnEl?: HTMLElement | null) => {
   await withButtonLoading(btnEl, async () => {
     const optIn = (document.getElementById('toggleAutofix') as HTMLInputElement).checked;
     const res = await api(`/api/findings/${findingId}/autofix`, { method: 'POST', body: JSON.stringify({ optIn }) });
-    showToast(res.attempt ? 'ok' : 'err', res.attempt ? `Worktree patch ready on ${res.attempt.branchName} (${res.attempt.status}). Run Revalidate to verify.` : (res.error || 'Auto-Fix failed'));
+    if (res.attempt?.checksOutput) {
+      logToRunnerTerminal(`Auto-Fix (${res.attempt.branchName})`, res.attempt.checksOutput, !res.attempt.checksPassed);
+    }
+    showToast(
+      res.attempt ? 'ok' : 'err',
+      res.attempt
+        ? `Worktree patch ready on ${res.attempt.branchName} (${res.attempt.status}).`
+        : (res.error || 'Auto-Fix failed'),
+      6500,
+      res.snapshotId && state.selectedRepoId
+        ? {
+            label: 'Undo Fix',
+            onClick: async () => {
+              const undo = await api('/api/autofix/undo', {
+                method: 'POST',
+                body: JSON.stringify({ repoId: state.selectedRepoId, snapshotId: res.snapshotId })
+              });
+              showToast('info', `Restored file ${undo.restoredFile || ''}.`);
+            }
+          }
+        : undefined
+    );
+  });
+};
+
+win.runLiveAccessibilityAuditUi = async (btnEl?: HTMLElement | null) => {
+  const inp = document.getElementById('liveAuditUrlInput') as HTMLInputElement | null;
+  const url = inp?.value.trim() || window.location.origin;
+  await withButtonLoading(btnEl, async () => {
+    const res = await api('/api/seo-geo/live', { method: 'POST', body: JSON.stringify({ url }) });
+    if (res.error) return showToast('err', res.error);
+    const lines = (res.findings || []).map((f: { severity: string; rule_id?: string; title: string }) => `[${f.severity.toUpperCase()}] ${f.rule_id || ''}: ${f.title}`);
+    logToRunnerTerminal(
+      `Live Browser Audit (${res.url}) · A11y: ${res.a11yScore}/100 · SEO: ${res.liveSeoScore}/100`,
+      lines.join('\n') || '0 WCAG/SEO runtime violations detected.',
+      (res.findings || []).length > 0
+    );
+    showToast('ok', `Live Audit complete: A11y ${res.a11yScore}/100, SEO ${res.liveSeoScore}/100.`);
   });
 };
 
@@ -1132,7 +1276,62 @@ win.loadBridgePlatforms = async (btnEl?: HTMLElement | null) => {
 };
 win.installAllDetectedAgents = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api('/api/bridge/install', { method: 'POST', body: JSON.stringify({}) }); showToast('ok', `Configured ${res.results.filter((r: { action: string }) => r.action === 'installed').length} agent(s).`); await win.loadBridgePlatforms(); }); };
 
-// Live SSE Streaming Chat Commander (with slash-command fast dispatch)
+// Live SSE Streaming Chat Commander (with slash-command fast dispatch & @-mention autocomplete)
+const chatInputEl = document.getElementById('chatInput') as HTMLInputElement | null;
+const mentionMenu = document.getElementById('chatMentionPopover');
+const MENTION_ITEMS = [
+  { token: '@diff', desc: 'Pin current uncommitted git diff' },
+  { token: '@finding', desc: 'Pin open security/logic findings' },
+  { token: '@graph', desc: 'Pin PageRank architectural hub map' },
+  { token: '@blast-radius', desc: 'Pin affected callers & dependents' },
+  { token: '@trends', desc: 'Pin 30d Pulse Velocity metrics' },
+  { token: '@file:', desc: 'Pin specific file (e.g. @file:src/index.ts)' }
+];
+
+win.insertChatMention = (tok: string) => {
+  if (!chatInputEl) return;
+  const val = chatInputEl.value;
+  const replaced = val.replace(/@[A-Za-z0-9_.:/-]*$/, tok + (tok.endsWith(':') ? '' : ' '));
+  chatInputEl.value = replaced;
+  mentionMenu?.classList.add('hidden');
+  chatInputEl.focus();
+};
+
+if (chatInputEl && mentionMenu) {
+  chatInputEl.addEventListener('input', () => {
+    const val = chatInputEl.value;
+    const match = /@([A-Za-z0-9_.-]*)$/.exec(val);
+    if (!match) {
+      mentionMenu.classList.add('hidden');
+      return;
+    }
+    const q = match[1]!.toLowerCase();
+    const hits = MENTION_ITEMS.filter((m) => m.token.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q));
+    if (hits.length === 0) {
+      mentionMenu.classList.add('hidden');
+      return;
+    }
+    mentionMenu.innerHTML = hits
+      .map(
+        (m) => `<button type="button" class="mention-opt" onclick="insertChatMention('${escapeHtml(m.token)}')"><strong class="mono">${escapeHtml(m.token)}</strong><span class="muted">${escapeHtml(m.desc)}</span></button>`
+      )
+      .join('');
+    mentionMenu.classList.remove('hidden');
+  });
+}
+
+if (win.codepulseDesktop?.onDeepLink) {
+  win.codepulseDesktop.onDeepLink((payload: { action: string; file?: string; mode?: string }) => {
+    if (payload.action === 'settings') {
+      void win.openSettingsModal('general');
+    } else if (payload.action === 'sync-prs') {
+      void win.pollGithubNow(null);
+    } else if (payload.action === 'open' && payload.file) {
+      win.codepulseOpenFromDiagram(payload.file);
+    }
+  });
+}
+
 const chatForm = document.getElementById('chatForm');
 if (chatForm) {
   chatForm.onsubmit = async (e) => {

@@ -106,13 +106,13 @@ test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Spli
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(serverUrl, { waitUntil: 'networkidle' });
 
-  // 1. Auto-launched Onboarding Wizard renders 4 steps cleanly (when AI key isn't pre-configured), then Skip closes it
+  // 1. Wait deterministically for Auto-launched Onboarding Wizard (AI key not pre-configured), inspect Step 4 & Skip
   const onb = page.locator('#onboardingModal');
-  if (await onb.isVisible()) {
-    await page.click('#wizTab3');
-    await expect(page.locator('#wizAcceptTerms')).toBeVisible();
-    await page.locator('#onboardingModal button:has-text("Skip")').click();
-  }
+  await expect(onb).toBeVisible();
+  await page.click('#wizTab3');
+  await expect(page.locator('#wizAcceptTerms')).toBeVisible();
+  await page.locator('#onboardingModal button:has-text("Skip")').click();
+  await expect(onb).toBeHidden();
 
   // Wait for initial seeded finding and pre-flight estimate
   await expect(page.locator('#findingsList')).toContainText('Interpolated SQL query');
@@ -170,12 +170,25 @@ test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Spli
   await expect(page.locator('#splitDiffIdeLinks')).toContainText('Open in VS Code');
   await page.click('button[data-diffmode="autofix"]');
   await expect(page.locator('#splitDiffBody')).toContainText('Proposed Auto-Fix Patch Preview');
+  await page.click('button[data-diffmode="monaco"]');
+  await expect(page.locator('#monacoDiffHost')).toBeVisible();
   await page.locator('#splitDiffModal button:has-text("Close")').click();
 
-  // 6. Security Trends Dashboard Tab
+  // 5b. Chat @-mention autocomplete & Live Runner Console (@xterm/xterm) toggle
+  await page.fill('#chatInput', '@');
+  await expect(page.locator('#chatMentionPopover')).toBeVisible();
+  await page.locator('#chatMentionPopover .mention-opt').first().click();
+  await expect(page.locator('#chatMentionPopover')).toBeHidden();
+  await page.click('#runnerConsoleToggleBtn');
+  await expect(page.locator('#runnerDrawer')).toBeVisible();
+  await page.click('#runnerConsoleToggleBtn');
+  await expect(page.locator('#runnerDrawer')).toBeHidden();
+
+  // 6. Security Trends Dashboard Tab (Apache ECharts SVGs)
   await page.click('button[data-tab="trends"]');
   await expect(page.locator('#trendsContainer')).toContainText('Pulse Score & Vulnerability Velocity');
   await expect(page.locator('#trendsContainer')).toContainText('Mean Time to Remediate');
+  await expect(page.locator('#echartsVelocityBox svg')).toBeVisible();
 
   // 7. Mobile/Narrow Responsive Breakpoint (700px collapses settings sidebar cleanly)
   await page.setViewportSize({ width: 700, height: 900 });

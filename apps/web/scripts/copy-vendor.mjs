@@ -7,30 +7,36 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(webRoot, '../..');
 
-const candidates = [
-  path.join(webRoot, 'node_modules', 'mermaid', 'dist', 'mermaid.min.js'),
-  path.join(repoRoot, 'node_modules', 'mermaid', 'dist', 'mermaid.min.js')
-];
-
-let srcPath = null;
-for (const c of candidates) {
-  try {
-    await fs.access(c);
-    srcPath = c;
-    break;
-  } catch {
-    // keep looking
-  }
+function resolvePkgFile(parts) {
+  return [
+    path.join(webRoot, 'node_modules', ...parts),
+    path.join(repoRoot, 'node_modules', ...parts)
+  ];
 }
 
-if (!srcPath) {
-  throw new Error('Could not locate mermaid/dist/mermaid.min.js in node_modules.');
+async function copyFirstFound(candidates, destPath, label) {
+  for (const c of candidates) {
+    try {
+      await fs.access(c);
+      await fs.mkdir(path.dirname(destPath), { recursive: true });
+      await fs.copyFile(c, destPath);
+      console.log(`Copied ${label} -> ${path.relative(repoRoot, destPath)}`);
+      return true;
+    } catch {
+      // try next
+    }
+  }
+  return false;
 }
 
 const vendorDir = path.join(webRoot, 'public', 'vendor');
 await fs.mkdir(vendorDir, { recursive: true });
-await fs.copyFile(srcPath, path.join(vendorDir, 'mermaid.min.js'));
-console.log(`Copied mermaid.min.js -> ${path.relative(repoRoot, path.join(vendorDir, 'mermaid.min.js'))}`);
+
+if (!(await copyFirstFound(resolvePkgFile(['mermaid', 'dist', 'mermaid.min.js']), path.join(vendorDir, 'mermaid.min.js'), 'mermaid.min.js'))) {
+  throw new Error('Could not locate mermaid/dist/mermaid.min.js in node_modules.');
+}
+
+await copyFirstFound(resolvePkgFile(['@xterm', 'xterm', 'css', 'xterm.css']), path.join(vendorDir, 'xterm.css'), 'xterm.css');
 
 const fontFiles = [
   ...['400', '500', '600', '700'].flatMap((w) => [
@@ -73,6 +79,24 @@ await esbuild.build({
   platform: 'browser',
   target: 'es2022',
   format: 'iife',
+  minify: true,
   sourcemap: true
 });
 console.log(`Bundled Cockpit UI -> ${path.relative(repoRoot, path.join(uiOutDir, 'app.bundle.js'))}`);
+
+// Build lazy-loaded Monaco Diff Editor bundle cleanly (loaded on demand when editing patches)
+await esbuild.build({
+  entryPoints: [path.join(webRoot, 'src', 'ui', 'monaco-diff.ts')],
+  outfile: path.join(uiOutDir, 'monaco-diff.bundle.js'),
+  bundle: true,
+  platform: 'browser',
+  target: 'es2022',
+  format: 'iife',
+  minify: true,
+  loader: {
+    '.ttf': 'file',
+    '.woff2': 'file',
+    '.css': 'css'
+  }
+});
+console.log(`Bundled lazy Monaco Diff chunk -> ${path.relative(repoRoot, path.join(uiOutDir, 'monaco-diff.bundle.js'))}`);

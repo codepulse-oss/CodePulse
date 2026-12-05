@@ -9,5 +9,44 @@ Permissive integration templates (`templates/`), `action.yml`, and
 `packages/mcp-client-sdk/` are licensed under the MIT License.
 
 The "CodePulse" name, logo, and official package/marketplace identifiers
-(`codepulse`, `@codepulse/*`) are protected trademarks of the CodePulse
-maintainers. See TRADEMARK.md for usage and fork-naming requirements.
+(`codepulse`, `@codepulse/*`, `@codepulse-oss/*`) are protected trademarks of the
+CodePulse maintainers. See TRADEMARK.md for usage and fork-naming requirements.
+
+================================================================================
+Third-Party Permissive Open-Source Attributions
+================================================================================
+CodePulse embeds/uses ONLY permissive libraries (MIT, Apache-2.0, ISC, BSD) in
+its distributed packages and UI bundles, including:
+
+Core Engine, CLI & Desktop:
+- web-tree-sitter & tree-sitter-wasms (MIT) — WASM multi-language structural AST parsing
+- @ast-grep/napi (MIT) — Deterministic structural AST search & rewrite engine
+- oxlint (MIT) — Ultra-fast Rust-powered JS/TS zero-token static linting pass
+- yaml (ISC) — YAML parser for `.codepulse.yml`, `.codepulse/ast-rules/*.yml`, workflows & IaC
+- zod (MIT), fastify (MIT), @fastify/* (MIT), ignore (MIT), cross-spawn (MIT)
+- @octokit/* (MIT), @modelcontextprotocol/sdk (MIT)
+- electron (MIT), electron-updater (MIT)
+
+Web Cockpit UI Bundles (`apps/web/public/dist/` & offline assets):
+- @pierre/diffs & @pierre/trees (Apache-2.0) — High-speed virtualized diff & file tree viewer
+- Shiki (MIT) — Syntax highlighting synchronized across all 10 CodePulse workbench themes
+- Monaco Editor (MIT) — Optional lazy-loaded inline diff editor for manual patch refinement
+- Lucide (ISC) — Crisp geometric iconography
+- Apache ECharts (Apache-2.0) — Security trends, hotspots, and gauge analytics charts
+- @xterm/xterm & @xterm/addon-fit (MIT) — Embedded Live Runner Console terminal
+- @tanstack/virtual-core (MIT) — Virtualized 60fps large findings & file tables
+- @xyflow/system (MIT) — Interactive blast-radius viewport pan/zoom & edge geometry
+- Mermaid (MIT) — Interactive clickable architecture, sequence & ERD diagrams
+- @fontsource/cairo, @fontsource/plus-jakarta-sans, @fontsource/jetbrains-mono (SIL OFL / MIT)
+
+Concept & Standard Inspirations (clean original TypeScript implementations only;
+NO GPL/LGPL/AGPL/MPL external code copied):
+- PageRank repository centrality & SEARCH/REPLACE blocks inspired by Aider conventions
+- Deterministic context compression inspired by Repomix
+- Selective patch hunk & snapshot concepts inspired by GitButler
+- Cross-file dead export analysis & architectural boundary rules inspired by Knip & Dependency-Cruiser
+- Secret rule metadata modeled after standard public provider token formats (Gitleaks/Secretlint conventions)
+- Native CycloneDX v1.5 & SPDX SBOM emitters, Cloud/IaC rules, and sensitive data-flow categories
+  inspired by OWASP ASVS, CycloneDX, CIS Benchmarks, and Bearer classification taxonomies
+- Optional external CLI / SARIF ingestion only when explicitly installed by the user locally
+  (e.g., Semgrep, Gitleaks, Trivy, Checkov, OpenGrep, or user-installed axe-core).

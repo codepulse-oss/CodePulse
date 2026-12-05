@@ -1,9 +1,12 @@
+import { FileTree } from '@pierre/trees';
+import { Virtualizer, elementScroll, observeElementOffset, observeElementRect } from '@tanstack/virtual-core';
 import { api, showToast, withButtonLoading } from './api';
 import { renderInlinePatchPreview } from './diff-viewer';
 import { escapeHtml, state, t, type FindingItem } from './types';
 
 const MAX_ITEMS_PER_GROUP_WINDOW = 60;
 const groupRenderLimits = new Map<string, number>();
+let activeVirtualizer: Virtualizer<HTMLElement, Element> | null = null;
 
 export function getFindingDomainKey(f: FindingItem): string {
   const rid = String(f.rule_id || '');
@@ -69,18 +72,35 @@ export async function toggleWalkthroughMode(btnEl?: HTMLElement | null): Promise
         <strong>30-Second Guided Walkthrough (Architectural Story Order · ${res.totalFiles} file(s))</strong>
         <button type="button" class="btn btn-xs btn-ghost" onclick="document.getElementById('walkthroughPanel').classList.add('hidden')">×</button>
       </div>
-      <div class="walkthrough-steps">
-        ${groups
-          .map(
-            (g) => `
-          <div class="walkthrough-step">
-            <div><strong>${escapeHtml(g.title)}</strong></div>
-            <div class="muted">${escapeHtml(g.summary)}</div>
-            <div class="mono" style="font-size:10.5px;margin-top:4px">${g.files.slice(0, 5).map((f) => escapeHtml(f)).join(', ')}</div>
-          </div>`
-          )
-          .join('')}
+      <div class="walkthrough-layout">
+        <div id="walkthroughTreeHost" class="pierre-tree-host"></div>
+        <div class="walkthrough-steps" style="flex:1">
+          ${groups
+            .map(
+              (g) => `
+            <div class="walkthrough-step">
+              <div><strong>${escapeHtml(g.title)}</strong></div>
+              <div class="muted">${escapeHtml(g.summary)}</div>
+              <div class="mono" style="font-size:10.5px;margin-top:4px">${g.files.slice(0, 5).map((f) => escapeHtml(f)).join(', ')}</div>
+            </div>`
+            )
+            .join('')}
+        </div>
       </div>`;
+
+    const treeHost = document.getElementById('walkthroughTreeHost');
+    const allPaths = Array.from(new Set(groups.flatMap((g) => g.files)));
+    if (treeHost && allPaths.length > 0) {
+      try {
+        const tree = new FileTree({
+          paths: allPaths,
+          initialExpansion: 'open'
+        });
+        tree.render({ containerWrapper: treeHost });
+      } catch {
+        treeHost.innerHTML = `<div class="muted mono" style="font-size:11px">${allPaths.map((p) => escapeHtml(p)).join('<br/>')}</div>`;
+      }
+    }
   });
 }
 
@@ -177,9 +197,53 @@ export async function renderSelectedJob(): Promise<void> {
     <div class="muted" style="margin-top:6px">${escapeHtml(out.summary)}</div>`;
 
   if (visible.length === 0) {
+    activeVirtualizer = null;
     list.innerHTML = '<div class="card muted">No open findings match this filter. Merge gate clear!</div>';
     return;
   }
+
+  // @tanstack/virtual-core 60fps virtualized scroller for massive finding lists (>80 rows)
+  if (visible.length > 80) {
+    list.innerHTML = '<div class="virtual-scroll-viewport" id="virtualFindingsViewport"><div id="virtualFindingsInner" style="position:relative;width:100%"></div></div>';
+    const scrollEl = document.getElementById('virtualFindingsViewport');
+    const innerEl = document.getElementById('virtualFindingsInner');
+    if (scrollEl && innerEl) {
+      const renderWindow = () => {
+        if (!activeVirtualizer) return;
+        innerEl.style.height = `${activeVirtualizer.getTotalSize()}px`;
+        const vItems = activeVirtualizer.getVirtualItems();
+        innerEl.innerHTML = vItems
+          .map((vi) => {
+            const f = visible[vi.index]!;
+            const sevCls = f.severity === 'critical' ? 'pill-danger' : f.severity === 'high' ? 'pill-warn' : f.severity === 'medium' ? 'pill-accent' : 'pill-muted';
+            return `<div class="finding-acc sev-${f.severity}" data-fidx="${vi.index}" data-fid="${escapeHtml(f.id)}" style="position:absolute;top:0;left:0;width:100%;transform:translateY(${vi.start}px);padding:6px 10px" onclick="openSplitDiffModal('${escapeHtml(f.id)}', this)">
+              <div class="finding-row">
+                <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>
+                <span class="finding-row-loc">${escapeHtml(f.file)}:${f.line_start}</span>
+                <span class="finding-row-title">${escapeHtml(f.title)}</span>
+                <span class="pill pill-muted">${Math.round(f.confidence * 100)}%</span>
+              </div>
+            </div>`;
+          })
+          .join('');
+      };
+      activeVirtualizer = new Virtualizer({
+        count: visible.length,
+        getScrollElement: () => scrollEl,
+        estimateSize: () => 56,
+        overscan: 10,
+        observeElementRect,
+        observeElementOffset,
+        scrollToFn: elementScroll,
+        onChange: () => renderWindow()
+      });
+      activeVirtualizer._didMount();
+      activeVirtualizer._willUpdate();
+      renderWindow();
+      return;
+    }
+  }
+  activeVirtualizer = null;
 
   const groups = new Map<string, FindingItem[]>();
   for (const f of visible) {

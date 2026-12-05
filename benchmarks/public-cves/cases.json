@@ -190,5 +190,59 @@
     "expectedBug": false,
     "code": "export const corsOptions = {\n  origin: ['https://app.example.com'],\n  credentials: true\n};\n",
     "noiseLines": 15
+  },
+  {
+    "id": "juiceshop-idor-basket-query",
+    "reference": "OWASP Juice Shop Pattern: Unsanitized ID in order/basket SQL lookup (CWE-89/IDOR)",
+    "file": "juice/basket.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-",
+    "code": "export async function getBasket(db: any, req: any) {\n  const bid = req.params.id;\n  return db.query(`SELECT * FROM Baskets WHERE id = ${bid}`);\n}\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "juiceshop-nosql-jwt-decode",
+    "reference": "OWASP Juice Shop Pattern: Unverified jwt.decode() auth bypass (CWE-347)",
+    "file": "juice/authMiddleware.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AUTH",
+    "code": "export function verifySessionToken(jwt: any, token: string) {\n  const decoded = jwt.decode(token);\n  return decoded;\n}\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "juiceshop-dom-xss-search",
+    "reference": "OWASP Juice Shop Pattern: Reflected DOM XSS via search query innerHTML (CWE-79)",
+    "file": "juice/searchResult.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-",
+    "code": "export function renderSearchBanner(el: HTMLElement, query: string) {\n  el.innerHTML = 'Results for: ' + query;\n}\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "juiceshop-eval-b2b-calc",
+    "reference": "OWASP Juice Shop Pattern: Dynamic eval() remote code execution (CWE-95)",
+    "file": "juice/orderCalc.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-",
+    "code": "export function evalCouponFormula(formula: string) {\n  return eval(formula);\n}\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "juiceshop-secret-db-uri",
+    "reference": "OWASP Juice Shop Pattern: Embedded Postgres credential URI in source (CWE-798)",
+    "file": "juice/dbConfig.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-SEC",
+    "code": "export const DB_URL = 'postgresql://prod_admin:SuperSecretPass9876@db.internal.local:5432/shop';\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "juiceshop-financial-float-drift",
+    "reference": "OWASP Juice Shop Pattern: Currency calculation using parseFloat drift (CWE-682)",
+    "file": "juice/checkout.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-FIN",
+    "code": "export function computeSubtotal(price: string, taxRate: number) {\n  const amount = parseFloat(price) * (1 + taxRate);\n  return amount;\n}\n",
+    "noiseLines": 15
   }
 ]

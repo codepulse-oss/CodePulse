@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CodePulse — AI Code Intelligence, Security & Visibility Cockpit</title>
+  <link rel="stylesheet" href="/vendor/xterm.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -25,7 +26,7 @@
         <span data-i18n="btnCmdPalette">Search / Commands</span>
         <span class="kbd-hint">Ctrl+K</span>
       </button>
-      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v3.0.0</button>
+      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v3.1.0</button>
       <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -152,7 +153,11 @@
               <label class="toggle-pill"><input type="checkbox" id="launchPostGh" checked /> <span data-i18n="lblPostGhPr">Post Review Comments to GitHub PR</span></label>
               <label class="toggle-pill"><input type="checkbox" id="launchSaveMd" /> <span data-i18n="lblSaveMdReport">Save .md Report</span></label>
             </div>
-            <button class="btn btn-primary" onclick="launchConfiguredScan(this)" data-i18n="btnStartScan">Start Scan</button>
+            <div class="row-gap">
+              <input type="url" id="liveAuditUrlInput" placeholder="http://localhost:3000 (Live A11y + SEO Audit)" style="max-width:225px" />
+              <button type="button" class="btn btn-sm btn-secondary" onclick="runLiveAccessibilityAuditUi(this)">Live Browser Audit</button>
+              <button class="btn btn-primary" onclick="launchConfiguredScan(this)" data-i18n="btnStartScan">Start Scan</button>
+            </div>
           </div>
         </div>
 
@@ -243,6 +248,7 @@
           <button class="btn btn-secondary" onclick="exportContextPack('xml', this)" data-i18n="btnContextXml">Export XML Context</button>
           <div class="row-gap">
             <button class="btn btn-sm btn-ghost" onclick="selectDocSection('architectureMd')">ARCHITECTURE</button>
+            <button class="btn btn-sm btn-ghost" onclick="selectDocSection('sequenceDiagramMd')">SEQUENCE FLOW</button>
             <button class="btn btn-sm btn-ghost" onclick="selectDocSection('apiCatalogMd')">API CATALOG</button>
             <button class="btn btn-sm btn-ghost" onclick="selectDocSection('databaseErdMd')">DATABASE ERD</button>
             <button class="btn btn-sm btn-ghost" onclick="selectDocSection('rbacMatrixMd')">RBAC MATRIX</button>
@@ -338,13 +344,26 @@
             <code data-i18n="chatExample">Scan main branch for security/finance bugs and save report to reports</code>
           </div>
         </div>
+        <div id="chatMentionPopover" class="mention-popover hidden"></div>
         <form id="chatForm" class="chat-input-row">
-          <input type="text" id="chatInput" data-i18n-placeholder="phChatInput" placeholder="Command CodePulse (e.g. &quot;Full spectrum audit&quot;)..." />
+          <input type="text" id="chatInput" data-i18n-placeholder="phChatInput" placeholder="Command CodePulse or type @ for context (@file, @diff, @graph)..." />
           <button type="submit" class="btn btn-primary" data-i18n="btnSend">Send</button>
         </form>
       </section>
     </aside>
   </main>
+
+  <!-- Live Runner Console Drawer (@xterm/xterm) -->
+  <section id="runnerDrawer" class="runner-drawer hidden">
+    <div class="runner-drawer-hdr">
+      <strong class="mono">Live Execution Console (Tests · Auto-Fix · Playwright A11y/SEO)</strong>
+      <div class="row-gap">
+        <button type="button" class="btn btn-xs btn-ghost" onclick="clearRunnerTerminal()">Clear</button>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="toggleRunnerDrawer(false)">Close</button>
+      </div>
+    </div>
+    <div id="xtermContainer" class="xterm-host"></div>
+  </section>
 
   <!-- Quiet Minimal Status Footer Strip -->
   <footer class="status-bar">
@@ -362,6 +381,9 @@
         <span>GitHub: Connect</span>
       </button>
       <span id="queuePill" class="status-item" style="cursor:default">Queue: 0/4</span>
+      <button type="button" id="runnerConsoleToggleBtn" class="status-item" onclick="toggleRunnerDrawer()">
+        <span>Terminal</span>
+      </button>
     </div>
     <div class="status-bar-group">
       <a class="status-item" href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy</a>
@@ -463,7 +485,7 @@
               <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
             </label>
-            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.0.0</div>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.1.0</div>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow">Check Now</button>
@@ -813,6 +835,7 @@
           <button type="button" class="btn btn-sm btn-secondary diff-mode-tab active" data-diffmode="split" onclick="setSplitDiffMode('split')">Side-by-Side</button>
           <button type="button" class="btn btn-sm btn-ghost diff-mode-tab" data-diffmode="unified" onclick="setSplitDiffMode('unified')">Unified</button>
           <button type="button" class="btn btn-sm btn-ghost diff-mode-tab" data-diffmode="autofix" onclick="setSplitDiffMode('autofix')">Proposed Fix</button>
+          <button type="button" class="btn btn-sm btn-ghost diff-mode-tab" data-diffmode="monaco" onclick="setSplitDiffMode('monaco')">Manual Edit (Monaco)</button>
           <button type="button" class="btn btn-sm btn-ghost" onclick="toggleCollapseCleanLines()">Collapse Context</button>
           <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('splitDiffModal').close()" data-i18n="btnClose">Close</button>
         </div>

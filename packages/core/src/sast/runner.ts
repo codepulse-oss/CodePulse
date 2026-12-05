@@ -5,6 +5,9 @@ import { commandExists, runCommand } from '../utils/process.js';
 import { toPosixPath } from '../utils/platform.js';
 import { runBuiltinSastOnContent } from './builtin-rules.js';
 import { runAstQueryRules } from './ast-queries.js';
+import { loadAstGrepRules, runAstGrepRulesOnFile } from './ast-grep-runner.js';
+import { runOxlintOnFiles } from './oxlint-runner.js';
+import { scanSecretsWithRegistry } from './secret-registry.js';
 import { parseErrorFormat, parseSarif } from './normalizer.js';
 import { loadRulePacks, runRulePacksOnContent } from './rule-packs.js';
 
@@ -36,14 +39,16 @@ export async function runSastSuite(options: SastRunOptions): Promise<SastRunResu
   } = options;
 
   const diagnostics: NormalizedDiagnostic[] = [];
-  const toolsExecuted: string[] = ['codepulse-sast', 'codepulse-ast'];
+  const toolsExecuted: string[] = ['codepulse-sast', 'codepulse-ast', 'codepulse-secret-registry'];
   const warnings: string[] = [];
 
-  // 1. Always run structural Tree-sitter AST queries, built-in multi-language SAST & loaded pluggable rule packs
+  // 1. Always run structural Tree-sitter AST queries, @ast-grep/napi, built-in SAST, 155+ secrets & pluggable rule packs
   const rulePacks = await loadRulePacks(repoPath);
   if (rulePacks.length > 0) {
     toolsExecuted.push(...rulePacks.map((p) => `pack:${p.name}`));
   }
+  const astGrepRules = await loadAstGrepRules(repoPath);
+  let astGrepRan = false;
 
   for (const relFile of files) {
     const absFile = path.join(repoPath, relFile);
@@ -55,15 +60,49 @@ export async function runSastSuite(options: SastRunOptions): Promise<SastRunResu
 
       const astDiags = await runAstQueryRules(posix, content);
       diagnostics.push(...astDiags);
+      const sgDiags = await runAstGrepRulesOnFile(posix, content, astGrepRules);
+      if (sgDiags.length > 0 || astGrepRules.length > 0) astGrepRan = true;
+      diagnostics.push(...sgDiags);
       diagnostics.push(...runBuiltinSastOnContent(posix, content));
+      diagnostics.push(...scanSecretsWithRegistry(posix, content));
       diagnostics.push(...runRulePacksOnContent(posix, content, rulePacks));
     } catch {
       // File may have been deleted
     }
   }
+  if (astGrepRan) toolsExecuted.push('ast-grep');
+
+  // 1b. Zero-token Rust-powered oxlint turbo static pass on JS/TS targets
+  const oxlintRes = await runOxlintOnFiles({ repoPath, files });
+  if (oxlintRes.executed) {
+    toolsExecuted.push('oxlint');
+    diagnostics.push(...oxlintRes.diagnostics);
+  } else if (oxlintRes.warning && process.env.CODEPULSE_VERBOSE_SAST === '1') {
+    warnings.push(oxlintRes.warning);
+  }
 
   if (!enableExternalTools || files.length === 0) {
-    return { diagnostics, toolsExecuted, warnings };
+    // 5. Optional external SARIF scanners (strictly user-installed locally: trivy, checkov, opengrep)
+  const optionalSarifScanners: Array<{ name: string; bin: string; args: string[] }> = [
+    { name: 'trivy', bin: process.env.CODEPULSE_TRIVY_BIN ?? 'trivy', args: ['fs', '--format', 'sarif', '--quiet', '.'] },
+    { name: 'checkov', bin: process.env.CODEPULSE_CHECKOV_BIN ?? 'checkov', args: ['-d', '.', '-o', 'sarif', '--quiet'] },
+    { name: 'opengrep', bin: process.env.CODEPULSE_OPENGREP_BIN ?? 'opengrep', args: ['scan', '--sarif', '--quiet', ...files.slice(0, 40)] }
+  ];
+  for (const scanner of optionalSarifScanners) {
+    if (await commandExists(scanner.bin)) {
+      try {
+        const res = await runCommand(scanner.bin, scanner.args, { cwd: repoPath, timeoutMs: 60_000 });
+        if (res.stdout.trim().startsWith('{')) {
+          diagnostics.push(...parseSarif(res.stdout));
+          toolsExecuted.push(scanner.name);
+        }
+      } catch (err) {
+        warnings.push(`${scanner.name} skipped: ${(err as Error).message}`);
+      }
+    }
+  }
+
+  return { diagnostics, toolsExecuted, warnings };
   }
 
   // 2. Optional Semgrep (SARIF)
@@ -117,6 +156,26 @@ export async function runSastSuite(options: SastRunOptions): Promise<SastRunResu
     }
   } catch {
     // No tsconfig.json
+  }
+
+  // 5. Optional external SARIF scanners (strictly user-installed locally: trivy, checkov, opengrep)
+  const optionalSarifScanners: Array<{ name: string; bin: string; args: string[] }> = [
+    { name: 'trivy', bin: process.env.CODEPULSE_TRIVY_BIN ?? 'trivy', args: ['fs', '--format', 'sarif', '--quiet', '.'] },
+    { name: 'checkov', bin: process.env.CODEPULSE_CHECKOV_BIN ?? 'checkov', args: ['-d', '.', '-o', 'sarif', '--quiet'] },
+    { name: 'opengrep', bin: process.env.CODEPULSE_OPENGREP_BIN ?? 'opengrep', args: ['scan', '--sarif', '--quiet', ...files.slice(0, 40)] }
+  ];
+  for (const scanner of optionalSarifScanners) {
+    if (await commandExists(scanner.bin)) {
+      try {
+        const res = await runCommand(scanner.bin, scanner.args, { cwd: repoPath, timeoutMs: 60_000 });
+        if (res.stdout.trim().startsWith('{')) {
+          diagnostics.push(...parseSarif(res.stdout));
+          toolsExecuted.push(scanner.name);
+        }
+      } catch (err) {
+        warnings.push(`${scanner.name} skipped: ${(err as Error).message}`);
+      }
+    }
   }
 
   return { diagnostics, toolsExecuted, warnings };

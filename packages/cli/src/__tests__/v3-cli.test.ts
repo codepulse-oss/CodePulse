@@ -36,6 +36,20 @@ test('codepulse init scaffolds .codepulse.yml, SARIF workflow, signed baseline, 
     assert.equal(hook.passed, false);
     assert.ok(hook.firewallSecretsDetected >= 1);
     assert.ok(hook.blockers.some((b) => b.ruleId === 'CP-HOOK-SECRET'));
+
+    // Generate CycloneDX v1.5 SBOM via CLI binary
+    await fs.writeFile(
+      path.join(dir, 'package-lock.json'),
+      JSON.stringify({ name: 'demo', lockfileVersion: 3, packages: { 'node_modules/next': { version: '15.0.0', license: 'MIT' } } }),
+      'utf8'
+    );
+    const cliEntry = path.resolve(import.meta.dirname, '..', 'index.js');
+    const sbomOut = path.join(dir, 'sbom.cdx.json');
+    const sbomRun = await runCommand(process.execPath, [cliEntry, 'sbom', '--repo', dir, '--format', 'cyclonedx', '--out', sbomOut]);
+    assert.equal(sbomRun.exitCode, 0);
+    const sbomJson = JSON.parse(await fs.readFile(sbomOut, 'utf8'));
+    assert.equal(sbomJson.bomFormat, 'CycloneDX');
+    assert.equal(sbomJson.components.length, 1);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
