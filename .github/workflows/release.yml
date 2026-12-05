@@ -111,14 +111,17 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          path: artifacts
-      - name: Collect Artifacts & Compute SHA256SUMS.txt
+          name: windows-artifacts
+          path: release-files
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-artifacts
+          path: release-files
+      - name: Verify Artifacts & Compute SHA256SUMS.txt
         shell: bash
         run: |
-          mkdir -p release-files
-          find artifacts -type f -exec cp {} release-files/ \;
           ls -la release-files/
-          (cd release-files && sha256sum * > SHA256SUMS.txt)
+          (cd release-files && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt)
           cat release-files/SHA256SUMS.txt
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
