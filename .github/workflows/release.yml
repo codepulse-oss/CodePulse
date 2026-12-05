@@ -59,7 +59,7 @@ jobs:
       - run: npm run build
       - run: npm run pack:win --workspace=apps/desktop
       - name: Optional Azure Trusted Signing (when AZURE_TRUSTED_SIGNING_ENDPOINT configured)
-        if: vars.AZURE_TRUSTED_SIGNING_ENDPOINT != '' && secrets.AZURE_CLIENT_SECRET != ''
+        if: vars.AZURE_TRUSTED_SIGNING_ENDPOINT != '' && env.AZURE_CLIENT_SECRET != ''
         uses: azure/trusted-signing-action@v0.5.9
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -206,11 +206,15 @@ jobs:
     needs: [build-windows, build-linux-desktop, build-macos-desktop]
     if: always() && needs.build-windows.result == 'success' && needs.build-linux-desktop.result == 'success' && needs.build-macos-desktop.result == 'success'
     runs-on: ubuntu-latest
+    env:
+      VT_KEY: ${{ secrets.VT_API_KEY || secrets.VIRUSTOTAL_API_KEY }}
+      TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
     permissions:
       contents: write
       attestations: write
       id-token: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: "*-artifacts*"
@@ -242,9 +246,6 @@ jobs:
             release-files/SHA256SUMS.txt
       - name: Scan Windows Installers via VirusTotal API v3 & Generate Report
         id: vt
-        env:
-          VT_KEY: ${{ secrets.VT_API_KEY || secrets.VIRUSTOTAL_API_KEY }}
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
         shell: bash
         run: |
           node <<'EOF'
@@ -350,15 +351,11 @@ jobs:
           EOF
       - name: Update Live VirusTotal Badge on main (when VT API key active)
         if: env.VT_KEY != ''
-        env:
-          VT_KEY: ${{ secrets.VT_API_KEY || secrets.VIRUSTOTAL_API_KEY }}
         uses: actions/checkout@v4
         with:
           ref: main
       - name: Commit Live VirusTotal Badge JSON
         if: env.VT_KEY != ''
-        env:
-          VT_KEY: ${{ secrets.VT_API_KEY || secrets.VIRUSTOTAL_API_KEY }}
         shell: bash
         run: |
           if [ -f vt-badge.json ]; then
