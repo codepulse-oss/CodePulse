@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "label": "VirusTotal Windows",
-  "message": "verified via SHA256SUMS",
-  "color": "brightgreen"
+  "message": "check SHA256SUMS",
+  "color": "blue"
 }
