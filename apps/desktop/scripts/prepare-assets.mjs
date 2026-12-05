@@ -109,7 +109,7 @@ async function copyDir(src, dest) {
     const d = path.join(dest, e.name);
     if (e.isDirectory()) {
       await copyDir(s, d);
-    } else if (e.isFile()) {
+    } else if (e.isFile() && !e.name.endsWith('.map')) {
       await fs.copyFile(s, d);
     }
   }

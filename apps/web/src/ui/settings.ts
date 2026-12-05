@@ -1,14 +1,28 @@
 import { api, showToast, withButtonLoading } from './api';
 import { THEMES_CATALOG, escapeHtml, getI18nBundle, state, t } from './types';
 
+let themeFilterMode: 'all' | 'dark' | 'light' = 'all';
+
+export function setThemeFilter(mode: 'all' | 'dark' | 'light'): void {
+  themeFilterMode = mode;
+  document.querySelectorAll<HTMLElement>('.theme-filter-btn').forEach((b) => {
+    b.classList.toggle('btn-primary', b.dataset.tfilter === mode);
+    b.classList.toggle('btn-ghost', b.dataset.tfilter !== mode);
+  });
+  renderThemeSwatchGrid();
+}
+
 export function renderThemeSwatchGrid(): void {
   const wrap = document.getElementById('themeSwatchGrid');
   if (!wrap) return;
   wrap.replaceChildren();
-  for (const th of THEMES_CATALOG) {
+  const visible = THEMES_CATALOG.filter((th) => themeFilterMode === 'all' || th.mode === themeFilterMode);
+  for (const th of visible) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `theme-swatch-card ${state.theme === th.id ? 'active' : ''}`;
+    btn.dataset.themeId = th.id;
+    btn.title = `${th.label} (${th.mode})`;
     btn.addEventListener('click', () => {
       void setTheme(th.id);
     });
@@ -128,6 +142,7 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   setVal('settingsConcurrency', s.concurrency ?? 4);
   setChk('settingsCheckUpdatesStartup', s.checkUpdatesOnStartup !== false);
   setChk('settingsAutoDownload', s.autoDownloadUpdates);
+  setChk('settingsMuteNotifications', Boolean(s.muteNotifications));
   setVal('settingsPollSeconds', s.pollSeconds ?? 60);
   setChk('settingsAutoScanPrs', Boolean(s.autoScanOpenPrsOnPoll));
   setChk('settingsIncludeSeoGeo', s.includeSeoGeo !== false);
@@ -197,6 +212,7 @@ export async function saveGeneralPreferences(btnEl: HTMLElement | null, refreshA
       openAtLogin: getChk('settingsOpenAtLogin'),
       checkUpdatesOnStartup: getChk('settingsCheckUpdatesStartup'),
       autoDownloadUpdates: getChk('settingsAutoDownload'),
+      muteNotifications: getChk('settingsMuteNotifications'),
       includeSeoGeo: getChk('settingsIncludeSeoGeo'),
       enableOsv: getChk('settingsEnableOsv'),
       enableRadar: getChk('settingsEnableRadar'),
@@ -280,4 +296,77 @@ export async function pollDeviceOnce(containerId: string, onSuccess: () => Promi
     statusEl.textContent = `Waiting for GitHub approval (checking every ${Math.max((state.deviceSession.interval || 5) + 1, 6)}s)...`;
   }
   return false;
+}
+
+export async function detectLocalModelsUi(btnEl?: HTMLElement | null): Promise<void> {
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{
+      ollama: { running: boolean; baseUrl: string; models: string[] };
+      lmStudio: { running: boolean; baseUrl: string; models: string[] };
+    }>('/api/settings/detect-local-models', { method: 'POST', body: '{}' });
+    const box = document.getElementById('localModelsDetectBox');
+    if (res.ollama?.running && res.ollama.models.length > 0) {
+      state.modelCatalog.ollama = res.ollama.models;
+      const provSel = document.getElementById('dialProvider') as HTMLSelectElement | null;
+      const baseEl = document.getElementById('dialBaseUrl') as HTMLInputElement | null;
+      if (provSel) provSel.value = 'ollama';
+      if (baseEl) baseEl.value = res.ollama.baseUrl;
+      populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', res.ollama.models[0]);
+      if (box) box.innerHTML = `<span class="pill pill-ok">100% Offline Air-Gapped ✓ · Ollama (${res.ollama.models.length} models)</span>`;
+      showToast('ok', `Detected Ollama with ${res.ollama.models.length} local model(s).`);
+      return;
+    }
+    if (res.lmStudio?.running) {
+      state.modelCatalog['openai-compatible'] = res.lmStudio.models.length > 0 ? res.lmStudio.models : ['local-model'];
+      const provSel = document.getElementById('dialProvider') as HTMLSelectElement | null;
+      const baseEl = document.getElementById('dialBaseUrl') as HTMLInputElement | null;
+      if (provSel) provSel.value = 'openai-compatible';
+      if (baseEl) baseEl.value = res.lmStudio.baseUrl;
+      populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', state.modelCatalog['openai-compatible'][0]);
+      if (box) box.innerHTML = `<span class="pill pill-ok">100% Offline Air-Gapped ✓ · LM Studio</span>`;
+      showToast('ok', `Detected LM Studio server (${res.lmStudio.models.length} loaded).`);
+      return;
+    }
+    if (box) box.innerHTML = '<span class="muted">No local Ollama (11434) or LM Studio (1234) server running yet.</span>';
+    showToast('info', 'No local Ollama or LM Studio detected on 127.0.0.1.');
+  });
+}
+
+export async function exportWorkspaceBackupUi(btnEl?: HTMLElement | null): Promise<void> {
+  await withButtonLoading(btnEl, async () => {
+    const data = await api('/api/backup/export');
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `codepulse-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    showToast('ok', 'Exported sanitized workspace & DB backup (secrets excluded).');
+  });
+}
+
+export async function restoreWorkspaceBackupUi(inputEl?: HTMLInputElement | null, onDone?: () => Promise<void>): Promise<void> {
+  const el = inputEl || (document.getElementById('restoreBackupFileInput') as HTMLInputElement | null);
+  if (!el) return;
+  if (!el.files || el.files.length === 0) {
+    el.onchange = () => { void restoreWorkspaceBackupUi(el, onDone); };
+    el.click();
+    return;
+  }
+  const file = el.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const payload = JSON.parse(text);
+    const res = await api<{ restoredRepos?: number; restoredSettings?: number; error?: string }>('/api/backup/restore', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (res.error) { showToast('err', res.error); return; }
+    showToast('ok', `Restored ${res.restoredRepos ?? 0} repo(s) and ${res.restoredSettings ?? 0} setting(s).`);
+    if (onDone) await onDone();
+  } catch (err) {
+    showToast('err', `Invalid backup JSON: ${(err as Error).message}`);
+  } finally {
+    el.value = '';
+  }
 }

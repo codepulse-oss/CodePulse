@@ -1,4 +1,4 @@
-## CodePulse Wiki (`v3.1.4`)
+## CodePulse Wiki (`v3.1.5`)
 
 - [Home](./Home)
 - [Installation & Setup](./Installation-and-Setup)

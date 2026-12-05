@@ -216,4 +216,34 @@ CREATE TABLE IF NOT EXISTS repo_group_members (
   role TEXT NOT NULL DEFAULT 'service',
   PRIMARY KEY (group_id, repo_id)
 );
+
+CREATE TABLE IF NOT EXISTS seo_geo_runs (
+  id TEXT PRIMARY KEY,
+  repo_id TEXT REFERENCES repos(id) ON DELETE SET NULL,
+  url TEXT NOT NULL,
+  mode TEXT NOT NULL DEFAULT 'live',
+  seo_score INTEGER NOT NULL DEFAULT 0,
+  geo_score INTEGER NOT NULL DEFAULT 0,
+  vitals_score INTEGER NOT NULL DEFAULT 0,
+  a11y_score INTEGER NOT NULL DEFAULT 0,
+  desktop_lcp_ms REAL,
+  mobile_lcp_ms REAL,
+  desktop_cls REAL,
+  mobile_cls REAL,
+  result_json TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_seo_geo_runs_created ON seo_geo_runs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS repo_schedules (
+  repo_id TEXT PRIMARY KEY REFERENCES repos(id) ON DELETE CASCADE,
+  watch_enabled INTEGER NOT NULL DEFAULT 0,
+  interval_minutes INTEGER NOT NULL DEFAULT 0,
+  cron_expr TEXT,
+  paused INTEGER NOT NULL DEFAULT 0,
+  last_run_at TEXT,
+  next_run_at TEXT,
+  updated_at TEXT NOT NULL
+);
 `;

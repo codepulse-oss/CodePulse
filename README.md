@@ -2,10 +2,10 @@
 
 <img src="./docs/logo.svg" width="96" alt="CodePulse Logo" />
 
-<h1>CodePulse <code>v3.1.4</code></h1>
+<h1>CodePulse <code>v3.1.5</code></h1>
 
-<p><strong>The Open-Source Intelligence &amp; Enterprise DevSecOps Platform</strong></p>
-<p>4-Stage Cross-Linked Pipeline + Agent-2 Independent Tool Verifier · Weighted <code>PageRank</code> RepoMap · 36 Tree-sitter WASM Grammars + <code>@ast-grep/napi</code> + <code>oxlint</code> · <code>155+</code> Secret Rules &amp; Time-Machine · Knip Dead Code &amp; Layer Guards · CycloneDX/SPDX SBOM + License Conflicts · Live Playwright WCAG, Perf &amp; SEO Audit · <code>@pierre/diffs</code> + <code>Shiki</code> + <code>Monaco Diff</code> + <code>Apache ECharts</code> · <code>17</code> MCP Tools + Resources &amp; Prompts</p>
+<p><strong>Calm Studio Workbench · 20 Designer Themes · Dual-Engine SEO, GEO &amp; Page Vitals · Enterprise DevSecOps Platform</strong></p>
+<p>4-Stage Cross-Linked Pipeline + Agent-2 Verifier · Weighted <code>PageRank</code> RepoMap · 36 Tree-sitter WASM Grammars + <code>@ast-grep/napi</code> + <code>oxlint</code> · Standalone Live URL &amp; Code SEO/GEO + Desktop/Mobile Core Web Vitals Studio · <code>155+</code> Secret Rules &amp; Time-Machine · Standalone Interactive <code>.html</code> Reports · CI Medic · Watch Mode &amp; Scheduled Sweeps · Visual <code>.codepulseignore</code> · Portable SQLite Backup/Restore · <code>17</code> MCP Tools</p>
 
 <p>
   <a href="./README.md"><strong>English</strong></a> ·
@@ -29,7 +29,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.4-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code &amp; Cursor Extension" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.5-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code &amp; Cursor Extension" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Git Hosts" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="MCP Protocol" /></a>
@@ -54,15 +54,27 @@
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="CodePulse v3.1.4 Workbench Overview" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="CodePulse v3.1.5 Workbench Overview" />
 
 </div>
 
 ---
 
-## What's New in CodePulse `v3.1.4`
+## What's New in CodePulse `v3.1.5`
 
-**CodePulse `v3.1.4`** completes a strict item-by-item **39-Capability Audit & Bonus Upgrade Harvest** across our entire permissive OSS stack ([full 39-item matrix](./docs/wiki/Benchmark-and-OSS-Stack.md) · [reproducible benchmarks](./docs/BENCHMARK_REPORT.md)):
+**CodePulse `v3.1.5`** elevates visual craft, live web & SEO performance engineering, native Desktop polish, developer automation, and CI velocity while preserving **100%** of every engine and control:
+
+1. **Calm, Breathable Linear/Cursor-Grade 2-Column Cockpit + 20 Designer Themes:**
+   - Replaced cramped 3-column chrome with a collapsible `248px` Left Sidebar (`Ctrl+B`), spacious Center Workspace with a calm Context Header Bar & collapsible `+ Scan Options ▾`, collapsible right `AI Assistant` drawer (`Ctrl+L`), and distraction-free **Zen Focus Mode (`Ctrl+Shift+Z`)**.
+   - Expanded from 10 to **20 curated palettes** (including **Sakura Pink 🌸** dark rose-plum and **Blush Rose Light 🌷** daylight studio theme, plus **Catppuccin Mocha**, **Gruvbox**, **Synthwave**, **Oceanic**, **Evergreen**, **Crimson**, **Solarized Day**, and **High-Contrast OLED**) with `All / Dark / Light` filter pills in Settings (`4×5` grid) and `Shiki` diff parity.
+2. **Dedicated Dual-Engine `SEO, GEO & Page Vitals` Studio (`Ctrl+5`):**
+   - Works both for **Source Code Repositories** (with 1-click `robots.txt`, `sitemap.xml`, `llms.txt`, and `@graph` JSON-LD generators) AND as a **Standalone Live Website URL & Top-5 Sitemap Scanner** (requires zero connected repo!) with **Mandatory Desktop (`1440×900`) & Mobile (`390×844`) Core Web Vitals** (`LCP`, `CLS`, `INP/TBT`, `FCP`, `TTFB`, transfer breakdown), **8-bot AI Crawler Matrix** (`GPTBot`, `OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, etc.), SSR-vs-Hydrated DOM delta, strict SSRF protection (`validateSafeLiveAuditUrl`), and persistent SQLite audit history (`seo_geo_runs`).
+3. **7 Power Features, Full Native Electron Menus & Faster CI/Release:**
+   - **Standalone Offline Interactive `.html` Reports**, **Local Ollama (`11434`) & LM Studio (`1234`) Auto-Discovery**, **Watch Mode (`1.5s` debounce 0-token guard) & Scheduled Local Sweeps**, **CI Medic** (diagnoses failing GitHub Actions checks on PRs), **Visual `.codepulseignore` Exclusion Manager**, **`? Explain Simply`** beginner guidance inside Split Diff in all **4 languages (`en/es/ar/fr`)**, **Sanitized Settings & SQLite WAL Backup/Restore** (secrets excluded), full **Native OS Menu Bar (`File / Edit / Scan / View / Window / Help`)**, **`Open Saved Report...` (`Ctrl+Shift+O`)** viewer (`.md`, `.html`, `.sarif`, `.json`, `.pdf`), OS completion notifications (with mute toggle), and cached parallel **GitHub Actions CI/Release** cutting multi-OS build time from ~20 min down to ~6–9 min.
+
+### Prior Milestone Highlights (`v3.1.4`)
+
+**CodePulse `v3.1.4`** completed a strict item-by-item **39-Capability Audit & Bonus Upgrade Harvest** across our entire permissive OSS stack ([full 39-item matrix](./docs/wiki/Benchmark-and-OSS-Stack.md) · [reproducible benchmarks](./docs/BENCHMARK_REPORT.md)):
 
 1. **AST Complexity Hotspots, Live Rule Playground & Secret Time-Machine:**
    - Added Tree-sitter **Cyclomatic & Cognitive Complexity** scoring (`rankComplexityHotspots`, `[High Complexity]` badge) wired directly into **Main Audit** and MCP tool **`find_hotspots`**.
@@ -1524,6 +1536,68 @@ npm run pack:win --workspace=apps/desktop
 ```
 
 </details>
+
+---
+
+## Calm 2-Column Cockpit, 20 Designer Themes & Keyboard Shortcuts (`v3.1.5`)
+
+CodePulse `v3.1.5` replaces dense legacy multi-panel chrome with a calm, spacious Linear/Cursor-grade **2-Column Studio Workbench** while keeping 100% of every scanner, modal, and MCP capability accessible:
+
+- **Collapsible `248px` Left Sidebar (`Ctrl+B`):** Holds a compact Repository Switcher + **`+ Connect ▾`** dropdown (`Local Folder...`, `GitHub Repository`, `GitLab / Bitbucket`, `Paste Public Git / PR URL`, `Scan Any Live Website URL...`, `Open Saved Report...`, plus native Desktop drag-and-drop), 8 vertical workspace sections (`Ctrl+1..8`), and a quiet live queue drawer.
+- **Spacious Center Canvas:** Anchored by a crisp Context Header Bar (**`Full Spectrum Audit`**, **`Review Local`**, **`Scan Live URL`**, toggleable **`+ Scan Options ▾`** drawer, **`Zen Focus`**, and **`AI Assistant`** pill) and a clean 1-line Pre-Flight Cost strip (`#estimateSummary`).
+- **Collapsible Right `AI Assistant` Drawer (`Ctrl+L`):** Houses **Session Dials** and **Natural Chat Commander** (`@-mentions` + live SSE streaming) neatly off-canvas until needed.
+- **Distraction-Free `Zen Focus Mode` (`Ctrl+Shift+Z` / `Esc`):** Hides topbar, sidebar, status strip, and AI drawer so engineering review, Split Diff inspection, and Vitals analysis occupy 100% of the viewport.
+
+| Shortcut (`Windows/Linux` · `macOS`) | Action |
+| --- | --- |
+| `Ctrl+1` .. `Ctrl+8` / `Cmd+1` .. `Cmd+8` | Switch directly across all 8 Workbench views (`Findings` → `Graph` → `Main Audit` → `Trends` → `SEO/GEO/Vitals` → `Docs` → `Rules` → `MCP Bridge`) |
+| `Ctrl+B` / `Cmd+B` | Collapse or expand the `248px` Left Sidebar |
+| `Ctrl+Shift+Z` / `Cmd+Shift+Z` (`Esc` exits) | Toggle distraction-free **Zen Focus Mode** |
+| `Ctrl+L` / `Cmd+L` | Slide open or close the right **AI Assistant & Session Dials** drawer |
+| `Ctrl+Shift+O` / `Cmd+Shift+O` | **Open Saved Report...** (`.md`, interactive `.html`, `.sarif`, SBOM `.json`, `.pdf`) |
+| `Ctrl+Shift+L` / `Cmd+Shift+L` | Jump directly to **Live Website URL & Page Vitals Studio** |
+| `Ctrl+Shift+A` / `Cmd+Shift+A` | Launch **Full Spectrum Audit** across all engines |
+| `Ctrl+Shift+U` / `Cmd+Shift+U` | Open **+ Git URL** modal (GitHub, GitLab, Bitbucket repo or PR URL) |
+| `Ctrl+K` / `Cmd+K` · `/` · `j/k` · `d` · `f` · `t` · `w` | Global Command Palette (with recent history + all 20 themes), Findings filter, vim row stepping, Split Diff, Auto-Fix, Test Gen, Baseline |
+
+### 20 Designer Themes (Including Sakura Pink 🌸 & Blush Rose Light 🌷)
+
+Open **Settings → General & Appearance** (`Ctrl+,`) or **View → Switch Theme** (or press `Ctrl+K` → type `Theme:`) to switch live across all **20 palettes** with `All / Dark / Light` filter pills in a `4×5` visual grid (`Shiki` diff viewer syntax highlighting synchronizes automatically):
+
+- **Flagship Rose & Studio Palettes (`v3.1.5`):** **`Sakura Pink`** *(deep velvet plum/rose dark canvas with `#f472b6` accent)*, **`Blush Rose Light`** *(airy strawberry-cream daylight UI with `#db2777` accent)*, **`Catppuccin Mocha`**, **`Gruvbox Warm`**, **`Synthwave Night`**, **`Oceanic Deep`**, **`Evergreen Moss`**, **`Crimson Velvet`**, **`Solarized Day`**, and **`High-Contrast OLED`** *(WCAG AAA `#000`/`#fff`)*.
+- **Classic CodePulse Palettes:** `Obsidian Dark`, `Midnight Slate`, `Nord Arctic`, `Tokyo Night`, `Emerald Terminal`, `Rosé Pine`, `Dracula Violet`, `Solar Amber`, `Clean Light`, and `Warm Paper`.
+
+---
+
+## Dual-Engine SEO, GEO & Core Web Vitals Studio (`Ctrl+5`)
+
+1. **Standalone Live Website URL & Top-5 Sitemap Auditor (Zero Repository Required):**
+   - Enter any public `https://` website or local dev server (`http://localhost:3000`) directly in the **`SEO, GEO & Page Vitals`** tab or via **`+ Connect ▾ → Scan Any Live Website URL...`**.
+   - Measures **both Desktop (`1440×900`) and Mobile (`390×844`) Core Web Vitals** (`LCP` + element tag, `CLS`, `INP / TBT`, `FCP`, `TTFB`, DOM node count & max nesting depth, render-blocking scripts/stylesheets, oversized unoptimized images, JS/CSS/Image/Font/HTML KB transfer breakdown, Brotli/Gzip encoding, and `Cache-Control` freshness).
+   - Evaluates **8-Bot AI Crawler Matrix** (`GPTBot`, `OAI-SearchBot`, `ClaudeBot`, `Claude-Web`, `PerplexityBot`, `Google-Extended`, `CCBot`, `Applebot-Extended`) in `/robots.txt`, validates `/sitemap.xml` (plus optional Top-5 sampled page audit), checks `/llms.txt` & `/llms-full.txt`, compares **SSR Raw HTML vs Hydrated DOM Delta %**, previews OpenGraph / Twitter social cards, verifies security & SEO response headers (`HSTS`, `X-Robots-Tag`, canonicals, `hreflang`, `H1–H4` outline), and saves snapshots to SQLite (`seo_geo_runs`) with **1-click Interactive HTML export**.
+   - Hardened against SSRF via `validateSafeLiveAuditUrl`—automatically rejects cloud metadata & wildcard bind endpoints (`169.254.169.254`, `metadata.google.internal`, `metadata.azure.internal`, `100.100.100.200`, `0.0.0.0`, `::`, `fe80:*`) while safely permitting `localhost` / `127.0.0.1` for local development servers.
+2. **Source-Level Code SEO & GEO Scanner (`CP-SEO-*` / `CP-GEO-*`):**
+   - Audits HTML, JSX/TSX, Next.js, Astro, and Remix routes (`CP-SEO-001..011` and `CP-GEO-001..006`) and provides **1-click clipboard generators** for framework-ready `robots.txt`, `sitemap.xml`, `llms.txt`, and `JSON-LD @graph` schemas.
+
+---
+
+## 7 Developer Power Features, Workspace Backup & Native Electron Menus (`v3.1.5`)
+
+1. **Standalone Offline Interactive `.html` Audit Reports (`POST/GET /api/jobs/:id/export-html` & `/api/seo-geo/runs/:id/export-html`):**
+   - Exports self-contained single-file `.html` reports with severity KPIs, Agent-2 verification badges, collapsible findings, embedded CSS, and Desktop/Mobile Vitals metrics—zero external CDN requests, sharable cleanly via Slack, Jira, email, or archive artifacts.
+2. **Local `Ollama` & `LM Studio` Auto-Discovery (`POST /api/settings/detect-local-models`):**
+   - Probes `127.0.0.1:11434/api/tags` (`Ollama`) and `127.0.0.1:1234/v1/models` (`LM Studio`) with 1 click inside **Settings → AI Providers**, displaying discovered models as quick-apply pills to switch Base URL and Model instantaneously.
+3. **Watch Mode (`1.5s` debounce · 0-Token Guard) & Scheduled Local Sweeps (`GET/PUT /api/repos/:repoId/automation`):**
+   - Persists watch toggles & periodic scan intervals (`Off`, `60 min`, `6h`, `24h`) per repository inside SQLite (`repo_schedules`) under **Rules & Git Hooks**, automatically running deterministic zero-token `fast` AST/secret checks when files change cleanly.
+4. **CI Medic — Diagnose Failed PR Workflows (`POST /api/github/ci-medic`):**
+   - Inspects failing GitHub Actions workflow runs and jobs on any connected PR, highlights failing step names, surfaces root-cause remediation hints, and opens cleanly from **More Actions ▾ → CI Medic** or Desktop **Scan → CI Medic**.
+5. **Visual `.codepulseignore` Exclusion Manager (`GET/PUT /api/repos/:repoId/ignore`):**
+   - Inspect, toggle removable ignore chips, add new glob rules (`**/generated/**`, `*.snap`), and save valid `.codepulseignore` syntax cleanly inside **Rules & Git Hooks**.
+6. **`? Explain Simply` Beginner Explainer (`GET /api/findings/:findingId/explain-simple?lang=en|es|ar|fr`):**
+   - Embedded inside the **Split Diff Viewer** modal across **English, Spanish, Arabic RTL, and French**, translating cryptic CWE/SAST advisories into plain-language explanations, attack impact scenarios, and concrete safer code steps.
+7. **Sanitized Workspace & SQLite Backup/Restore + Native Desktop Menus (`File / Edit / Scan / View / Window / Help`):**
+   - Export portable JSON bundles (`GET /api/backup/export`) containing settings, repositories, memory rules, baselines, schedules, and SEO/Vitals history—strictly excluding AI API keys and GitHub/GitLab/Bitbucket PATs—and restore seamlessly across machines (`POST /api/backup/restore`).
+   - Electron Desktop now ships a full native OS menu bar (**File** incl. **`Open Saved Report...` (`Ctrl+Shift+O`)** & **Recent Scans**, **Edit**, **Scan**, **View** with all 20 themes & 4 languages, **Window**, and **Help**) plus clickable native OS completion notifications (with mute toggle in **Settings → Desktop Behavior**).
 
 ---
 

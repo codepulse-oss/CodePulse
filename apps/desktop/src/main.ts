@@ -5,6 +5,7 @@ import {
   app,
   BrowserWindow,
   Menu,
+  Notification,
   Tray,
   dialog,
   ipcMain,
@@ -12,6 +13,7 @@ import {
   safeStorage,
   shell,
   utilityProcess,
+  type MenuItemConstructorOptions,
   type UtilityProcess
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
@@ -24,7 +26,233 @@ let workerProc: UtilityProcess | null = null;
 let updaterManager: DesktopUpdaterManager | null = null;
 let isQuitting = false;
 let queueStats = { active: 0, pending: 0, concurrency: 4 };
+let recentScanEntries: Array<{ id: string; label: string }> = [];
 let pendingDeepLinkUrl: string | null = null;
+
+const DESKTOP_THEMES_MENU = [
+  { id: 'obsidian', label: 'Obsidian Dark' },
+  { id: 'slate', label: 'Midnight Slate' },
+  { id: 'nord', label: 'Nord Arctic' },
+  { id: 'tokyo', label: 'Tokyo Night' },
+  { id: 'emerald', label: 'Emerald Terminal' },
+  { id: 'rose', label: 'Rosé Pine' },
+  { id: 'dracula', label: 'Dracula Violet' },
+  { id: 'amber', label: 'Solar Amber' },
+  { id: 'light', label: 'Clean Light' },
+  { id: 'paper', label: 'Warm Paper' },
+  { id: 'pink', label: 'Sakura Pink' },
+  { id: 'blush', label: 'Blush Rose Light' },
+  { id: 'catppuccin', label: 'Catppuccin Mocha' },
+  { id: 'gruvbox', label: 'Gruvbox Warm' },
+  { id: 'synthwave', label: 'Synthwave Night' },
+  { id: 'ocean', label: 'Oceanic Deep' },
+  { id: 'forest', label: 'Evergreen Moss' },
+  { id: 'crimson', label: 'Crimson Velvet' },
+  { id: 'solarized', label: 'Solarized Day' },
+  { id: 'contrast', label: 'High-Contrast OLED' }
+];
+
+function dispatchMenuAction(action: string): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    mainWindow.webContents.send('codepulse:menu-action', action);
+  }
+}
+
+async function openSavedReportDialog(): Promise<{ filename: string; content: string; isPdf?: boolean; filePath?: string } | null> {
+  const res = await dialog.showOpenDialog((mainWindow ?? undefined) as unknown as BrowserWindow, {
+    title: 'Open Saved Report or Security Artifact',
+    filters: [
+      { name: 'Reports & Artifacts', extensions: ['md', 'html', 'sarif', 'json', 'pdf'] },
+      { name: 'All Files', extensions: ['*'] }
+    ],
+    properties: ['openFile']
+  });
+  const filePath = res.filePaths[0];
+  if (!filePath) return null;
+  const filename = path.basename(filePath);
+  if (/\.pdf$/i.test(filename)) {
+    void shell.openPath(filePath);
+    return { filename, content: `Opened external PDF: ${filePath}`, isPdf: true, filePath };
+  }
+  const content = fs.readFileSync(filePath, 'utf8');
+  return { filename, content, filePath };
+}
+
+function buildApplicationMenu(): void {
+  const isMac = process.platform === 'darwin';
+  const recentSubmenu: MenuItemConstructorOptions[] =
+    recentScanEntries.length > 0
+      ? recentScanEntries.map((r) => ({
+          label: r.label,
+          click: () => dispatchMenuAction(`open-job:${r.id}`)
+        }))
+      : [{ label: 'No recent scans yet', enabled: false }];
+
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMac
+      ? ([
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' },
+              { type: 'separator' },
+              { label: 'Settings...', accelerator: 'CmdOrCtrl+,', click: () => dispatchMenuAction('open-settings') },
+              { type: 'separator' },
+              { role: 'quit' }
+            ]
+          }
+        ] as MenuItemConstructorOptions[])
+      : []),
+    {
+      label: 'File',
+      submenu: [
+        { label: 'Open Local Repository...', accelerator: 'CmdOrCtrl+O', click: () => dispatchMenuAction('open-local-repo') },
+        { label: 'Scan Public Git URL...', accelerator: 'CmdOrCtrl+Shift+U', click: () => dispatchMenuAction('open-git-url') },
+        { label: 'Scan Live Website URL (SEO, GEO & Vitals)...', accelerator: 'CmdOrCtrl+Shift+L', click: () => dispatchMenuAction('open-seo-live') },
+        {
+          label: 'Open Saved Report (.md / .html / .sarif / .cdx.json / .pdf)...',
+          accelerator: 'CmdOrCtrl+Shift+O',
+          click: async () => {
+            const payload = await openSavedReportDialog().catch(() => null);
+            if (payload && mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.show();
+              mainWindow.focus();
+              mainWindow.webContents.send('codepulse:open-report-file', payload);
+            }
+          }
+        },
+        { label: 'Recent Scans & Reports', submenu: recentSubmenu },
+        { type: 'separator' },
+        {
+          label: 'Export Current View',
+          submenu: [
+            { label: 'Markdown (.md)', click: () => dispatchMenuAction('export-md') },
+            { label: 'Interactive Report (.html)', click: () => dispatchMenuAction('export-html') },
+            { label: 'Executive Audit (.pdf)', click: () => dispatchMenuAction('export-pdf') },
+            { label: 'SARIF v2.1.0 (.sarif)', click: () => dispatchMenuAction('export-sarif') },
+            { label: 'CycloneDX SBOM', click: () => dispatchMenuAction('export-sbom-cdx') },
+            { label: 'SPDX SBOM', click: () => dispatchMenuAction('export-sbom-spdx') }
+          ]
+        },
+        { label: 'Backup / Restore Workspace & History...', click: () => dispatchMenuAction('open-backup') },
+        { label: 'Settings / Preferences...', accelerator: 'CmdOrCtrl+,', click: () => dispatchMenuAction('open-settings') },
+        { type: 'separator' },
+        { label: 'Exit CodePulse', click: () => { isQuitting = true; app.quit(); } }
+      ]
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+        { type: 'separator' },
+        { label: 'Find in View', accelerator: 'CmdOrCtrl+F', click: () => dispatchMenuAction('find-in-view') }
+      ]
+    },
+    {
+      label: 'Scan',
+      submenu: [
+        { label: 'Full Spectrum Audit (All Engines)', accelerator: 'CmdOrCtrl+Shift+A', click: () => dispatchMenuAction('scan-full') },
+        { label: 'Review Local Uncommitted (Debate)', click: () => dispatchMenuAction('scan-local') },
+        { label: 'Scan Main Branch', click: () => dispatchMenuAction('scan-main') },
+        { label: 'Code SEO & GEO Audit', click: () => dispatchMenuAction('scan-seo-code') },
+        { label: 'Live URL SEO, GEO & Page Vitals', click: () => dispatchMenuAction('open-seo-live') },
+        { label: 'Generate Project Docs', click: () => dispatchMenuAction('gen-docs') },
+        { label: 'CI Medic: Diagnose Failed PR', click: () => dispatchMenuAction('ci-medic') },
+        { label: 'Revalidate Fixed Findings', click: () => dispatchMenuAction('revalidate') },
+        { type: 'separator' },
+        { label: 'Install pre-commit Git Hook', click: () => dispatchMenuAction('install-hook') }
+      ]
+    },
+    {
+      label: 'View',
+      submenu: [
+        { label: 'Findings & Review', accelerator: 'CmdOrCtrl+1', click: () => dispatchMenuAction('tab:findings') },
+        { label: 'Blast Radius Graph', accelerator: 'CmdOrCtrl+2', click: () => dispatchMenuAction('tab:graph') },
+        { label: 'Main Audit & PageRank', accelerator: 'CmdOrCtrl+3', click: () => dispatchMenuAction('tab:mainAudit') },
+        { label: 'Security Trends & SBOM', accelerator: 'CmdOrCtrl+4', click: () => dispatchMenuAction('tab:trends') },
+        { label: 'SEO, GEO & Page Vitals', accelerator: 'CmdOrCtrl+5', click: () => dispatchMenuAction('tab:seoGeo') },
+        { label: 'Project Docs', accelerator: 'CmdOrCtrl+6', click: () => dispatchMenuAction('tab:docs') },
+        { label: 'Rules & Git Hooks', accelerator: 'CmdOrCtrl+7', click: () => dispatchMenuAction('tab:rules') },
+        { label: 'Agent Bridge (MCP)', accelerator: 'CmdOrCtrl+8', click: () => dispatchMenuAction('tab:bridge') },
+        { type: 'separator' },
+        { label: 'Command Palette', accelerator: 'CmdOrCtrl+K', click: () => dispatchMenuAction('cmd-palette') },
+        { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => dispatchMenuAction('toggle-sidebar') },
+        { label: 'Zen Focus Mode', accelerator: 'CmdOrCtrl+Shift+Z', click: () => dispatchMenuAction('toggle-zen') },
+        { label: 'Toggle AI Assistant Drawer', accelerator: 'CmdOrCtrl+L', click: () => dispatchMenuAction('toggle-ai-drawer') },
+        { label: 'Toggle Live Terminal Console', accelerator: 'CmdOrCtrl+`', click: () => dispatchMenuAction('toggle-runner') },
+        { type: 'separator' },
+        {
+          label: 'Switch Theme',
+          submenu: DESKTOP_THEMES_MENU.map((t) => ({
+            label: t.label,
+            click: () => dispatchMenuAction(`switch-theme:${t.id}`)
+          }))
+        },
+        {
+          label: 'Language',
+          submenu: [
+            { label: 'English', click: () => dispatchMenuAction('switch-lang:en') },
+            { label: 'العربية (Arabic RTL)', click: () => dispatchMenuAction('switch-lang:ar') },
+            { label: 'Español', click: () => dispatchMenuAction('switch-lang:es') },
+            { label: 'Français', click: () => dispatchMenuAction('switch-lang:fr') }
+          ]
+        },
+        { type: 'separator' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { role: 'resetZoom' },
+        { role: 'togglefullscreen' },
+        ...(!app.isPackaged ? ([{ role: 'toggleDevTools' }] as MenuItemConstructorOptions[]) : [])
+      ]
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        { label: 'Maximize / Restore', click: () => { if (mainWindow) mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize(); } },
+        { label: 'Minimize to System Tray', click: () => mainWindow?.hide() },
+        { label: 'Reset Window Size & Position', click: () => { mainWindow?.setSize(1400, 900); mainWindow?.center(); } },
+        { label: 'Reload Cockpit', role: 'reload' }
+      ]
+    },
+    {
+      label: 'Help',
+      submenu: [
+        { label: 'Documentation Wiki', click: () => void shell.openExternal('https://github.com/ymorningstar/CodePulse/wiki') },
+        { label: 'Check for Updates...', click: () => dispatchMenuAction('check-updates') },
+        { label: 'Privacy Policy', click: () => void shell.openExternal('https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md') },
+        { label: 'Terms of Use', click: () => void shell.openExternal('https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md') },
+        { label: 'Report an Issue', click: () => void shell.openExternal('https://github.com/ymorningstar/CodePulse/issues') },
+        { label: 'Star CodePulse on GitHub ★', click: () => void shell.openExternal('https://github.com/ymorningstar/CodePulse') },
+        { type: 'separator' },
+        {
+          label: `About CodePulse v${app.getVersion()}`,
+          click: () => {
+            if (mainWindow) {
+              void dialog.showMessageBox(mainWindow, {
+                type: 'info',
+                title: 'About CodePulse',
+                message: `CodePulse v${app.getVersion()}`,
+                detail: 'Local-first AI Code Intelligence, Security, AST & SEO/GEO/Vitals Cockpit (AGPL-3.0-only).'
+              });
+            }
+          }
+        }
+      ]
+    }
+  ];
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
 
 interface ParsedDeepLink {
   action: 'open' | 'scan' | 'settings' | 'sync-prs';
@@ -126,7 +354,8 @@ let desktopPrefs: DesktopPreferences = {
   closeAction: 'tray',
   openAtLogin: false,
   checkUpdatesOnStartup: true,
-  autoDownloadUpdates: false
+  autoDownloadUpdates: false,
+  muteNotifications: false
 };
 
 function loadDesktopPrefs(prefsPath: string): DesktopPreferences {
@@ -137,7 +366,8 @@ function loadDesktopPrefs(prefsPath: string): DesktopPreferences {
         closeAction: parsed.closeAction === 'quit' ? 'quit' : 'tray',
         openAtLogin: Boolean(parsed.openAtLogin ?? app.getLoginItemSettings().openAtLogin),
         checkUpdatesOnStartup: parsed.checkUpdatesOnStartup !== false,
-        autoDownloadUpdates: Boolean(parsed.autoDownloadUpdates)
+        autoDownloadUpdates: Boolean(parsed.autoDownloadUpdates),
+        muteNotifications: Boolean(parsed.muteNotifications)
       };
     }
   } catch {
@@ -147,7 +377,8 @@ function loadDesktopPrefs(prefsPath: string): DesktopPreferences {
     closeAction: 'tray',
     openAtLogin: app.getLoginItemSettings().openAtLogin,
     checkUpdatesOnStartup: true,
-    autoDownloadUpdates: false
+    autoDownloadUpdates: false,
+    muteNotifications: false
   };
 }
 
@@ -418,6 +649,7 @@ async function boot(): Promise<void> {
   // Register IPC handlers
   ipcMain.handle('codepulse:get-version', () => app.getVersion());
   ipcMain.handle('codepulse:pick-folder', pickLocalFolder);
+  ipcMain.handle('codepulse:open-saved-report', openSavedReportDialog);
   ipcMain.handle('codepulse:update-status', () => updaterManager!.getStatus());
   ipcMain.handle('codepulse:update-check', () => updaterManager!.checkForUpdates());
   ipcMain.handle('codepulse:update-download', () => updaterManager!.downloadUpdate());
@@ -447,6 +679,12 @@ async function boot(): Promise<void> {
       active?: number;
       pending?: number;
       concurrency?: number;
+      recentScans?: Array<{ id: string; label: string }>;
+      jobId?: string;
+      repoName?: string;
+      mode?: string;
+      status?: string;
+      verdict?: string;
       reqId?: string;
       action?: string;
       payload?: unknown;
@@ -458,7 +696,31 @@ async function boot(): Promise<void> {
         pending: msg.pending ?? 0,
         concurrency: msg.concurrency ?? 4
       };
+      if (Array.isArray(msg.recentScans)) {
+        recentScanEntries = msg.recentScans;
+        if (mainWindow && !mainWindow.isDestroyed()) buildApplicationMenu();
+      }
       rebuildTrayMenu();
+      return;
+    }
+
+    if (msg.type === 'job_notification') {
+      if (!desktopPrefs.muteNotifications && Notification.isSupported()) {
+        const doneStatus = msg.status === 'failed' ? 'failed' : 'completed';
+        const note = new Notification({
+          title: `CodePulse ${doneStatus}: ${msg.repoName || 'Repository'}`,
+          body: `${msg.mode || 'scan'}${msg.verdict ? ` · Verdict: ${msg.verdict}` : ''}`
+        });
+        note.on('click', () => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.show();
+            mainWindow.focus();
+            if (msg.jobId) mainWindow.webContents.send('codepulse:menu-action', `open-job:${msg.jobId}`);
+          }
+        });
+        note.show();
+      }
       return;
     }
 
@@ -478,6 +740,7 @@ async function boot(): Promise<void> {
 
     if (msg.type === 'ready' && msg.url) {
       mainWindow = createWindow(msg.url);
+      buildApplicationMenu();
       mainWindow.webContents.once('did-finish-load', () => {
         if (pendingDeepLinkUrl) {
           const pending = pendingDeepLinkUrl;
@@ -546,7 +809,11 @@ async function boot(): Promise<void> {
                 autoDownloadUpdates:
                   patch.autoDownloadUpdates !== undefined
                     ? Boolean(patch.autoDownloadUpdates)
-                    : desktopPrefs.autoDownloadUpdates
+                    : desktopPrefs.autoDownloadUpdates,
+                muteNotifications:
+                  patch.muteNotifications !== undefined
+                    ? Boolean(patch.muteNotifications)
+                    : desktopPrefs.muteNotifications
               };
               autoUpdater.autoDownload = desktopPrefs.autoDownloadUpdates;
               if (patch.openAtLogin !== undefined) {

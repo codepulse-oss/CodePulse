@@ -2,10 +2,10 @@
 
 <img src="./docs/logo.svg" width="96" alt="شعار CodePulse" />
 
-<h1>CodePulse <code>v3.1.4</code></h1>
+<h1>CodePulse <code>v3.1.5</code></h1>
 
-<p><strong>منصة الذكاء البرمجي مفتوحة المصدر وعمليات DevSecOps المتكاملة للمؤسسات</strong></p>
-<p>مسار تحليل مترابط من 4 مراحل + وكيل التحقق المستقل Agent-2 · خريطة <code>PageRank</code> المرجحة · 36 لغة Tree-sitter WASM + <code>@ast-grep/napi</code> + <code>oxlint</code> · أكثر من <code>155</code> قاعدة وأرشيف تاريخ Git للأسرار · تعقيد الدوال AST والكود الميت · SBOM مع تدقيق التراخيص · فحص Playwright WCAG والأداء وSEO · واجهة <code>@pierre/diffs</code> و<code>Shiki</code> و<code>Monaco Diff</code> و<code>Apache ECharts</code> · <code>17</code> أداة MCP + موارد وقوالب</p>
+<p><strong>واجهة هادئة فائقة الأناقة · 20 ثيماً احترافياً · استوديو SEO وGEO ومؤشرات Page Vitals المزدوج · منصة DevSecOps للمؤسسات</strong></p>
+<p>مسار تحليل مترابط من 4 مراحل + Agent-2 · خريطة <code>PageRank</code> المرجحة · 36 لغة Tree-sitter WASM + <code>@ast-grep/napi</code> + <code>oxlint</code> · فحص مواقع الويب الحية والكود المصدري لمؤشرات LCP/CLS/INP وGEO AI · تقارير <code>.html</code> مستقلة بدون إنترنت · طبيب CI · وضع المراقبة التلقائية · مدير <code>.codepulseignore</code> · النسخ الاحتياطي المحمول · <code>17</code> أداة MCP</p>
 
 <p>
   <a href="./README.md">English</a> ·
@@ -29,7 +29,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.4-007ACC?logo=visualstudiocode&logoColor=white" alt="إضافة VS Code" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.5-007ACC?logo=visualstudiocode&logoColor=white" alt="إضافة VS Code" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="منصات Git" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="بروتوكول MCP" /></a>
@@ -54,7 +54,7 @@
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="نظرة عامة على واجهة CodePulse v3.1.4" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="نظرة عامة على واجهة CodePulse v3.1.5" />
 
 </div>
 
@@ -62,7 +62,19 @@
 
 ---
 
-## ما الجديد في الإصدار `v3.1.4`؟
+## ما الجديد في الإصدار `v3.1.5`؟
+
+يرتقي إصدار **CodePulse `v3.1.5`** بالواجهة الهادئة وتجربة سطح المكتب وأدوات الأداء والسيو مع الحفاظ على **100%** من جميع المحركات والمزايا السابقة:
+
+1. **إعادة تصميم هادئة من عمودين + 20 ثيماً مصمماً بعناية (بما في ذلك `Sakura Pink` 🌸 و`Blush Rose Light` 🌷):**
+   - شريط جانبي قابل للطي بعرض `248px` (`Ctrl+B`)، شريط سياق نظيف مع درج خيارات قابل للطي `+ Scan Options ▾`، درج **المساعد الذكي (`Ctrl+L`)**، و**وضع التركيز Zen (`Ctrl+Shift+Z`)**.
+   - **20 ثيماً كاملاً** (`All / Dark / Light` في شبكة `4×5`) تشمل **Sakura Pink** الداكن و**Blush Rose Light** الفاتح و**Catppuccin** و**Gruvbox** و**Synthwave** و**Oceanic** و**Forest** و**Crimson** و**Solarized Day** و**High-Contrast OLED**.
+2. **استوديو `SEO, GEO & Page Vitals` المزدوج (`Ctrl+5`):**
+   - يعمل لكلٍ من **فحص الكود المصدري للمشروع** (مع مولدات نقرة واحدة لملفات `robots.txt` و`sitemap.xml` و`llms.txt` و`JSON-LD`) و**فحص أي رابط موقع حي أو خريطة Sitemap بدون الحاجة لربط مستودع** مع قياس إلزامي لمؤشرات **Core Web Vitals** لسطح المكتب (`1440×900`) والجوال (`390×844`) (`LCP`, `CLS`, `INP/TBT`, `FCP`, `TTFB`) ومصفوفة **8 روبوتات ذكاء اصطناعي** وحماية SSRF صارمة.
+3. **7 ميزات إنتاجية احترافية وقوائم نظام Desktop كاملة وتسريع CI/Release (`~6–9 دقائق`):**
+   - **تصدير تقارير `.html` تفاعلية مستقلة بدون إنترنت**، **الاكتشاف التلقائي لنماذج `Ollama` (`11434`) و`LM Studio` (`1234`)**، **وضع المراقبة `Watch Mode` والفحص المجدول**، **طبيب CI (`CI Medic`)** لتشخيص إخفاقات GitHub Actions، **مدير الاستثناءات البصري `.codepulseignore`**، زر **`؟ اشرح ببساطة`** بـ **4 لغات**، **النسخ الاحتياطي واستعادة SQLite المشفرة/المطهرة بدون مفاتيح**، شريط قوائم Electron كامل **`File / Edit / Scan / View / Window / Help`**، وعارض التقارير المحفوظة **`Ctrl+Shift+O`**.
+
+### ما تم إنجازه في `v3.1.4`
 
 يكمل إصدار **CodePulse `v3.1.4`** تدقيقاً شاملاً عنصراً بعنصر عبر **39 أداة وقدرة مفتوحة المصدر** ([مصفوفة الـ 39 قدرة](./docs/wiki/Benchmark-and-OSS-Stack.md) · [تقرير الاختبارات المعيارية](./docs/BENCHMARK_REPORT.md)):
 
@@ -1504,6 +1516,32 @@ architecture:
 انقر بزر الفأرة الأيمن على `CodePulse.app` ← **فتح (Open)**، أو نفّذ في الطرفية: `xattr -cr /Applications/CodePulse.app`.
 
 </details>
+
+---
+
+## واجهة العمودين الهادئة و20 ثيماً احترافياً واختصارات لوحة المفاتيح (`v3.1.5`)
+
+يعيد إصدار **CodePulse `v3.1.5`** تنظيم بيئة العمل إلى **تصميم هادئ من عمودين** يضاهي Linear وCursor مع إبقاء جميع المحركات والأزرار متاحة دون أي حذف:
+
+- **شريط جانبي قابل للطي بعرض `248px` (`Ctrl+B`):** يضم مبدّل المستودعات وقائمة **`+ Connect ▾`** (مجلد محلي، GitHub، GitLab/Bitbucket، رابط Git/PR عام، فحص رابط موقع حي، فتح تقرير محفوظ، السحب والإفلات)، و8 تبويبات عمودية (`Ctrl+1..8`) وقائمة المهام الهادئة.
+- **مساحة عمل مركزية واسعة:** شريط سياق علوي (`Full Spectrum Audit`، `Review Local`، `Scan Live URL`، درج `+ Scan Options ▾`، وضع التركيز `Zen Focus`، ودرج `AI Assistant`).
+- **درج المساعد الذكي القابل للإخفاء (`Ctrl+L`) ووضع التركيز الكامل `Zen Focus` (`Ctrl+Shift+Z` / `Esc`).**
+- **20 ثيماً متكاملاً (`All / Dark / Light` في شبكة `4×5`):** مع تزامن تلوين الكود عبر **Shiki**، أبرزها **Sakura Pink 🌸** الداكن و**Blush Rose Light 🌷** الفاتح، بالإضافة إلى **Catppuccin** و**Gruvbox** و**Synthwave** و**Oceanic** و**Forest** و**Crimson** و**Solarized Day** و**High-Contrast OLED**.
+
+## استوديو `SEO, GEO & Page Vitals` المزدوج (`Ctrl+5`)
+
+1. **فحص المواقع الحية وخرائط Sitemap (دون الحاجة لربط مستودع):** يقيس إلزامياً مؤشرات **Core Web Vitals لسطح المكتب (`1440×900`) والجوال (`390×844`)** (`LCP`، `CLS`، `INP/TBT`، `FCP`، `TTFB`، حجم الموارد بالكيلوبايت، وعمق DOM)، ومصفوفة **8 روبوتات ذكاء اصطناعي** (`GPTBot`، `ClaudeBot`، `PerplexityBot`، وغيرها)، وفارق **SSR vs Hydrated DOM**، مع حماية صارمة ضد SSRF (`validateSafeLiveAuditUrl`) وحفظ السجل في SQLite.
+2. **فحص الكود المصدري لمحركات البحث والذكاء التوليدي:** فحص `CP-SEO-*` و`CP-GEO-*` مع أزرار نسخ سريعة لملفات `robots.txt` و`sitemap.xml` و`llms.txt` و`JSON-LD`.
+
+## 7 ميزات إنتاجية احترافية والنسخ الاحتياطي وقوائم Desktop الكاملة (`v3.1.5`)
+
+1. **تصدير تقارير `.html` تفاعلية بدون إنترنت:** مشاركة نتائج الفحص أو مؤشرات Page Vitals في ملف واحد نظيف.
+2. **الاكتشاف التلقائي للنماذج المحلية:** فحص `Ollama` (`11434`) و`LM Studio` (`1234`) بنقرة واحدة من الإعدادات.
+3. **وضع المراقبة `Watch Mode` (`1.5s`) والفحوصات الدورية المجدولة:** من تبويب **Rules & Git Hooks**.
+4. **طبيب CI (`CI Medic`):** تحليل سجلات GitHub Actions الفاشلة على طلبات الدمج واقتراح الإصلاح الفوري.
+5. **مدير الاستثناءات البصري `.codepulseignore`:** إدارة الأنماط عبر شارات قابلة للإزالة ومحرر مباشر.
+6. **زر `؟ اشرح ببساطة` (`Explain Simply`) بـ 4 لغات:** شرح مبسط لكل ثغرة وتأثيرها وطريقة إصلاحها داخل عارض الفروقات.
+7. **النسخ الاحتياطي والاستعادة الآمنة (دون تصدير المفاتيح) + قوائم Electron الأصلية + فتح التقارير المحفوظة (`Ctrl+Shift+O`):** شريط قوائم كامل، إشعارات سطح المكتب مع خيار الكتم، وتسريع بناء الإصدارات إلى ~6–9 دقائق.
 
 ---
 

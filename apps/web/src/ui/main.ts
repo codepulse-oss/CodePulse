@@ -12,6 +12,7 @@ import {
 } from './blast-simulator';
 import {
   applySelectedHunksToWorktree,
+  explainSimpleFromDiff,
   openSplitDiffModal,
   revalidateFromDiff,
   setHunkCategoryFilter,
@@ -22,17 +23,31 @@ import {
 } from './diff-viewer';
 import { registerKeyboardShortcuts } from './keyboard';
 import {
+  inspectSavedSeoRun,
+  loadSeoGeoHistoryUi,
+  renderSeoVitalsStudioShell,
+  runCodeSeoGeoStudioUi,
+  runLiveSeoVitalsStudioUi,
+  setSeoStudioSubMode,
+  copySeoGeneratedSnippet,
+  exportLastSeoHtmlReport
+} from './seo-vitals-studio';
+import {
   applyLang,
   applyTheme,
+  detectLocalModelsUi,
+  exportWorkspaceBackupUi,
   getSelectedModelValue,
   loadLegalDoc,
   loadSettings,
   loadTelemetryPreview,
   pollDeviceOnce,
   populateModelDropdown,
+  restoreWorkspaceBackupUi,
   saveGeneralPreferences,
   setLanguage,
   setTheme,
+  setThemeFilter,
   stopDevicePolling,
   toggleCustomModel
 } from './settings';
@@ -65,7 +80,7 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   const bannerActions = document.getElementById('updateBannerActions');
   if (!pill || !banner || !bannerText || !bannerActions) return;
 
-  const ver = String(u.currentVersion || '3.1.4');
+  const ver = String(u.currentVersion || '3.1.5');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
   if (status === 'checking') {
@@ -274,6 +289,18 @@ async function refreshRepos(): Promise<void> {
               }
             )
             .join('');
+  }
+  const activeRepo = state.repos.find((r) => r.id === state.selectedRepoId) || null;
+  const wsTitle = document.getElementById('activeWorkspaceTitle');
+  const wsBadge = document.getElementById('activeWorkspaceBadge');
+  if (wsTitle) wsTitle.textContent = activeRepo ? activeRepo.name : 'CodePulse Workbench';
+  if (wsBadge) {
+    wsBadge.textContent = activeRepo
+      ? activeRepo.githubOwner && activeRepo.githubRepo
+        ? `${activeRepo.githubOwner}/${activeRepo.githubRepo}`
+        : activeRepo.localPath || 'Local Repo'
+      : 'No active repo';
+    wsBadge.className = activeRepo ? 'pill pill-accent' : 'pill pill-muted';
   }
   await Promise.all([win.refreshOpenPrs(), win.refreshPreFlightEstimate(), loadPulseAndSlices()]);
 }
@@ -987,8 +1014,17 @@ win.switchTab = (tabName: string) => {
     void win.loadComplexityHotspotsUi();
   }
   if (tabName === 'trends') void loadSecurityTrends();
+  if (tabName === 'seoGeo') {
+    renderSeoVitalsStudioShell();
+    void loadSeoGeoHistoryUi();
+  }
   if (tabName === 'docs') void win.selectDocSection(state.activeDocSection || 'architectureMd');
-  if (tabName === 'rules') { void win.loadMemoryRules(); void win.loadRulesTabData(); }
+  if (tabName === 'rules') {
+    void win.loadMemoryRules();
+    void win.loadRulesTabData();
+    void win.loadRepoAutomationUi?.();
+    void win.loadCodePulseIgnoreUi?.();
+  }
   if (tabName === 'bridge') renderMcpConfigBox();
 };
 
@@ -1038,7 +1074,7 @@ win.checkForUpdatesFromSettings = async (btnEl: HTMLElement | null) => {
     renderUpdateState(st);
     const box = document.getElementById('settingsUpdateStatus');
     if (box) {
-      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.4'})`;
+      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.5'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -1077,6 +1113,16 @@ win.renderCommandPaletteResults = () => {
 
   const allCommands = [
     { label: 'Run Full Spectrum Audit (All Engines)', hint: 'AST + ast-grep + oxlint + IaC + SAST + Debate', run: () => win.runAction('directory', 'comprehensive') },
+    { label: 'Open SEO, GEO & Page Vitals Studio', hint: 'Ctrl+5 · Code Audit + Live Desktop/Mobile Vitals + Sitemap Crawl', run: () => win.switchTab('seoGeo') },
+    { label: 'Scan Any Live Website URL (Vitals + AI Bots)', hint: 'Ctrl+Shift+L · LCP, CLS, TBT, 8-Bot Matrix', run: () => { win.switchTab('seoGeo'); setSeoStudioSubMode('live'); } },
+    { label: 'Toggle Zen Focus Mode', hint: 'Ctrl+Shift+Z · Hide chrome', run: () => win.toggleZenMode() },
+    { label: 'Toggle Left Sidebar', hint: 'Ctrl+B · Expand center workspace', run: () => win.toggleSidebar() },
+    { label: 'Toggle AI Assistant Drawer', hint: 'Ctrl+L · Chat & Session Dials', run: () => win.toggleAiDrawer() },
+    { label: 'CI Medic: Diagnose Failed PR Checks', hint: 'Inspect GitHub Actions workflow failure logs', run: () => win.openCiMedicModal() },
+    { label: 'Open Saved Report (.md / .html / .sarif / .pdf)', hint: 'Ctrl+Shift+O · Offline Report Viewer', run: () => win.openSavedReportUi() },
+    { label: 'Export Standalone Interactive HTML Report', hint: 'Zero-dependency .html audit report', run: () => void win.exportJobHtml(null, null) },
+    { label: 'Detect Local Ollama / LM Studio Models', hint: 'Scan localhost:11434 & 1234', run: () => { void win.openSettingsModal('ai'); setTimeout(() => void detectLocalModelsUi(null), 150); } },
+    { label: 'Export / Restore Workspace Backup (.json)', hint: 'Portable SQLite + Settings backup', run: () => void win.openSettingsModal('privacy') },
     { label: 'Toggle Live Runner Console (xterm.js)', hint: 'Bottom stdout/stderr drawer', run: () => toggleRunnerDrawer() },
     { label: 'Export CycloneDX SBOM', hint: 'Generate sbom.cdx.json', run: () => void exportSbomFromTrendsUi() },
     { label: 'Run Local Debate Review', hint: 'Scan local_uncommitted', run: () => win.runAction('local_uncommitted', 'debate') },
@@ -1145,7 +1191,7 @@ if (verPill) {
   verPill.onclick = async () => {
     const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
     renderUpdateState(st);
-    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.4'} is up to date.`);
+    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.5'} is up to date.`);
   };
 }
 win.downloadAppUpdate = async () => renderUpdateState(await api('/api/app/update-download', { method: 'POST', body: '{}' }));
@@ -2390,12 +2436,409 @@ if (chatForm) {
   };
 }
 
+// --- v3.1.5 Calm UI, SEO/GEO/Vitals Studio, 7 Power Features, Saved Report & Desktop Menu Handlers ---
+win.setThemeFilter = setThemeFilter;
+win.detectLocalModelsUi = detectLocalModelsUi;
+win.exportWorkspaceBackupUi = exportWorkspaceBackupUi;
+win.restoreWorkspaceBackupUi = restoreWorkspaceBackupUi;
+win.explainSimpleFromDiff = explainSimpleFromDiff;
+win.setSeoStudioSubMode = setSeoStudioSubMode;
+win.copySeoGeneratedSnippet = copySeoGeneratedSnippet;
+win.exportLastSeoHtmlReport = exportLastSeoHtmlReport;
+win.runLiveSeoVitalsStudioUi = runLiveSeoVitalsStudioUi;
+win.runCodeSeoGeoStudioUi = runCodeSeoGeoStudioUi;
+win.loadSeoGeoHistoryUi = loadSeoGeoHistoryUi;
+win.inspectSavedSeoRun = inspectSavedSeoRun;
+
+win.closeAllDropdowns = () => {
+  document.querySelectorAll('.dropdown-menu').forEach((m) => m.classList.add('hidden'));
+};
+win.toggleDropdownMenu = (menuId: string) => {
+  const menu = document.getElementById(menuId) as HTMLElement | null;
+  if (!menu) return;
+  const wasHidden = menu.classList.contains('hidden');
+  win.closeAllDropdowns();
+  if (wasHidden) {
+    menu.classList.remove('hidden');
+    const trigger = menu.closest('.dropdown-wrap')?.querySelector('button')?.getBoundingClientRect();
+    if (trigger) {
+      menu.style.position = 'fixed';
+      menu.style.zIndex = '900';
+      menu.style.inset = 'auto';
+      const menuHeight = menu.offsetHeight || 240;
+      const menuWidth = menu.offsetWidth || 240;
+      const top = trigger.bottom + menuHeight + 8 > window.innerHeight ? Math.max(8, trigger.top - menuHeight - 6) : trigger.bottom + 5;
+      const left = Math.max(8, Math.min(trigger.left, window.innerWidth - menuWidth - 8));
+      menu.style.top = `${Math.round(top)}px`;
+      menu.style.left = `${Math.round(left)}px`;
+    }
+  }
+};
+document.addEventListener('click', (ev) => {
+  if (!(ev.target as HTMLElement | null)?.closest('.dropdown-wrap')) {
+    win.closeAllDropdowns();
+  }
+});
+
+win.toggleSidebar = (force?: boolean) => {
+  const collapsed = typeof force === 'boolean' ? !force : !document.body.classList.contains('sidebar-collapsed');
+  document.body.classList.toggle('sidebar-collapsed', collapsed);
+};
+
+win.toggleZenMode = (force?: boolean) => {
+  const next = typeof force === 'boolean' ? force : !document.body.classList.contains('zen-mode');
+  document.body.classList.toggle('zen-mode', next);
+  const btn = document.getElementById('zenModeBtn');
+  if (btn) btn.classList.toggle('btn-primary', next);
+};
+
+win.toggleAiDrawer = (force?: boolean) => {
+  const drawer = document.getElementById('aiAssistantDrawer');
+  if (!drawer) return;
+  const show = typeof force === 'boolean' ? force : drawer.classList.contains('hidden');
+  drawer.classList.toggle('hidden', !show);
+};
+
+win.toggleScanConfigDrawer = (force?: boolean) => {
+  const drawer = document.getElementById('scanConfigDrawer');
+  if (!drawer) return;
+  const show = typeof force === 'boolean' ? force : drawer.classList.contains('hidden');
+  drawer.classList.toggle('hidden', !show);
+};
+
+win.exportJobHtml = async (jobId?: string | null, btnEl?: HTMLElement | null) => {
+  const id = jobId || state.selectedJobId;
+  if (!id) return showToast('warn', 'Run or select a scan first.');
+  await withButtonLoading(btnEl || null, async () => {
+    const res = await fetch(`/api/jobs/${encodeURIComponent(id)}/export-html`, {
+      headers: state.authToken ? { Authorization: `Bearer ${state.authToken}` } : {}
+    });
+    if (!res.ok) return showToast('err', 'Failed to generate standalone HTML report.');
+    const html = await res.text();
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `codepulse-report-${id.slice(0, 8)}.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    showToast('ok', 'Exported standalone offline HTML report.');
+  });
+};
+
+win.openCiMedicModal = () => {
+  const prInput = document.getElementById('ciMedicPrNumber') as HTMLInputElement | null;
+  const launchPr = (document.getElementById('launchPrSelect') as HTMLSelectElement | null)?.value || '';
+  if (prInput && !prInput.value && /^\d+$/.test(launchPr)) prInput.value = launchPr;
+  (document.getElementById('ciMedicModal') as HTMLDialogElement | null)?.showModal();
+};
+
+win.runCiMedicUi = async (btnEl?: HTMLElement | null) => {
+  const prNumber = Number((document.getElementById('ciMedicPrNumber') as HTMLInputElement | null)?.value || '0');
+  if (!state.selectedRepoId || !prNumber) {
+    return showToast('warn', 'Select a connected GitHub repo and enter a PR #.');
+  }
+  await withButtonLoading(btnEl || null, async () => {
+    const res = await api('/api/github/ci-medic', {
+      method: 'POST',
+      body: JSON.stringify({ repoId: state.selectedRepoId, prNumber })
+    });
+    const out = document.getElementById('ciMedicOutput');
+    if (!out) return;
+    if (res.error) {
+      out.innerHTML = `<div class="banner warn-banner">${escapeHtml(String(res.error))}</div>`;
+      return;
+    }
+    const failing = (res.failedChecks || []) as Array<{ name: string; conclusion: string; detailsUrl?: string; excerptLines?: string[] }>;
+    out.innerHTML =
+      `<div class="card"><strong>${escapeHtml(String(res.rootCauseSummary || 'Diagnosis ready'))}</strong>` +
+      (failing.length === 0
+        ? '<div class="muted" style="margin-top:6px">No failing workflow runs found on this PR.</div>'
+        : failing
+            .map(
+              (r) => `<div class="list-item" style="margin-top:8px"><div class="finding-top"><strong>${escapeHtml(r.name)}</strong><span class="pill pill-danger">${escapeHtml(r.conclusion)}</span></div>${r.excerptLines?.length ? `<pre class="code-block" style="margin-top:6px">${escapeHtml(r.excerptLines.join('\n'))}</pre>` : ''}</div>`
+            )
+            .join('')) +
+      (res.suggestedPatch ? `<div class="muted" style="margin-top:8px"><strong>Suggested Fix:</strong> ${escapeHtml(String(res.suggestedPatch))}</div>` : '') +
+      '</div>';
+  });
+};
+
+async function renderSavedReportPayload(payload: { filename: string; content: string; isPdf?: boolean; filePath?: string }): Promise<void> {
+  const modal = document.getElementById('savedReportModal') as HTMLDialogElement | null;
+  const titleEl = document.getElementById('savedReportTitle');
+  const metaEl = document.getElementById('savedReportMeta');
+  const bodyEl = document.getElementById('savedReportBody');
+  if (!modal || !titleEl || !metaEl || !bodyEl) return;
+
+  titleEl.textContent = `Saved Report: ${payload.filename}`;
+  if (payload.isPdf) {
+    metaEl.textContent = `PDF Document · ${payload.filename}`;
+    bodyEl.innerHTML = `<div class="banner"><strong>PDF Document:</strong> ${escapeHtml(payload.filename)}${payload.filePath ? `<div class="muted mono" style="margin-top:6px">${escapeHtml(payload.filePath)}</div>` : ''}</div>`;
+    modal.showModal();
+    return;
+  }
+
+  const parsed = await api('/api/reports/parse', {
+    method: 'POST',
+    body: JSON.stringify({ filename: payload.filename, content: payload.content || '' })
+  }).catch(() => ({ kind: 'text', title: payload.filename }));
+
+  metaEl.textContent = String(parsed.format ? `SBOM ${parsed.format} · ${parsed.componentCount || 0} components` : parsed.title || payload.filename);
+  if (parsed.kind === 'html') {
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('sandbox', '');
+    iframe.style.width = '100%';
+    iframe.style.height = '58vh';
+    iframe.style.border = '1px solid var(--border)';
+    iframe.style.borderRadius = '8px';
+    iframe.srcdoc = String(parsed.html || payload.content || '');
+    bodyEl.innerHTML = '';
+    bodyEl.appendChild(iframe);
+  } else if (parsed.kind === 'markdown') {
+    bodyEl.innerHTML = `<div class="card md-prose">${renderMarkdownChunkToHtml(String(parsed.markdown || payload.content || ''))}</div>`;
+  } else if (parsed.kind === 'sarif' && Array.isArray(parsed.findings)) {
+    const rows = parsed.findings as Array<{ rule_id: string; severity: string; title: string; file: string; line: number }>;
+    metaEl.textContent = `SARIF v2.1.0 · ${parsed.totalCount ?? rows.length} finding(s)`;
+    bodyEl.innerHTML = `<div class="card"><table class="hotspot-table"><thead><tr><th>Severity</th><th>Rule</th><th>Location</th><th>Message</th></tr></thead><tbody>${rows
+      .map(
+        (r) => `<tr><td><span class="pill ${r.severity === 'high' ? 'pill-danger' : 'pill-warn'}">${escapeHtml(r.severity)}</span></td><td class="mono">${escapeHtml(r.rule_id)}</td><td class="mono">${escapeHtml(r.file)}:${r.line}</td><td>${escapeHtml(r.title)}</td></tr>`
+      )
+      .join('')}</tbody></table></div>`;
+  } else if (parsed.kind === 'sbom' && Array.isArray(parsed.components)) {
+    const comps = parsed.components as Array<{ name?: string; version?: string; versionInfo?: string }>;
+    bodyEl.innerHTML = `<div class="card"><table class="hotspot-table"><thead><tr><th>Component</th><th>Version</th></tr></thead><tbody>${comps
+      .map((c) => `<tr><td class="mono">${escapeHtml(c.name || '')}</td><td class="mono">${escapeHtml(c.version || c.versionInfo || '')}</td></tr>`)
+      .join('')}</tbody></table></div>`;
+  } else {
+    bodyEl.innerHTML = `<pre class="code-block">${escapeHtml(String(payload.content || '').slice(0, 120000))}</pre>`;
+  }
+  modal.showModal();
+}
+
+win.openSavedReportUi = async () => {
+  if (win.codepulseDesktop?.openSavedReportDialog) {
+    const picked = await win.codepulseDesktop.openSavedReportDialog();
+    if (picked) await renderSavedReportPayload(picked);
+    return;
+  }
+  (document.getElementById('savedReportModal') as HTMLDialogElement | null)?.showModal();
+};
+
+win.pickSavedReportFile = () => {
+  if (win.codepulseDesktop?.openSavedReportDialog) {
+    void win.openSavedReportUi();
+    return;
+  }
+  document.getElementById('savedReportFileInput')?.click();
+};
+
+win.onSavedReportWebFile = async (ev: Event) => {
+  const input = ev.target as HTMLInputElement | null;
+  const f = input?.files?.[0];
+  if (!f) return;
+  const isPdf = f.name.toLowerCase().endsWith('.pdf');
+  const content = isPdf ? '' : await f.text();
+  await renderSavedReportPayload({ filename: f.name, content, isPdf });
+  if (input) input.value = '';
+};
+
+win.loadRepoAutomationUi = async () => {
+  const statusEl = document.getElementById('automationStatusLine');
+  const watchEl = document.getElementById('watchEnabledToggle') as HTMLInputElement | null;
+  const intervalEl = document.getElementById('scheduleIntervalSelect') as HTMLSelectElement | null;
+  if (!state.selectedRepoId) {
+    if (statusEl) statusEl.textContent = 'Select a local repository to enable Watch Mode or Scheduled Sweeps.';
+    return;
+  }
+  const res = await api(`/api/repos/${state.selectedRepoId}/automation`).catch(() => null);
+  const sch = res?.schedule;
+  if (watchEl) watchEl.checked = Boolean(sch?.watchEnabled);
+  if (intervalEl) intervalEl.value = String(sch?.intervalMinutes ?? 0);
+  if (statusEl && sch) {
+    statusEl.textContent = `Watch: ${sch.watchEnabled ? 'ACTIVE (1.5s debounce, 0-token fast)' : 'off'} | Schedule: ${sch.intervalMinutes > 0 ? `every ${sch.intervalMinutes} min` : 'manual'}${sch.nextRunAt ? ` | Next run: ${sch.nextRunAt}` : ''}`;
+  }
+};
+
+win.saveRepoAutomationUi = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('warn', 'Select a repository first.');
+  const watchEnabled = Boolean((document.getElementById('watchEnabledToggle') as HTMLInputElement | null)?.checked);
+  const intervalMinutes = Number((document.getElementById('scheduleIntervalSelect') as HTMLSelectElement | null)?.value || '0');
+  await withButtonLoading(btnEl || null, async () => {
+    const res = await api(`/api/repos/${state.selectedRepoId}/automation`, {
+      method: 'PUT',
+      body: JSON.stringify({ watchEnabled, intervalMinutes, scanMode: 'fast' })
+    });
+    if (res.error) return showToast('err', res.error);
+    showToast('ok', 'Saved Watch Mode & Scheduled Sweep policy.');
+    await win.loadRepoAutomationUi();
+  });
+};
+
+win.loadCodePulseIgnoreUi = async () => {
+  const chipsEl = document.getElementById('ignorePatternsChips');
+  const rawEl = document.getElementById('ignoreRawTextarea') as HTMLTextAreaElement | null;
+  if (!state.selectedRepoId) return;
+  const res = await api(`/api/repos/${state.selectedRepoId}/ignore`).catch(() => null);
+  if (!res || res.error) return;
+  const patterns = (res.patterns || []) as string[];
+  if (rawEl) rawEl.value = patterns.join('\n');
+  if (chipsEl) {
+    chipsEl.innerHTML =
+      patterns.length === 0
+        ? '<span class="muted">No .codepulseignore rules defined yet.</span>'
+        : patterns
+            .map(
+              (p) => `<span class="ignore-chip"><span>${escapeHtml(p)}</span><button type="button" class="btn btn-xs btn-ghost" onclick="removeCodePulseIgnorePatternUi('${escapeHtml(p)}')">×</button></span>`
+            )
+            .join('');
+  }
+};
+
+win.addCodePulseIgnorePatternUi = async () => {
+  const inp = document.getElementById('newIgnorePatternInput') as HTMLInputElement | null;
+  const rawEl = document.getElementById('ignoreRawTextarea') as HTMLTextAreaElement | null;
+  const pat = inp?.value.trim() || '';
+  if (!pat || !rawEl) return;
+  const lines = rawEl.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  if (!lines.includes(pat)) lines.push(pat);
+  rawEl.value = lines.join('\n') + '\n';
+  if (inp) inp.value = '';
+  await win.saveCodePulseIgnoreUi(null);
+};
+
+win.removeCodePulseIgnorePatternUi = async (pattern: string) => {
+  const rawEl = document.getElementById('ignoreRawTextarea') as HTMLTextAreaElement | null;
+  if (!rawEl) return;
+  rawEl.value =
+    rawEl.value
+      .split(/\r?\n/)
+      .filter((l) => l.trim() !== pattern)
+      .join('\n') + '\n';
+  await win.saveCodePulseIgnoreUi(null);
+};
+
+win.saveCodePulseIgnoreUi = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('warn', 'Select a repository first.');
+  const rawEl = document.getElementById('ignoreRawTextarea') as HTMLTextAreaElement | null;
+  const patterns = (rawEl?.value || '')
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter((s) => s && !s.startsWith('#'));
+  await withButtonLoading(btnEl || null, async () => {
+    const res = await api(`/api/repos/${state.selectedRepoId}/ignore`, {
+      method: 'PUT',
+      body: JSON.stringify({ patterns })
+    });
+    if (res.error) return showToast('err', res.error);
+    showToast('ok', `Saved ${(res.patterns || []).length} .codepulseignore exclusion(s).`);
+    await win.loadCodePulseIgnoreUi();
+  });
+};
+
+if (win.codepulseDesktop?.onOpenReportFile) {
+  win.codepulseDesktop.onOpenReportFile((payload: { filename: string; content: string; isPdf?: boolean; filePath?: string }) => {
+    void renderSavedReportPayload(payload);
+  });
+}
+
+if (win.codepulseDesktop?.onMenuAction) {
+  win.codepulseDesktop.onMenuAction((action: string) => {
+    if (action.startsWith('tab:')) return win.switchTab(action.slice(4));
+    if (action.startsWith('settings:')) return void win.openSettingsModal(action.slice(9));
+    if (action.startsWith('switch-theme:')) return setTheme(action.slice(13));
+    if (action.startsWith('switch-lang:')) return setLanguage(action.slice(12));
+    if (action.startsWith('open-job:')) {
+      state.selectedJobId = action.slice(9);
+      win.switchTab('findings');
+      return void win.renderSelectedJob();
+    }
+    switch (action) {
+      case 'open-local-repo':
+        document.getElementById('addRepoBtn')?.click();
+        break;
+      case 'git-url':
+        win.openGitUrlModal();
+        break;
+      case 'connect-github':
+        win.openOnboardingWizard(2);
+        break;
+      case 'scan-full':
+        void win.runAction('directory', 'comprehensive');
+        break;
+      case 'scan-local':
+      case 'new-scan':
+        void win.runAction('local_uncommitted', 'debate');
+        break;
+      case 'scan-main':
+        void win.runAction('main_full', 'deep');
+        break;
+      case 'scan-seo-code':
+        win.switchTab('seoGeo');
+        setSeoStudioSubMode('code');
+        break;
+      case 'open-seo-live':
+        win.switchTab('seoGeo');
+        setSeoStudioSubMode('live');
+        break;
+      case 'gen-docs':
+        void win.generateDocsAction();
+        break;
+      case 'ci-medic':
+        win.openCiMedicModal();
+        break;
+      case 'revalidate':
+        void win.revalidateAction();
+        break;
+      case 'install-hook':
+        win.switchTab('rules');
+        void win.installGitHookUi();
+        break;
+      case 'cmd-palette':
+        win.openCommandPalette();
+        break;
+      case 'toggle-sidebar':
+        win.toggleSidebar();
+        break;
+      case 'toggle-zen':
+        win.toggleZenMode();
+        break;
+      case 'toggle-ai-drawer':
+        win.toggleAiDrawer();
+        break;
+      case 'toggle-runner':
+        toggleRunnerDrawer();
+        break;
+      case 'export-sarif':
+        if (state.selectedJobId) void downloadSarif(state.selectedJobId);
+        break;
+      case 'export-html':
+        void win.exportJobHtml(null, null);
+        break;
+      case 'export-sbom':
+        void exportSbomFromTrendsUi();
+        break;
+      case 'check-updates':
+        void win.openSettingsModal('updates');
+        break;
+    }
+  });
+}
+
 registerKeyboardShortcuts({
   openCommandPalette: () => win.openCommandPalette(),
   openSettingsModal: (pane) => win.openSettingsModal(pane),
   autofixFinding: (id) => win.autofixFinding(id),
   generateTestsForFinding: (f, id) => win.generateTestsForFinding(f, id),
-  suppressToBaseline: (id) => suppressToBaseline(id)
+  suppressToBaseline: (id) => suppressToBaseline(id),
+  switchTab: (tab) => win.switchTab(tab),
+  toggleSidebar: () => win.toggleSidebar(),
+  toggleZenMode: (force) => win.toggleZenMode(force),
+  toggleAiDrawer: () => win.toggleAiDrawer(),
+  openSavedReportUi: () => void win.openSavedReportUi(),
+  openGitUrlModal: () => win.openGitUrlModal(),
+  setSeoStudioSubMode: (mode) => setSeoStudioSubMode(mode),
+  runFullAudit: () => void win.runAction('directory', 'comprehensive'),
+  closeAllDropdowns: () => win.closeAllDropdowns()
 });
 
 applyTheme(state.theme);

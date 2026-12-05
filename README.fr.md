@@ -2,10 +2,10 @@
 
 <img src="./docs/logo.svg" width="96" alt="Logo CodePulse" />
 
-<h1>CodePulse <code>v3.1.4</code></h1>
+<h1>CodePulse <code>v3.1.5</code></h1>
 
-<p><strong>La Plateforme Open-Source d'Intelligence Logicielle &amp; DevSecOps d'Entreprise</strong></p>
-<p>Pipeline Croisé en 4 Étapes + Agent Vérificateur Indépendant Agent-2 · <code>PageRank</code> RepoMap Pondéré · 36 Grammaires Tree-sitter WASM + <code>@ast-grep/napi</code> + <code>oxlint</code> · <code>155+</code> Règles &amp; Secret Time-Machine · Complexité AST &amp; Knip · SBOM CycloneDX/SPDX + Conflits de Licences · Playwright WCAG, Perf &amp; SEO · <code>@pierre/diffs</code> + <code>Shiki</code> + <code>Monaco Diff</code> + <code>Apache ECharts</code> · <code>17</code> Outils MCP + Resources &amp; Prompts</p>
+<p><strong>Atelier Code Épuré · 20 Thèmes Designer · Studio Dual SEO, GEO &amp; Page Vitals · Plateforme DevSecOps</strong></p>
+<p>Pipeline Croisé en 4 Étapes + Vérificateur Agent-2 · <code>PageRank</code> RepoMap Pondéré · 36 Grammaires Tree-sitter WASM + <code>@ast-grep/napi</code> + <code>oxlint</code> · Audit Code &amp; URL Live + Core Web Vitals Desktop/Mobile · Rapports <code>.html</code> Autonomes · CI Medic · Mode Watch · Gestionnaire <code>.codepulseignore</code> · Sauvegarde SQLite · <code>17</code> Outils MCP</p>
 
 <p>
   <a href="./README.md">English</a> ·
@@ -29,7 +29,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.4-007ACC?logo=visualstudiocode&logoColor=white" alt="Extension VS Code &amp; Cursor" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.1.5-007ACC?logo=visualstudiocode&logoColor=white" alt="Extension VS Code &amp; Cursor" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Hébergeurs%20Git-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Hébergeurs Git" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="Protocole MCP" /></a>
@@ -54,13 +54,25 @@
 
 <br />
 
-<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="Vue d'ensemble du Cockpit CodePulse v3.1.4" />
+<img src="./docs/screenshots/cockpit-overview.svg" width="92%" alt="Vue d'ensemble du Cockpit CodePulse v3.1.5" />
 
 </div>
 
 ---
 
-## Nouveautés de CodePulse `v3.1.4`
+## Nouveautés de CodePulse `v3.1.5`
+
+**CodePulse `v3.1.5`** transforme le Cockpit vers un espace apaisé à deux colonnes sans perte de fonctionnalités, ajoute 20 thèmes complets et lance un studio dédié SEO, GEO et Core Web Vitals :
+
+1. **Interface Apaisée à 2 Colonnes + 20 Thèmes Designer (`Sakura Pink` 🌸 & `Blush Rose Light` 🌷) :**
+   - Barre latérale gauche repliable de `248px` (`Ctrl+B`), barre contextuelle sobre avec tiroir `+ Scan Options ▾`, tiroir `Assistant IA` rétractable (`Ctrl+L`) et **Mode Zen sans distraction (`Ctrl+Shift+Z`)**.
+   - **20 thèmes visuels** (filtres `All / Dark / Light`, grille `4×5`, coloration `Shiki` synchronisée), incluant **Sakura Pink**, **Blush Rose Light**, **Catppuccin**, **Gruvbox**, **Synthwave**, **Oceanic**, **Evergreen**, **Crimson**, **Solarized Day** et **High-Contrast OLED**.
+2. **Studio Dual `SEO, GEO & Page Vitals` (`Ctrl+5`) :**
+   - Audite le **code source du dépôt** (générateurs 1-clic `robots.txt`, `sitemap.xml`, `llms.txt`, JSON-LD `@graph`) **et** toute **URL web en direct + Sitemap Top-5** (sans dépôt requis !) avec **Core Web Vitals Bureau (`1440×900`) & Mobile (`390×844`)** (`LCP`, `CLS`, `INP/TBT`, `FCP`, `TTFB`), matrice des **8 robots IA**, delta SSR/CSR, protection SSRF stricte et historique SQLite.
+3. **7 Fonctionnalités Avancées, Menus Desktop Complets & CI Rapide (`~6–9 min`) :**
+   - **Rapports `.html` interactifs hors-ligne**, **détection auto `Ollama` (`11434`) / `LM Studio` (`1234`)**, **Mode Watch (`1.5s`) & audits planifiés**, **CI Medic** sur les workflows GitHub Actions en échec, **gestionnaire visuel `.codepulseignore`**, **`? Explain Simply`** en 4 langues, **Sauvegarde / Restauration SQLite portable (`secrets` exclus)**, barre de menus complète Electron **`File / Edit / Scan / View / Window / Help`**, visionneuse **`Open Saved Report...` (`Ctrl+Shift+O`)** et builds CI/Release accélérés par mise en cache et matrice parallèle macOS.
+
+### Jalons Précédents (`v3.1.4`)
 
 **CodePulse `v3.1.4`** achève un audit strict point par point de **39 capacités OSS & améliorations clés** ([matrice complète des 39 points](./docs/wiki/Benchmark-and-OSS-Stack.md) · [rapports de benchmark](./docs/BENCHMARK_REPORT.md)) :
 
@@ -1484,6 +1496,32 @@ Chaque publication officielle sur **GitHub Releases** génère automatiquement :
 - **Support Multilingue Vérifié E2E :** Parité intégrale des clés UI (`en` / `es` / `ar` RTL / `fr`) testée automatiquement sous Playwright Chromium sans débordement horizontal ni erreur console.
 
 </details>
+
+---
+
+## Cockpit Épuré à 2 Colonnes, 20 Thèmes Designer & Raccourcis (`v3.1.5`)
+
+CodePulse `v3.1.5` adopte un **Espace de Travail à 2 Colonnes** inspiré de Linear et Cursor sans retirer aucune capacité backend ni aucun outil MCP :
+
+- **Barre Latérale Repliable de `248px` (`Ctrl+B`) :** Sélecteur de dépôt + menu **`+ Connect ▾`** (*Dossier local*, *GitHub*, *GitLab/Bitbucket*, *URL Git/PR publique*, *Analyser une URL Web Live*, *Ouvrir un rapport enregistré*), 8 onglets verticaux (`Ctrl+1..8`) et file d'attente discrète.
+- **Espace Central Spacieux :** Barre contextuelle nette (**`Full Spectrum Audit`**, **`Review Local`**, **`Scan Live URL`**, tiroir **`+ Scan Options ▾`**, **`Zen Focus`**, **`AI Assistant`**) et bandeau d'estimation pré-vol.
+- **Tiroir Droit Rétractable `AI Assistant` (`Ctrl+L`) & Mode Zen (`Ctrl+Shift+Z` / `Esc`) :** Masque les barres latérales pour consacrer 100% de l'écran aux diffs et métriques.
+- **20 Palettes Complètes (`All / Dark / Light` en grille `4×5`) :** Coloration `Shiki` synchronisée, dont **Sakura Pink 🌸**, **Blush Rose Light 🌷**, **Catppuccin Mocha**, **Gruvbox**, **Synthwave**, **Oceanic**, **Evergreen**, **Crimson**, **Solarized Day** et **High-Contrast OLED**.
+
+## Studio Dual `SEO, GEO & Page Vitals` (`Ctrl+5`)
+
+1. **Audit Web Live & Crawl Sitemap Top-5 (Sans Dépôt Requis) :** Mesure obligatoire des **Core Web Vitals Bureau (`1440×900`) & Mobile (`390×844`)** (`LCP`, `CLS`, `INP/TBT`, `FCP`, `TTFB`, détail du poids JS/CSS/Images/Polices, nœuds DOM, en-têtes cache/HSTS), matrice des **8 robots IA** (`GPTBot`, `ClaudeBot`, `PerplexityBot`, `OAI-SearchBot`, etc.), delta **SSR vs DOM hydraté**, protection SSRF stricte (`validateSafeLiveAuditUrl`) et historique SQLite.
+2. **Audit SEO/GEO du Code Source :** Règles `CP-SEO-*` / `CP-GEO-*` + générateurs en 1 clic (`robots.txt`, `sitemap.xml`, `llms.txt`, `JSON-LD @graph`).
+
+## 7 Fonctionnalités Avancées, Sauvegarde SQLite & Menus Bureau (`v3.1.5`)
+
+1. **Export HTML Interactif Autonome (`.html`) :** Rapports portables hors-ligne partageables directement sans CDN.
+2. **Détection Auto `Ollama` (`11434`) & `LM Studio` (`1234`) :** Bouton dédié dans **Paramètres → IA**.
+3. **Mode Watch (`1.5s`, 0 Token) & Audits Planifiés :** Configurables par dépôt dans **Rules & Git Hooks**.
+4. **CI Medic :** Analyse les workflows GitHub Actions en échec sur vos PRs avec étapes fautives et correctifs proposés.
+5. **Gestionnaire Visuel `.codepulseignore` :** Puces d'exclusion interactives et sauvegarde atomique.
+6. **`? Explain Simply` (`en/es/ar/fr`) :** Explications accessibles aux débutants directement dans la modale **Split Diff**.
+7. **Sauvegarde / Restauration Portable (`secrets` exclus) + Menus Electron + Visionneuse `Open Saved Report...` (`Ctrl+Shift+O`) :** Barre de menus native complète `File / Edit / Scan / View / Window / Help`, notifications OS (avec bouton muet) et workflows CI/Release optimisés (~6–9 min).
 
 ---
 

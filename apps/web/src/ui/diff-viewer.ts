@@ -35,7 +35,17 @@ const CODEPULSE_TO_SHIKI_THEME: Record<string, string> = {
   dracula: 'dracula',
   amber: 'monokai',
   light: 'github-light',
-  paper: 'vitesse-light'
+  paper: 'vitesse-light',
+  pink: 'rose-pine',
+  blush: 'github-light',
+  catppuccin: 'catppuccin-mocha',
+  gruvbox: 'gruvbox-dark-medium',
+  synthwave: 'synthwave-84',
+  ocean: 'one-dark-pro',
+  forest: 'everforest-dark',
+  crimson: 'red',
+  solarized: 'solarized-light',
+  contrast: 'github-dark-high-contrast'
 };
 
 function highlightCodeHtml(raw: string): string {
@@ -427,6 +437,7 @@ export async function openSplitDiffModal(findingId: string): Promise<void> {
       ${data.cursorUri ? `<a class="btn btn-xs btn-secondary" href="${escapeHtml(data.cursorUri)}">Open in Cursor</a>` : ''}
       ${archHtml}
       <button type="button" class="btn btn-xs btn-primary" onclick="revalidateFromDiff('${escapeHtml(findingId)}', this)">Revalidate Fix</button>
+      <button type="button" id="splitDiffExplainBtn" class="btn btn-xs btn-secondary" onclick="explainSimpleFromDiff('${escapeHtml(findingId)}', this)">? Explain Simply</button>
       <button type="button" class="btn btn-xs btn-ghost" onclick="suppressToBaseline('${escapeHtml(findingId)}', this)">Suppress to Team Baseline</button>
     `;
   }
@@ -445,11 +456,43 @@ export async function openSplitDiffModal(findingId: string): Promise<void> {
       ? `<div class="card" style="padding:8px 10px;margin-bottom:8px">
           <div class="row-gap"><strong>${escapeHtml(f.title)}</strong>${f.reachability ? `<span class="pill pill-accent">${escapeHtml(f.reachability)}</span>` : ''}${dataBadge}</div>
           ${callChain}
+          <div id="splitDiffExplainSlot" class="form-stack" style="margin-top:8px"></div>
         </div>`
       : '';
   }
 
   setSplitDiffMode('split');
+}
+
+export async function explainSimpleFromDiff(findingId: string, btnEl?: HTMLElement | null): Promise<void> {
+  const slot = document.getElementById('splitDiffExplainSlot');
+  if (!slot) return;
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{
+      lang: string;
+      whatHappens: string;
+      realExample: string;
+      whyFixWorks: string;
+      goldenRule: string;
+      usedAi: boolean;
+      error?: string;
+    }>(`/api/findings/${encodeURIComponent(findingId)}/explain-simple`, {
+      method: 'POST',
+      body: JSON.stringify({ lang: state.lang })
+    });
+    if (res.error) return showToast('err', res.error);
+    slot.innerHTML = `
+      <div class="card" style="padding:10px;background:var(--surface-2)">
+        <div class="finding-top" style="margin-bottom:6px">
+          <strong>Explain Like I'm New (${escapeHtml(res.lang.toUpperCase())})</strong>
+          <span class="pill ${res.usedAi ? 'pill-accent' : 'pill-muted'}">${res.usedAi ? 'BYOK AI' : 'Instant Local'}</span>
+        </div>
+        <div><strong>1. What Happens:</strong> ${escapeHtml(res.whatHappens)}</div>
+        <div><strong>2. Real Impact:</strong> ${escapeHtml(res.realExample)}</div>
+        <div><strong>3. Why Fix Works:</strong> ${escapeHtml(res.whyFixWorks)}</div>
+        <div><strong>4. Golden Rule:</strong> <span style="color:var(--green)">${escapeHtml(res.goldenRule)}</span></div>
+      </div>`;
+  });
 }
 
 export async function revalidateFromDiff(findingId: string, btnEl?: HTMLElement | null): Promise<void> {

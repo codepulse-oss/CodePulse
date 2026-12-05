@@ -1084,6 +1084,332 @@ export class CodePulseDatabase {
     const res = this.db.prepare('DELETE FROM repo_groups WHERE id = ?').run(groupId);
     return Number(res.changes ?? 0) > 0;
   }
+
+  saveSeoGeoRun(input: {
+    repoId?: string | null;
+    url: string;
+    mode: 'code' | 'live';
+    seoScore: number;
+    geoScore: number;
+    vitalsScore: number;
+    a11yScore: number;
+    desktopLcpMs?: number | null;
+    mobileLcpMs?: number | null;
+    desktopCls?: number | null;
+    mobileCls?: number | null;
+    resultJson: unknown;
+  }): SeoGeoRunRecord {
+    const id = `seo-${crypto.randomUUID().slice(0, 12)}`;
+    const createdAt = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO seo_geo_runs (
+          id, repo_id, url, mode, seo_score, geo_score, vitals_score, a11y_score,
+          desktop_lcp_ms, mobile_lcp_ms, desktop_cls, mobile_cls, result_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        id,
+        input.repoId ?? null,
+        input.url,
+        input.mode,
+        Math.round(input.seoScore),
+        Math.round(input.geoScore),
+        Math.round(input.vitalsScore),
+        Math.round(input.a11yScore),
+        input.desktopLcpMs ?? null,
+        input.mobileLcpMs ?? null,
+        input.desktopCls ?? null,
+        input.mobileCls ?? null,
+        JSON.stringify(input.resultJson),
+        createdAt
+      );
+    return this.getSeoGeoRun(id)!;
+  }
+
+  getSeoGeoRun(id: string): SeoGeoRunRecord | null {
+    const r = this.db.prepare('SELECT * FROM seo_geo_runs WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!r) return null;
+    let parsed: unknown = null;
+    try {
+      parsed = r.result_json ? JSON.parse(String(r.result_json)) : null;
+    } catch {
+      parsed = null;
+    }
+    return {
+      id: String(r.id),
+      repoId: r.repo_id ? String(r.repo_id) : null,
+      url: String(r.url),
+      mode: r.mode === 'code' ? 'code' : 'live',
+      seoScore: Number(r.seo_score ?? 0),
+      geoScore: Number(r.geo_score ?? 0),
+      vitalsScore: Number(r.vitals_score ?? 0),
+      a11yScore: Number(r.a11y_score ?? 0),
+      desktopLcpMs: r.desktop_lcp_ms !== null && r.desktop_lcp_ms !== undefined ? Number(r.desktop_lcp_ms) : null,
+      mobileLcpMs: r.mobile_lcp_ms !== null && r.mobile_lcp_ms !== undefined ? Number(r.mobile_lcp_ms) : null,
+      desktopCls: r.desktop_cls !== null && r.desktop_cls !== undefined ? Number(r.desktop_cls) : null,
+      mobileCls: r.mobile_cls !== null && r.mobile_cls !== undefined ? Number(r.mobile_cls) : null,
+      resultJson: parsed,
+      createdAt: String(r.created_at)
+    };
+  }
+
+  listSeoGeoRuns(limit = 30, repoId?: string | null): SeoGeoRunSummary[] {
+    const rows = (
+      repoId
+        ? this.db
+            .prepare(
+              `SELECT id, repo_id, url, mode, seo_score, geo_score, vitals_score, a11y_score,
+               desktop_lcp_ms, mobile_lcp_ms, desktop_cls, mobile_cls, created_at
+               FROM seo_geo_runs WHERE repo_id = ? ORDER BY created_at DESC LIMIT ?`
+            )
+            .all(repoId, limit)
+        : this.db
+            .prepare(
+              `SELECT id, repo_id, url, mode, seo_score, geo_score, vitals_score, a11y_score,
+               desktop_lcp_ms, mobile_lcp_ms, desktop_cls, mobile_cls, created_at
+               FROM seo_geo_runs ORDER BY created_at DESC LIMIT ?`
+            )
+            .all(limit)
+    ) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: String(r.id),
+      repoId: r.repo_id ? String(r.repo_id) : null,
+      url: String(r.url),
+      mode: r.mode === 'code' ? 'code' : 'live',
+      seoScore: Number(r.seo_score ?? 0),
+      geoScore: Number(r.geo_score ?? 0),
+      vitalsScore: Number(r.vitals_score ?? 0),
+      a11yScore: Number(r.a11y_score ?? 0),
+      desktopLcpMs: r.desktop_lcp_ms !== null && r.desktop_lcp_ms !== undefined ? Number(r.desktop_lcp_ms) : null,
+      mobileLcpMs: r.mobile_lcp_ms !== null && r.mobile_lcp_ms !== undefined ? Number(r.mobile_lcp_ms) : null,
+      desktopCls: r.desktop_cls !== null && r.desktop_cls !== undefined ? Number(r.desktop_cls) : null,
+      mobileCls: r.mobile_cls !== null && r.mobile_cls !== undefined ? Number(r.mobile_cls) : null,
+      createdAt: String(r.created_at)
+    }));
+  }
+
+  getRepoSchedule(repoId: string): RepoScheduleRecord | null {
+    const r = this.db.prepare('SELECT * FROM repo_schedules WHERE repo_id = ?').get(repoId) as
+      | Record<string, unknown>
+      | undefined;
+    if (!r) return null;
+    return {
+      repoId: String(r.repo_id),
+      watchEnabled: Boolean(r.watch_enabled),
+      intervalMinutes: Number(r.interval_minutes ?? 0),
+      cronExpr: r.cron_expr ? String(r.cron_expr) : null,
+      paused: Boolean(r.paused),
+      lastRunAt: r.last_run_at ? String(r.last_run_at) : null,
+      nextRunAt: r.next_run_at ? String(r.next_run_at) : null,
+      updatedAt: String(r.updated_at)
+    };
+  }
+
+  listRepoSchedules(): RepoScheduleRecord[] {
+    const rows = this.db.prepare('SELECT * FROM repo_schedules').all() as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      repoId: String(r.repo_id),
+      watchEnabled: Boolean(r.watch_enabled),
+      intervalMinutes: Number(r.interval_minutes ?? 0),
+      cronExpr: r.cron_expr ? String(r.cron_expr) : null,
+      paused: Boolean(r.paused),
+      lastRunAt: r.last_run_at ? String(r.last_run_at) : null,
+      nextRunAt: r.next_run_at ? String(r.next_run_at) : null,
+      updatedAt: String(r.updated_at)
+    }));
+  }
+
+  upsertRepoSchedule(input: {
+    repoId: string;
+    watchEnabled?: boolean;
+    intervalMinutes?: number;
+    cronExpr?: string | null;
+    paused?: boolean;
+    lastRunAt?: string | null;
+    nextRunAt?: string | null;
+  }): RepoScheduleRecord {
+    const prev = this.getRepoSchedule(input.repoId);
+    const now = new Date().toISOString();
+    const watch = input.watchEnabled !== undefined ? input.watchEnabled : (prev?.watchEnabled ?? false);
+    const interval = input.intervalMinutes !== undefined ? Math.max(0, Math.round(input.intervalMinutes)) : (prev?.intervalMinutes ?? 0);
+    const cron = input.cronExpr !== undefined ? input.cronExpr : (prev?.cronExpr ?? null);
+    const paused = input.paused !== undefined ? input.paused : (prev?.paused ?? false);
+    const lastRun = input.lastRunAt !== undefined ? input.lastRunAt : (prev?.lastRunAt ?? null);
+    const nextRun =
+      input.nextRunAt !== undefined
+        ? input.nextRunAt
+        : interval > 0 && !paused
+          ? new Date(Date.now() + interval * 60_000).toISOString()
+          : (prev?.nextRunAt ?? null);
+
+    this.db
+      .prepare(
+        `INSERT INTO repo_schedules (repo_id, watch_enabled, interval_minutes, cron_expr, paused, last_run_at, next_run_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(repo_id) DO UPDATE SET
+           watch_enabled = excluded.watch_enabled,
+           interval_minutes = excluded.interval_minutes,
+           cron_expr = excluded.cron_expr,
+           paused = excluded.paused,
+           last_run_at = excluded.last_run_at,
+           next_run_at = excluded.next_run_at,
+           updated_at = excluded.updated_at`
+      )
+      .run(input.repoId, watch ? 1 : 0, interval, cron, paused ? 1 : 0, lastRun, nextRun, now);
+    return this.getRepoSchedule(input.repoId)!;
+  }
+
+  exportSanitizedBackup(): {
+    schemaVersion: string;
+    exportedAt: string;
+    repos: RepoRecord[];
+    settings: Array<{ key: string; value: unknown }>;
+    outputRules: OutputRuleRecord[];
+    schedules: RepoScheduleRecord[];
+    pulseHistory: PulseHistoryRecord[];
+    seoGeoRuns: SeoGeoRunSummary[];
+  } {
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(PASSIVE)');
+    } catch {
+      // Ignore in-memory or non-WAL checkpoints
+    }
+    const secretKeyRe = /(token|secret|password|api_?key|pat|credential)/i;
+    const rawSettings = this.db.prepare('SELECT key, value_json FROM settings').all() as Array<{
+      key: string;
+      value_json: string;
+    }>;
+    const cleanSettings = rawSettings
+      .filter((s) => !secretKeyRe.test(s.key))
+      .map((s) => {
+        let val: unknown = null;
+        try {
+          val = JSON.parse(s.value_json);
+        } catch {
+          val = s.value_json;
+        }
+        return { key: s.key, value: val };
+      });
+    const outputRules = this.db.prepare('SELECT * FROM output_rules').all() as Array<Record<string, unknown>>;
+    const pulseRows = this.db.prepare('SELECT * FROM pulse_history ORDER BY created_at DESC LIMIT 200').all() as Array<
+      Record<string, unknown>
+    >;
+    return {
+      schemaVersion: '3.1.5',
+      exportedAt: new Date().toISOString(),
+      repos: this.listRepos(),
+      settings: cleanSettings,
+      outputRules: outputRules.map((r) => ({
+        id: String(r.id),
+        repoId: r.repo_id ? String(r.repo_id) : null,
+        exportDir: String(r.export_dir),
+        filenameTemplate: String(r.filename_template),
+        autoSave: Boolean(r.auto_save),
+        postGithubComments: Boolean(r.post_github_comments),
+        commentPolicy: r.comment_policy === 'fresh_per_commit' ? 'fresh_per_commit' : 'update_summary',
+        minSeverity: (r.min_severity as OutputRuleRecord['minSeverity']) || 'low',
+        updatedAt: String(r.updated_at)
+      })),
+      schedules: this.listRepoSchedules(),
+      pulseHistory: pulseRows.map((p) => ({
+        id: String(p.id),
+        repoId: String(p.repo_id),
+        jobId: p.job_id ? String(p.job_id) : null,
+        pulseScore: Number(p.pulse_score ?? 100),
+        criticalCount: Number(p.critical_count ?? 0),
+        highCount: Number(p.high_count ?? 0),
+        mediumCount: Number(p.medium_count ?? 0),
+        lowCount: Number(p.low_count ?? 0),
+        totalFindings: Number(p.total_findings ?? 0),
+        createdAt: String(p.created_at)
+      })),
+      seoGeoRuns: this.listSeoGeoRuns(50)
+    };
+  }
+
+  importSanitizedBackup(backup: {
+    repos?: Array<{ name: string; localPath?: string | null; githubOwner?: string | null; githubRepo?: string | null; defaultBranch?: string }>;
+    settings?: Array<{ key: string; value: unknown }>;
+    outputRules?: Array<{ repoId?: string | null; exportDir: string; filenameTemplate?: string; autoSave?: boolean; postGithubComments?: boolean; commentPolicy?: 'update_summary' | 'fresh_per_commit' }>;
+  }): { restoredRepos: number; restoredSettings: number; restoredRules: number } {
+    const secretKeyRe = /(token|secret|password|api_?key|pat|credential)/i;
+    let restoredRepos = 0;
+    let restoredSettings = 0;
+    let restoredRules = 0;
+
+    for (const r of backup.repos ?? []) {
+      if (!r?.name) continue;
+      this.upsertRepo({
+        name: r.name,
+        localPath: r.localPath ?? null,
+        githubOwner: r.githubOwner ?? null,
+        githubRepo: r.githubRepo ?? null,
+        defaultBranch: r.defaultBranch ?? 'main'
+      });
+      restoredRepos++;
+    }
+    const now = new Date().toISOString();
+    for (const s of backup.settings ?? []) {
+      if (!s?.key || secretKeyRe.test(s.key)) continue;
+      this.db
+        .prepare('INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at')
+        .run(s.key, JSON.stringify(s.value ?? null), now);
+      restoredSettings++;
+    }
+    for (const rule of backup.outputRules ?? []) {
+      if (!rule?.exportDir) continue;
+      this.db
+        .prepare(
+          `INSERT INTO output_rules (id, repo_id, export_dir, filename_template, auto_save, post_github_comments, comment_policy, min_severity, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'low', ?)
+           ON CONFLICT(id) DO UPDATE SET export_dir = excluded.export_dir, filename_template = excluded.filename_template, auto_save = excluded.auto_save, post_github_comments = excluded.post_github_comments, comment_policy = excluded.comment_policy, updated_at = excluded.updated_at`
+        )
+        .run(
+          `rule-${rule.repoId || 'default'}`,
+          rule.repoId ?? null,
+          rule.exportDir,
+          rule.filenameTemplate || '{repo}-{branch}-{date}-{mode}.md',
+          rule.autoSave ? 1 : 0,
+          rule.postGithubComments === false ? 0 : 1,
+          rule.commentPolicy === 'fresh_per_commit' ? 'fresh_per_commit' : 'update_summary',
+          now
+        );
+      restoredRules++;
+    }
+    return { restoredRepos, restoredSettings, restoredRules };
+  }
+}
+
+export interface SeoGeoRunSummary {
+  id: string;
+  repoId: string | null;
+  url: string;
+  mode: 'code' | 'live';
+  seoScore: number;
+  geoScore: number;
+  vitalsScore: number;
+  a11yScore: number;
+  desktopLcpMs: number | null;
+  mobileLcpMs: number | null;
+  desktopCls: number | null;
+  mobileCls: number | null;
+  createdAt: string;
+}
+
+export interface SeoGeoRunRecord extends SeoGeoRunSummary {
+  resultJson: unknown;
+}
+
+export interface RepoScheduleRecord {
+  repoId: string;
+  watchEnabled: boolean;
+  intervalMinutes: number;
+  cronExpr: string | null;
+  paused: boolean;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  updatedAt: string;
 }
 
 export interface RepoGroupRecord {

@@ -33,7 +33,7 @@ if (!port) {
 
 let serverInstance: CodePulseAppInstance | null = null;
 let cachedUpdateStatus: UpdateStatusPayload = {
-  currentVersion: '3.1.4',
+  currentVersion: '3.1.5',
   status: 'idle',
   isDesktop: true
 };
@@ -97,13 +97,32 @@ async function handleBoot(msg: BootMessage): Promise<void> {
     serverInstance = await createCodePulseServer({ ...serverOpts, port: 0 });
   }
 
+  const notifiedDoneJobs = new Set<string>();
   serverInstance.queue.subscribe(() => {
     if (!serverInstance) return;
+    const recentJobs = serverInstance.db.listJobSummaries(12);
+    for (const j of recentJobs) {
+      if ((j.status === 'completed' || j.status === 'failed') && !notifiedDoneJobs.has(j.id)) {
+        notifiedDoneJobs.add(j.id);
+        port.postMessage({
+          type: 'job_notification',
+          jobId: j.id,
+          repoName: j.repoName || 'Workspace',
+          mode: j.mode,
+          status: j.status,
+          verdict: j.verdict || ''
+        });
+      }
+    }
     port.postMessage({
       type: 'queue_stats',
       active: serverInstance.queue.getActiveCount(),
       pending: serverInstance.queue.getPendingCount(),
-      concurrency: serverInstance.queue.concurrency
+      concurrency: serverInstance.queue.concurrency,
+      recentScans: recentJobs.slice(0, 6).map((j) => ({
+        id: j.id,
+        label: `${j.repoName || 'Workspace'} · ${j.mode} (${j.status})`
+      }))
     });
   });
 

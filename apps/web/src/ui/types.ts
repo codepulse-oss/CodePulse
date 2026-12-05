@@ -1,6 +1,7 @@
 export interface ThemeDef {
   id: string;
   label: string;
+  mode: 'dark' | 'light';
   colors: [string, string, string];
 }
 
@@ -147,16 +148,26 @@ export interface UiState {
 }
 
 export const THEMES_CATALOG: ThemeDef[] = [
-  { id: 'obsidian', label: 'Obsidian', colors: ['#0b0d11', '#11141a', '#5e6ad2'] },
-  { id: 'slate', label: 'Slate', colors: ['#10151e', '#161d29', '#3b82f6'] },
-  { id: 'nord', label: 'Nord Arctic', colors: ['#2e3440', '#3b4252', '#88c0d0'] },
-  { id: 'tokyo', label: 'Tokyo Night', colors: ['#1a1b26', '#1f2335', '#7aa2f7'] },
-  { id: 'emerald', label: 'Emerald', colors: ['#07130f', '#0b1c16', '#10b981'] },
-  { id: 'rose', label: 'Rosé Pine', colors: ['#191724', '#1f1d2e', '#ebbcba'] },
-  { id: 'dracula', label: 'Dracula', colors: ['#1e1f29', '#282a36', '#bd93f9'] },
-  { id: 'amber', label: 'Solar Amber', colors: ['#16110b', '#1f1810', '#f59e0b'] },
-  { id: 'light', label: 'Clean Light', colors: ['#f8f9fb', '#ffffff', '#4f46e5'] },
-  { id: 'paper', label: 'Warm Paper', colors: ['#f7f4ec', '#fffdf8', '#b45309'] }
+  { id: 'obsidian', label: 'Obsidian', mode: 'dark', colors: ['#0b0d11', '#11141a', '#5e6ad2'] },
+  { id: 'slate', label: 'Midnight Slate', mode: 'dark', colors: ['#10151e', '#161d29', '#3b82f6'] },
+  { id: 'nord', label: 'Nord Arctic', mode: 'dark', colors: ['#2e3440', '#3b4252', '#88c0d0'] },
+  { id: 'tokyo', label: 'Tokyo Night', mode: 'dark', colors: ['#1a1b26', '#1f2335', '#7aa2f7'] },
+  { id: 'emerald', label: 'Emerald Terminal', mode: 'dark', colors: ['#07130f', '#0b1c16', '#10b981'] },
+  { id: 'rose', label: 'Rosé Pine', mode: 'dark', colors: ['#191724', '#1f1d2e', '#ebbcba'] },
+  { id: 'dracula', label: 'Dracula Violet', mode: 'dark', colors: ['#1e1f29', '#282a36', '#bd93f9'] },
+  { id: 'amber', label: 'Solar Amber', mode: 'dark', colors: ['#16110b', '#1f1810', '#f59e0b'] },
+  { id: 'light', label: 'Clean Light', mode: 'light', colors: ['#f8f9fb', '#ffffff', '#4f46e5'] },
+  { id: 'paper', label: 'Warm Paper', mode: 'light', colors: ['#f7f4ec', '#fffdf8', '#b45309'] },
+  { id: 'pink', label: 'Sakura Pink', mode: 'dark', colors: ['#140d16', '#1e1322', '#ec4899'] },
+  { id: 'blush', label: 'Blush Rose Light', mode: 'light', colors: ['#fff8fa', '#ffffff', '#db2777'] },
+  { id: 'catppuccin', label: 'Catppuccin Mocha', mode: 'dark', colors: ['#1e1e2e', '#26263a', '#cba6f7'] },
+  { id: 'gruvbox', label: 'Gruvbox Warm', mode: 'dark', colors: ['#1d2021', '#282828', '#fabd2f'] },
+  { id: 'synthwave', label: 'Synthwave Night', mode: 'dark', colors: ['#161326', '#211c36', '#ff6ac1'] },
+  { id: 'ocean', label: 'Oceanic Deep', mode: 'dark', colors: ['#0b1924', '#112636', '#06b6d4'] },
+  { id: 'forest', label: 'Evergreen Moss', mode: 'dark', colors: ['#0d1712', '#14241c', '#22c55e'] },
+  { id: 'crimson', label: 'Crimson Velvet', mode: 'dark', colors: ['#170e12', '#23141b', '#f43f5e'] },
+  { id: 'solarized', label: 'Solarized Day', mode: 'light', colors: ['#fdf6e3', '#eee8d5', '#268bd2'] },
+  { id: 'contrast', label: 'High-Contrast OLED', mode: 'dark', colors: ['#000000', '#0d0d0d', '#3b82f6'] }
 ];
 
 interface I18nBundle {

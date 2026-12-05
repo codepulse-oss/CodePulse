@@ -20,13 +20,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npm install
+          cache: "npm"
+      - run: npm ci
       - run: npm run build
       - run: npm run typecheck
       - run: npm test
-      - name: Install Chromium for Playwright E2E
+      - uses: actions/cache@v4
+        id: playwright-cache
         if: runner.os == 'Linux'
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+      - name: Install Chromium for Playwright E2E
+        if: runner.os == 'Linux' && steps.playwright-cache.outputs.cache-hit != 'true'
         run: npm exec --workspace=apps/web -- playwright install --with-deps chromium
+      - name: Install Chromium OS Deps (Cached)
+        if: runner.os == 'Linux' && steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npm exec --workspace=apps/web -- playwright install-deps chromium
       - name: Run Headless Cockpit E2E Suite
         if: runner.os == 'Linux'
         run: npm run test:e2e

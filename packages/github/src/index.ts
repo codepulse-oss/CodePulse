@@ -13,3 +13,4 @@ export * from './providers/bitbucket.js';
 export * from './check-runs.js';
 export * from './url-parser.js';
 export * from './contributor.js';
+export * from './ci-medic.js';

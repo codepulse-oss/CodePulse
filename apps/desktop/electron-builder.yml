@@ -2,6 +2,8 @@ appId: dev.codepulse.desktop
 productName: CodePulse
 electronVersion: 45.6.1
 copyright: Copyright © 2026 ymorningstar (AGPL-3.0-only)
+compression: normal
+asar: true
 directories:
   app: app-stage
   output: release
@@ -11,6 +13,7 @@ files:
   - dist/preload.cjs
   - dist/worker.cjs
   - package.json
+  - "!**/*.map"
 publish:
   - provider: github
     owner: ymorningstar

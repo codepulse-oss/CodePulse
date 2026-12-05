@@ -564,6 +564,94 @@ export async function scanSeoAndGeo(options: SeoGeoScanOptions): Promise<SeoGeoS
           })
         );
       }
+      if (!/(datePublished|dateModified|article:modified_time|author|rel=["']author["'])/i.test(text)) {
+        push(
+          makeFinding({
+            ruleId: 'CP-GEO-006',
+            severity: 'low',
+            category: 'geo',
+            title: 'Weak E-E-A-T metadata (missing author / published or modified timestamp)',
+            body: `\`${rel}\` omits author attribution or publish/update timestamps, lowering E-E-A-T trust signals for search and AI citations.`,
+            file: rel,
+            line: 1,
+            recommendation: 'Add `author` and `datePublished` / `dateModified` metadata in frontmatter or JSON-LD.'
+          })
+        );
+      }
+    }
+
+    // Framework & Asset SEO rules (CP-SEO-008..011)
+    if (/http:\/\/(?!localhost|127\.0\.0\.1)[^\s"'`>]+\.(?:png|jpe?g|webp|svg|css|js)/i.test(text)) {
+      push(
+        makeFinding({
+          ruleId: 'CP-SEO-008',
+          severity: 'medium',
+          category: 'seo',
+          title: 'Mixed insecure HTTP asset URL hurts HTTPS trust & indexing',
+          body: `\`${rel}\` references an external image, script, or stylesheet over plain \`http://\`.`,
+          file: rel,
+          line: 1,
+          recommendation: 'Upgrade asset URLs to HTTPS (`https://`) to prevent mixed-content penalties.'
+        })
+      );
+    }
+
+    if (/<img\b[^>]*(?:hero|banner|logo|lcp)[^>]*loading=["']lazy["']/i.test(text)) {
+      push(
+        makeFinding({
+          ruleId: 'CP-SEO-009',
+          severity: 'medium',
+          category: 'seo',
+          title: 'Above-the-fold hero/LCP image uses `loading="lazy"`',
+          body: `\`${rel}\` applies \`loading="lazy"\` to a hero/LCP image candidate, delaying Largest Contentful Paint.`,
+          file: rel,
+          line: 1,
+          recommendation: 'Remove `loading="lazy"` on above-the-fold hero images and set `fetchpriority="high"` with explicit `width` and `height`.'
+        })
+      );
+    } else if (/<img\b(?![^>]*\b(?:width|height)\s*=)[^>]*>/i.test(text)) {
+      push(
+        makeFinding({
+          ruleId: 'CP-SEO-009',
+          severity: 'low',
+          category: 'seo',
+          title: 'Image `<img>` missing explicit `width` / `height` dimensions (CLS risk)',
+          body: `\`${rel}\` renders an \`<img>\` tag without explicit intrinsic \`width\` and \`height\` attributes, increasing Cumulative Layout Shift (CLS).`,
+          file: rel,
+          line: 1,
+          recommendation: 'Set explicit `width` and `height` attributes (or CSS `aspect-ratio`) on every `<img>`.'
+        })
+      );
+    }
+
+    if (/<head[\s>][\s\S]*?<script\b(?![^>]*\b(?:async|defer|type=["']module["']|application\/ld\+json))[^>]*src=/i.test(text)) {
+      push(
+        makeFinding({
+          ruleId: 'CP-SEO-010',
+          severity: 'medium',
+          category: 'seo',
+          title: 'Render-blocking `<script src>` in `<head>` without `defer` or `async`',
+          body: `\`${rel}\` loads a synchronous external script inside \`<head>\`, blocking HTML parsing and delaying FCP/LCP.`,
+          file: rel,
+          line: 1,
+          recommendation: 'Add `defer`, `async`, or `type="module"` to head scripts.'
+        })
+      );
+    }
+
+    if (/<h1\b/i.test(text) && /<h3\b/i.test(text) && !/<h2\b/i.test(text)) {
+      push(
+        makeFinding({
+          ruleId: 'CP-SEO-011',
+          severity: 'low',
+          category: 'seo',
+          title: 'Heading hierarchy skips level (`<h1>` jumps directly to `<h3>`)',
+          body: `\`${rel}\` jumps from \`<h1>\` to \`<h3>\` without an intermediate \`<h2>\`, weakening outline structure for crawlers and screen readers.`,
+          file: rel,
+          line: 1,
+          recommendation: 'Keep sequential heading hierarchy (`h1 -> h2 -> h3`).'
+        })
+      );
     }
   }
 
@@ -613,4 +701,96 @@ export async function scanSeoAndGeo(options: SeoGeoScanOptions): Promise<SeoGeoS
     geoScore,
     checkedFiles: inspectedList.length
   };
+}
+
+export interface GeneratedSeoGeoAssets {
+  siteName: string;
+  baseUrl: string;
+  robotsTxt: string;
+  sitemapXml: string;
+  llmsTxt: string;
+  jsonLdSnippet: string;
+}
+
+/**
+ * Generates ready-to-paste `robots.txt`, `sitemap.xml`, `llms.txt`, and `JSON-LD @graph` snippets tailored to the repo.
+ */
+export async function generateSeoGeoAssetsForRepo(repoPath: string, siteUrl = 'https://example.com'): Promise<GeneratedSeoGeoAssets> {
+  let siteName = path.basename(repoPath) || 'CodePulse App';
+  let description = 'Software application built for reliability, speed, and visibility.';
+  try {
+    const pkg = JSON.parse(await fs.readFile(path.join(repoPath, 'package.json'), 'utf8')) as {
+      name?: string;
+      description?: string;
+      homepage?: string;
+    };
+    if (pkg.name) siteName = pkg.name.replace(/^@[^/]+\//, '');
+    if (pkg.description) description = pkg.description;
+    if (pkg.homepage && /^https?:\/\//i.test(pkg.homepage)) siteUrl = pkg.homepage.replace(/\/+$/, '');
+  } catch {
+    // Fallback defaults
+  }
+
+  const cleanBase = siteUrl.replace(/\/+$/, '');
+  const robotsTxt = [
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /api/',
+    'Disallow: /admin/',
+    '',
+    'User-agent: OAI-SearchBot',
+    'Allow: /',
+    '',
+    'User-agent: GPTBot',
+    'Allow: /',
+    '',
+    'User-agent: ClaudeBot',
+    'Allow: /',
+    '',
+    'User-agent: PerplexityBot',
+    'Allow: /',
+    '',
+    `Sitemap: ${cleanBase}/sitemap.xml`
+  ].join('\n');
+
+  const today = new Date().toISOString().slice(0, 10);
+  const sitemapXml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    `  <url><loc>${cleanBase}/</loc><lastmod>${today}</lastmod><priority>1.0</priority></url>`,
+    `  <url><loc>${cleanBase}/docs</loc><lastmod>${today}</lastmod><priority>0.8</priority></url>`,
+    '</urlset>'
+  ].join('\n');
+
+  const llmsTxt = [
+    `# ${siteName}`,
+    `> ${description}`,
+    '',
+    '## Core Pages',
+    `- [Home](${cleanBase}/): Primary overview and capabilities`,
+    `- [Documentation](${cleanBase}/docs): Guides, quickstart, and API reference`,
+    '',
+    '## Technical Summary',
+    '- Canonical schema.org structured data verified for AI search and rich results.'
+  ].join('\n');
+
+  const jsonLdObj = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        name: siteName,
+        url: cleanBase
+      },
+      {
+        '@type': 'WebSite',
+        name: siteName,
+        url: cleanBase,
+        description
+      }
+    ]
+  };
+  const jsonLdSnippet = `<script type="application/ld+json">\n${JSON.stringify(jsonLdObj, null, 2)}\n</script>`;
+
+  return { siteName, baseUrl: cleanBase, robotsTxt, sitemapXml, llmsTxt, jsonLdSnippet };
 }

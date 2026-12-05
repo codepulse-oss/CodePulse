@@ -99,7 +99,7 @@ test.afterAll(async () => {
   if (tmpDir) await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
-test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Split Diff Viewer & Security Trends', async ({ page }) => {
+test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Themes (Sakura/Blush), Arabic RTL, SEO/GEO/Vitals Studio, Split Diff & Security Trends', async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on('pageerror', (err) => consoleErrors.push(err.message));
 
@@ -118,23 +118,51 @@ test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Spli
   await expect(page.locator('#findingsList')).toContainText('Interpolated SQL query');
   await expect(page.locator('#estimateSummary')).toContainText('files');
 
+  // 1b. Calm 2-Column Studio controls: Sidebar Collapse, Zen Mode, Scan Config Drawer
+  await page.click('#sidebarToggleBtn');
+  await expect(page.locator('body')).toHaveClass(/sidebar-collapsed/);
+  await page.click('#sidebarToggleBtn');
+  await expect(page.locator('body')).not.toHaveClass(/sidebar-collapsed/);
+
+  await page.click('#zenModeBtn');
+  await expect(page.locator('body')).toHaveClass(/zen-mode/);
+  await page.click('#zenExitFloatBtn');
+  await expect(page.locator('body')).not.toHaveClass(/zen-mode/);
+
+  await page.click('#scanConfigToggleBtn');
+  await expect(page.locator('#scanConfigDrawer')).toBeVisible();
+  await page.click('#scanConfigToggleBtn');
+  await expect(page.locator('#scanConfigDrawer')).toBeHidden();
+
   // 2. Settings Modal width >= 750px & sidebar + controls never cramped
   await page.click('#settingsBtn');
   const settingsBox = await page.locator('#settingsModal').boundingBox();
   expect(settingsBox).not.toBeNull();
   expect(settingsBox!.width).toBeGreaterThanOrEqual(750);
 
-  // Switch through AI & Privacy panes inside Settings
+  // Switch through AI (incl. Detect Local Models button) & Privacy (incl. Backup/Restore) panes inside Settings
   await page.click('[data-spane="ai"]');
   await expect(page.locator('#settingsFallbackProvider')).toBeVisible();
+  await expect(page.locator('#detectLocalModelsBtn')).toBeVisible();
   await page.click('[data-spane="privacy"]');
   await expect(page.locator('#settingsPrivacyFirewall')).toBeVisible();
+  await expect(page.locator('#exportBackupBtn')).toBeVisible();
 
-  // 2. Test all 10 Visual Themes via Swatch Picker (inside General & Appearance pane)
+  // 2b. Test all 20 Visual Themes via Swatch Picker + All/Dark/Light filters (including Sakura Pink & Blush Rose Light)
   await page.click('[data-spane="general"]');
   const swatches = page.locator('.theme-swatch-card');
-  await expect(swatches).toHaveCount(10);
-  const expectedThemes = ['obsidian', 'slate', 'nord', 'tokyo', 'emerald', 'rose', 'dracula', 'amber', 'light', 'paper'];
+  await expect(swatches).toHaveCount(20);
+  await page.click('.theme-filter-btn[data-tfilter="light"]');
+  await expect(swatches).toHaveCount(4);
+  await page.click('.theme-filter-btn[data-tfilter="dark"]');
+  await expect(swatches).toHaveCount(16);
+  await page.click('.theme-filter-btn[data-tfilter="all"]');
+  await expect(swatches).toHaveCount(20);
+
+  const expectedThemes = [
+    'obsidian', 'slate', 'nord', 'tokyo', 'emerald', 'rose', 'dracula', 'amber', 'light', 'paper',
+    'pink', 'blush', 'catppuccin', 'gruvbox', 'synthwave', 'ocean', 'forest', 'crimson', 'solarized', 'contrast'
+  ];
   for (let i = 0; i < expectedThemes.length; i++) {
     await swatches.nth(i).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', expectedThemes[i]!);
@@ -161,24 +189,31 @@ test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Spli
   await expect(page.locator('#wizAcceptTerms')).toBeVisible();
   await page.locator('#onboardingModal button:has-text("Skip")').click();
 
-  // 5. Expand Finding -> Open Interactive Split Diff Viewer -> Switch modes
+  // 5. Expand Finding -> Open Interactive Split Diff Viewer -> Explain Simply + Switch modes
   await page.locator('.finding-row').first().click();
   await page.locator('button:has-text("Split Diff Viewer")').first().click();
   await expect(page.locator('#splitDiffModal')).toBeVisible();
   await expect(page.locator('#splitDiffBody')).toContainText('Before (HEAD / Base)');
   await expect(page.locator('#splitDiffBody')).toContainText('After (Working Tree / PR)');
   await expect(page.locator('#splitDiffIdeLinks')).toContainText('Open in VS Code');
+  await page.click('#splitDiffExplainBtn');
+  await expect(page.locator('#splitDiffExplainSlot')).toBeVisible();
+  await expect(page.locator('#splitDiffExplainSlot')).toContainText('Golden Rule');
   await page.click('button[data-diffmode="autofix"]');
   await expect(page.locator('#splitDiffBody')).toContainText('Proposed Auto-Fix Patch Preview');
   await page.click('button[data-diffmode="monaco"]');
   await expect(page.locator('#monacoDiffHost')).toBeVisible();
   await page.locator('#splitDiffModal button:has-text("Close")').click();
 
-  // 5b. Chat @-mention autocomplete & Live Runner Console (@xterm/xterm) toggle
+  // 5b. Open Collapsible AI Drawer -> Chat @-mention autocomplete & Live Runner Console (@xterm/xterm) toggle
+  await page.click('#aiDrawerToggleBtn');
+  await expect(page.locator('#aiAssistantDrawer')).toBeVisible();
   await page.fill('#chatInput', '@');
   await expect(page.locator('#chatMentionPopover')).toBeVisible();
   await page.locator('#chatMentionPopover .mention-opt').first().click();
   await expect(page.locator('#chatMentionPopover')).toBeHidden();
+  await page.click('#aiDrawerToggleBtn');
+  await expect(page.locator('#aiAssistantDrawer')).toBeHidden();
   await page.click('#runnerConsoleToggleBtn');
   await expect(page.locator('#runnerDrawer')).toBeVisible();
   await page.click('#runnerConsoleToggleBtn');
@@ -191,6 +226,19 @@ test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Spli
   await expect(page.locator('#trendsContainer')).toContainText('Dependency License Breakdown Audit');
   await expect(page.locator('#echartsVelocityBox svg')).toBeVisible();
   await expect(page.locator('#exportSpdxSbomBtn')).toBeVisible();
+
+  // 6-seo. Dual-Engine SEO, GEO & Page Vitals Studio Tab (Ctrl+5): Live URL Desktop + Mobile Vitals + Code Audit + Saved History
+  await page.click('button[data-tab="seoGeo"]');
+  await page.fill('#seoLiveUrlInput', serverUrl);
+  await page.click('#runLiveSeoBtn');
+  await expect(page.locator('#seoLiveOutput')).toContainText('Desktop Core Web Vitals (1440×900)', { timeout: 20000 });
+  await expect(page.locator('#seoLiveOutput')).toContainText('Mobile Core Web Vitals (390×844)');
+  await expect(page.locator('#seoLiveOutput')).toContainText('Live AI Crawler Matrix');
+  await page.click('.seo-sub-btn[data-seomode="code"]');
+  await page.click('#runCodeSeoBtn');
+  await expect(page.locator('#seoCodeOutput')).toContainText('Copy robots.txt');
+  await page.click('.seo-sub-btn[data-seomode="history"]');
+  await expect(page.locator('#seoHistoryOutput')).toContainText(serverUrl);
 
   // 6a. Main Audit Tab (Pulse + PageRank Hubs + Complexity Hotspots + Dead Code)
   await page.click('button[data-tab="mainAudit"]');
@@ -225,7 +273,7 @@ test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Spli
   await page.click('#aiExplainDocsBtn');
   await expect(page.locator('#docsAiExplainSlot')).toBeVisible();
 
-  // 6a-3. Rules & Output Routing Tab (Layer Guard, ast-grep, Live Playground, Git Hook status)
+  // 6a-3. Rules & Output Routing Tab (Layer Guard, ast-grep, Live Playground, Git Hook status, Watch Mode & .codepulseignore)
   await page.click('button[data-tab="rules"]');
   await page.click('#runLayerCheckBtn');
   await expect(page.locator('#layerCyclesResult')).toContainText('Circular Cycles');
@@ -235,11 +283,22 @@ test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Spli
   await page.click('#testAstPatternBtn');
   await expect(page.locator('#astPlaygroundOut')).toContainText('pay.ts');
   await expect(page.locator('#gitHookStatusBox')).not.toBeEmpty();
+  await page.check('#watchEnabledToggle');
+  await page.click('#saveAutomationBtn');
+  await expect(page.locator('#automationStatusLine')).toContainText('ACTIVE');
+  await page.fill('#newIgnorePatternInput', '*.snap');
+  await page.click('#addIgnorePatternBtn');
+  await expect(page.locator('#ignorePatternsChips')).toContainText('*.snap');
 
-  // 6b. + Git URL Modal (Public Repo / PR URL pre-flight parse + Contributor buttons visible)
+  // 6b. + Git URL Modal (Public Repo / PR URL pre-flight parse + Contributor buttons visible + Open Saved Report modal)
   await page.click('button[data-tab="findings"]');
   await expect(page.locator('#draftPrFeedbackBtn')).toBeVisible();
   await expect(page.locator('#contributePrBtn')).toBeVisible();
+  await page.click('#moreActionsBtn');
+  await page.click('#moreActionsMenu button:has-text("Open Saved Report")');
+  await expect(page.locator('#savedReportModal')).toBeVisible();
+  await page.locator('#savedReportModal button:has-text("Close")').click();
+
   await page.click('#importGitUrlBtn');
   await expect(page.locator('#gitUrlModal')).toBeVisible();
   await page.fill('#gitUrlInput', 'https://github.com/ymorningstar/CodePulse/pull/123');

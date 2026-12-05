@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,6 +18,7 @@ import {
   analyzeDeadCodeAndUnusedDeps,
   applyAstGrepFix,
   buildGuidedWalkthrough,
+  buildStandaloneHtmlReport,
   computeHotspotMatrix,
   computePulseScore,
   computeWeightedPageRank,
@@ -24,8 +26,10 @@ import {
   detectArchitectureLayerViolations,
   estimateScanBudget,
   estimateScanPreFlight,
+  explainFindingLikeImNew,
   generateProjectDocs,
   generateProjectSbom,
+  generateSeoGeoAssetsForRepo,
   generateSmartContextPack,
   generateUnitTestsForTarget,
   getRepoHookStatus,
@@ -38,6 +42,7 @@ import {
   maskSecrets,
   persistEnvVariables,
   rankComplexityHotspots,
+  readCodePulseIgnore,
   removeBaselineSuppression,
   removeIgnoredPattern,
   renderExecutiveAuditHtml,
@@ -54,10 +59,13 @@ import {
   runLiveRuntimeAccessibilityAndSeoAudit,
   saveMarkdownReport,
   scanGitHistoryForSecrets,
+  scanSecretsWithRegistry,
+  scanSeoAndGeo,
   testAstGrepPatternOnRepo,
   uninstallGitHooks,
   upsertBaselineSuppression,
   verifyTeamBaseline,
+  writeCodePulseIgnore,
   writeFileAtomic,
   type AiProviderKind,
   type CompliancePackId,
@@ -73,6 +81,7 @@ import {
   buildEditablePrFeedbackDraft,
   buildGitHubAppManifest,
   checkGitHubRepoOwnership,
+  diagnoseFailedPrChecks,
   computePrReviewMetrics,
   createOctokitClient,
   createWebhookRouter,
@@ -133,6 +142,7 @@ export interface DesktopPreferences {
   openAtLogin: boolean;
   checkUpdatesOnStartup: boolean;
   autoDownloadUpdates: boolean;
+  muteNotifications?: boolean;
 }
 
 export interface DesktopBridge {
@@ -212,7 +222,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
 
   const db = new CodePulseDatabase(dbPath);
-  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '3.1.4');
+  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '3.1.5');
   const app = Fastify({ logger: false });
 
   function resolveHttpWorkspacePath(candidate: string | undefined, repoLocalPath?: string | null): string | undefined {
@@ -618,7 +628,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '3.1.4',
+      version: options.appVersion ?? '3.1.5',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -1086,7 +1096,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const { id } = request.params as { id: string };
     const job = db.getJob(id);
     if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
-    const sarif = renderSarifReport(job.resultJson, { toolVersion: options.appVersion ?? '3.1.4' });
+    const sarif = renderSarifReport(job.resultJson, { toolVersion: options.appVersion ?? '3.1.5' });
     return reply.type('application/sarif+json; charset=utf-8').send(sarif);
   });
 
@@ -2144,14 +2154,262 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     });
   });
 
+  app.post('/api/seo-geo/code', async (request, reply) => {
+    const body = (request.body ?? {}) as { repoId?: string; siteUrl?: string; saveRun?: boolean };
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    const cfg = resolveAiConfigFromEnv({
+      provider: db.getSetting<AiProviderKind>('ai.provider'),
+      model: db.getSetting<string>('ai.model'),
+      baseUrl: db.getSetting<string>('ai.baseUrl')
+    });
+    const aiClient = new ByokAiClient(cfg);
+    const result = await scanSeoAndGeo({ repoPath: repo.localPath, aiClient: aiClient.isConfigured() ? aiClient : undefined });
+    const assets = await generateSeoGeoAssetsForRepo(repo.localPath, body.siteUrl || 'https://example.com');
+    let savedRun = null;
+    if (body.saveRun !== false) {
+      savedRun = db.saveSeoGeoRun({
+        repoId: repo.id,
+        url: `code://${repo.name}`,
+        mode: 'code',
+        seoScore: result.seoScore,
+        geoScore: result.geoScore,
+        vitalsScore: 100,
+        a11yScore: 100,
+        resultJson: { ...result, assets }
+      });
+    }
+    return { ...result, assets, runId: savedRun?.id };
+  });
+
   app.post('/api/seo-geo/live', async (request, reply) => {
-    const body = (request.body ?? {}) as { url?: string };
+    const body = (request.body ?? {}) as { url?: string; repoId?: string; crawlSitemap?: boolean; saveRun?: boolean };
     if (!body.url?.trim()) return reply.code(400).send({ error: 'url is required' });
     try {
-      return await runLiveRuntimeAccessibilityAndSeoAudit({ url: body.url.trim() });
+      const res = await runLiveRuntimeAccessibilityAndSeoAudit({
+        url: body.url.trim(),
+        crawlSitemap: Boolean(body.crawlSitemap)
+      });
+      let savedRun = null;
+      if (body.saveRun !== false) {
+        savedRun = db.saveSeoGeoRun({
+          repoId: body.repoId ?? null,
+          url: body.url.trim(),
+          mode: 'live',
+          seoScore: res.liveSeoScore,
+          geoScore: res.geoScore ?? res.liveSeoScore,
+          vitalsScore: res.vitalsScore ?? 100,
+          a11yScore: res.a11yScore,
+          desktopLcpMs: res.desktopVitals?.lcpMs ?? null,
+          mobileLcpMs: res.mobileVitals?.lcpMs ?? null,
+          desktopCls: res.desktopVitals?.clsScore ?? null,
+          mobileCls: res.mobileVitals?.clsScore ?? null,
+          resultJson: res
+        });
+      }
+      return { ...res, runId: savedRun?.id };
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
+  });
+
+  app.get('/api/seo-geo/history', async (request) => {
+    const q = request.query as { repoId?: string; limit?: string };
+    const limit = Math.max(1, Math.min(100, Number(q.limit || 30)));
+    return { runs: db.listSeoGeoRuns(limit, q.repoId || null) };
+  });
+
+  app.get('/api/seo-geo/runs/:id', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const run = db.getSeoGeoRun(id);
+    if (!run) return reply.code(404).send({ error: 'SEO/GEO run not found' });
+    return { run };
+  });
+
+  app.get('/api/seo-geo/runs/:id/export-html', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const run = db.getSeoGeoRun(id);
+    if (!run || !run.resultJson) return reply.code(404).send({ error: 'SEO/GEO run not found' });
+    const data = run.resultJson as {
+      url?: string;
+      a11yScore?: number;
+      liveSeoScore?: number;
+      seoScore?: number;
+      geoScore?: number;
+      vitalsScore?: number;
+      hydratedTitle?: string;
+      metaDescription?: string;
+      ssrTextLength?: number;
+      hydratedTextLength?: number;
+      desktopVitals?: Record<string, unknown>;
+      mobileVitals?: Record<string, unknown>;
+      findings?: unknown[];
+    };
+    const html = buildStandaloneHtmlReport({
+      kind: 'seo-live',
+      title: `CodePulse SEO, GEO & Page Vitals — ${run.url}`,
+      result: {
+        url: data.url || run.url,
+        a11yScore: data.a11yScore ?? run.a11yScore,
+        liveSeoScore: data.liveSeoScore ?? data.seoScore ?? run.seoScore,
+        geoScore: data.geoScore ?? run.geoScore,
+        vitalsScore: data.vitalsScore ?? run.vitalsScore,
+        hydratedTitle: data.hydratedTitle || run.url,
+        metaDescription: data.metaDescription || '',
+        ssrTextLength: data.ssrTextLength ?? 0,
+        hydratedTextLength: data.hydratedTextLength ?? 0,
+        desktopVitals: data.desktopVitals,
+        mobileVitals: data.mobileVitals,
+        findings: (data.findings || []) as never
+      }
+    });
+    reply.header('Content-Type', 'text/html; charset=utf-8');
+    reply.header('Content-Disposition', `attachment; filename="codepulse-seo-${id}.html"`);
+    return html;
+  });
+
+  app.get('/api/jobs/:id/export-html', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const job = db.getJob(id);
+    if (!job || !job.resultJson) return reply.code(404).send({ error: 'Completed scan job not found' });
+    const repo = db.getRepo(job.repoId);
+    const findings = db.getFindingsByJob(id);
+    const mergedFindings = findings.length > 0 ? findings : job.resultJson.findings;
+    const html = buildStandaloneHtmlReport({
+      kind: 'review',
+      title: `CodePulse Audit — ${repo?.name || job.repoName || 'Repository'} (${job.mode})`,
+      repoName: repo?.name || job.repoName || 'Repository',
+      verdict: job.resultJson.verdict,
+      summary: job.resultJson.summary,
+      findings: mergedFindings
+    });
+    reply.header('Content-Type', 'text/html; charset=utf-8');
+    reply.header('Content-Disposition', `attachment; filename="codepulse-report-${id.slice(0, 8)}.html"`);
+    return html;
+  });
+
+  app.post('/api/findings/:findingId/explain-simple', async (request, reply) => {
+    const { findingId } = request.params as { findingId: string };
+    const body = (request.body ?? {}) as { lang?: string };
+    const f = db.getFinding(findingId);
+    if (!f) return reply.code(404).send({ error: 'Finding not found' });
+    const cfg = resolveAiConfigFromEnv({
+      provider: db.getSetting<AiProviderKind>('ai.provider'),
+      model: db.getSetting<string>('ai.model'),
+      baseUrl: db.getSetting<string>('ai.baseUrl')
+    });
+    const aiClient = new ByokAiClient(cfg);
+    return explainFindingLikeImNew({
+      finding: f,
+      lang: body.lang || db.getSetting<string>('ui.language') || 'en',
+      aiClient: aiClient.isConfigured() ? aiClient : undefined
+    });
+  });
+
+  app.get('/api/repos/:repoId/ignore', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    return readCodePulseIgnore(repo.localPath);
+  });
+
+  app.put('/api/repos/:repoId/ignore', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    const body = (request.body ?? {}) as { patterns?: string[] };
+    return writeCodePulseIgnore(repo.localPath, Array.isArray(body.patterns) ? body.patterns : []);
+  });
+
+  app.post('/api/github/ci-medic', async (request, reply) => {
+    const body = (request.body ?? {}) as { repoId?: string; prNumber?: number };
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.githubOwner || !repo?.githubRepo || !body.prNumber) {
+      return reply.code(400).send({ error: 'Connected GitHub repoId and prNumber are required' });
+    }
+    const ghClient = await resolveRepoOctokit().catch(() => null);
+    if (!ghClient) return reply.code(401).send({ error: 'Connect GitHub first to diagnose CI checks.' });
+    try {
+      return await diagnoseFailedPrChecks({
+        octokit: ghClient.octokit,
+        owner: repo.githubOwner,
+        repo: repo.githubRepo,
+        prNumber: Number(body.prNumber)
+      });
+    } catch (err) {
+      return reply.code(502).send({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/backup/export', async () => {
+    return db.exportSanitizedBackup();
+  });
+
+  app.post('/api/backup/restore', async (request, reply) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    if (!body || typeof body !== 'object') return reply.code(400).send({ error: 'Invalid backup payload' });
+    const rawRepos = Array.isArray(body.repos) ? (body.repos as Array<{ name: string; localPath?: string | null; githubOwner?: string | null; githubRepo?: string | null; defaultBranch?: string }>) : [];
+    const safeRepos = rawRepos.map((r) => ({
+      ...r,
+      localPath: r.localPath ? (() => { try { return resolveHttpWorkspacePath(r.localPath); } catch { return null; } })() : null
+    }));
+    const res = db.importSanitizedBackup({
+      repos: safeRepos,
+      settings: Array.isArray(body.settings) ? (body.settings as Array<{ key: string; value: unknown }>) : [],
+      outputRules: Array.isArray(body.outputRules) ? (body.outputRules as never) : []
+    });
+    return { ok: true, ...res };
+  });
+
+  app.post('/api/reports/parse', async (request, reply) => {
+    const body = (request.body ?? {}) as { filename?: string; content?: string };
+    const name = String(body.filename || 'report');
+    const raw = String(body.content || '');
+    if (!raw.trim()) return reply.code(400).send({ error: 'Empty report file content' });
+
+    if (/\.html?$/i.test(name)) {
+      return { kind: 'html', title: name, html: raw };
+    }
+    if (/\.(?:sarif|json)$/i.test(name)) {
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        if (parsed.version === '2.1.0' && Array.isArray(parsed.runs)) {
+          const run0 = parsed.runs[0] as { results?: Array<Record<string, unknown>> } | undefined;
+          const findings = (run0?.results || []).slice(0, 200).map((r, idx) => {
+            const loc = ((r.locations as Array<{ physicalLocation?: { artifactLocation?: { uri?: string }; region?: { startLine?: number } } }>) || [])[0];
+            const msg = (r.message as { text?: string })?.text || String(r.ruleId || 'SARIF Finding');
+            const lvl = String(r.level || 'warning');
+            return {
+              id: `sarif-${idx}`,
+              rule_id: String(r.ruleId || ''),
+              severity: lvl === 'error' ? 'high' : lvl === 'note' ? 'low' : 'medium',
+              title: msg,
+              file: loc?.physicalLocation?.artifactLocation?.uri || 'unknown',
+              line: Number(loc?.physicalLocation?.region?.startLine || 1)
+            };
+          });
+          return { kind: 'sarif', title: name, findings, totalCount: findings.length };
+        }
+        if (parsed.bomFormat === 'CycloneDX' || parsed.spdxVersion) {
+          const components = Array.isArray(parsed.components)
+            ? parsed.components
+            : Array.isArray(parsed.packages)
+              ? parsed.packages
+              : [];
+          return {
+            kind: 'sbom',
+            title: name,
+            format: parsed.bomFormat || parsed.spdxVersion,
+            componentCount: components.length,
+            components: components.slice(0, 200)
+          };
+        }
+        return { kind: 'json', title: name, rawJson: parsed };
+      } catch (err) {
+        return reply.code(400).send({ error: `Invalid JSON/SARIF: ${(err as Error).message}` });
+      }
+    }
+    return { kind: 'markdown', title: name, markdown: raw };
   });
 
   // 1-Click Run Affected Unit Tests from What-If Simulator
@@ -2232,7 +2490,17 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     'dracula',
     'amber',
     'light',
-    'paper'
+    'paper',
+    'pink',
+    'blush',
+    'catppuccin',
+    'gruvbox',
+    'synthwave',
+    'ocean',
+    'forest',
+    'crimson',
+    'solarized',
+    'contrast'
   ]);
   const SUPPORTED_PACKS = new Set<CompliancePackId>(['owasp-asvs', 'pci-dss', 'hipaa', 'nca-ecc-gdpr']);
 
@@ -2286,7 +2554,9 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       checkUpdatesOnStartup:
         desktopPrefs?.checkUpdatesOnStartup ?? db.getSetting<boolean>('desktop.checkUpdatesOnStartup', true) !== false,
       autoDownloadUpdates:
-        desktopPrefs?.autoDownloadUpdates ?? db.getSetting<boolean>('desktop.autoDownloadUpdates', false) === true
+        desktopPrefs?.autoDownloadUpdates ?? db.getSetting<boolean>('desktop.autoDownloadUpdates', false) === true,
+      muteNotifications:
+        desktopPrefs?.muteNotifications ?? db.getSetting<boolean>('desktop.muteNotifications', false) === true
     };
   });
 
@@ -2319,6 +2589,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       openAtLogin?: boolean;
       checkUpdatesOnStartup?: boolean;
       autoDownloadUpdates?: boolean;
+      muteNotifications?: boolean;
     };
     if (body.provider) db.setSetting('ai.provider', body.provider);
     if (body.model) db.setSetting('ai.model', body.model);
@@ -2373,6 +2644,10 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       db.setSetting('desktop.openAtLogin', Boolean(body.openAtLogin));
       desktopPatch.openAtLogin = Boolean(body.openAtLogin);
     }
+    if (body.muteNotifications !== undefined) {
+      db.setSetting('desktop.muteNotifications', Boolean(body.muteNotifications));
+      desktopPatch.muteNotifications = Boolean(body.muteNotifications);
+    }
     if (body.checkUpdatesOnStartup !== undefined) {
       db.setSetting('desktop.checkUpdatesOnStartup', Boolean(body.checkUpdatesOnStartup));
       desktopPatch.checkUpdatesOnStartup = Boolean(body.checkUpdatesOnStartup);
@@ -2400,7 +2675,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.get('/api/telemetry/preview', async () => {
-    const ver = options.appVersion ?? '3.1.4';
+    const ver = options.appVersion ?? '3.1.5';
     return {
       stats: queue.telemetry.getLocalStats(),
       samplePayload: queue.telemetry.buildSanitizedPayload({
@@ -2411,7 +2686,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.post('/api/telemetry/flush', async () => {
-    const ver = options.appVersion ?? '3.1.4';
+    const ver = options.appVersion ?? '3.1.5';
     return queue.telemetry.recordAndFlush({
       eventType: 'app_heartbeat',
       appVersion: ver
@@ -2577,6 +2852,154 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
   });
 
+  app.post('/api/settings/detect-local-models', async () => {
+    const f = options.fetchImpl ?? fetch;
+    const ollamaUrl = 'http://127.0.0.1:11434';
+    const lmStudioUrl = 'http://127.0.0.1:1234';
+    const probeJson = async (url: string): Promise<unknown | null> => {
+      try {
+        const r = await f(url, { signal: AbortSignal.timeout(2200) });
+        if (!r.ok) return null;
+        return await r.json();
+      } catch {
+        return null;
+      }
+    };
+    const [ollamaData, lmData] = await Promise.all([
+      probeJson(`${ollamaUrl}/api/tags`),
+      probeJson(`${lmStudioUrl}/v1/models`)
+    ]);
+    const ollamaModels = Array.isArray((ollamaData as { models?: Array<{ name?: string }> } | null)?.models)
+      ? (ollamaData as { models: Array<{ name?: string }> }).models.map((m) => String(m.name || '')).filter(Boolean)
+      : [];
+    const lmModels = Array.isArray((lmData as { data?: Array<{ id?: string }> } | null)?.data)
+      ? (lmData as { data: Array<{ id?: string }> }).data.map((m) => String(m.id || '')).filter(Boolean)
+      : [];
+    return {
+      ollama: { running: ollamaData !== null, baseUrl: `${ollamaUrl}/v1`, models: ollamaModels },
+      lmStudio: { running: lmData !== null, baseUrl: `${lmStudioUrl}/v1`, models: lmModels }
+    };
+  });
+
+  // Watch Mode (1.5s debounced 0-token guard) & Scheduled Local Security/OSV Sweeps
+  const repoWatchers = new Map<string, fsSync.FSWatcher>();
+  const repoWatchTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const repoSweepTimers = new Map<string, ReturnType<typeof setInterval>>();
+
+  function applyRepoAutomationRuntime(repoId: string): void {
+    repoWatchers.get(repoId)?.close();
+    repoWatchers.delete(repoId);
+    const oldDebounce = repoWatchTimers.get(repoId);
+    if (oldDebounce) {
+      clearTimeout(oldDebounce);
+      repoWatchTimers.delete(repoId);
+    }
+    const oldInterval = repoSweepTimers.get(repoId);
+    if (oldInterval) {
+      clearInterval(oldInterval);
+      repoSweepTimers.delete(repoId);
+    }
+    if (isClosing) return;
+    const repo = db.getRepo(repoId);
+    const sched = db.getRepoSchedule(repoId);
+    if (!repo?.localPath || !sched || sched.paused) return;
+
+    if (sched.watchEnabled) {
+      try {
+        const w = fsSync.watch(repo.localPath, { recursive: true }, (_ev, filename) => {
+          if (isClosing || !filename) return;
+          const rel = String(filename).replace(/\\/g, '/');
+          if (/^(?:\.git|node_modules|\.codepulse|dist|out|release)\b/i.test(rel)) return;
+          const prevT = repoWatchTimers.get(repoId);
+          if (prevT) clearTimeout(prevT);
+          const timer = setTimeout(() => {
+            repoWatchTimers.delete(repoId);
+            if (isClosing) return;
+            void (async () => {
+              try {
+                const absFile = path.join(repo.localPath!, rel);
+                const content = await fs.readFile(absFile, 'utf8').catch(() => '');
+                const hits = content ? scanSecretsWithRegistry(rel, content) : [];
+                db.upsertRepoSchedule({ repoId, lastRunAt: new Date().toISOString() });
+                broadcastWsPayload({
+                  type: 'terminal_output',
+                  repoId,
+                  heading: `Watch Guard (${rel})`,
+                  output: hits.length === 0 ? `0 secret leaks in ${rel} (${new Date().toLocaleTimeString()})` : hits.map((h) => `[${h.severity}] ${h.message}`).join('\n'),
+                  isError: hits.length > 0
+                });
+              } catch {
+                // ignore transient deleted file during save
+              }
+            })();
+          }, 1500);
+          timer.unref?.();
+          repoWatchTimers.set(repoId, timer);
+        });
+        repoWatchers.set(repoId, w);
+      } catch {
+        // Recursive fs.watch unavailable on exotic FS
+      }
+    }
+
+    if (sched.intervalMinutes > 0) {
+      const iv = setInterval(() => {
+        if (isClosing) return;
+        db.upsertRepoSchedule({
+          repoId,
+          lastRunAt: new Date().toISOString(),
+          nextRunAt: new Date(Date.now() + sched.intervalMinutes * 60_000).toISOString()
+        });
+        queue.enqueueScan({
+          repoId,
+          repoPath: repo.localPath!,
+          target: 'directory',
+          mode: 'security'
+        });
+      }, Math.max(60_000, sched.intervalMinutes * 60_000));
+      iv.unref?.();
+      repoSweepTimers.set(repoId, iv);
+    }
+  }
+
+  app.get('/api/repos/:repoId/automation', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repo not found' });
+    const sched = db.getRepoSchedule(repoId) ?? {
+      repoId,
+      watchEnabled: false,
+      intervalMinutes: 0,
+      cronExpr: null,
+      paused: false,
+      lastRunAt: null,
+      nextRunAt: null,
+      updatedAt: new Date().toISOString()
+    };
+    return { schedule: sched, watchActive: repoWatchers.has(repoId), sweepActive: repoSweepTimers.has(repoId) };
+  });
+
+  app.put('/api/repos/:repoId/automation', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repo not found' });
+    const body = (request.body ?? {}) as {
+      watchEnabled?: boolean;
+      intervalMinutes?: number;
+      cronExpr?: string | null;
+      paused?: boolean;
+    };
+    const schedule = db.upsertRepoSchedule({
+      repoId,
+      watchEnabled: body.watchEnabled,
+      intervalMinutes: body.intervalMinutes,
+      cronExpr: body.cronExpr,
+      paused: body.paused
+    });
+    applyRepoAutomationRuntime(repoId);
+    return { schedule, watchActive: repoWatchers.has(repoId), sweepActive: repoSweepTimers.has(repoId) };
+  });
+
   // --- GitHub Device Flow OAuth + Repo Picker + Open PRs ---
   const deviceSessions = new Map<string, { deviceCode: string; interval: number }>();
 
@@ -2664,7 +3087,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
         const res = await fetchFn(
           `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&per_page=25`,
           {
-            headers: { 'User-Agent': 'CodePulse-Client/3.1.4', Accept: 'application/vnd.github+json' },
+            headers: { 'User-Agent': 'CodePulse-Client/3.1.5', Accept: 'application/vnd.github+json' },
             signal: AbortSignal.timeout(8000)
           }
         );
@@ -2698,7 +3121,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '3.1.4';
+  const currentVersion = options.appVersion ?? '3.1.5';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {
@@ -3125,6 +3548,12 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       isClosing = true;
       activePoller?.stop();
       activePoller = null;
+      for (const w of repoWatchers.values()) w.close();
+      repoWatchers.clear();
+      for (const t of repoWatchTimers.values()) clearTimeout(t);
+      repoWatchTimers.clear();
+      for (const iv of repoSweepTimers.values()) clearInterval(iv);
+      repoSweepTimers.clear();
       await Promise.allSettled(Array.from(inFlightTriggers));
       await app.close();
       db.close();

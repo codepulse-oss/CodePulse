@@ -26,5 +26,18 @@ contextBridge.exposeInMainWorld('codepulseDesktop', {
       cb(payload);
     ipcRenderer.on('codepulse:deep-link', handler);
     return () => ipcRenderer.removeListener('codepulse:deep-link', handler);
-  }
+  },
+  onMenuAction: (cb: (action: string) => void) => {
+    const handler = (_event: unknown, action: string) => cb(action);
+    ipcRenderer.on('codepulse:menu-action', handler);
+    return () => ipcRenderer.removeListener('codepulse:menu-action', handler);
+  },
+  onOpenReportFile: (cb: (payload: { filename: string; content: string; isPdf?: boolean; filePath?: string }) => void) => {
+    const handler = (_event: unknown, payload: { filename: string; content: string; isPdf?: boolean; filePath?: string }) =>
+      cb(payload);
+    ipcRenderer.on('codepulse:open-report-file', handler);
+    return () => ipcRenderer.removeListener('codepulse:open-report-file', handler);
+  },
+  openSavedReportDialog: () =>
+    ipcRenderer.invoke('codepulse:open-saved-report') as Promise<{ filename: string; content: string; isPdf?: boolean; filePath?: string } | null>
 });
