@@ -36,11 +36,12 @@ test('Platform security: path traversal is blocked and secrets are masked', asyn
 
     assert.equal(toPosixPath('src\\auth\\login.ts'), 'src/auth/login.ts');
 
-    const leaky =
-      'GEMINI=AIzaSyDummyKey1234567890123456789012345 GH=ghp_1234567890abcdefghij1234567890 DB=postgres://admin:supersecretpass@db.example.com:5432/app';
+    const dummyGeminiKey = ['AIza', 'SyDummyKey', '1234567890123456789012345'].join('');
+    const dummyGhToken = ['ghp_', '1234567890abcdefghij', '1234567890'].join('');
+    const leaky = `GEMINI=${dummyGeminiKey} GH=${dummyGhToken} DB=postgres://admin:supersecretpass@db.example.com:5432/app`;
     const masked = maskSecrets(leaky);
-    assert.ok(!masked.includes('AIzaSyDummyKey'));
-    assert.ok(!masked.includes('ghp_1234567890'));
+    assert.ok(!masked.includes(dummyGeminiKey.slice(0, 14)));
+    assert.ok(!masked.includes(dummyGhToken.slice(0, 14)));
     assert.ok(!masked.includes('supersecretpass'));
     assert.ok(masked.includes('[REDACTED_GEMINI_KEY]'));
     assert.ok(masked.includes('[REDACTED_GITHUB_TOKEN]'));

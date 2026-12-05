@@ -9,6 +9,7 @@ import { filterDiagnosticsToDiff } from '../sast/normalizer.js';
 import { scanDependenciesWithOsv } from '../sast/osv-scanner.js';
 import { runSastSuite } from '../sast/runner.js';
 import { runCrossLayerDriftRadar } from '../audit/cross-layer-radar.js';
+import { scanSeoAndGeo } from '../audit/seo-geo-scanner.js';
 import { filterFindingsByMemory } from './memory.js';
 import {
   mapSeverityToTier,
@@ -110,6 +111,26 @@ export class CodePulseReviewEngine {
    * Execute the full Hybrid Deterministic + AST Blast-Radius + Multi-Pass AI + Position-Drift Review pipeline.
    */
   async runReview(req: ReviewRunRequest): Promise<ReviewOutput> {
+    if (req.mode === 'seo-geo') {
+      this.emit(req, 'seo-geo', 'seo_geo_scan', 15, 'Running Technical SEO & GEO AI Search Visibility audit...');
+      const seoRes = await scanSeoAndGeo({
+        repoPath: req.repoPath,
+        aiClient: req.aiClient,
+        onProgress: (p, msg) => this.emit(req, 'seo-geo', 'seo_geo_scan', p, msg)
+      });
+      const memFiltered = await filterFindingsByMemory(req.repoPath, seoRes.findings);
+      const summary = [
+        `Audited ${seoRes.checkedFiles} web file(s) for Technical SEO & GEO AI Search Visibility.`,
+        `SEO Score: ${seoRes.seoScore}/100 · GEO Visibility Score: ${seoRes.geoScore}/100.`,
+        `Findings: ${memFiltered.findings.length} open (${memFiltered.suppressedCount} muted by team memory).`
+      ].join(' ');
+      this.emit(req, 'core', 'completed', 100, 'SEO & GEO audit complete.');
+      return buildValidatedReviewOutput(summary, memFiltered.findings, [], {
+        seoScore: seoRes.seoScore,
+        geoScore: seoRes.geoScore
+      });
+    }
+
     const git = new GitAdapter(req.repoPath);
     const isGit = await git.isGitRepo();
 

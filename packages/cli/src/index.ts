@@ -176,6 +176,22 @@ async function cmdScanMain(flags: Record<string, string | boolean>) {
   try {
     const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
     const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+    if (flags['seo-geo']) {
+      const engine = new CodePulseReviewEngine(db);
+      const output = await engine.runReview({
+        repoId: repo.id,
+        repoPath,
+        target: 'directory',
+        mode: 'seo-geo',
+        aiClient
+      });
+      if (flags.json) {
+        console.log(JSON.stringify(output, null, 2));
+      } else {
+        console.log(renderReviewMarkdown(output, { repoName: repo.name, mode: 'seo-geo', target: 'directory' }));
+      }
+      return;
+    }
     const res = await scanMainBranch(db, {
       repoId: repo.id,
       repoPath,

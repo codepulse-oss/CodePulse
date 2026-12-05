@@ -32,6 +32,8 @@ export const FindingCategorySchema = z.enum([
   'migration-drift',
   'testing',
   'documentation',
+  'seo',
+  'geo',
   'style'
 ]);
 export type FindingCategory = z.infer<typeof FindingCategorySchema>;
@@ -85,7 +87,9 @@ export const ReviewOutputSchema = z.object({
   summary: z.string(),
   merge_gate: MergeGateSchema,
   findings: z.array(ReviewFindingSchema),
-  next_steps: z.array(z.string())
+  next_steps: z.array(z.string()),
+  seoScore: z.number().min(0).max(100).optional(),
+  geoScore: z.number().min(0).max(100).optional()
 });
 export type ReviewOutput = z.infer<typeof ReviewOutputSchema>;
 
@@ -104,7 +108,8 @@ export const ReviewModeSchema = z.enum([
   'debate',
   'adversarial',
   'security',
-  'docs'
+  'docs',
+  'seo-geo'
 ]);
 export type ReviewMode = z.infer<typeof ReviewModeSchema>;
 
@@ -226,6 +231,8 @@ export const REVIEW_OUTPUT_JSON_SCHEMA = {
               'migration-drift',
               'testing',
               'documentation',
+              'seo',
+              'geo',
               'style'
             ]
           },
@@ -260,7 +267,9 @@ export const REVIEW_OUTPUT_JSON_SCHEMA = {
     next_steps: {
       type: 'array',
       items: { type: 'string' }
-    }
+    },
+    seoScore: { type: 'number', minimum: 0, maximum: 100 },
+    geoScore: { type: 'number', minimum: 0, maximum: 100 }
   }
 } as const;
 

@@ -1,6 +1,6 @@
 {
   "name": "@codepulse/desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "ymorningstar",
   "license": "AGPL-3.0-only",
   "description": "CodePulse Windows & Linux Desktop App with System Tray and embedded Cockpit UI",

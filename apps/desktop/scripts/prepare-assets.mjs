@@ -163,11 +163,28 @@ async function main() {
     external: ['electron']
   });
 
+  await esbuild.build({
+    entryPoints: [path.join(desktopRoot, 'src', 'worker.ts')],
+    outfile: path.join(distDir, 'worker.cjs'),
+    bundle: true,
+    platform: 'node',
+    target: 'node22',
+    format: 'cjs',
+    external: ['electron', 'node:sqlite'],
+    define: {
+      'import.meta.url': 'importMetaUrl'
+    },
+    banner: {
+      js: 'const importMetaUrl = require("url").pathToFileURL(__filename).href;'
+    }
+  });
+
   // 5. Stage clean dependency-free app directory for electron-builder
   const stageDir = path.join(desktopRoot, 'app-stage');
   await fs.mkdir(path.join(stageDir, 'dist'), { recursive: true });
   await fs.copyFile(path.join(distDir, 'main.cjs'), path.join(stageDir, 'dist', 'main.cjs'));
   await fs.copyFile(path.join(distDir, 'preload.cjs'), path.join(stageDir, 'dist', 'preload.cjs'));
+  await fs.copyFile(path.join(distDir, 'worker.cjs'), path.join(stageDir, 'dist', 'worker.cjs'));
   const pkg = JSON.parse(await fs.readFile(path.join(desktopRoot, 'package.json'), 'utf8'));
   await fs.writeFile(
     path.join(stageDir, 'package.json'),

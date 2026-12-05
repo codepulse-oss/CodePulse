@@ -198,6 +198,11 @@ export class CodePulseDatabase {
     this.db.prepare('UPDATE repos SET last_indexed_sha = ?, updated_at = ? WHERE id = ?').run(sha, new Date().toISOString(), repoId);
   }
 
+  deleteRepo(repoId: string): boolean {
+    const info = this.db.prepare('DELETE FROM repos WHERE id = ?').run(repoId);
+    return Number(info.changes ?? 0) > 0;
+  }
+
   private mapRepo(row: Record<string, unknown>): RepoRecord {
     return {
       id: String(row.id),
@@ -317,6 +322,28 @@ export class CodePulseDatabase {
   listJobs(limit = 50): JobRow[] {
     const rows = this.db.prepare('SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?').all(limit) as Array<Record<string, unknown>>;
     return rows.map((r) => this.mapJob(r));
+  }
+
+  /**
+   * Lightweight job list omitting heavy `result_json` blobs so polling/WS refreshes never lag the UI.
+   */
+  listJobSummaries(limit = 50): JobRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, repo_id, target, mode, status, progress, current_step, base_ref, head_ref, pr_number,
+                verdict, merge_gate_passed, summary, NULL AS result_json, tokens_used, estimated_cost_usd,
+                error_message, created_at, started_at, completed_at
+         FROM jobs ORDER BY created_at DESC LIMIT ?`
+      )
+      .all(limit) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapJob(r));
+  }
+
+  clearCompletedJobs(): number {
+    const info = this.db
+      .prepare(`DELETE FROM jobs WHERE status IN ('completed', 'failed', 'cancelled')`)
+      .run();
+    return Number(info.changes ?? 0);
   }
 
   private mapJob(row: Record<string, unknown>): JobRow {

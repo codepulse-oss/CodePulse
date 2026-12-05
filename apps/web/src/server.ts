@@ -77,12 +77,21 @@ export interface UpdateStatusPayload {
   isDesktop?: boolean;
 }
 
+export interface DesktopPreferences {
+  closeAction: 'tray' | 'quit';
+  openAtLogin: boolean;
+  checkUpdatesOnStartup: boolean;
+  autoDownloadUpdates: boolean;
+}
+
 export interface DesktopBridge {
-  getUpdateStatus: () => UpdateStatusPayload;
+  getUpdateStatus: () => UpdateStatusPayload | Promise<UpdateStatusPayload>;
   checkForUpdates: () => Promise<UpdateStatusPayload>;
   downloadUpdate: () => Promise<UpdateStatusPayload>;
-  installUpdateAndRestart: () => void;
+  installUpdateAndRestart: () => void | Promise<void>;
   pickLocalFolder?: () => Promise<string | null>;
+  getDesktopPrefs?: () => Promise<DesktopPreferences>;
+  setDesktopPrefs?: (patch: Partial<DesktopPreferences>) => Promise<DesktopPreferences>;
 }
 
 export interface SecretVaultAdapter {
@@ -138,14 +147,14 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
 
   const db = new CodePulseDatabase(dbPath);
-  const queue = new JobQueueManager(db, options.concurrency);
+  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '1.1.0');
   const app = Fastify({ logger: false });
 
   let activePoller: GitHubRepoPoller | null = null;
   let isClosing = false;
   const inFlightTriggers = new Set<Promise<void>>();
-  const pollIntervalSeconds =
-    options.pollIntervalSeconds ?? Number(process.env.CODEPULSE_GITHUB_POLL_SECONDS ?? 60);
+  let pollIntervalSeconds =
+    options.pollIntervalSeconds ?? db.getSetting<number>('github.pollSeconds') ?? Number(process.env.CODEPULSE_GITHUB_POLL_SECONDS ?? 60);
 
   function trackBackgroundTask(promise: Promise<void>): void {
     inFlightTriggers.add(promise);
@@ -448,7 +457,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '1.0.0',
+      version: options.appVersion ?? '1.1.0',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -494,19 +503,32 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       autofixEnabled: Boolean(body.autofixEnabled)
     });
     if (repo.githubOwner && repo.githubRepo) {
-      await refreshPoller();
+      void refreshPoller().catch(() => undefined);
     }
     return { repo };
+  });
+
+  app.delete('/api/repos/:id', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const deleted = db.deleteRepo(id);
+    if (!deleted) return reply.code(404).send({ error: 'Repository not found' });
+    void refreshPoller().catch(() => undefined);
+    return { ok: true, deleted: true, repoId: id };
   });
 
   // --- Jobs & Concurrent Queue ---
   app.get('/api/jobs', async () => {
     return {
-      jobs: db.listJobs(60),
+      jobs: db.listJobSummaries(60),
       activeCount: queue.getActiveCount(),
       pendingCount: queue.getPendingCount(),
       concurrency: queue.concurrency
     };
+  });
+
+  app.delete('/api/jobs/history', async () => {
+    const cleared = queue.clearCompleted();
+    return { ok: true, cleared };
   });
 
   app.post('/api/jobs', async (request, reply) => {
@@ -974,6 +996,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   }
 
   const SUPPORTED_LOCALES = new Set(['en', 'es', 'ar', 'fr']);
+  const SUPPORTED_THEMES = new Set(['obsidian', 'slate', 'light']);
 
   app.get('/api/settings', async () => {
     const cfg = resolveAiConfigFromEnv({
@@ -983,19 +1006,38 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     });
     const ghToken = process.env.GITHUB_TOKEN;
     const savedLang = db.getSetting<string>('ui.language') ?? 'en';
+    const savedTheme = db.getSetting<string>('ui.theme') ?? 'obsidian';
+    const desktopPrefs = options.desktopBridge?.getDesktopPrefs
+      ? await options.desktopBridge.getDesktopPrefs().catch(() => null)
+      : null;
+
     return {
       provider: cfg.provider,
       model: cfg.model,
       fastModel: cfg.fastModel ?? '',
       baseUrl: cfg.baseUrl ?? '',
       language: SUPPORTED_LOCALES.has(savedLang) ? savedLang : 'en',
+      theme: SUPPORTED_THEMES.has(savedTheme) ? savedTheme : 'obsidian',
+      concurrency: queue.concurrency,
       hasApiKey: Boolean(cfg.apiKey && cfg.apiKey.length > 0),
       maskedKey: maskSecretTail(cfg.apiKey),
       hasGithubToken: Boolean(ghToken && ghToken.length > 0),
       maskedGithubToken: maskSecretTail(ghToken),
       pollSeconds: pollIntervalSeconds,
       pollerActive: Boolean(activePoller),
-      autofixDefault: process.env.CODEPULSE_AUTOFIX_ENABLED === 'true'
+      autofixDefault: db.getSetting<boolean>('scan.autofixDefault', process.env.CODEPULSE_AUTOFIX_ENABLED === 'true') ?? false,
+      enableOsv: db.getSetting<boolean>('scan.enableOsv', true) !== false,
+      enableRadar: db.getSetting<boolean>('scan.enableRadar', true) !== false,
+      includeSeoGeo: db.getSetting<boolean>('scan.includeSeoGeo', true) !== false,
+      tokenBudgetWarnUsd: db.getSetting<number>('ai.tokenBudgetWarnUsd', 2),
+      telemetryOptIn: queue.telemetry.isOptedIn(),
+      consentCompleted: queue.telemetry.hasCompletedConsent(),
+      closeAction: desktopPrefs?.closeAction ?? db.getSetting<'tray' | 'quit'>('desktop.closeAction', 'tray') ?? 'tray',
+      openAtLogin: desktopPrefs?.openAtLogin ?? db.getSetting<boolean>('desktop.openAtLogin', false) ?? false,
+      checkUpdatesOnStartup:
+        desktopPrefs?.checkUpdatesOnStartup ?? db.getSetting<boolean>('desktop.checkUpdatesOnStartup', true) !== false,
+      autoDownloadUpdates:
+        desktopPrefs?.autoDownloadUpdates ?? db.getSetting<boolean>('desktop.autoDownloadUpdates', false) === true
     };
   });
 
@@ -1006,6 +1048,20 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       baseUrl?: string;
       apiKey?: string;
       language?: string;
+      theme?: string;
+      concurrency?: number;
+      pollSeconds?: number;
+      autofixDefault?: boolean;
+      enableOsv?: boolean;
+      enableRadar?: boolean;
+      includeSeoGeo?: boolean;
+      tokenBudgetWarnUsd?: number;
+      telemetryOptIn?: boolean;
+      consentCompleted?: boolean;
+      closeAction?: 'tray' | 'quit';
+      openAtLogin?: boolean;
+      checkUpdatesOnStartup?: boolean;
+      autoDownloadUpdates?: boolean;
     };
     if (body.provider) db.setSetting('ai.provider', body.provider);
     if (body.model) db.setSetting('ai.model', body.model);
@@ -1013,11 +1069,93 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     if (body.language && SUPPORTED_LOCALES.has(body.language)) {
       db.setSetting('ui.language', body.language);
     }
+    if (body.theme && SUPPORTED_THEMES.has(body.theme)) {
+      db.setSetting('ui.theme', body.theme);
+    }
+    if (typeof body.concurrency === 'number') {
+      queue.setConcurrency(body.concurrency);
+    }
+    if (typeof body.pollSeconds === 'number' && body.pollSeconds >= 0 && body.pollSeconds <= 3600) {
+      pollIntervalSeconds = Math.round(body.pollSeconds);
+      db.setSetting('github.pollSeconds', pollIntervalSeconds);
+      void refreshPoller().catch(() => undefined);
+    }
+    if (body.autofixDefault !== undefined) db.setSetting('scan.autofixDefault', Boolean(body.autofixDefault));
+    if (body.enableOsv !== undefined) db.setSetting('scan.enableOsv', Boolean(body.enableOsv));
+    if (body.enableRadar !== undefined) db.setSetting('scan.enableRadar', Boolean(body.enableRadar));
+    if (body.includeSeoGeo !== undefined) db.setSetting('scan.includeSeoGeo', Boolean(body.includeSeoGeo));
+    if (typeof body.tokenBudgetWarnUsd === 'number') db.setSetting('ai.tokenBudgetWarnUsd', body.tokenBudgetWarnUsd);
+    if (body.telemetryOptIn !== undefined) queue.telemetry.setOptIn(Boolean(body.telemetryOptIn));
+    if (body.consentCompleted !== undefined) queue.telemetry.setConsentCompleted(Boolean(body.consentCompleted));
+
+    const desktopPatch: Partial<DesktopPreferences> = {};
+    if (body.closeAction === 'tray' || body.closeAction === 'quit') {
+      db.setSetting('desktop.closeAction', body.closeAction);
+      desktopPatch.closeAction = body.closeAction;
+    }
+    if (body.openAtLogin !== undefined) {
+      db.setSetting('desktop.openAtLogin', Boolean(body.openAtLogin));
+      desktopPatch.openAtLogin = Boolean(body.openAtLogin);
+    }
+    if (body.checkUpdatesOnStartup !== undefined) {
+      db.setSetting('desktop.checkUpdatesOnStartup', Boolean(body.checkUpdatesOnStartup));
+      desktopPatch.checkUpdatesOnStartup = Boolean(body.checkUpdatesOnStartup);
+    }
+    if (body.autoDownloadUpdates !== undefined) {
+      db.setSetting('desktop.autoDownloadUpdates', Boolean(body.autoDownloadUpdates));
+      desktopPatch.autoDownloadUpdates = Boolean(body.autoDownloadUpdates);
+    }
+    if (Object.keys(desktopPatch).length > 0 && options.desktopBridge?.setDesktopPrefs) {
+      await options.desktopBridge.setDesktopPrefs(desktopPatch).catch(() => undefined);
+    }
+
     if (body.apiKey) {
       process.env.CODEPULSE_AI_API_KEY = body.apiKey;
       process.env.CODEPULSE_AI_PROVIDER = body.provider ?? process.env.CODEPULSE_AI_PROVIDER ?? 'gemini';
     }
-    return { ok: true, language: db.getSetting<string>('ui.language') ?? 'en' };
+    return {
+      ok: true,
+      language: db.getSetting<string>('ui.language') ?? 'en',
+      theme: db.getSetting<string>('ui.theme') ?? 'obsidian',
+      concurrency: queue.concurrency,
+      telemetryOptIn: queue.telemetry.isOptedIn()
+    };
+  });
+
+  app.get('/api/telemetry/preview', async () => {
+    const ver = options.appVersion ?? '1.1.0';
+    return {
+      stats: queue.telemetry.getLocalStats(),
+      samplePayload: queue.telemetry.buildSanitizedPayload({
+        eventType: 'app_heartbeat',
+        appVersion: ver
+      })
+    };
+  });
+
+  app.post('/api/telemetry/flush', async () => {
+    const ver = options.appVersion ?? '1.1.0';
+    return queue.telemetry.recordAndFlush({
+      eventType: 'app_heartbeat',
+      appVersion: ver
+    });
+  });
+
+  app.get('/api/legal/docs', async () => {
+    const repoRoot = path.resolve(__dirname, '../../..');
+    const readDoc = async (name: string, fallback: string) => {
+      try {
+        return await fs.readFile(path.join(repoRoot, name), 'utf8');
+      } catch {
+        return fallback;
+      }
+    };
+    const [termsMd, privacyMd, licenseTxt] = await Promise.all([
+      readDoc('TERMS.md', '# Terms of Service\nAGPL-3.0-only core / MIT SDK & templates. Visit https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md'),
+      readDoc('PRIVACY.md', '# Privacy Policy\nLocal-first BYOK execution. Telemetry is opt-in only and never collects code or keys. Visit https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md'),
+      readDoc('LICENSE', 'GNU AFFERO GENERAL PUBLIC LICENSE Version 3 (AGPL-3.0-only)')
+    ]);
+    return { termsMd, privacyMd, licenseTxt };
   });
 
   /**
@@ -1079,7 +1217,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
 
     if (body.githubToken) {
-      await refreshPoller();
+      void refreshPoller().catch(() => undefined);
     }
 
     return {
@@ -1185,7 +1323,8 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       } else {
         await persistEnvVariables(envPath, { GITHUB_TOKEN: result.accessToken });
       }
-      await refreshPoller();
+      // Run poller refresh in background so Device Flow wizard resolves instantly
+      void refreshPoller().catch(() => undefined);
       return {
         status: 'authorized',
         hasGithubToken: true,
@@ -1229,7 +1368,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '1.0.0';
+  const currentVersion = options.appVersion ?? '1.1.0';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {

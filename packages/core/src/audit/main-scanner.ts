@@ -10,6 +10,7 @@ import { filterFindingsByMemory } from '../review/memory.js';
 import { scanDependenciesWithOsv } from '../sast/osv-scanner.js';
 import { runSastSuite } from '../sast/runner.js';
 import { runCrossLayerDriftRadar } from './cross-layer-radar.js';
+import { scanSeoAndGeo } from './seo-geo-scanner.js';
 import {
   mapSeverityToTier,
   type AstNodeRecord,
@@ -25,6 +26,9 @@ export interface MainScanOptions {
   jobId?: string;
   forceFullRescan?: boolean;
   enableExternalSast?: boolean;
+  enableOsv?: boolean;
+  enableRadar?: boolean;
+  includeSeoGeo?: boolean;
   aiClient?: ByokAiClient;
   onProgress?: (progress: number, message: string) => void;
 }
@@ -81,34 +85,49 @@ export async function scanMainBranch(
   findings.push(...(await detectUnguardedRoutes(repoPath, nodes)));
 
   // Cross-layer Contract & Drift Radar (DB <-> TS <-> API Routes <-> Frontend Fetch)
-  findings.push(...(await runCrossLayerDriftRadar(repoPath, nodes)));
+  if (options.enableRadar !== false) {
+    findings.push(...(await runCrossLayerDriftRadar(repoPath, nodes)));
+  }
 
   // Zero-token OSV Dependency CVE scan (gracefully offline-safe)
-  const osvRes = await scanDependenciesWithOsv({ repoPath });
-  for (const d of osvRes.diagnostics) {
-    const blast = indexer.queryBlastRadius(repoId, [d.file]);
-    findings.push({
-      id: `osv-${crypto.createHash('sha1').update(`${d.ruleId}:${d.file}:${d.lineStart}`).digest('hex').slice(0, 10)}`,
-      severity: d.severity,
-      tier: mapSeverityToTier(d.severity),
-      confidence: 0.96,
-      category: d.category,
-      title: `[OSV CVE] ${d.ruleId}: ${d.message.slice(0, 90)}`,
-      body: d.message,
-      file: d.file,
-      line_start: d.lineStart,
-      line_end: d.lineEnd,
-      source: 'sast',
-      rule_id: d.ruleId,
-      blast_radius: {
-        risk_score: blast.riskScore,
-        direct_callers: blast.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`),
-        affected_tests: blast.affectedTests,
-        impacted_files: blast.dependents
-      },
-      recommendation: d.suggestion ?? 'Upgrade dependency to a patched version.',
-      status: 'open'
-    });
+  if (options.enableOsv !== false) {
+    const osvRes = await scanDependenciesWithOsv({ repoPath });
+    for (const d of osvRes.diagnostics) {
+      const blast = indexer.queryBlastRadius(repoId, [d.file]);
+      findings.push({
+        id: `osv-${crypto.createHash('sha1').update(`${d.ruleId}:${d.file}:${d.lineStart}`).digest('hex').slice(0, 10)}`,
+        severity: d.severity,
+        tier: mapSeverityToTier(d.severity),
+        confidence: 0.96,
+        category: d.category,
+        title: `[OSV CVE] ${d.ruleId}: ${d.message.slice(0, 90)}`,
+        body: d.message,
+        file: d.file,
+        line_start: d.lineStart,
+        line_end: d.lineEnd,
+        source: 'sast',
+        rule_id: d.ruleId,
+        blast_radius: {
+          risk_score: blast.riskScore,
+          direct_callers: blast.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`),
+          affected_tests: blast.affectedTests,
+          impacted_files: blast.dependents
+        },
+        recommendation: d.suggestion ?? 'Upgrade dependency to a patched version.',
+        status: 'open'
+      });
+    }
+  }
+
+  let seoScore: number | undefined;
+  let geoScore: number | undefined;
+  if (options.includeSeoGeo !== false) {
+    const seoGeoRes = await scanSeoAndGeo({ repoPath, files, aiClient });
+    if (seoGeoRes.checkedFiles > 0) {
+      findings.push(...seoGeoRes.findings);
+      seoScore = seoGeoRes.seoScore;
+      geoScore = seoGeoRes.geoScore;
+    }
   }
 
   const total = Math.max(1, slices.length);
@@ -228,7 +247,10 @@ Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low"
   }
 
   const summary = `Main-branch deep audit across ${slices.length} semantic slices (${slicesAudited} audited, ${slicesCached} cached unchanged). Found ${validated.length} verified issue(s).`;
-  const output = buildValidatedReviewOutput(summary, validated);
+  const output = buildValidatedReviewOutput(summary, validated, [], {
+    ...(seoScore !== undefined ? { seoScore } : {}),
+    ...(geoScore !== undefined ? { geoScore } : {})
+  });
   onProgress?.(100, 'Main-branch audit complete.');
 
   return {

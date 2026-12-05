@@ -163,7 +163,8 @@ export async function validateAndFilterFindings(
 export function buildValidatedReviewOutput(
   summary: string,
   findings: ReviewFinding[],
-  nextSteps: string[] = []
+  nextSteps: string[] = [],
+  extras?: { seoScore?: number; geoScore?: number }
 ): ReviewOutput {
   const active = findings.filter((f) => f.status !== 'verified_fixed' && f.status !== 'dismissed');
   const blockersCount = active.filter((f) => f.severity === 'critical').length;
@@ -186,7 +187,9 @@ export function buildValidatedReviewOutput(
       ? nextSteps
       : gatePassed
         ? ['All merge gate checks passed. Ready to merge or continue.']
-        : ['Resolve all Critical/High blockers and run `revalidate` to confirm fixes.']
+        : ['Resolve all Critical/High blockers and run `revalidate` to confirm fixes.'],
+    ...(extras?.seoScore !== undefined ? { seoScore: extras.seoScore } : {}),
+    ...(extras?.geoScore !== undefined ? { geoScore: extras.geoScore } : {})
   };
 
   return ReviewOutputSchema.parse(output);

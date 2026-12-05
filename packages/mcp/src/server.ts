@@ -48,7 +48,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     'Start an asynchronous CodePulse review/audit job and return its jobId.',
     {
       target: z.enum(['local_uncommitted', 'branch_diff', 'pr', 'main_full', 'directory']).default('local_uncommitted'),
-      mode: z.enum(['fast', 'deep', 'debate', 'adversarial', 'security', 'docs']).default('debate'),
+      mode: z.enum(['fast', 'deep', 'debate', 'adversarial', 'security', 'docs', 'seo-geo']).default('debate'),
       repoPath: z.string().optional(),
       baseRef: z.string().optional(),
       headRef: z.string().optional(),

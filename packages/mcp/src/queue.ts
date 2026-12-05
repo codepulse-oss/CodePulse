@@ -5,6 +5,7 @@ import {
   CodePulseDatabase,
   CodePulseReviewEngine,
   GitAdapter,
+  TelemetryManager,
   resolveAiConfigFromEnv,
   saveMarkdownReport,
   scanMainBranch,
@@ -47,12 +48,33 @@ export class JobQueueManager {
   private readonly activeJobs = new Set<string>();
   private readonly cancelledJobs = new Set<string>();
   private readonly engine: CodePulseReviewEngine;
+  public readonly telemetry: TelemetryManager;
 
   constructor(
     public readonly db: CodePulseDatabase,
-    public readonly concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4)
+    public concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4),
+    public readonly appVersion: string = '1.1.0'
   ) {
     this.engine = new CodePulseReviewEngine(db);
+    this.telemetry = new TelemetryManager(db);
+    const savedConc = db.getSetting<number>('queue.concurrency');
+    if (typeof savedConc === 'number' && savedConc >= 1 && savedConc <= 16) {
+      this.concurrency = savedConc;
+    }
+  }
+
+  setConcurrency(next: number): number {
+    const clamped = Math.max(1, Math.min(16, Math.round(next)));
+    this.concurrency = clamped;
+    this.db.setSetting('queue.concurrency', clamped);
+    this.pumpQueue();
+    return clamped;
+  }
+
+  clearCompleted(): number {
+    const count = this.db.clearCompletedJobs();
+    this.emitEvent({ type: 'job_updated', jobId: '' });
+    return count;
   }
 
   subscribe(listener: (ev: QueueEvent) => void): () => void {
@@ -171,6 +193,7 @@ export class JobQueueManager {
 
   private async executeJob(jobId: string, input: EnqueueScanInput): Promise<void> {
     const repoId = input.repoId!;
+    const startMs = performance.now();
     try {
       const started = this.db.updateJobProgress(jobId, {
         status: 'running',
@@ -180,6 +203,9 @@ export class JobQueueManager {
       if (started) this.emitEvent({ type: 'job_updated', jobId, job: started });
 
       const aiClient = this.createAiClientFromSettings();
+      const enableOsv = this.db.getSetting<boolean>('scan.enableOsv', true) !== false;
+      const enableRadar = this.db.getSetting<boolean>('scan.enableRadar', true) !== false;
+      const includeSeoGeo = this.db.getSetting<boolean>('scan.includeSeoGeo', true) !== false;
       let output: ReviewOutput;
 
       if (input.target === 'main_full') {
@@ -188,6 +214,9 @@ export class JobQueueManager {
           repoPath: input.repoPath,
           jobId,
           enableExternalSast: input.enableExternalSast,
+          enableOsv,
+          enableRadar,
+          includeSeoGeo,
           aiClient,
           onProgress: (progress, message) => {
             const j = this.db.updateJobProgress(jobId, { progress, currentStep: message });
@@ -205,6 +234,7 @@ export class JobQueueManager {
           headRef: input.headRef,
           directoryPath: input.directoryPath,
           enableExternalSast: input.enableExternalSast,
+          enableOsv,
           aiClient,
           onEvent: (progressEvent) => {
             const j = this.db.updateJobProgress(jobId, {
@@ -274,6 +304,17 @@ export class JobQueueManager {
       });
       if (completed) {
         this.emitEvent({ type: 'job_completed', jobId, job: completed });
+        void this.telemetry
+          .recordAndFlush({
+            eventType: 'scan_completed',
+            appVersion: this.appVersion,
+            aiProvider: aiClient.config.provider,
+            scanTarget: input.target,
+            scanMode: input.mode,
+            output,
+            durationMs: performance.now() - startMs
+          })
+          .catch(() => undefined);
       }
     } catch (err) {
       const failed = this.db.updateJobProgress(jobId, {
@@ -283,6 +324,16 @@ export class JobQueueManager {
       });
       if (failed) {
         this.emitEvent({ type: 'job_failed', jobId, job: failed });
+        void this.telemetry
+          .recordAndFlush({
+            eventType: 'scan_failed',
+            appVersion: this.appVersion,
+            scanTarget: input.target,
+            scanMode: input.mode,
+            errorCode: 'SCAN_FAILED',
+            durationMs: performance.now() - startMs
+          })
+          .catch(() => undefined);
       }
     }
   }

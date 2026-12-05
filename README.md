@@ -20,21 +20,44 @@
 </p>
 
 <p align="center">
-  <strong>English</strong> | <a href="./README.ar.md">العربية (Arabic)</a>
+  <strong>English</strong> | <a href="./README.ar.md">العربية (Arabic)</a> | <a href="./docs/wiki/Home.md">Documentation Wiki</a>
 </p>
 
-> **One BYOK AI API key. Zero VPS or cloud subscription required.** Double-click the native Windows Desktop App (`CodePulse-Setup-1.0.0-x64.exe`), finish the 3-step Onboarding Wizard (AI Key + 1-Click GitHub Device Flow + Repo Picker), and run AST Blast-Radius + OSV CVE + Cross-Layer Drift Radar + Two-Persona Debate reviews, whole-`main` audits, auto-docs, or closed-loop MCP verification right from your PC or Docker (`/mcp`).
+> **One BYOK AI API key. Zero VPS or cloud subscription required.** Double-click the native Windows Desktop App (`CodePulse-Setup-1.1.0-x64.exe`), finish the 4-step Onboarding Wizard (AI Key + 1-Click GitHub Device Flow + Repo Picker + Terms/Privacy), and run AST Blast-Radius + Cross-Layer Radar + OSV CVE + SEO & GEO + Two-Persona Debate reviews, whole-`main` audits, auto-docs, or closed-loop MCP verification right from your PC or Docker (`/mcp`).
 
 ---
 
-## What's New in `v1.0.0`
+## What's New in `v1.1.0`
 
-- **Obsidian Anti-AI Workbench UI (`Ctrl+K` Command Palette + 4 Languages `EN / ES / AR / FR`):** Crisp `#0c0e12` split-pane layout with tabular monospace telemetry, `Ctrl+K` / `Cmd+K` quick launcher, English (`en`, LTR) default, and full RTL/LTR switching.
-- **Interactive SVG Blast-Radius Graph & Offline Bundled Mermaid Renderer:** Pan, zoom, search, and inspect node callers/tests in an interactive SVG dependency map, plus locally bundled Mermaid diagrams (zero CDN, offline-safe in Electron & Docker).
-- **Cross-Layer Contract & Drift Radar + Zero-Token OSV CVE Scanner:** Links SQL/Prisma schemas, TypeScript models, unguarded `/admin` or cookie/CSRF routes, and frontend `fetch` endpoints — alongside batch `osv.dev` CVE checks across `package.json`, `requirements.txt`, `Cargo.toml`, and `go.mod`.
-- **Pre-Flight Cost Estimator, Smart Context Pack & Team Feedback Memory:** Preview AST-sliced token savings & estimated BYOK cost before running, copy 1-click Markdown/XML context packs, and dismiss false positives into `.codepulse/memory.json`.
-- **Project Pulse Score (`0–100`) & Timeline + Unified/Side-by-Side Diff Viewer:** Track health scores across runs in SQLite, inspect colorized diffs and two-persona debate threads (`Persona A -> Persona B -> Judge`).
-- **Streamable HTTP `/mcp` Endpoint + 3 Modular Agent Skills (`codepulse`, `codepulse-security`, `codepulse-architecture`):** Connect both local IDEs (`--stdio`) and Docker/cloud agents (`POST /mcp` protected by `CODEPULSE_AUTH_TOKEN`), plus `/describe` and `/add_docs` PR commands and GitHub Check Run annotations.
+- **Non-Blocking Electron Engine Worker (`utilityProcess`):** Decouples Fastify, Tree-sitter WASM, SQLite, and SAST execution from the Windows GUI thread alongside lightweight `GET /api/jobs` + debounced WebSocket updates for smooth 60fps UI responsiveness.
+- **NEW Audit Mode — Technical SEO & GEO (AI Search Visibility) (`seo-geo`):** Audits `<title>`, meta descriptions, canonical/`hreflang`, `robots.txt`/`sitemap.xml`, `<img>` alt & headings, `public/llms.txt`, Schema.org JSON-LD, CSR empty-HTML traps, and AI crawler blocks (`GPTBot`, `PerplexityBot`, `ClaudeBot`, `OAI-SearchBot`, `Google-Extended`), reporting `seoScore` & `geoScore` (`0–100`).
+- **Hierarchical Collapsible Findings Explorer + Toast Stack:** 2-level collapsible accordions grouped by Category or Severity (`Expand All` / `Collapse All` / `Clear View`), 1-row scannable summaries with severity chips, loading spinners, and global toast alerts (zero blocking `alert()` popups).
+- **Decluttered Main Workbench & Tabbed Settings Center (`Ctrl+,`):** General/Appearance (`Obsidian Dark`, `Midnight Slate`, `Clean Light` themes + `EN / ES / AR / FR`), Desktop Behavior (`Minimize to Tray` vs `Quit`, Windows Startup launch, `1–16` queue workers), Updates controls, AI Key Vault, GitHub Poller & Scan Policies, Privacy/Telemetry preview, and inline `TERMS.md` / `PRIVACY.md` / `LICENSE` reader.
+- **Privacy-First Opt-In Telemetry & Full Wiki (`docs/wiki/`):** Unchecked-by-default anonymous stats (`TelemetryManager`, zero code/paths/repo names/keys) + complete Markdown GitHub Wiki pack under [`docs/wiki/`](./docs/wiki/README.md).
+
+---
+
+## Complete Scan Modes & What Bugs CodePulse Catches
+
+| Mode | Scope & Engines | AI Tokens |
+| --- | --- | --- |
+| **`fast`** | AST Blast Radius + Built-in Multi-Language SAST + OSV CVE + Team Memory | **0 tokens** |
+| **`security`** | Deep OWASP/Auth/Secrets/XSS/SQLi + External SAST + Cross-Layer Radar + OSV CVEs | Low–Med |
+| **`debate`** *(Default)* | Cohesive AST Bundles + Single-Key Two-Persona Debate (`Finder` vs `Skeptic` + Judge) + Position Validator | Medium |
+| **`adversarial`** | Red-team exploit simulation, TOCTOU race conditions, financial rounding & RBAC bypasses | Med–High |
+| **`deep`** | Exhaustive multi-pass bundle analysis + Cross-Layer Contract Radar + OSV + Reflection Filter | High |
+| **`main_full`** | Whole-repository SHA-cached Semantic Slices + Cross-Layer Radar + OSV + SEO/GEO + Project Pulse (`0–100`) | Scalable |
+| **`seo-geo`** | Technical SEO (`CP-SEO-*`) + GEO AI Search Visibility (`CP-GEO-*`) with `seoScore` & `geoScore` | 0–Low |
+| **`docs`** | Living `ARCHITECTURE.md`, `API_CATALOG.md`, `DATABASE_ERD.md`, `RBAC_MATRIX.md` + local Mermaid | Low |
+
+**Detected Vulnerability & Engineering Defect Categories:**
+1. **Secrets & Cloud Credentials (`CP-SEC-*`):** Hardcoded API keys, Gemini/OpenAI/Anthropic/GitHub/AWS tokens, DB passwords in URIs.
+2. **Injection & Unsafe Sinks (`CP-SQL-*`, `CP-XSS-*`):** Interpolated template SQL queries, Supabase/PostgREST `.or()` filter injection, `dangerouslySetInnerHTML`, `.innerHTML`, `eval`, `new Function`.
+3. **Authentication & Authorization (`CP-AUTH-*`):** Hardcoded `return true` auth guards, `rejectUnauthorized: false`, unverified `jwt.decode()`, unguarded `/admin` & `/billing` routes, cookie mutations without CSRF/Origin checks.
+4. **Financial Precision & Concurrency (`CP-FIN-*`, `CP-CONC-*`):** `parseFloat()` / float multiplication on monetary amounts, shared mutable counters/balances.
+5. **Cross-Layer Contract Drift:** SQL/Prisma schema column mismatches vs TypeScript interfaces, currency unit drift (`cents` vs `dollars`), frontend `fetch('/api/...')` calls targeting non-existent/wrong-method backend routes.
+6. **Zero-Token Dependency CVEs (`osv.dev`):** Known advisories across `package.json`, `requirements.txt`, `Cargo.toml`, and `go.mod`.
+7. **Technical SEO & GEO AI Search (`CP-SEO-*`, `CP-GEO-*`):** Missing/generic titles, descriptions, canonicals, `robots.txt` blocks (`Disallow: /` or `GPTBot`/`PerplexityBot` blocks), missing `llms.txt`, invalid Schema.org JSON-LD, CSR `"use client"` empty HTML shells.
 
 ---
 
@@ -59,7 +82,7 @@ flowchart LR
 
 ## CodePulse vs CodeRabbit SaaS & Raw Diff Bots
 
-| Capability | CodePulse (`v1.0.0`) | CodeRabbit / Cloud SaaS Bots | Raw Diff Prompt Bots |
+| Capability | CodePulse (`v1.1.0`) | CodeRabbit / Cloud SaaS Bots | Raw Diff Prompt Bots |
 | --- | --- | --- | --- |
 | **Native Windows Desktop `.exe` + System Tray + Auto-Updater** | **Yes** (`Setup.exe` & `Portable.exe`) | Cloud-only | DIY scripts |
 | **Zero-Config In-App Setup (AI Key + Device Flow + PR Picker)** | **Yes** (3-step wizard, zero `.env` editing) | Cloud OAuth | Manual env/CLI |
@@ -77,8 +100,8 @@ flowchart LR
 
 ### 1. Windows 10/11 Native Desktop `.exe` (Recommended — Zero Node.js Required)
 Download directly from [**GitHub Releases**](https://github.com/ymorningstar/CodePulse/releases/latest):
-- **Installer (with Auto-Updates):** `CodePulse-Setup-1.0.0-x64.exe` (Desktop shortcut, Start Menu, System Tray, Uninstaller)
-- **Portable:** `CodePulse-Portable-1.0.0-x64.exe` (Run anywhere without installation)
+- **Installer (with Auto-Updates):** `CodePulse-Setup-1.1.0-x64.exe` (Desktop shortcut, Start Menu, System Tray, Uninstaller)
+- **Portable:** `CodePulse-Portable-1.1.0-x64.exe` (Run anywhere without installation)
 
 Or via Windows package managers:
 ```powershell
@@ -221,4 +244,5 @@ Measured on [`benchmarks/fixtures/aacr-sample.json`](./benchmarks/fixtures/aacr-
 - **Core Engine, CLI, Desktop, Server & UI:** [`AGPL-3.0-only`](./LICENSE)
 - **Templates, `action.yml`, & `packages/mcp-client-sdk`:** [`MIT`](./templates/LICENSE)
 - **Commercial / White-Label License:** [`COMMERCIAL-LICENSE.md`](./COMMERCIAL-LICENSE.md)
+- **Privacy, Terms & Telemetry:** [`PRIVACY.md`](./PRIVACY.md) · [`TERMS.md`](./TERMS.md) · [`docs/TELEMETRY_SETUP.md`](./docs/TELEMETRY_SETUP.md) · [`docs/wiki/`](./docs/wiki/Home.md)
 - **Trademark, Security & Contributing:** [`TRADEMARK.md`](./TRADEMARK.md) · [`NOTICE`](./NOTICE) · [`SECURITY.md`](./SECURITY.md) · [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`CLA.md`](./CLA.md)

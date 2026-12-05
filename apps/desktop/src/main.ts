@@ -9,18 +9,57 @@ import {
   ipcMain,
   nativeImage,
   safeStorage,
-  shell
+  shell,
+  utilityProcess,
+  type UtilityProcess
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
-import { persistEnvVariables } from '@codepulse/core';
-import { createCodePulseServer, type CodePulseAppInstance } from '@codepulse/web';
+import type { DesktopPreferences } from '@codepulse/web';
 import { DesktopUpdaterManager } from './updater.js';
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
-let serverInstance: CodePulseAppInstance | null = null;
+let workerProc: UtilityProcess | null = null;
 let updaterManager: DesktopUpdaterManager | null = null;
 let isQuitting = false;
+let queueStats = { active: 0, pending: 0, concurrency: 4 };
+let desktopPrefs: DesktopPreferences = {
+  closeAction: 'tray',
+  openAtLogin: false,
+  checkUpdatesOnStartup: true,
+  autoDownloadUpdates: false
+};
+
+function loadDesktopPrefs(prefsPath: string): DesktopPreferences {
+  try {
+    if (fs.existsSync(prefsPath)) {
+      const parsed = JSON.parse(fs.readFileSync(prefsPath, 'utf8')) as Partial<DesktopPreferences>;
+      return {
+        closeAction: parsed.closeAction === 'quit' ? 'quit' : 'tray',
+        openAtLogin: Boolean(parsed.openAtLogin ?? app.getLoginItemSettings().openAtLogin),
+        checkUpdatesOnStartup: parsed.checkUpdatesOnStartup !== false,
+        autoDownloadUpdates: Boolean(parsed.autoDownloadUpdates)
+      };
+    }
+  } catch {
+    // Use clean defaults
+  }
+  return {
+    closeAction: 'tray',
+    openAtLogin: app.getLoginItemSettings().openAtLogin,
+    checkUpdatesOnStartup: true,
+    autoDownloadUpdates: false
+  };
+}
+
+function saveDesktopPrefs(prefsPath: string, next: DesktopPreferences): void {
+  try {
+    fs.mkdirSync(path.dirname(prefsPath), { recursive: true });
+    fs.writeFileSync(prefsPath, JSON.stringify(next, null, 2), 'utf8');
+  } catch {
+    // Ignore disk errors
+  }
+}
 
 function loadUserEnvFile(envPath: string): void {
   try {
@@ -95,7 +134,7 @@ function createWindow(url: string): BrowserWindow {
     minHeight: 780,
     show: false,
     title: `CodePulse v${app.getVersion()} — AI Code Intelligence Cockpit`,
-    backgroundColor: '#0b0f17',
+    backgroundColor: '#0c0e12',
     ...(fs.existsSync(iconPath) ? { icon: iconPath } : {}),
     webPreferences: {
       preload: fs.existsSync(preloadPath) ? preloadPath : undefined,
@@ -108,7 +147,6 @@ function createWindow(url: string): BrowserWindow {
     win.show();
   });
 
-  // Open external URLs (GitHub Device Flow, Releases, PRs) cleanly in user's default browser
   win.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
     if (!targetUrl.startsWith(url)) {
       void shell.openExternal(targetUrl);
@@ -127,9 +165,12 @@ function createWindow(url: string): BrowserWindow {
   void win.loadURL(url);
 
   win.on('close', (event) => {
-    if (!isQuitting) {
+    if (!isQuitting && desktopPrefs.closeAction === 'tray') {
       event.preventDefault();
       win.hide();
+    } else if (!isQuitting) {
+      isQuitting = true;
+      app.quit();
     }
   });
 
@@ -137,11 +178,8 @@ function createWindow(url: string): BrowserWindow {
 }
 
 function rebuildTrayMenu(): void {
-  if (!tray || !serverInstance) return;
-  const active = serverInstance.queue.getActiveCount();
-  const pending = serverInstance.queue.getPendingCount();
-  const concurrency = serverInstance.queue.concurrency;
-  const loginSettings = app.getLoginItemSettings();
+  if (!tray) return;
+  const { active, pending, concurrency } = queueStats;
   const updateState = updaterManager?.getStatus();
 
   const updateLabel =
@@ -169,14 +207,15 @@ function rebuildTrayMenu(): void {
     {
       label: 'Scan Local Repository...',
       click: async () => {
-        if (!serverInstance) return;
+        if (!workerProc) return;
         const picked = await dialog.showOpenDialog({
           title: 'Select Local Repository Folder to Scan',
           properties: ['openDirectory']
         });
         const folder = picked.filePaths[0];
         if (!folder) return;
-        serverInstance.queue.enqueueScan({
+        workerProc.postMessage({
+          type: 'enqueue_scan',
           repoPath: folder,
           target: 'local_uncommitted',
           mode: 'debate'
@@ -208,9 +247,11 @@ function rebuildTrayMenu(): void {
     {
       label: 'Auto-Launch on Windows Startup',
       type: 'checkbox',
-      checked: loginSettings.openAtLogin,
+      checked: desktopPrefs.openAtLogin,
       click: (item) => {
+        desktopPrefs.openAtLogin = item.checked;
         app.setLoginItemSettings({ openAtLogin: item.checked });
+        saveDesktopPrefs(path.join(app.getPath('userData'), 'desktop-prefs.json'), desktopPrefs);
       }
     },
     { type: 'separator' },
@@ -232,83 +273,35 @@ async function boot(): Promise<void> {
   fs.mkdirSync(userData, { recursive: true });
   const envPath = path.join(userData, '.env');
   const vaultPath = path.join(userData, 'secrets.enc.json');
+  const prefsPath = path.join(userData, 'desktop-prefs.json');
 
   loadEncryptedVault(vaultPath);
   loadUserEnvFile(envPath);
+  desktopPrefs = loadDesktopPrefs(prefsPath);
 
   const resourcesRoot = resolveResourcesRoot();
   const publicDir = path.join(resourcesRoot, 'public');
   const wasmDir = path.join(resourcesRoot, 'wasm');
-  if (fs.existsSync(wasmDir)) {
-    process.env.CODEPULSE_WASM_DIR = wasmDir;
-  }
-  if (!process.env.CODEPULSE_EXPORT_ROOT) {
-    process.env.CODEPULSE_EXPORT_ROOT = path.join(userData, 'reports');
-  }
+  const smokeTest = process.argv.includes('--smoke-test') || process.env.CODEPULSE_DESKTOP_SMOKE === '1';
 
   updaterManager = new DesktopUpdaterManager(app.getVersion(), autoUpdater, app.isPackaged);
+  autoUpdater.autoDownload = desktopPrefs.autoDownloadUpdates;
+
   updaterManager.subscribe((status) => {
     rebuildTrayMenu();
+    workerProc?.postMessage({ type: 'update_status', status });
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('codepulse:update-status-changed', status);
     }
   });
 
   const pickLocalFolder = async (): Promise<string | null> => {
-    const picked = await dialog.showOpenDialog(mainWindow ?? undefined as unknown as BrowserWindow, {
+    const picked = await dialog.showOpenDialog((mainWindow ?? undefined) as unknown as BrowserWindow, {
       title: 'Select Local Repository Folder',
       properties: ['openDirectory']
     });
     return picked.filePaths[0] ?? null;
   };
-
-  const dbPath = path.join(userData, 'codepulse.db');
-  const preferredPort = Number(process.env.CODEPULSE_PORT ?? 4310);
-
-  const serverOpts = {
-    host: '127.0.0.1',
-    dbPath,
-    envPath,
-    publicDir,
-    appVersion: app.getVersion(),
-    secretVault: {
-      saveSecrets: async (updates: Record<string, string>) => {
-        const encryptedOk = saveEncryptedVault(vaultPath, updates);
-        if (!encryptedOk) {
-          await persistEnvVariables(envPath, updates);
-        }
-      }
-    },
-    desktopBridge: {
-      getUpdateStatus: () => updaterManager!.getStatus(),
-      checkForUpdates: () => updaterManager!.checkForUpdates(),
-      downloadUpdate: () => updaterManager!.downloadUpdate(),
-      installUpdateAndRestart: () => {
-        isQuitting = true;
-        updaterManager!.installAndRestart();
-      },
-      pickLocalFolder
-    }
-  };
-
-  try {
-    serverInstance = await createCodePulseServer({ ...serverOpts, port: preferredPort });
-  } catch {
-    serverInstance = await createCodePulseServer({ ...serverOpts, port: 0 });
-  }
-
-  if (process.argv.includes('--smoke-test') || process.env.CODEPULSE_DESKTOP_SMOKE === '1') {
-    const res = await fetch(`${serverInstance.url}/api/health`);
-    const health = (await res.json()) as { ok: boolean; version: string };
-    if (!health.ok) {
-      throw new Error('Desktop smoke test failed health check');
-    }
-    console.log(`DESKTOP_SMOKE_OK ${serverInstance.url} v${health.version}`);
-    isQuitting = true;
-    await serverInstance.close();
-    app.exit(0);
-    return;
-  }
 
   // Register IPC handlers
   ipcMain.handle('codepulse:get-version', () => app.getVersion());
@@ -326,31 +319,145 @@ async function boot(): Promise<void> {
     }
   });
 
-  // Load Cockpit directly inside Electron's native window (never opens external browser on startup)
-  mainWindow = createWindow(serverInstance.url);
+  // Launch dedicated backend UtilityProcess (keeps Electron UI thread 100% responsive!)
+  const workerPath = path.join(__dirname, 'worker.cjs');
+  workerProc = utilityProcess.fork(workerPath, [], {
+    env: { ...process.env } as Record<string, string>,
+    serviceName: 'CodePulse Engine Worker'
+  });
 
-  const iconPath = path.join(resourcesRoot, 'icon.png');
-  const trayIcon = fs.existsSync(iconPath)
-    ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
-    : nativeImage.createEmpty();
+  workerProc.on('message', (rawMsg) => {
+    const msg = rawMsg as {
+      type: string;
+      url?: string;
+      version?: string;
+      message?: string;
+      active?: number;
+      pending?: number;
+      concurrency?: number;
+      reqId?: string;
+      action?: string;
+      payload?: unknown;
+    };
 
-  tray = new Tray(trayIcon);
-  tray.on('double-click', () => {
-    if (mainWindow) {
-      mainWindow.show();
-      mainWindow.focus();
+    if (msg.type === 'queue_stats') {
+      queueStats = {
+        active: msg.active ?? 0,
+        pending: msg.pending ?? 0,
+        concurrency: msg.concurrency ?? 4
+      };
+      rebuildTrayMenu();
+      return;
+    }
+
+    if (msg.type === 'smoke_ok') {
+      console.log(`DESKTOP_SMOKE_OK ${msg.url} v${msg.version}`);
+      isQuitting = true;
+      app.exit(0);
+      return;
+    }
+
+    if (msg.type === 'boot_error') {
+      dialog.showErrorBox('CodePulse Engine Error', msg.message || 'Unknown worker error');
+      app.exit(1);
+      return;
+    }
+
+    if (msg.type === 'ready' && msg.url) {
+      mainWindow = createWindow(msg.url);
+
+      const iconPath = path.join(resourcesRoot, 'icon.png');
+      const trayIcon = fs.existsSync(iconPath)
+        ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
+        : nativeImage.createEmpty();
+
+      tray = new Tray(trayIcon);
+      tray.on('double-click', () => {
+        if (mainWindow) {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      });
+      rebuildTrayMenu();
+
+      if (desktopPrefs.checkUpdatesOnStartup) {
+        setTimeout(() => {
+          void updaterManager?.checkForUpdates();
+        }, 3000);
+      }
+      return;
+    }
+
+    if (msg.type === 'rpc_request' && msg.reqId && msg.action) {
+      const reqId = msg.reqId;
+      void (async () => {
+        try {
+          let result: unknown = null;
+          switch (msg.action) {
+            case 'save-secrets':
+              result = saveEncryptedVault(vaultPath, (msg.payload as Record<string, string>) || {});
+              break;
+            case 'pick-folder':
+              result = await pickLocalFolder();
+              break;
+            case 'update-check':
+              result = await updaterManager!.checkForUpdates();
+              break;
+            case 'update-download':
+              result = await updaterManager!.downloadUpdate();
+              break;
+            case 'update-install':
+              isQuitting = true;
+              updaterManager!.installAndRestart();
+              result = true;
+              break;
+            case 'get-desktop-prefs':
+              result = desktopPrefs;
+              break;
+            case 'set-desktop-prefs': {
+              const patch = (msg.payload as Partial<DesktopPreferences>) || {};
+              desktopPrefs = {
+                closeAction: patch.closeAction ?? desktopPrefs.closeAction,
+                openAtLogin: patch.openAtLogin !== undefined ? Boolean(patch.openAtLogin) : desktopPrefs.openAtLogin,
+                checkUpdatesOnStartup:
+                  patch.checkUpdatesOnStartup !== undefined
+                    ? Boolean(patch.checkUpdatesOnStartup)
+                    : desktopPrefs.checkUpdatesOnStartup,
+                autoDownloadUpdates:
+                  patch.autoDownloadUpdates !== undefined
+                    ? Boolean(patch.autoDownloadUpdates)
+                    : desktopPrefs.autoDownloadUpdates
+              };
+              autoUpdater.autoDownload = desktopPrefs.autoDownloadUpdates;
+              if (patch.openAtLogin !== undefined) {
+                app.setLoginItemSettings({ openAtLogin: desktopPrefs.openAtLogin });
+              }
+              saveDesktopPrefs(prefsPath, desktopPrefs);
+              rebuildTrayMenu();
+              result = desktopPrefs;
+              break;
+            }
+          }
+          workerProc?.postMessage({ type: 'rpc_response', reqId, result });
+        } catch (err) {
+          workerProc?.postMessage({ type: 'rpc_response', reqId, error: (err as Error).message });
+        }
+      })();
     }
   });
-  rebuildTrayMenu();
 
-  serverInstance.queue.subscribe(() => {
-    rebuildTrayMenu();
+  workerProc.postMessage({
+    type: 'boot',
+    envPath,
+    dbPath: path.join(userData, 'codepulse.db'),
+    publicDir,
+    wasmDir: fs.existsSync(wasmDir) ? wasmDir : undefined,
+    exportRoot: process.env.CODEPULSE_EXPORT_ROOT || path.join(userData, 'reports'),
+    preferredPort: Number(process.env.CODEPULSE_PORT ?? 4310),
+    appVersion: app.getVersion(),
+    smokeTest,
+    initialUpdateStatus: updaterManager.getStatus()
   });
-
-  // Check for GitHub Release updates 3 seconds after window opens
-  setTimeout(() => {
-    void updaterManager?.checkForUpdates();
-  }, 3000);
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -366,8 +473,7 @@ if (!gotLock) {
   });
 
   app.on('window-all-closed', () => {
-    // Keep tray alive unless user explicitly clicks Quit on tray menu
-    if (isQuitting) {
+    if (isQuitting || desktopPrefs.closeAction === 'quit') {
       app.quit();
     }
   });
@@ -379,11 +485,8 @@ if (!gotLock) {
     });
   });
 
-  app.on('before-quit', async () => {
+  app.on('before-quit', () => {
     isQuitting = true;
-    if (serverInstance) {
-      await serverInstance.close().catch(() => undefined);
-      serverInstance = null;
-    }
+    workerProc?.postMessage({ type: 'shutdown' });
   });
 }
