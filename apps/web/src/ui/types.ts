@@ -86,6 +86,9 @@ export interface RepoItem {
   githubOwner?: string | null;
   githubRepo?: string | null;
   defaultBranch?: string;
+  sourceType?: 'local' | 'github' | 'external_public' | 'gitlab' | 'bitbucket';
+  isOwnedByUser?: boolean;
+  providerUrl?: string | null;
 }
 
 export interface UiState {
@@ -97,6 +100,7 @@ export interface UiState {
   jobs: JobItem[];
   fullJobCache: Record<string, JobItem>;
   selectedJobId: string | null;
+  selectedFindingIds: string[];
   findingsViewCleared: boolean;
   activeFindingIndex: number;
   visibleFindingIds: string[];
@@ -158,6 +162,7 @@ export const state: UiState = {
   jobs: [],
   fullJobCache: {},
   selectedJobId: null,
+  selectedFindingIds: [],
   findingsViewCleared: false,
   activeFindingIndex: 0,
   visibleFindingIds: [],

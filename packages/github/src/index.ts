@@ -11,3 +11,5 @@ export * from './commit-fix.js';
 export * from './providers/gitlab.js';
 export * from './providers/bitbucket.js';
 export * from './check-runs.js';
+export * from './url-parser.js';
+export * from './contributor.js';

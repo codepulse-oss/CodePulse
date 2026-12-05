@@ -1,4 +1,4 @@
-# Reproducible Benchmarks & Permissive OSS Stack (`v3.1.0`)
+# Reproducible Benchmarks & Permissive OSS Stack (`v3.1.1`)
 
 ## 1. 28-Case Public CVE & OWASP Juice Shop Multi-Mode Benchmark
 Run both benchmarks locally after `npm run build`:

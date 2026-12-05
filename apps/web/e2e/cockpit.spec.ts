@@ -190,6 +190,17 @@ test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Spli
   await expect(page.locator('#trendsContainer')).toContainText('Mean Time to Remediate');
   await expect(page.locator('#echartsVelocityBox svg')).toBeVisible();
 
+  // 6b. + Git URL Modal (Public Repo / PR URL pre-flight parse + Contributor buttons visible)
+  await page.click('button[data-tab="findings"]');
+  await expect(page.locator('#draftPrFeedbackBtn')).toBeVisible();
+  await expect(page.locator('#contributePrBtn')).toBeVisible();
+  await page.click('#importGitUrlBtn');
+  await expect(page.locator('#gitUrlModal')).toBeVisible();
+  await page.fill('#gitUrlInput', 'https://github.com/ymorningstar/CodePulse/pull/123');
+  await expect(page.locator('#gitUrlParsedPreview')).toContainText('Pull/Merge Request #123');
+  await page.locator('#gitUrlModal button:has-text("Close")').click();
+  await expect(page.locator('#gitUrlModal')).toBeHidden();
+
   // 7. Mobile/Narrow Responsive Breakpoint (700px collapses settings sidebar cleanly)
   await page.setViewportSize({ width: 700, height: 900 });
   await page.click('#settingsBtn');

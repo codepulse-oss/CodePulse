@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="CodePulse Logo" />
 
-<h1>CodePulse <code>v3.1.0</code></h1>
+<h1>CodePulse <code>v3.1.1</code></h1>
 
 <p><strong>Plataforma Estructural Tree-sitter AST, DevSecOps Empresarial y Verificación Cerrada por IA</strong></p>
 <p>36 Gramáticas Tree-sitter WASM y Consultas <code>.scm</code> · Firewall de Privacidad Cero-Fugas · Detector de Slop IA · Visor Diff Dividido y Arqueología · SARIF v2.1.0 y GitHub Check Runs · Tendencias 30/90d · Hooks Git <code>0-Token</code></p>
@@ -71,7 +71,7 @@ La mayoría de herramientas envían diffs de texto sin contexto a servidores Saa
 
 ## Comparativa Competitiva
 
-| Capacidad | **CodePulse `v3.1.0`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| Capacidad | **CodePulse `v3.1.1`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **Firewall de Privacidad Cero-Fugas + Bóveda Cifrada** | **Sí (ON)** | No (SaaS) | No (SaaS) | No IA | SaaS IA |
 | **36 Gramáticas Tree-sitter + `.scm` + Alcance de Explotación** | **Sí** | Grafo | Stack graph | Limitado | Pro |
@@ -83,7 +83,7 @@ La mayoría de herramientas envían diffs de texto sin contexto a servidores Saa
 
 ---
 
-## Arquitectura (`v3.1.0`)
+## Arquitectura (`v3.1.1`)
 
 ```mermaid
 flowchart LR
@@ -148,16 +148,18 @@ flowchart LR
 
 ---
 
-## Instalación (`v3.1.0`) y Benchmarks Verificados
+## Instalación (`v3.1.1`) y Benchmarks Verificados
 
-Descarga los instaladores desde [**GitHub Releases (`v3.1.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.0):
-- **Windows (`x64`):** `CodePulse-Setup-3.1.0-x64.exe` (checkbox nativo NSIS), `CodePulse-Portable-3.1.0-x64.exe`, **Scoop** (`scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json`), **WinGet** (`winget install CodePulse.CodePulse`).
-- **macOS (`arm64` / `x64`):** `CodePulse-3.1.0-arm64.dmg` / `.zip`, `CodePulse-3.1.0-x64.dmg` / `.zip`, y **Homebrew Cask** (`packaging/homebrew/Casks/codepulse.rb`).
+Descarga los instaladores desde [**GitHub Releases (`v3.1.1`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.1):
+- **Windows (`x64`):** `CodePulse-Setup-3.1.1-x64.exe` (checkbox nativo NSIS), `CodePulse-Portable-3.1.1-x64.exe`, **Scoop** (`scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json`), **WinGet** (`winget install CodePulse.CodePulse`).
+- **macOS (`arm64` / `x64`):** `CodePulse-3.1.1-arm64.dmg` / `.zip`, `CodePulse-3.1.1-x64.dmg` / `.zip`, y **Homebrew Cask** (`packaging/homebrew/Casks/codepulse.rb`).
 - **Linux (`x64`):** `.deb`, `.rpm`, `.AppImage`, `.tar.gz`.
 - **Benchmarks (`npm run benchmark:public` & `npm run benchmark`):** **100.0% Precisión / 100.0% Recall / 100.0% F1** en los 28 casos de CVE públicos y OWASP Juice Shop (`86%` ahorro de tokens, 0-token en `Fast`), y **91.7% Precisión / 100.0% Recall / 95.7% F1** en 18 casos AACR (`94%` ahorro de tokens), verificados junto con E2E Playwright (`npm run test:e2e`).
-- **Novedades clave en `v3.1.0`:** RepoMap ponderado por `PageRank`, compresor estilo Repomix, diagramas Mermaid interactivos con `sequenceDiagram`, **16 herramientas MCP**, enlaces profundos `codepulse://`, UI con `@pierre/diffs`, `Shiki`, `Monaco Diff`, `Lucide`, `Apache ECharts`, `@xterm/xterm` y `@tanstack/virtual-core`, reglas `@ast-grep/napi`, `oxlint`, `155+` patrones de secretos, analizador Knip + límites arquitectónicos, **SBOM CycloneDX v1.5 / SPDX**, escáner Cloud/Terraform/K8s/Actions, clasificación de datos sensibles (`PII`/`PCI`/`PHI`), bloques `SEARCH/REPLACE` con deshacer por snapshot y auditoría en vivo Playwright WCAG 2.1 AA (`codepulse seo-geo --live-url`).
+- **Novedades clave en `v3.1.1`:** Botón **`+ Git URL`** y CLI **`codepulse scan <https://github.com/...>`** para clonar y auditar cualquier repo/PR público sin configuración, más **Modo Colaborador Responsable** (**`Borrador de PR`** editable y **`Contribuir Fix vía PR`** con fork automático y archivos verificados); sumado a RepoMap `PageRank`, `@pierre/diffs`, `Shiki`, `Monaco Diff`, `Lucide`, `Apache ECharts`, `@xterm/xterm`, `@ast-grep/napi`, `oxlint`, `155+` secretos, **SBOM CycloneDX v1.5 / SPDX**, IaC Cloud/K8s/TF, `PII`/`PCI`/`PHI` y auditoría Playwright WCAG 2.1 AA (`16 herramientas MCP`).
 
 ```bash
+npx -y @codepulse-oss/cli@3 scan https://github.com/owner/repo --mode fast
+npx -y @codepulse-oss/cli@3 review https://github.com/owner/repo/pull/123 --mode ultrareview
 npx -y @codepulse-oss/cli@3 init
 npx -y @codepulse-oss/cli@3 sbom --format cyclonedx --out sbom.cdx.json
 npx -y @codepulse-oss/cli@3 seo-geo --live-url http://localhost:3000

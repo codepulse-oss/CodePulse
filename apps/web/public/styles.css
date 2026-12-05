@@ -504,6 +504,27 @@ html[lang="ar"] body {
   border: 1px solid var(--border);
   font-size: 12.5px;
 }
+.warn-banner {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, var(--surface));
+}
+.finding-select-cb {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+textarea {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 9px 11px;
+  font-size: 12px;
+  resize: vertical;
+}
 .findings-list { display: flex; flex-direction: column; gap: 10px; }
 
 /* Hierarchical Collapsible Category Groups & Accordion Rows */

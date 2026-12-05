@@ -26,7 +26,7 @@
         <span data-i18n="btnCmdPalette">Search / Commands</span>
         <span class="kbd-hint">Ctrl+K</span>
       </button>
-      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v3.1.0</button>
+      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v3.1.1</button>
       <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -56,6 +56,7 @@
         <div class="card-header">
           <h3 data-i18n="projects">Repositories</h3>
           <div class="row-gap">
+            <button id="importGitUrlBtn" class="btn btn-sm btn-secondary" onclick="openGitUrlModal()" data-i18n="btnGitUrl">+ Git URL</button>
             <button id="pickRepoBtn" class="btn btn-sm btn-secondary" onclick="openOnboardingWizard(2)" data-i18n="btnGithubRepo">GitHub</button>
             <button id="addRepoBtn" class="btn btn-sm btn-primary" data-i18n="btnLocalRepo">+ Local</button>
           </div>
@@ -177,6 +178,8 @@
           </select>
           <button type="button" class="btn btn-sm btn-ghost" onclick="setAllFindingsExpanded(true)" data-i18n="btnExpandAll">Expand All</button>
           <button type="button" class="btn btn-sm btn-ghost" onclick="setAllFindingsExpanded(false)" data-i18n="btnCollapseAll">Collapse All</button>
+          <button type="button" id="draftPrFeedbackBtn" class="btn btn-sm btn-secondary" onclick="openPrFeedbackModal(this)" data-i18n="btnDraftPrFeedback">Draft PR Feedback</button>
+          <button type="button" id="contributePrBtn" class="btn btn-sm btn-primary" onclick="openContributePrModal(this)" data-i18n="btnContributePr">Contribute Fix via PR</button>
           <button type="button" class="btn btn-sm btn-ghost" onclick="clearSelectedFindingsView()" data-i18n="btnClearFindings">Clear View</button>
           <span class="kbd-hint" title="Shortcuts: j/k move · Enter/d Split Diff · f Auto-Fix · t Tests · w Baseline · / Search">j/k · d · f · t · w</span>
           <span id="findingsCountLabel" class="muted mono"></span>
@@ -485,7 +488,7 @@
               <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
             </label>
-            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.1.0</div>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.1.1</div>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow">Check Now</button>
@@ -710,6 +713,10 @@
       </div>
       <div id="wizStep2" class="form-stack hidden">
         <div class="row-gap">
+          <input type="url" id="wizGitUrlInput" placeholder="Paste any public Git URL or PR URL (https://github.com/owner/repo or .../pull/123)..." style="flex:1" />
+          <button type="button" class="btn btn-primary" onclick="importUrlFromWizard(this)">Clone & Scan URL</button>
+        </div>
+        <div class="row-gap">
           <input type="text" id="wizRepoSearch" data-i18n-placeholder="phRepoSearch" placeholder="Search your GitHub public & private repos..." oninput="filterGithubRepos()" style="flex:1" />
           <button type="button" class="btn btn-secondary" onclick="loadGithubRepos(this)" data-i18n="btnLoadGhRepos">Load GitHub Repos</button>
           <button type="button" class="btn btn-ghost" onclick="pickNativeFolderAndConnect(this)" data-i18n="btnPickFolder">Pick Local Folder...</button>
@@ -843,6 +850,90 @@
       <div id="splitDiffIdeLinks" class="row-gap"></div>
       <div id="splitDiffProofSlot"></div>
       <div id="splitDiffBody" style="max-height:62vh;overflow:auto"></div>
+    </div>
+  </dialog>
+
+  <!-- 1-Click Public Git URL & PR URL Scanner Modal -->
+  <dialog id="gitUrlModal" class="modal modal-lg">
+    <form id="gitUrlForm" class="form-stack" onsubmit="confirmGitUrlImportAndScan(event)">
+      <div class="card-header">
+        <h3>Scan Any Public Repository or Pull Request URL</h3>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('gitUrlModal').close()" data-i18n="btnClose">Close</button>
+      </div>
+      <p class="muted">Paste any public GitHub, GitLab, or Bitbucket repository or PR/MR URL — or shorthand <code>owner/repo</code>. Works even before connecting a GitHub account (anonymous shallow clone).</p>
+      <label><span>Repository or Pull Request URL</span>
+        <input type="text" id="gitUrlInput" placeholder="https://github.com/owner/repo or https://github.com/owner/repo/pull/123" oninput="previewGitUrlInput()" required />
+      </label>
+      <div id="gitUrlParsedPreview" class="banner muted-banner">Paste a URL to inspect provider, repository slug, or PR target.</div>
+      <div class="launcher-grid">
+        <label><span>Scan Mode</span>
+          <select id="gitUrlModeSelect" onchange="refreshGitUrlEstimate()">
+            <option value="comprehensive">Full Spectrum Audit (All Engines)</option>
+            <option value="deep">Main Audit (Deep Semantic Slices)</option>
+            <option value="security">Security SAST &amp; CVEs</option>
+            <option value="debate">Debate Review (Best PR Accuracy)</option>
+            <option value="ultrareview">Ultrareview (Agentic Multi-Turn)</option>
+            <option value="seo-geo">SEO &amp; GEO (Search &amp; AI Visibility)</option>
+            <option value="fast">Fast (SAST + ast-grep + oxlint · 0 Tokens)</option>
+          </select>
+        </label>
+      </div>
+      <div id="gitUrlEstimateStrip" class="estimate-strip">
+        <span id="gitUrlEstimateText">Pre-Flight token &amp; cost estimate will appear here once a valid URL is entered.</span>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('gitUrlModal').close()" data-i18n="btnCancel">Cancel</button>
+        <button type="submit" id="gitUrlSubmitBtn" class="btn btn-primary">Clone &amp; Scan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Draft PR Feedback Modal (Human-Reviewed Before Posting) -->
+  <dialog id="prFeedbackModal" class="modal modal-lg">
+    <div class="form-stack">
+      <div class="card-header">
+        <h3>Draft Constructive PR Feedback (Zero AI Spam)</h3>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('prFeedbackModal').close()" data-i18n="btnClose">Close</button>
+      </div>
+      <p class="muted">Review and edit every word before copying or posting to GitHub. CodePulse never posts comments to external PRs without your explicit click.</p>
+      <label><span>Pull Request Number</span>
+        <input type="number" id="prFeedbackPrNumber" min="1" placeholder="e.g. 123" />
+      </label>
+      <label><span>Editable Markdown Review Summary</span>
+        <textarea id="prFeedbackMarkdown" rows="9" class="mono"></textarea>
+      </label>
+      <div id="prFeedbackInlineCount" class="muted mono"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" onclick="copyPrFeedbackDraft()">Copy Markdown Review</button>
+        <button type="button" class="btn btn-primary" onclick="submitPrFeedbackToGithub(this)">Post Review via My GitHub Account</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Verified Open-Source Contribution Modal (Fork -> Verified Fix -> PR) -->
+  <dialog id="contributePrModal" class="modal modal-lg">
+    <div class="form-stack">
+      <div class="card-header">
+        <h3>Contribute Verified Fix via Fork &amp; Pull Request</h3>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('contributePrModal').close()" data-i18n="btnClose">Close</button>
+      </div>
+      <div id="contributePrDisclosure" class="banner warn-banner">
+        <strong>Fork &amp; Feature Branch Disclosure:</strong> Select only verified files below before opening an upstream PR.
+      </div>
+      <div id="contributePrFilesList" class="list" style="max-height:170px"></div>
+      <label><span>Feature Branch Name</span>
+        <input type="text" id="contributePrBranch" class="mono" placeholder="codepulse/fix-..." />
+      </label>
+      <label><span>Pull Request Title</span>
+        <input type="text" id="contributePrTitle" placeholder="fix: address verified security / reliability issue" />
+      </label>
+      <label><span>Pull Request Description (Root Cause, Fix &amp; Test Proof)</span>
+        <textarea id="contributePrBody" rows="7" class="mono"></textarea>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('contributePrModal').close()" data-i18n="btnCancel">Cancel</button>
+        <button type="button" id="confirmContributePrBtn" class="btn btn-primary" onclick="confirmContributePr(this)">Confirm &amp; Open PR</button>
+      </div>
     </div>
   </dialog>
 

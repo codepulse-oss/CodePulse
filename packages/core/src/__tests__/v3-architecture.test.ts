@@ -159,7 +159,7 @@ test('SARIF v2.1.0 writer, signed team baseline, Security Trends DB, and Guided 
     };
 
     const output = buildValidatedReviewOutput('Audit summary', [finding], []);
-    const sarif = renderSarifReport(output, { toolVersion: '3.1.0' }) as { version: string; runs: Array<{ results: unknown[]; tool: { driver: { rules: unknown[] } } }> };
+    const sarif = renderSarifReport(output, { toolVersion: '3.1.1' }) as { version: string; runs: Array<{ results: unknown[]; tool: { driver: { rules: unknown[] } } }> };
     assert.equal(sarif.version, '2.1.0');
     assert.equal(sarif.runs[0]!.results.length, 1);
     assert.equal(sarif.runs[0]!.tool.driver.rules.length, 1);

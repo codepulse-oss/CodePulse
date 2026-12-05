@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {
   ByokAiClient,
@@ -24,6 +25,14 @@ import {
   type ReviewOutput,
   type ReviewTarget
 } from '@codepulse-oss/core';
+import {
+  ensureManagedRepoClone,
+  fetchPublicPrMetadata,
+  isPublicRepoInputLike,
+  parsePublicRepoInput,
+  resolveGitHubAuth,
+  type ParsedPublicRepoInput
+} from '@codepulse-oss/github';
 import { runCodePulseInit } from './init.js';
 import { installGitHooks, runStagedGitHook } from './hooks.js';
 import {
@@ -119,18 +128,95 @@ async function cmdDoctor(flags: Record<string, string | boolean>) {
   console.log(JSON.stringify(report, null, 2));
 }
 
-async function cmdReview(flags: Record<string, string | boolean>) {
-  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+async function resolveCliTargetContext(
+  rest: string[],
+  flags: Record<string, string | boolean>,
+  options: { cloneRemote?: boolean } = { cloneRemote: true }
+): Promise<{
+  repoPath: string;
+  repoName: string;
+  parsedRemote?: ParsedPublicRepoInput;
+  prNumber?: number;
+  baseRef?: string;
+  headRef?: string;
+}> {
+  const rawUrlArg =
+    rest.find((arg) => isPublicRepoInputLike(arg)) ??
+    (typeof flags.url === 'string' && flags.url.trim() ? flags.url.trim() : undefined);
+
+  if (!rawUrlArg) {
+    const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+    return { repoPath, repoName: path.basename(repoPath) };
+  }
+
+  const parsedRemote = parsePublicRepoInput(rawUrlArg);
+  const auth = await resolveGitHubAuth().catch(() => null);
+  let baseRef = 'main';
+  let headRef: string | undefined;
+
+  if (parsedRemote.kind === 'pr' && parsedRemote.prNumber) {
+    try {
+      const prMeta = await fetchPublicPrMetadata({
+        provider: parsedRemote.provider,
+        owner: parsedRemote.owner,
+        repo: parsedRemote.repo,
+        prNumber: parsedRemote.prNumber,
+        token: auth?.token
+      });
+      baseRef = prMeta.baseRef || baseRef;
+      headRef = `origin/pr-${parsedRemote.prNumber}`;
+    } catch {
+      headRef = `origin/pr-${parsedRemote.prNumber}`;
+    }
+  }
+
+  const reposCacheRoot = process.env.CODEPULSE_REPOS_CACHE ?? path.join(os.homedir(), '.codepulse', 'repos');
+  const repoPath =
+    options.cloneRemote !== false
+      ? await ensureManagedRepoClone({
+          reposCacheRoot,
+          provider: parsedRemote.provider,
+          owner: parsedRemote.owner,
+          repo: parsedRemote.repo,
+          cloneUrl: parsedRemote.cloneUrl,
+          token: auth?.token,
+          prNumber: parsedRemote.prNumber,
+          baseRef
+        })
+      : path.join(reposCacheRoot, parsedRemote.owner, parsedRemote.repo);
+
+  return {
+    repoPath,
+    repoName: parsedRemote.fullName,
+    parsedRemote,
+    ...(parsedRemote.prNumber ? { prNumber: parsedRemote.prNumber } : {}),
+    ...(parsedRemote.kind === 'pr' ? { baseRef: `origin/${baseRef}`, headRef } : { baseRef })
+  };
+}
+
+async function cmdReview(rest: string[], flags: Record<string, string | boolean>) {
+  const ctx = await resolveCliTargetContext(rest, flags);
+  const repoPath = ctx.repoPath;
   const db = new CodePulseDatabase(getDbPath(repoPath));
   try {
-    const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
-    const target: ReviewTarget = flags.local
-      ? 'local_uncommitted'
-      : flags.from || flags.to
-        ? 'branch_diff'
-        : flags.dir
-          ? 'directory'
-          : 'local_uncommitted';
+    const repo = db.upsertRepo({
+      name: ctx.repoName,
+      localPath: repoPath,
+      githubOwner: ctx.parsedRemote?.owner ?? null,
+      githubRepo: ctx.parsedRemote?.repo ?? null,
+      sourceType: ctx.parsedRemote?.sourceType ?? 'local',
+      isOwnedByUser: !ctx.parsedRemote,
+      providerUrl: ctx.parsedRemote?.webUrl ?? null
+    });
+    const target: ReviewTarget = ctx.prNumber
+      ? 'pr'
+      : flags.local
+        ? 'local_uncommitted'
+        : flags.from || flags.to
+          ? 'branch_diff'
+          : flags.dir || ctx.parsedRemote
+            ? 'directory'
+            : 'local_uncommitted';
     const mode = (typeof flags.mode === 'string' ? flags.mode : 'debate') as ReviewMode;
     const aiCfg = resolveAiConfigFromEnv();
     if (flags.estimate) {
@@ -157,13 +243,13 @@ async function cmdReview(flags: Record<string, string | boolean>) {
       repoPath,
       target,
       mode,
-      baseRef: typeof flags.from === 'string' ? flags.from : undefined,
-      headRef: typeof flags.to === 'string' ? flags.to : undefined,
+      baseRef: typeof flags.from === 'string' ? flags.from : ctx.baseRef,
+      headRef: typeof flags.to === 'string' ? flags.to : ctx.headRef,
       directoryPath: typeof flags.dir === 'string' ? flags.dir : undefined,
       aiClient
     });
 
-    const job = db.createJob({ repoId: repo.id, target, mode });
+    const job = db.createJob({ repoId: repo.id, target, mode, prNumber: ctx.prNumber });
     db.saveFindings(job.id, repo.id, output.findings);
     db.updateJobProgress(job.id, {
       status: 'completed',
@@ -202,25 +288,44 @@ async function cmdReview(flags: Record<string, string | boolean>) {
   }
 }
 
-async function cmdScanMain(flags: Record<string, string | boolean>) {
-  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+async function cmdScanMain(rest: string[], flags: Record<string, string | boolean>) {
+  const ctx = await resolveCliTargetContext(rest, flags);
+  const repoPath = ctx.repoPath;
   const db = new CodePulseDatabase(getDbPath(repoPath));
   try {
-    const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+    const repo = db.upsertRepo({
+      name: ctx.repoName,
+      localPath: repoPath,
+      githubOwner: ctx.parsedRemote?.owner ?? null,
+      githubRepo: ctx.parsedRemote?.repo ?? null,
+      sourceType: ctx.parsedRemote?.sourceType ?? 'local',
+      isOwnedByUser: !ctx.parsedRemote,
+      providerUrl: ctx.parsedRemote?.webUrl ?? null
+    });
     const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
-    if (flags['seo-geo']) {
+    const requestedMode = typeof flags.mode === 'string' ? (flags.mode as ReviewMode) : undefined;
+    if (flags['seo-geo'] || ctx.prNumber || (requestedMode && requestedMode !== 'deep')) {
+      const mode: ReviewMode = flags['seo-geo'] ? 'seo-geo' : requestedMode ?? 'debate';
+      const target: ReviewTarget = ctx.prNumber ? 'pr' : 'directory';
       const engine = new CodePulseReviewEngine(db);
       const output = await engine.runReview({
         repoId: repo.id,
         repoPath,
-        target: 'directory',
-        mode: 'seo-geo',
+        target,
+        mode,
+        baseRef: ctx.baseRef,
+        headRef: ctx.headRef,
         aiClient
       });
-      if (flags.json) {
-        console.log(JSON.stringify(output, null, 2));
+      const format = typeof flags.format === 'string' ? flags.format.toLowerCase() : flags.json ? 'json' : 'markdown';
+      const rendered = await renderOutputByFormat(output, format, { repoName: repo.name, mode, target });
+      if (typeof flags.out === 'string') {
+        const outPath = path.resolve(flags.out);
+        await fs.mkdir(path.dirname(outPath), { recursive: true });
+        await fs.writeFile(outPath, rendered + '\n', 'utf8');
+        console.log(`Wrote ${format.toUpperCase()} report -> ${outPath}`);
       } else {
-        console.log(renderReviewMarkdown(output, { repoName: repo.name, mode: 'seo-geo', target: 'directory' }));
+        console.log(rendered);
       }
       return;
     }
@@ -397,7 +502,7 @@ async function renderOutputByFormat(
   context: { repoName: string; mode: ReviewMode; target: ReviewTarget }
 ): Promise<string> {
   if (format === 'sarif') {
-    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.1.0' }), null, 2);
+    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.1.1' }), null, 2);
   }
   if (format === 'json') {
     return JSON.stringify(output, null, 2);
@@ -504,7 +609,7 @@ async function cmdSeoGeo(flags: Record<string, string | boolean>) {
     }
     return;
   }
-  await cmdScanMain({ ...flags, 'seo-geo': true });
+  await cmdScanMain([], { ...flags, 'seo-geo': true });
 }
 
 async function main() {
@@ -538,10 +643,10 @@ async function main() {
       await cmdUi(flags);
       break;
     case 'review':
-      await cmdReview(flags);
+      await cmdReview(rest, flags);
       break;
     case 'scan':
-      await cmdScanMain(flags);
+      await cmdScanMain(rest, flags);
       break;
     case 'docs':
       await cmdDocs(flags);
@@ -562,8 +667,10 @@ async function main() {
       await cmdGithubApp(rest, flags);
       break;
     default:
-      console.log(`CodePulse CLI v3.1.0
+      console.log(`CodePulse CLI v3.1.1
 Usage:
+  codepulse scan [<https://github.com/owner/repo>] [--mode fast|comprehensive|security|debate] [--format sarif] [--out file]
+  codepulse review [<url>] [--local|--from main] [--mode ...] [--format markdown|json|sarif] [--out file] [--estimate] [--wait]
   codepulse init [--no-workflow] [--no-hooks] Zero-friction setup (.codepulse.yml, SARIF workflow, baseline, hooks)
   codepulse sbom [--format cyclonedx|spdx]    Generate CycloneDX v1.5 / SPDX SBOM from lockfiles
   codepulse seo-geo [--live-url <url>]        Run SEO/GEO + live hydrated WCAG 2.1 AA Playwright audit
@@ -574,8 +681,6 @@ Usage:
   codepulse doctor                            Verify toolchain, AI key, and agent bridges
   codepulse uninstall [--platform]            Remove CodePulse MCP entries
   codepulse github-app setup [--org <org>]    1-Click GitHub App (codepulse[bot]) Manifest setup
-  codepulse review [--local|--from main] [--mode ...] [--format markdown|json|sarif] [--out file] [--estimate] [--wait]
-  codepulse scan [--force] [--format sarif]   Full main-branch semantic slice audit
   codepulse docs [--out ./docs]               Generate ARCHITECTURE.md, API, DB ERD & RBAC docs
   codepulse fix --finding <id> --opt-in       Isolated git worktree Auto-Fix (marks uncertain)
   codepulse revalidate [--scan <id>]          Re-verify fixes and promote to verified_fixed
@@ -592,4 +697,4 @@ if (isDirect) {
   });
 }
 
-export { parseArgs };
+export { parseArgs, resolveCliTargetContext };

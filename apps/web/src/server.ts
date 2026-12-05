@@ -57,16 +57,22 @@ import {
   GitHubRepoPoller,
   answerNaturalLanguagePrQuestion,
   babysitPrThreads,
+  buildEditablePrFeedbackDraft,
   buildGitHubAppManifest,
+  checkGitHubRepoOwnership,
   createOctokitClient,
   createWebhookRouter,
   detectStackedPrChains,
   ensureManagedRepoClone,
   exchangeGitHubAppManifestCode,
+  fetchPublicPrMetadata,
+  forkFixAndOpenContributionPr,
   listAccessibleBitbucketRepos,
   listAccessibleGitHubRepos,
   listAccessibleGitLabProjects,
   listOpenPullRequests,
+  listWorkingTreeChanges,
+  parsePublicRepoInput,
   persistGitHubAppCredentialsToEnv,
   pollGitHubDeviceFlow,
   publishPrReview,
@@ -74,6 +80,7 @@ import {
   renderGitHubManifestRedirectHtml,
   resolveGitHubAuth,
   startGitHubDeviceFlow,
+  submitHumanReviewedPrFeedback,
   verifyGitHubWebhookSignature,
   type PrEventTrigger
 } from '@codepulse-oss/github';
@@ -191,7 +198,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
 
   const db = new CodePulseDatabase(dbPath);
-  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '3.1.0');
+  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '3.1.1');
   const app = Fastify({ logger: false });
 
   function resolveHttpWorkspacePath(candidate: string | undefined, repoLocalPath?: string | null): string | undefined {
@@ -597,7 +604,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '3.1.0',
+      version: options.appVersion ?? '3.1.1',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -648,6 +655,95 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     return { repo };
   });
 
+  // 1-Click Import Public Repo / PR URL (GitHub, GitLab, Bitbucket; anonymous or authenticated)
+  app.post('/api/repos/import-url', async (request, reply) => {
+    const body = (request.body ?? {}) as { url?: string; defaultBranch?: string };
+    if (!body.url?.trim()) {
+      return reply.code(400).send({ error: 'Public repository or PR URL is required.' });
+    }
+
+    const gitLabBaseUrl = db.getSetting<string>('provider.gitlab.baseUrl') ?? process.env.GITLAB_BASE_URL;
+    let parsed;
+    try {
+      parsed = parsePublicRepoInput(body.url, { gitLabBaseUrl: gitLabBaseUrl || undefined });
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+
+    const ghClient = await resolveRepoOctokit().catch(() => null);
+    const glToken = db.getSetting<string>('provider.gitlab.token') || process.env.GITLAB_TOKEN || '';
+    const bbToken = db.getSetting<string>('provider.bitbucket.token') || process.env.BITBUCKET_TOKEN || '';
+    const cloneToken =
+      parsed.provider === 'gitlab'
+        ? glToken || undefined
+        : parsed.provider === 'bitbucket'
+          ? bbToken || undefined
+          : ghClient?.token;
+
+    let defaultBranch = body.defaultBranch?.trim() || 'main';
+    let isOwnedByUser = false;
+    let prMetadata: Awaited<ReturnType<typeof fetchPublicPrMetadata>> | null = null;
+
+    if (!options.skipRemoteSync) {
+      if (parsed.kind === 'pr' && parsed.prNumber) {
+        try {
+          prMetadata = await fetchPublicPrMetadata({
+            provider: parsed.provider,
+            owner: parsed.owner,
+            repo: parsed.repo,
+            prNumber: parsed.prNumber,
+            octokit: parsed.provider === 'github' ? ghClient?.octokit : null,
+            token: cloneToken,
+            gitLabBaseUrl: gitLabBaseUrl || undefined,
+            fetchImpl: options.fetchImpl
+          });
+          defaultBranch = prMetadata.defaultBranch || defaultBranch;
+          isOwnedByUser = prMetadata.isOwnedByUser;
+        } catch {
+          // Proceed with shallow PR ref fetch if REST API is rate-limited
+        }
+      } else if (parsed.provider === 'github') {
+        const ownership = await checkGitHubRepoOwnership(parsed.owner, parsed.repo, ghClient?.octokit);
+        defaultBranch = body.defaultBranch?.trim() || ownership.defaultBranch;
+        isOwnedByUser = ownership.isOwnedByUser;
+      }
+    }
+
+    let clonedPath: string | null = null;
+    if (!options.skipRemoteSync) {
+      try {
+        clonedPath = await ensureManagedRepoClone({
+          reposCacheRoot,
+          provider: parsed.provider,
+          owner: parsed.owner,
+          repo: parsed.repo,
+          cloneUrl: parsed.cloneUrl,
+          gitLabBaseUrl: gitLabBaseUrl || undefined,
+          token: cloneToken,
+          prNumber: parsed.prNumber,
+          baseRef: prMetadata?.baseRef ?? defaultBranch
+        });
+      } catch (err) {
+        return reply.code(502).send({ error: maskSecrets((err as Error).message) });
+      }
+    }
+
+    const repo = db.upsertRepo({
+      name: parsed.fullName,
+      localPath: clonedPath,
+      githubOwner: parsed.owner,
+      githubRepo: parsed.repo,
+      defaultBranch,
+      authMode: cloneToken ? 'pat' : 'local',
+      sourceType: parsed.sourceType,
+      isOwnedByUser,
+      providerUrl: parsed.webUrl,
+      autofixEnabled: false
+    });
+
+    return { repo, parsed, prMetadata };
+  });
+
   app.delete('/api/repos/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
     const deleted = db.deleteRepo(id);
@@ -695,10 +791,14 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
 
     if (!repoPath && repo?.githubOwner && repo?.githubRepo && !options.skipRemoteSync) {
       const ghClient = await resolveRepoOctokit();
+      const repoProvider =
+        repo.sourceType === 'gitlab' ? 'gitlab' : repo.sourceType === 'bitbucket' ? 'bitbucket' : 'github';
       repoPath = await ensureManagedRepoClone({
         reposCacheRoot,
+        provider: repoProvider,
         owner: repo.githubOwner,
         repo: repo.githubRepo,
+        cloneUrl: repo.providerUrl ?? undefined,
         token: ghClient?.token,
         prNumber: body.prNumber,
         baseRef: body.baseRef ?? repo.defaultBranch
@@ -711,14 +811,21 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
         githubRepo: repo.githubRepo,
         defaultBranch: repo.defaultBranch,
         authMode: repo.authMode,
+        sourceType: repo.sourceType,
+        isOwnedByUser: repo.isOwnedByUser,
+        providerUrl: repo.providerUrl,
         autofixEnabled: repo.autofixEnabled
       });
     } else if (repoPath && repo?.githubOwner && repo?.githubRepo && body.target === 'pr' && body.prNumber && !options.skipRemoteSync) {
       const ghClient = await resolveRepoOctokit();
+      const repoProvider =
+        repo.sourceType === 'gitlab' ? 'gitlab' : repo.sourceType === 'bitbucket' ? 'bitbucket' : 'github';
       await ensureManagedRepoClone({
         reposCacheRoot,
+        provider: repoProvider,
         owner: repo.githubOwner,
         repo: repo.githubRepo,
+        cloneUrl: repo.providerUrl ?? undefined,
         token: ghClient?.token,
         prNumber: body.prNumber,
         baseRef: body.baseRef ?? repo.defaultBranch
@@ -828,12 +935,42 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const body = (request.body ?? {}) as {
       repoId?: string;
       repoPath?: string;
+      url?: string;
       target?: ReviewTarget;
       mode?: ReviewMode;
       baseRef?: string;
       headRef?: string;
       model?: string;
     };
+    const aiCfg = resolveAiConfigFromEnv({
+      provider: db.getSetting<AiProviderKind>('ai.provider'),
+      model: db.getSetting<string>('ai.model')
+    });
+
+    if (body.url && !body.repoId && !body.repoPath) {
+      let parsed;
+      try {
+        parsed = parsePublicRepoInput(body.url);
+      } catch (err) {
+        return reply.code(400).send({ error: (err as Error).message });
+      }
+      const mode: ReviewMode = body.mode ?? (parsed.kind === 'pr' ? 'debate' : 'comprehensive');
+      const estFiles = parsed.kind === 'pr' ? 12 : 48;
+      const budget = estimateScanBudget({
+        filesCount: estFiles,
+        totalBytes: estFiles * 3400,
+        mode,
+        provider: aiCfg.provider,
+        model: body.model ?? aiCfg.model,
+        fastModel: aiCfg.fastModel
+      });
+      return {
+        parsed,
+        estimate: { fileCount: estFiles, addedLines: parsed.kind === 'pr' ? 180 : 1200, truncated: false },
+        budget
+      };
+    }
+
     const repo = body.repoId ? db.getRepo(body.repoId) : null;
     let repoPath: string | undefined;
     try {
@@ -841,11 +978,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     } catch (err) {
       return reply.code(403).send({ error: (err as Error).message });
     }
-    if (!repoPath) return reply.code(400).send({ error: 'repoId or repoPath required for pre-flight estimate' });
-    const aiCfg = resolveAiConfigFromEnv({
-      provider: db.getSetting<AiProviderKind>('ai.provider'),
-      model: db.getSetting<string>('ai.model')
-    });
+    if (!repoPath) return reply.code(400).send({ error: 'repoId, repoPath, or url required for pre-flight estimate' });
     const estimate = await estimateScanPreFlight({
       db,
       repoId: repo?.id ?? 'preview',
@@ -913,7 +1046,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const { id } = request.params as { id: string };
     const job = db.getJob(id);
     if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
-    const sarif = renderSarifReport(job.resultJson, { toolVersion: options.appVersion ?? '3.1.0' });
+    const sarif = renderSarifReport(job.resultJson, { toolVersion: options.appVersion ?? '3.1.1' });
     return reply.type('application/sarif+json; charset=utf-8').send(sarif);
   });
 
@@ -1101,6 +1234,147 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       return await restorePreFixSnapshot(repo.localPath, body.snapshotId);
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  // --- Responsible Open-Source Contributor Mode (Draft/Submit PR Feedback + Fork & Open PR) ---
+  app.get('/api/repos/:id/working-changes', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const repo = db.getRepo(id);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    try {
+      const changes = await listWorkingTreeChanges(repo.localPath);
+      const attempts = db.listPatchAttempts(repo.id);
+      const findings = db.listFindingsForRepo(repo.id);
+      const findingById = new Map(findings.map((f) => [f.id, f]));
+      const annotated = changes.map((c) => {
+        const matchedAttempt = attempts.find((a) => {
+          const f = findingById.get(a.findingId);
+          return f && f.file.replace(/\\/g, '/') === c.file;
+        });
+        return {
+          ...c,
+          patchStatus: matchedAttempt?.status ?? 'modified',
+          checksPassed: matchedAttempt?.checksPassed ?? false,
+          checksOutput: matchedAttempt?.checksOutput ?? null
+        };
+      });
+      return {
+        repoId: repo.id,
+        upstreamOwner: repo.githubOwner,
+        upstreamRepo: repo.githubRepo,
+        defaultBranch: repo.defaultBranch,
+        isOwnedByUser: repo.isOwnedByUser,
+        changes: annotated
+      };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/github/draft-pr-feedback', async (request, reply) => {
+    const body = (request.body ?? {}) as {
+      repoId?: string;
+      jobId?: string;
+      prNumber?: number;
+      findingIds?: string[];
+    };
+    const job = body.jobId ? db.getJob(body.jobId) : null;
+    const repoId = body.repoId ?? job?.repoId;
+    const repo = repoId ? db.getRepo(repoId) : null;
+    if (!repo) return reply.code(404).send({ error: 'Repository not found' });
+
+    const allFindings = job?.resultJson?.findings ?? db.listFindingsForRepo(repo.id);
+    const selectedSet = new Set(body.findingIds ?? []);
+    const chosen = selectedSet.size > 0 ? allFindings.filter((f) => selectedSet.has(f.id)) : allFindings.slice(0, 10);
+
+    const draft = buildEditablePrFeedbackDraft({
+      owner: repo.githubOwner ?? repo.name.split('/')[0] ?? 'upstream',
+      repo: repo.githubRepo ?? repo.name.split('/')[1] ?? repo.name,
+      prNumber: body.prNumber ?? job?.prNumber ?? undefined,
+      findings: chosen
+    });
+    return draft;
+  });
+
+  app.post('/api/github/submit-pr-feedback', async (request, reply) => {
+    const body = (request.body ?? {}) as {
+      repoId?: string;
+      prNumber?: number;
+      summaryMarkdown?: string;
+      inlineComments?: Array<{ path: string; line: number; body: string }>;
+      humanConfirmed?: boolean;
+    };
+    if (!body.humanConfirmed) {
+      return reply.code(400).send({ error: 'Explicit human confirmation (`humanConfirmed: true`) is required.' });
+    }
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.githubOwner || !repo?.githubRepo) {
+      return reply.code(400).send({ error: 'Repository GitHub owner/repo metadata is required.' });
+    }
+    if (!body.prNumber || body.prNumber < 1) {
+      return reply.code(400).send({ error: 'Valid prNumber is required to post PR review.' });
+    }
+    const ghClient = await resolveRepoOctokit();
+    if (!ghClient) {
+      return reply.code(401).send({ error: 'Connect GitHub (Device Flow / PAT) to post feedback via your account, or use Copy Markdown Review.' });
+    }
+    try {
+      const res = await submitHumanReviewedPrFeedback({
+        octokit: ghClient.octokit,
+        owner: repo.githubOwner,
+        repo: repo.githubRepo,
+        prNumber: body.prNumber,
+        summaryMarkdown: body.summaryMarkdown ?? '',
+        inlineComments: body.inlineComments ?? [],
+        humanConfirmed: true
+      });
+      return { posted: true, ...res };
+    } catch (err) {
+      return reply.code(400).send({ error: maskSecrets((err as Error).message) });
+    }
+  });
+
+  app.post('/api/github/contribute-pr', async (request, reply) => {
+    const body = (request.body ?? {}) as {
+      repoId?: string;
+      selectedFiles?: string[];
+      branchName?: string;
+      prTitle?: string;
+      prBody?: string;
+      commitMessage?: string;
+      humanConfirmed?: boolean;
+    };
+    if (!body.humanConfirmed) {
+      return reply.code(400).send({ error: 'Explicit human confirmation (`humanConfirmed: true`) is required before forking and opening a PR.' });
+    }
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.localPath || !repo.githubOwner || !repo.githubRepo) {
+      return reply.code(400).send({ error: 'Repository local clone and upstream GitHub owner/repo are required.' });
+    }
+    const ghClient = await resolveRepoOctokit();
+    if (!ghClient) {
+      return reply.code(401).send({ error: 'Connect your GitHub account (Device Flow or PAT) to fork & open a Pull Request.' });
+    }
+    try {
+      const result = await forkFixAndOpenContributionPr({
+        octokit: ghClient.octokit,
+        repoPath: repo.localPath,
+        upstreamOwner: repo.githubOwner,
+        upstreamRepo: repo.githubRepo,
+        defaultBranch: repo.defaultBranch || 'main',
+        branchName: body.branchName,
+        selectedFiles: body.selectedFiles ?? [],
+        prTitle: body.prTitle ?? '',
+        prBody: body.prBody ?? '',
+        commitMessage: body.commitMessage,
+        token: ghClient.token,
+        humanConfirmed: true,
+        waitForkReadyMs: options.octokitOverride ? 0 : 20_000
+      });
+      return { contributed: true, ...result };
+    } catch (err) {
+      return reply.code(400).send({ error: maskSecrets((err as Error).message) });
     }
   });
 
@@ -1830,7 +2104,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.get('/api/telemetry/preview', async () => {
-    const ver = options.appVersion ?? '3.1.0';
+    const ver = options.appVersion ?? '3.1.1';
     return {
       stats: queue.telemetry.getLocalStats(),
       samplePayload: queue.telemetry.buildSanitizedPayload({
@@ -1841,7 +2115,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.post('/api/telemetry/flush', async () => {
-    const ver = options.appVersion ?? '3.1.0';
+    const ver = options.appVersion ?? '3.1.1';
     return queue.telemetry.recordAndFlush({
       eventType: 'app_heartbeat',
       appVersion: ver
@@ -2081,7 +2355,36 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const { owner, repo } = request.params as { owner: string; repo: string };
     const ghClient = await resolveRepoOctokit();
     if (!ghClient) {
-      return reply.code(401).send({ error: 'GitHub not signed in.' });
+      // Allow reading public PR list without authentication
+      try {
+        const fetchFn = options.fetchImpl ?? globalThis.fetch;
+        const res = await fetchFn(
+          `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&per_page=25`,
+          {
+            headers: { 'User-Agent': 'CodePulse-Client/3.1.1', Accept: 'application/vnd.github+json' },
+            signal: AbortSignal.timeout(8000)
+          }
+        );
+        if (!res.ok) return { pulls: [] };
+        const items = (await res.json()) as Array<{
+          number: number;
+          title: string;
+          html_url: string;
+          base?: { ref?: string };
+          head?: { ref?: string };
+        }>;
+        return {
+          pulls: items.map((p) => ({
+            number: p.number,
+            title: p.title,
+            baseRef: p.base?.ref ?? 'main',
+            headRef: p.head?.ref ?? '',
+            htmlUrl: p.html_url
+          }))
+        };
+      } catch {
+        return { pulls: [] };
+      }
     }
     try {
       const pulls = await listOpenPullRequests(ghClient.octokit, owner, repo);
@@ -2092,7 +2395,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '3.1.0';
+  const currentVersion = options.appVersion ?? '3.1.1';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {

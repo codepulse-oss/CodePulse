@@ -96,7 +96,7 @@ export function validateTelemetryPayload(raw: unknown): { ok: true; data: Record
     data: {
       eventType,
       installUuid,
-      appVersion: String(obj.appVersion || '3.1.0').slice(0, 32),
+      appVersion: String(obj.appVersion || '3.1.1').slice(0, 32),
       osPlatform: String(obj.osPlatform || 'unknown').slice(0, 24),
       uiLanguage: obj.uiLanguage ? String(obj.uiLanguage).slice(0, 12) : null,
       aiProvider: obj.aiProvider ? String(obj.aiProvider).slice(0, 32) : null,

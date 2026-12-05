@@ -310,9 +310,11 @@ export async function renderSelectedJob(): Promise<void> {
             ? `<span class="pill pill-muted mono" title="${escapeHtml(f.archeology.summary)}">${escapeHtml(f.archeology.commitSha)} · ${f.archeology.ageDays}d</span>`
             : '';
 
+          const isChecked = state.selectedFindingIds.includes(f.id);
           return `
       <details class="finding-acc sev-${f.severity} ${rowIdx === state.activeFindingIndex ? 'kbd-active' : ''}" data-fidx="${rowIdx}" data-fid="${escapeHtml(f.id)}">
         <summary class="finding-row">
+          <input type="checkbox" class="finding-select-cb" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleFindingSelected('${escapeHtml(f.id)}', this.checked)" title="Select finding for PR Feedback / Contribution" />
           <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>
           <span class="finding-row-loc">${escapeHtml(f.file)}:${f.line_start}</span>
           <span class="finding-row-title">${escapeHtml(f.title)}</span>

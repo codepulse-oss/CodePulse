@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="Logo CodePulse" />
 
-<h1>CodePulse <code>v3.1.0</code></h1>
+<h1>CodePulse <code>v3.1.1</code></h1>
 
 <p><strong>Plateforme Structurelle Tree-sitter AST, DevSecOps d’Entreprise &amp; Vérification IA en Boucle Fermée</strong></p>
 <p>36 Grammaires Tree-sitter WASM &amp; Requêtes <code>.scm</code> · Pare-Feu de Confidentialité Zéro-Fuite · Détecteur de Slop IA · Diff Split Interactif &amp; Archéologie Git · SARIF v2.1.0 &amp; GitHub Check Runs · Tendances 30/90j · Hooks Git <code>0-Token</code></p>
@@ -71,7 +71,7 @@ La plupart des outils envoient des diffs bruts vers un cloud SaaS externe sans v
 
 ## Comparatif
 
-| Capacité | **CodePulse `v3.1.0`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| Capacité | **CodePulse `v3.1.1`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **Pare-Feu Confidentialité Zéro-Fuite + Coffre OS** | **Oui (ON)** | Non (SaaS) | Non (SaaS) | Sans IA | SaaS IA |
 | **36 Grammaires Tree-sitter + `.scm` + Atteignabilité** | **Oui** | Graphe | Stack graph | Limité | Pro |
@@ -83,7 +83,7 @@ La plupart des outils envoient des diffs bruts vers un cloud SaaS externe sans v
 
 ---
 
-## Architecture (`v3.1.0`)
+## Architecture (`v3.1.1`)
 
 ```mermaid
 flowchart LR
@@ -142,16 +142,18 @@ flowchart LR
 
 ---
 
-## Installation (`v3.1.0`) & Benchmarks Reproductibles
+## Installation (`v3.1.1`) & Benchmarks Reproductibles
 
-Téléchargez les paquets depuis [**GitHub Releases (`v3.1.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.0) :
-- **Windows (`x64`) :** `CodePulse-Setup-3.1.0-x64.exe`, `CodePulse-Portable-3.1.0-x64.exe`, **Scoop**, **WinGet**.
-- **macOS (`arm64` / `x64`) :** `CodePulse-3.1.0-arm64.dmg` / `.zip`, `CodePulse-3.1.0-x64.dmg` / `.zip`, **Homebrew Cask**.
+Téléchargez les paquets depuis [**GitHub Releases (`v3.1.1`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.1) :
+- **Windows (`x64`) :** `CodePulse-Setup-3.1.1-x64.exe`, `CodePulse-Portable-3.1.1-x64.exe`, **Scoop**, **WinGet**.
+- **macOS (`arm64` / `x64`) :** `CodePulse-3.1.1-arm64.dmg` / `.zip`, `CodePulse-3.1.1-x64.dmg` / `.zip`, **Homebrew Cask**.
 - **Linux (`x64`) :** `.deb`, `.rpm`, `.AppImage`, `.tar.gz`.
 - **Benchmarks (`npm run benchmark:public` & `npm run benchmark`) :** **100.0 % Précision / 100.0 % Rappel / 100.0 % F1** sur 28 cas CVE publics & OWASP Juice Shop (`86 %` d’économie de tokens, 0 token en mode `Fast`), et **91,7 % Précision / 100,0 % Rappel / 95,7 % F1** sur 18 cas AACR (`94 %` d’économie de tokens), vérifiés par Playwright E2E (`npm run test:e2e`).
-- **Nouveautés majeures `v3.1.0` :** RepoMap `PageRank`, compresseur Repomix, diagrammes Mermaid cliquables + `sequenceDiagram`, **16 outils MCP**, protocole `codepulse://`, UI `@pierre/diffs` + `Shiki` + `Monaco Diff` + `Lucide` + `Apache ECharts` + `@xterm/xterm` + `@tanstack/virtual-core`, réécritures `@ast-grep/napi`, `oxlint`, `155+` secrets, analyseur Knip + frontières de couches, **SBOM CycloneDX v1.5 / SPDX**, scan IaC Cloud/K8s/Terraform/Actions, classification `PII`/`PCI`/`PHI`, correctifs `SEARCH/REPLACE` avec annulation par snapshot et audit live Playwright WCAG 2.1 AA (`codepulse seo-geo --live-url`).
+- **Nouveautés majeures `v3.1.1` :** Bouton **`+ URL Git`** & CLI **`codepulse scan <https://github.com/...>`** (clonage superficiel anonyme sur GitHub/GitLab/Bitbucket) et **Mode Contributeur Responsable** (**`Rédiger avis PR`** éditable sans spam + **`Contribuer via PR`** avec fork vérifié) ; en plus de RepoMap `PageRank`, `@pierre/diffs`, `Shiki`, `Monaco Diff`, `Apache ECharts`, `@xterm/xterm`, `@ast-grep/napi`, `oxlint`, `155+` secrets, **SBOM CycloneDX v1.5 / SPDX**, scan IaC Cloud/K8s/TF, `PII`/`PCI`/`PHI` et audit Playwright WCAG 2.1 AA (**16 outils MCP**).
 
 ```bash
+npx -y @codepulse-oss/cli@3 scan https://github.com/owner/repo --mode fast
+npx -y @codepulse-oss/cli@3 review https://github.com/owner/repo/pull/123 --mode ultrareview
 npx -y @codepulse-oss/cli@3 init
 npx -y @codepulse-oss/cli@3 sbom --format cyclonedx --out sbom.cdx.json
 npx -y @codepulse-oss/cli@3 seo-geo --live-url http://localhost:3000

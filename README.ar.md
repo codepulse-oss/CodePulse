@@ -4,7 +4,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="شعار CodePulse" />
 
-<h1>CodePulse <code>v3.1.0</code></h1>
+<h1>CodePulse <code>v3.1.1</code></h1>
 
 <p><strong>منصة التحليل الهيكلي Tree-sitter AST وأمن DevSecOps والتحقق المغلق بالذكاء الاصطناعي</strong></p>
 <p>36 لغة Tree-sitter WASM واستعلامات <code>.scm</code> · جدار حماية محلي يمنع تسريب الأسرار · كشف هلوسة الكود <code>CP-SLOP-*</code> · عارض الفروقات المقسم Split Diff وأركيولوجيا Git · تقارير SARIF v2.1.0 وبوابات GitHub Check Runs · مؤشرات الأمان 30/90 يوماً</p>
@@ -76,7 +76,7 @@
 
 <div dir="ltr">
 
-| Capability | **CodePulse `v3.1.0`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| Capability | **CodePulse `v3.1.1`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **جدار حماية محلي ضد تسريب الأسرار + خزنة مشفرة** | **نعم (مفعّل تلقائياً)** | لا (سحابي) | لا (سحابي) | بدون AI | سحابي |
 | **36 لغة Tree-sitter + استعلامات `.scm` + Reachability** | **نعم** | سياق جزئي | Stack graph | محدود | Pro |
@@ -90,7 +90,7 @@
 
 ---
 
-## المعمارية (`v3.1.0`)
+## المعمارية (`v3.1.1`)
 
 ```mermaid
 flowchart LR
@@ -135,7 +135,7 @@ flowchart LR
 - **`ultrareview` *(الوكيل الذكي)*:** يحقق عبر 5 جولات بأدوات قراءة آمنة (`read_file_lines`, `get_symbol_definition`, `find_callers`, `inspect_db_schema`) قبل التقرير النهائي.
 - أوضاع أخرى: `debate`، `adversarial`، `security`، `seo-geo`، `deep`، `main_full`، `fast` (`0` توكنات)، و `docs`.
 
-### أبرز المحركات الجديدة في `v3.1.0` — منظومة الذكاء المفتوح المصدر
+### أبرز المحركات الجديدة في `v3.1.1` — منظومة الذكاء المفتوح المصدر
 - **خريطة `PageRank` وضغط السياق + 16 أداة MCP وذكر `@`:** ترتيب الملفات الأكثر مركزية تلقائياً مع ضغط السياق، ومخططات Mermaid تفاعلية قابلة للنقر (`sequenceDiagram`)، و5 أدوات MCP إضافية ليصل الإجمالي إلى **16 أداة**، وروابط سطح المكتب `codepulse://`.
 - **واجهة الجيل التالي المفتوحة:** عرض الفروقات عبر **`@pierre/diffs`** و **`Shiki`** و **`Monaco Diff`** وأيقونات **`Lucide`** ورسوم **`Apache ECharts`** وطرفية **`@xterm/xterm`** والقوائم الافتراضية **`@tanstack/virtual-core`** وإشعارات **`Sonner`**.
 - **محرك تحليل بدون توكنات + SBOM و IaC وفحص Playwright الحي:** قواعد **`@ast-grep/napi`** ومسرّع **`oxlint`** و **+155** نمط أسرار، وكشف الكود الميت وحدود الطبقات، وتوليد **CycloneDX / SPDX SBOM**، وفحص **Docker / Terraform / Kubernetes / Actions**، وتصنيف البيانات الحساسة (`PII`/`PCI`/`PHI`)، وترقيع **`SEARCH/REPLACE`** مع تراجع فوري، وفحص التوافقية **`WCAG 2.1 AA`** عبر `codepulse seo-geo --live-url`.
@@ -157,17 +157,20 @@ flowchart LR
 
 ---
 
-## التثبيت والتشغيل (`v3.1.0`) والاختبارات المعيارية
+## التثبيت والتشغيل (`v3.1.1`) والاختبارات المعيارية
 
-حمّل المثبّتات الرسمية من [**إصدارات GitHub (`v3.1.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.0):
-- **ويندوز (`x64`):** `CodePulse-Setup-3.1.0-x64.exe` (بمربع اختيار أصلي لحفظ البيانات) و `CodePulse-Portable-3.1.0-x64.exe` أو عبر **Scoop / WinGet**.
-- **ماك (`arm64` / `x64`):** `CodePulse-3.1.0-arm64.dmg` و `CodePulse-3.1.0-x64.dmg` و **Homebrew Cask**.
+حمّل المثبّتات الرسمية من [**إصدارات GitHub (`v3.1.1`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.1.1):
+- **ويندوز (`x64`):** `CodePulse-Setup-3.1.1-x64.exe` (بمربع اختيار أصلي لحفظ البيانات) و `CodePulse-Portable-3.1.1-x64.exe` أو عبر **Scoop / WinGet**.
+- **ماك (`arm64` / `x64`):** `CodePulse-3.1.1-arm64.dmg` و `CodePulse-3.1.1-x64.dmg` و **Homebrew Cask**.
 - **لينكس (`x64`):** حزم `.deb` و `.rpm` و `.AppImage` و `.tar.gz`.
 - **الاختبارات المعيارية (`benchmark:public` و `benchmark`):** دقة **100.0% Precision** و **100.0% Recall** (`100.0% F1`) عبر **28** حالة CVE حقيقية و OWASP Juice Shop (توفير **86%** من التوكنات، و**0** توكنات في `Fast`) و **91.7% Precision / 100.0% Recall / 95.7% F1** على 18 حالة AACR (توفير **94%**)، مع اختبارات المتصفح Playwright (`npm run test:e2e`).
+- **فحص أي مستودع أو PR عام بنقرة واحدة + وضع المساهمة المفتوحة المسؤول (`v3.1.1`):** الصق أي رابط GitHub أو GitLab أو Bitbucket عبر زر **`+ رابط Git`** أو **`codepulse scan <url>`** بدون تسجيل دخول مسبق، ثم راجع وعدّل **`مسودة تعليق PR`** بنفسك أو استخدم **`المساهمة بإصلاح PR`** (Fork تلقائي + رفع التعديلات المختبرة فقط + فتح PR).
 
 <div dir="ltr">
 
 ```bash
+npx -y @codepulse-oss/cli@3 scan https://github.com/owner/repo --mode fast
+npx -y @codepulse-oss/cli@3 review https://github.com/owner/repo/pull/123 --mode ultrareview
 npx -y @codepulse-oss/cli@3 init
 npx -y @codepulse-oss/cli@3 sbom --format cyclonedx --out sbom.cdx.json
 npx -y @codepulse-oss/cli@3 seo-geo --live-url http://localhost:3000

@@ -1,4 +1,4 @@
-# SBOM, Cloud IaC & Sensitive Data Compliance (`v3.1.0`)
+# SBOM, Cloud IaC & Sensitive Data Compliance (`v3.1.1`)
 
 ## 1. Native CycloneDX v1.5 & SPDX SBOM Generator
 CodePulse generates standard Software Bills of Materials (`sbom.cdx.json` and SPDX `v2.3`) natively from repository lockfiles (`package-lock.json`, `requirements.txt`, `go.sum`, `Cargo.lock`) with package URLs (`purl`):

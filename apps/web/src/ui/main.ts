@@ -34,7 +34,7 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   const bannerActions = document.getElementById('updateBannerActions');
   if (!pill || !banner || !bannerText || !bannerActions) return;
 
-  const ver = String(u.currentVersion || '3.1.0');
+  const ver = String(u.currentVersion || '3.1.1');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
   if (status === 'checking') {
@@ -222,14 +222,24 @@ async function refreshRepos(): Promise<void> {
         ? `<div class="muted">${escapeHtml(t('noRepos'))}</div>`
         : state.repos
             .map(
-              (r) => `
+              (r) => {
+                const roleBadge =
+                  r.sourceType === 'external_public' || r.sourceType === 'gitlab' || r.sourceType === 'bitbucket'
+                    ? r.isOwnedByUser
+                      ? '<span class="pill pill-ok">Public · Owned</span>'
+                      : '<span class="pill pill-accent">External Public · Fork PR</span>'
+                    : r.githubOwner && r.githubRepo
+                      ? '<span class="pill pill-muted">GitHub</span>'
+                      : '';
+                return `
       <div class="list-item ${r.id === state.selectedRepoId ? 'active' : ''}" onclick="selectRepo('${r.id}')">
         <div class="finding-top">
           <strong>${escapeHtml(r.name)}</strong>
-          <button type="button" class="btn btn-xs btn-ghost" title="Remove repo" onclick="event.stopPropagation(); removeRepo('${r.id}')">×</button>
+          <span class="row-gap">${roleBadge}<button type="button" class="btn btn-xs btn-ghost" title="Remove repo" onclick="event.stopPropagation(); removeRepo('${r.id}')">×</button></span>
         </div>
-        <div class="muted mono">${escapeHtml(r.localPath || `${r.githubOwner}/${r.githubRepo}`)}</div>
-      </div>`
+        <div class="muted mono">${escapeHtml(r.localPath || r.providerUrl || `${r.githubOwner}/${r.githubRepo}`)}</div>
+      </div>`;
+              }
             )
             .join('');
   }
@@ -605,7 +615,7 @@ win.checkForUpdatesFromSettings = async (btnEl: HTMLElement | null) => {
     renderUpdateState(st);
     const box = document.getElementById('settingsUpdateStatus');
     if (box) {
-      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.0'})`;
+      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.1'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -642,6 +652,9 @@ win.renderCommandPaletteResults = () => {
     { label: 'Export CycloneDX SBOM', hint: 'Generate sbom.cdx.json', run: () => void exportSbomFromTrendsUi() },
     { label: 'Run Local Debate Review', hint: 'Scan local_uncommitted', run: () => win.runAction('local_uncommitted', 'debate') },
     { label: 'Open Security Trends Dashboard (30/90d)', hint: 'Apache ECharts Velocity & Hotspots', run: () => win.switchTab('trends') },
+    { label: 'Scan Public Git / PR URL (+ Git URL)', hint: 'GitHub, GitLab, Bitbucket or owner/repo', run: () => win.openGitUrlModal() },
+    { label: 'Draft PR Feedback (Selected Findings)', hint: 'Contributor Mode', run: () => win.openPrFeedbackModal() },
+    { label: 'Contribute Verified Fix via Fork PR', hint: 'Contributor Mode', run: () => win.openContributePrModal() },
     { label: 'Open 30s Guided PR Walkthrough', hint: 'Architectural Story Order + @pierre/trees', run: () => { win.switchTab('findings'); void toggleWalkthroughMode(); } },
     { label: 'Run SEO & GEO AI Search Audit', hint: 'Mode: seo-geo', run: () => win.runAction('directory', 'seo-geo') },
     { label: 'Run Adversarial Security Scan', hint: 'Scan security & races', run: () => win.runAction('branch_diff', 'adversarial') },
@@ -683,7 +696,7 @@ if (verPill) {
   verPill.onclick = async () => {
     const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
     renderUpdateState(st);
-    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.0'} is up to date.`);
+    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.1'} is up to date.`);
   };
 }
 win.downloadAppUpdate = async () => renderUpdateState(await api('/api/app/update-download', { method: 'POST', body: '{}' }));
@@ -985,7 +998,272 @@ if (repoForm) {
 win.removeRepo = async (repoId: string) => { await api(`/api/repos/${repoId}`, { method: 'DELETE' }); if (state.selectedRepoId === repoId) state.selectedRepoId = null; showToast('info', 'Repository removed.'); await refreshRepos(); };
 win.selectRepo = async (id: string) => { state.selectedRepoId = id; await Promise.all([refreshRepos(), win.loadOutputRule(), win.loadMemoryRules()]); };
 win.clearCompletedJobs = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api('/api/jobs/history', { method: 'DELETE' }); state.fullJobCache = {}; showToast('info', `Cleared ${res.cleared || 0} completed job(s).`); await refreshJobs(); }); };
-win.clearSelectedFindingsView = () => { state.findingsViewCleared = true; state.selectedJobId = null; void renderSelectedJob(); };
+win.clearSelectedFindingsView = () => { state.findingsViewCleared = true; state.selectedJobId = null; state.selectedFindingIds = []; void renderSelectedJob(); };
+
+// --- 1-Click Public Git URL & PR URL Scanner + Responsible Contributor Workflow ---
+let gitUrlEstimateTimer: ReturnType<typeof setTimeout> | null = null;
+let lastPrFeedbackInlineComments: Array<{ path: string; line: number; body: string }> = [];
+
+win.toggleFindingSelected = (findingId: string, checked: boolean) => {
+  const next = new Set(state.selectedFindingIds);
+  if (checked) next.add(findingId);
+  else next.delete(findingId);
+  state.selectedFindingIds = Array.from(next);
+};
+
+win.openGitUrlModal = (prefillUrl = '') => {
+  const inp = document.getElementById('gitUrlInput') as HTMLInputElement | null;
+  if (inp && prefillUrl) inp.value = prefillUrl;
+  win.previewGitUrlInput();
+  (document.getElementById('gitUrlModal') as HTMLDialogElement | null)?.showModal();
+  if (inp) inp.focus();
+};
+
+win.previewGitUrlInput = () => {
+  const inp = document.getElementById('gitUrlInput') as HTMLInputElement | null;
+  const preview = document.getElementById('gitUrlParsedPreview');
+  const modeSel = document.getElementById('gitUrlModeSelect') as HTMLSelectElement | null;
+  if (!inp || !preview) return;
+  const raw = inp.value.trim();
+  if (!raw) {
+    preview.textContent = 'Paste a URL to inspect provider, repository slug, or PR target.';
+    return;
+  }
+  const isPrUrl = /\/pull\/\d+|\/-\/merge_requests\/\d+|\/pull-requests\/\d+/i.test(raw);
+  const prMatch = raw.match(/\/(?:pull|-\/merge_requests|pull-requests)\/(\d+)/i);
+  if (isPrUrl && modeSel && (modeSel.value === 'comprehensive' || modeSel.value === 'deep')) {
+    modeSel.value = 'debate';
+  }
+  const provider = raw.includes('gitlab.') ? 'GitLab' : raw.includes('bitbucket.org') ? 'Bitbucket' : 'GitHub';
+  preview.innerHTML = isPrUrl
+    ? `Detected <strong>${provider} Pull/Merge Request #${escapeHtml(prMatch?.[1] || '')}</strong> · Will shallow-clone public refs and review diff.`
+    : `Detected <strong>${provider} Public Repository</strong> (${escapeHtml(raw)}) · Anonymous shallow clone ready.`;
+  if (gitUrlEstimateTimer) clearTimeout(gitUrlEstimateTimer);
+  gitUrlEstimateTimer = setTimeout(() => { void win.refreshGitUrlEstimate(); }, 220);
+};
+
+win.refreshGitUrlEstimate = async () => {
+  const raw = (document.getElementById('gitUrlInput') as HTMLInputElement | null)?.value.trim() || '';
+  const mode = (document.getElementById('gitUrlModeSelect') as HTMLSelectElement | null)?.value || 'comprehensive';
+  const estBox = document.getElementById('gitUrlEstimateText');
+  if (!estBox) return;
+  if (!raw) {
+    estBox.textContent = 'Pre-Flight token & cost estimate will appear here once a valid URL is entered.';
+    return;
+  }
+  const res = await api('/api/jobs/estimate', {
+    method: 'POST',
+    body: JSON.stringify({ url: raw, mode })
+  }).catch(() => ({ error: 'Unable to estimate URL' }));
+  if (res.error) {
+    estBox.textContent = `URL check: ${res.error}`;
+    return;
+  }
+  const b = res.budget || {};
+  estBox.textContent = b.isLocalFree
+    ? `Mode: ${mode} · Zero-Cost Local Deterministic Engine ($0.0000 · ~${b.estimatedInputTokens ?? 0} context tokens)`
+    : `Estimated ~${b.estimatedInputTokens ?? 0} tokens (~$${Number(b.estimatedCostUsd ?? 0).toFixed(4)}) via ${b.provider || 'BYOK'}`;
+};
+
+win.confirmGitUrlImportAndScan = async (ev?: Event) => {
+  if (ev) ev.preventDefault();
+  const btn = document.getElementById('gitUrlSubmitBtn');
+  const rawUrl = (document.getElementById('gitUrlInput') as HTMLInputElement | null)?.value.trim() || '';
+  const mode = (document.getElementById('gitUrlModeSelect') as HTMLSelectElement | null)?.value || 'comprehensive';
+  if (!rawUrl) return showToast('err', 'Paste a repository or PR URL first.');
+
+  await withButtonLoading(btn, async () => {
+    const imported = await api('/api/repos/import-url', {
+      method: 'POST',
+      body: JSON.stringify({ url: rawUrl })
+    });
+    if (imported.error) return showToast('err', imported.error);
+
+    const repo = imported.repo;
+    const parsed = imported.parsed || {};
+    const prMeta = imported.prMetadata;
+    state.selectedRepoId = repo.id;
+    state.findingsViewCleared = false;
+
+    const target =
+      parsed.kind === 'pr' && parsed.prNumber
+        ? 'pr'
+        : mode === 'deep'
+          ? 'main_full'
+          : 'directory';
+
+    const jobRes = await api('/api/jobs', {
+      method: 'POST',
+      body: JSON.stringify({
+        repoId: repo.id,
+        target,
+        mode,
+        prNumber: parsed.prNumber,
+        baseRef: prMeta?.baseRef ?? repo.defaultBranch,
+        headRef: prMeta?.headRef
+      })
+    });
+    (document.getElementById('gitUrlModal') as HTMLDialogElement | null)?.close();
+    if (jobRes.error) return showToast('err', jobRes.error);
+    if (jobRes.job) {
+      state.selectedJobId = jobRes.job.id;
+      showToast('ok', `Cloned ${repo.name} & started ${mode} scan!`);
+      await refreshAll();
+    }
+  });
+};
+
+win.importUrlFromWizard = async (btnEl?: HTMLElement | null) => {
+  const raw = (document.getElementById('wizGitUrlInput') as HTMLInputElement | null)?.value.trim() || '';
+  if (!raw) return showToast('err', 'Enter a public Git URL first.');
+  await withButtonLoading(btnEl, async () => {
+    const imported = await api('/api/repos/import-url', {
+      method: 'POST',
+      body: JSON.stringify({ url: raw })
+    });
+    if (imported.error) return showToast('err', imported.error);
+    state.selectedRepoId = imported.repo.id;
+    showToast('ok', `Connected ${imported.repo.name}. Complete Step 4 or launch a scan!`);
+    await refreshRepos();
+  });
+};
+
+win.openPrFeedbackModal = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('err', 'Select a repository first.');
+  const job = state.jobs.find((j) => j.id === state.selectedJobId);
+  await withButtonLoading(btnEl, async () => {
+    const draft = await api('/api/github/draft-pr-feedback', {
+      method: 'POST',
+      body: JSON.stringify({
+        repoId: state.selectedRepoId,
+        jobId: state.selectedJobId || undefined,
+        prNumber: job?.prNumber || undefined,
+        findingIds: state.selectedFindingIds
+      })
+    });
+    if (draft.error) return showToast('err', draft.error);
+    lastPrFeedbackInlineComments = draft.inlineComments || [];
+    const prNumEl = document.getElementById('prFeedbackPrNumber') as HTMLInputElement | null;
+    const mdEl = document.getElementById('prFeedbackMarkdown') as HTMLTextAreaElement | null;
+    const countEl = document.getElementById('prFeedbackInlineCount');
+    if (prNumEl) prNumEl.value = job?.prNumber ? String(job.prNumber) : '';
+    if (mdEl) mdEl.value = draft.markdown || '';
+    if (countEl) countEl.textContent = `${lastPrFeedbackInlineComments.length} inline diff comment(s) prepared · ${draft.selectedCount ?? 0} selected finding(s)`;
+    (document.getElementById('prFeedbackModal') as HTMLDialogElement | null)?.showModal();
+  });
+};
+
+win.copyPrFeedbackDraft = async () => {
+  const md = (document.getElementById('prFeedbackMarkdown') as HTMLTextAreaElement | null)?.value || '';
+  if (!md.trim()) return showToast('err', 'Review draft is empty.');
+  await navigator.clipboard.writeText(md);
+  showToast('ok', 'Copied Markdown PR review to clipboard!');
+};
+
+win.submitPrFeedbackToGithub = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return;
+  const prNumber = Number((document.getElementById('prFeedbackPrNumber') as HTMLInputElement | null)?.value || 0);
+  const summaryMarkdown = (document.getElementById('prFeedbackMarkdown') as HTMLTextAreaElement | null)?.value || '';
+  if (!prNumber || prNumber < 1) return showToast('err', 'Enter a valid Pull Request number (#).');
+  await withButtonLoading(btnEl, async () => {
+    const res = await api('/api/github/submit-pr-feedback', {
+      method: 'POST',
+      body: JSON.stringify({
+        repoId: state.selectedRepoId,
+        prNumber,
+        summaryMarkdown,
+        inlineComments: lastPrFeedbackInlineComments,
+        humanConfirmed: true
+      })
+    });
+    if (res.error) return showToast('err', res.error);
+    (document.getElementById('prFeedbackModal') as HTMLDialogElement | null)?.close();
+    showToast('ok', `Posted human-reviewed comment review (#${res.reviewId})!`);
+  });
+};
+
+win.openContributePrModal = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('err', 'Select a repository first.');
+  await withButtonLoading(btnEl, async () => {
+    const info = await api(`/api/repos/${encodeURIComponent(state.selectedRepoId!)}/working-changes`);
+    if (info.error) return showToast('err', info.error);
+    const changes: Array<{ file: string; status: string; patchStatus: string; checksPassed: boolean }> = info.changes || [];
+    const owner = info.upstreamOwner || 'owner';
+    const repoName = info.upstreamRepo || 'repo';
+
+    const discEl = document.getElementById('contributePrDisclosure');
+    if (discEl) {
+      discEl.innerHTML = `<strong>Fork &amp; Feature Branch Disclosure:</strong> This will fork <code>${escapeHtml(owner)}/${escapeHtml(repoName)}</code> to your GitHub account, push branch <code>codepulse/fix-...</code>, and open a Pull Request against <code>${escapeHtml(info.defaultBranch || 'main')}</code>.`;
+    }
+
+    const listEl = document.getElementById('contributePrFilesList');
+    if (listEl) {
+      listEl.innerHTML =
+        changes.length === 0
+          ? '<div class="muted">No modified/verified files detected yet. Run Worktree Auto-Fix or edit via Monaco Diff first.</div>'
+          : changes
+              .map(
+                (c) => `
+          <label class="list-item row-gap" style="align-items:center">
+            <input type="checkbox" class="contrib-file-cb" value="${escapeHtml(c.file)}" ${c.patchStatus === 'verified_fixed' || c.checksPassed ? 'checked' : ''} />
+            <span class="mono" style="flex:1">${escapeHtml(c.file)}</span>
+            <span class="pill ${c.patchStatus === 'verified_fixed' || c.checksPassed ? 'pill-ok' : 'pill-warn'}">${c.patchStatus === 'verified_fixed' ? 'Revalidated ✓' : escapeHtml(c.patchStatus)}</span>
+          </label>`
+              )
+              .join('');
+    }
+
+    const branchEl = document.getElementById('contributePrBranch') as HTMLInputElement | null;
+    if (branchEl && !branchEl.value) branchEl.value = `codepulse/fix-${Date.now().toString(36)}`;
+    const titleEl = document.getElementById('contributePrTitle') as HTMLInputElement | null;
+    if (titleEl && !titleEl.value) {
+      titleEl.value = changes.length > 0 ? `fix: resolve verified issue in ${changes[0]!.file}` : 'fix: verified security & reliability fix';
+    }
+    const bodyEl = document.getElementById('contributePrBody') as HTMLTextAreaElement | null;
+    if (bodyEl && !bodyEl.value) {
+      bodyEl.value = [
+        '### Summary',
+        'Addresses a verified issue identified during local static/AST analysis.',
+        '',
+        '### Verification',
+        changes.some((c) => c.patchStatus === 'verified_fixed' || c.checksPassed)
+          ? '- Before: Static/SAST rule flagged vulnerability -> After: Revalidated clean + local checks green.'
+          : '- Manually inspected and verified diff locally before submission.'
+      ].join('\n');
+    }
+
+    (document.getElementById('contributePrModal') as HTMLDialogElement | null)?.showModal();
+  });
+};
+
+win.confirmContributePr = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return;
+  const selectedFiles = Array.from(document.querySelectorAll('.contrib-file-cb:checked'))
+    .map((el) => (el as HTMLInputElement).value)
+    .filter(Boolean);
+  const branchName = (document.getElementById('contributePrBranch') as HTMLInputElement | null)?.value.trim() || '';
+  const prTitle = (document.getElementById('contributePrTitle') as HTMLInputElement | null)?.value.trim() || '';
+  const prBody = (document.getElementById('contributePrBody') as HTMLTextAreaElement | null)?.value.trim() || '';
+  if (selectedFiles.length === 0) return showToast('err', 'Select at least one verified modified file first.');
+  if (!prTitle) return showToast('err', 'Enter a descriptive Pull Request title.');
+
+  await withButtonLoading(btnEl, async () => {
+    const res = await api('/api/github/contribute-pr', {
+      method: 'POST',
+      body: JSON.stringify({
+        repoId: state.selectedRepoId,
+        selectedFiles,
+        branchName,
+        prTitle,
+        prBody,
+        humanConfirmed: true
+      })
+    });
+    if (res.error) return showToast('err', res.error);
+    (document.getElementById('contributePrModal') as HTMLDialogElement | null)?.close();
+    showToast('ok', `Opened PR #${res.prNumber}: ${res.prUrl}`, 8000);
+  });
+};
 win.selectJob = async (id: string) => { state.findingsViewCleared = false; state.selectedJobId = id; await refreshJobs(); };
 win.cancelJob = async (jobId: string, btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { await api(`/api/jobs/${jobId}/cancel`, { method: 'POST', body: '{}' }); showToast('info', `Cancelled job ${jobId.slice(0, 8)}.`); await refreshJobs(); }); };
 win.retryJob = async (jobId: string, btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { state.findingsViewCleared = false; const res = await api(`/api/jobs/${jobId}/retry`, { method: 'POST', body: '{}' }); if (res.job) state.selectedJobId = res.job.id; showToast('ok', 'Re-queued scan job.'); await refreshJobs(); }); };

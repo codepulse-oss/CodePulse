@@ -1,7 +1,7 @@
 {
   "id": "codepulse",
   "name": "CodePulse",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "license": "AGPL-3.0-only",
   "description": "Hybrid AST+SAST AI code review, Cross-Layer Drift Radar, OSV CVE scanner, blast-radius graph, main-branch audit, and closed-loop MCP verification.",
   "mcpServers": {

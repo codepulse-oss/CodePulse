@@ -12,6 +12,8 @@ import type {
 } from '../types/review.js';
 import { maskSecrets } from '../utils/platform.js';
 
+export type RepoSourceType = 'local' | 'github' | 'external_public' | 'gitlab' | 'bitbucket';
+
 export interface RepoRecord {
   id: string;
   name: string;
@@ -20,6 +22,9 @@ export interface RepoRecord {
   githubRepo: string | null;
   defaultBranch: string;
   authMode: 'local' | 'pat' | 'github_app';
+  sourceType: RepoSourceType;
+  isOwnedByUser: boolean;
+  providerUrl: string | null;
   autofixEnabled: boolean;
   lastIndexedSha: string | null;
   createdAt: string;
@@ -116,6 +121,21 @@ export class CodePulseDatabase {
     }
     this.db = new DatabaseSync(dbPath);
     this.db.exec(SQLITE_SCHEMA_SQL);
+    this.ensureAdditiveSchemaColumns();
+  }
+
+  private ensureAdditiveSchemaColumns(): void {
+    const rows = this.db.prepare('PRAGMA table_info(repos)').all() as Array<{ name?: string }>;
+    const cols = new Set(rows.map((r) => String(r.name ?? '')));
+    if (!cols.has('source_type')) {
+      this.db.exec("ALTER TABLE repos ADD COLUMN source_type TEXT NOT NULL DEFAULT 'local'");
+    }
+    if (!cols.has('is_owned_by_user')) {
+      this.db.exec('ALTER TABLE repos ADD COLUMN is_owned_by_user INTEGER NOT NULL DEFAULT 1');
+    }
+    if (!cols.has('provider_url')) {
+      this.db.exec('ALTER TABLE repos ADD COLUMN provider_url TEXT');
+    }
   }
 
   close(): void {
@@ -131,6 +151,9 @@ export class CodePulseDatabase {
     githubRepo?: string | null;
     defaultBranch?: string;
     authMode?: 'local' | 'pat' | 'github_app';
+    sourceType?: RepoSourceType;
+    isOwnedByUser?: boolean;
+    providerUrl?: string | null;
     autofixEnabled?: boolean;
   }): RepoRecord {
     const now = new Date().toISOString();
@@ -140,12 +163,23 @@ export class CodePulseDatabase {
         ? this.getRepoByLocalPath(input.localPath)
         : null;
     const id = existing?.id ?? input.id ?? crypto.randomUUID();
+    const inferredSourceType: RepoSourceType =
+      input.sourceType ??
+      existing?.sourceType ??
+      (input.githubOwner && input.githubRepo ? 'github' : 'local');
+    const inferredOwned =
+      input.isOwnedByUser !== undefined
+        ? (input.isOwnedByUser ? 1 : 0)
+        : existing !== null
+          ? (existing.isOwnedByUser ? 1 : 0)
+          : 1;
 
     if (existing) {
       this.db
         .prepare(
           `UPDATE repos SET name = ?, local_path = ?, github_owner = ?, github_repo = ?,
-           default_branch = ?, auth_mode = ?, autofix_enabled = ?, updated_at = ? WHERE id = ?`
+           default_branch = ?, auth_mode = ?, source_type = ?, is_owned_by_user = ?, provider_url = ?,
+           autofix_enabled = ?, updated_at = ? WHERE id = ?`
         )
         .run(
           input.name,
@@ -154,6 +188,9 @@ export class CodePulseDatabase {
           input.githubRepo ?? existing.githubRepo,
           input.defaultBranch ?? existing.defaultBranch,
           input.authMode ?? existing.authMode,
+          inferredSourceType,
+          inferredOwned,
+          input.providerUrl !== undefined ? input.providerUrl : existing.providerUrl,
           input.autofixEnabled !== undefined ? (input.autofixEnabled ? 1 : 0) : (existing.autofixEnabled ? 1 : 0),
           now,
           id
@@ -161,8 +198,8 @@ export class CodePulseDatabase {
     } else {
       this.db
         .prepare(
-          `INSERT INTO repos (id, name, local_path, github_owner, github_repo, default_branch, auth_mode, autofix_enabled, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO repos (id, name, local_path, github_owner, github_repo, default_branch, auth_mode, source_type, is_owned_by_user, provider_url, autofix_enabled, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           id,
@@ -172,6 +209,9 @@ export class CodePulseDatabase {
           input.githubRepo ?? null,
           input.defaultBranch ?? 'main',
           input.authMode ?? 'local',
+          inferredSourceType,
+          inferredOwned,
+          input.providerUrl ?? null,
           input.autofixEnabled ? 1 : 0,
           now,
           now
@@ -213,6 +253,9 @@ export class CodePulseDatabase {
       githubRepo: row.github_repo ? String(row.github_repo) : null,
       defaultBranch: String(row.default_branch),
       authMode: (row.auth_mode as RepoRecord['authMode']) ?? 'local',
+      sourceType: (row.source_type as RepoSourceType) ?? 'local',
+      isOwnedByUser: row.is_owned_by_user === undefined ? true : Number(row.is_owned_by_user) === 1,
+      providerUrl: row.provider_url ? String(row.provider_url) : null,
       autofixEnabled: Number(row.autofix_enabled) === 1,
       lastIndexedSha: row.last_indexed_sha ? String(row.last_indexed_sha) : null,
       createdAt: String(row.created_at),
@@ -577,6 +620,13 @@ export class CodePulseDatabase {
 
   getFindingsByJob(jobId: string): ReviewFinding[] {
     const rows = this.db.prepare('SELECT * FROM findings WHERE job_id = ?').all(jobId) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.mapFinding(r));
+  }
+
+  listFindingsForRepo(repoId: string, limit = 120): ReviewFinding[] {
+    const rows = this.db
+      .prepare('SELECT * FROM findings WHERE repo_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(repoId, limit) as Array<Record<string, unknown>>;
     return rows.map((r) => this.mapFinding(r));
   }
 
