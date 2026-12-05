@@ -4,6 +4,7 @@ import type { NormalizedDiagnostic } from '../types/review.js';
 import { commandExists, runCommand } from '../utils/process.js';
 import { toPosixPath } from '../utils/platform.js';
 import { runBuiltinSastOnContent } from './builtin-rules.js';
+import { runAstQueryRules } from './ast-queries.js';
 import { parseErrorFormat, parseSarif } from './normalizer.js';
 import { loadRulePacks, runRulePacksOnContent } from './rule-packs.js';
 
@@ -35,10 +36,10 @@ export async function runSastSuite(options: SastRunOptions): Promise<SastRunResu
   } = options;
 
   const diagnostics: NormalizedDiagnostic[] = [];
-  const toolsExecuted: string[] = ['codepulse-sast'];
+  const toolsExecuted: string[] = ['codepulse-sast', 'codepulse-ast'];
   const warnings: string[] = [];
 
-  // 1. Always run built-in multi-language SAST & loaded pluggable rule packs
+  // 1. Always run structural Tree-sitter AST queries, built-in multi-language SAST & loaded pluggable rule packs
   const rulePacks = await loadRulePacks(repoPath);
   if (rulePacks.length > 0) {
     toolsExecuted.push(...rulePacks.map((p) => `pack:${p.name}`));
@@ -51,6 +52,9 @@ export async function runSastSuite(options: SastRunOptions): Promise<SastRunResu
       if (!stat.isFile() || stat.size > 1_000_000) continue;
       const content = await fs.readFile(absFile, 'utf8');
       const posix = toPosixPath(relFile);
+
+      const astDiags = await runAstQueryRules(posix, content);
+      diagnostics.push(...astDiags);
       diagnostics.push(...runBuiltinSastOnContent(posix, content));
       diagnostics.push(...runRulePacksOnContent(posix, content, rulePacks));
     } catch {

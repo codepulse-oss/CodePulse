@@ -25,7 +25,7 @@
         <span data-i18n="btnCmdPalette">Search / Commands</span>
         <span class="kbd-hint">Ctrl+K</span>
       </button>
-      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v2.0.1</button>
+      <button id="versionPill" class="pill pill-muted clickable" title="Check for updates">v3.0.0</button>
       <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -96,6 +96,7 @@
         <button class="tab active" data-tab="findings" data-i18n="tabFindings">Findings & Code</button>
         <button class="tab" data-tab="graph" data-i18n="tabGraph">Blast Radius Graph</button>
         <button class="tab" data-tab="mainAudit" data-i18n="tabMainAudit">Main Audit</button>
+        <button class="tab" data-tab="trends" data-i18n="tabTrends">Security Trends</button>
         <button class="tab" data-tab="docs" data-i18n="tabDocs">Project Docs</button>
         <button class="tab" data-tab="rules" data-i18n="tabRules">Rules & Output Routing</button>
         <button class="tab" data-tab="bridge" data-i18n="tabBridge">Agent Bridge (MCP)</button>
@@ -156,6 +157,7 @@
         </div>
 
         <div class="toolbar" id="findingsToolbar">
+          <input type="text" id="findingsSearchInput" placeholder="Filter findings (/)..." oninput="renderSelectedJob()" style="max-width:190px" />
           <select id="findingsGroupBy" onchange="renderSelectedJob()">
             <option value="category" data-i18n="optGroupCategory">Group: By Category</option>
             <option value="severity" data-i18n="optGroupSeverity">Group: By Severity</option>
@@ -171,9 +173,11 @@
           <button type="button" class="btn btn-sm btn-ghost" onclick="setAllFindingsExpanded(true)" data-i18n="btnExpandAll">Expand All</button>
           <button type="button" class="btn btn-sm btn-ghost" onclick="setAllFindingsExpanded(false)" data-i18n="btnCollapseAll">Collapse All</button>
           <button type="button" class="btn btn-sm btn-ghost" onclick="clearSelectedFindingsView()" data-i18n="btnClearFindings">Clear View</button>
+          <span class="kbd-hint" title="Shortcuts: j/k move · Enter/d Split Diff · f Auto-Fix · t Tests · w Baseline · / Search">j/k · d · f · t · w</span>
           <span id="findingsCountLabel" class="muted mono"></span>
         </div>
 
+        <div id="walkthroughPanel" class="card form-stack hidden" style="margin-bottom:8px"></div>
         <div id="jobHeaderBanner" class="banner muted-banner" data-i18n="emptyFindingsBanner">
           Select or run a scan to inspect verified findings, blast radius, and patch suggestions.
         </div>
@@ -220,6 +224,17 @@
           <div id="repoGroupsList" class="muted">No linked repo groups yet.</div>
         </div>
         <div id="slicesContainer" class="slices-grid"></div>
+      </div>
+
+      <div id="tab-trends" class="tab-content">
+        <div class="toolbar">
+          <select id="trendsDaysSelect" onchange="loadSecurityTrends()">
+            <option value="30">Last 30 Days</option>
+            <option value="90" selected>Last 90 Days</option>
+          </select>
+          <button type="button" class="btn btn-secondary" onclick="loadSecurityTrends(this)">Refresh Velocity & Hotspots</button>
+        </div>
+        <div id="trendsContainer" class="form-stack"></div>
       </div>
 
       <div id="tab-docs" class="tab-content">
@@ -448,7 +463,7 @@
               <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
             </label>
-            <div id="settingsUpdateStatus" class="card muted mono">Current version: v2.0.1</div>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.0.0</div>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow">Check Now</button>
@@ -483,9 +498,23 @@
             <label><span data-i18n="lblBudgetWarn">Cost Warning Threshold (USD)</span>
               <input type="number" id="dialBudgetWarn" step="0.25" min="0" value="2.00" />
             </label>
+            <label><span>Fallback Provider (Optional 429/5xx Auto-Failover)</span>
+              <div class="row-gap">
+                <select id="settingsFallbackProvider" style="flex:1">
+                  <option value="">Disabled (Retries Only)</option>
+                  <option value="ollama">Ollama (Local $0)</option>
+                  <option value="gemini">Google Gemini Flash</option>
+                  <option value="openai">OpenAI Mini</option>
+                  <option value="anthropic">Anthropic Haiku</option>
+                  <option value="openrouter">OpenRouter</option>
+                </select>
+                <input type="text" id="settingsFallbackModel" placeholder="Fallback model (e.g. qwen2.5-coder:14b)" style="flex:1" />
+              </div>
+            </label>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-primary" onclick="saveAndTestAi(this)" data-i18n="btnSaveTestAi">Save & Test Connection</button>
+            <button type="button" class="btn btn-secondary" onclick="saveGeneralPreferences(this)" data-i18n="btnSavePrefs">Save Fallback</button>
             <span id="aiTestBadge" class="pill pill-muted">Idle</span>
           </div>
         </div>
@@ -556,6 +585,13 @@
         <!-- Pane 6: Privacy & Telemetry -->
         <div id="spane-privacy" class="settings-pane form-stack hidden">
           <div class="setting-section">
+            <label class="switch-row">
+              <span class="switch-meta">
+                <span class="switch-title">Local Privacy Firewall (Default ON)</span>
+                <span class="switch-desc">Deterministically tokenizes API keys, JWTs, PEM keys, DB URIs, emails, and RFC1918 IPs locally before any BYOK AI call.</span>
+              </span>
+              <span class="switch-control"><input type="checkbox" id="settingsPrivacyFirewall" checked /><span class="switch-slider"></span></span>
+            </label>
             <label class="switch-row">
               <span class="switch-meta">
                 <span class="switch-title" data-i18n="lblTelemetryOptIn">Share anonymous aggregate usage & rule stats (strictly ZERO code, paths, repo names, or API keys)</span>
@@ -768,8 +804,27 @@
     </form>
   </dialog>
 
+  <!-- Interactive Split & Unified Diff Viewer Modal -->
+  <dialog id="splitDiffModal" class="modal modal-xl">
+    <div class="form-stack">
+      <div class="card-header">
+        <strong id="splitDiffTitle" class="mono">Diff Viewer</strong>
+        <div class="row-gap">
+          <button type="button" class="btn btn-sm btn-secondary diff-mode-tab active" data-diffmode="split" onclick="setSplitDiffMode('split')">Side-by-Side</button>
+          <button type="button" class="btn btn-sm btn-ghost diff-mode-tab" data-diffmode="unified" onclick="setSplitDiffMode('unified')">Unified</button>
+          <button type="button" class="btn btn-sm btn-ghost diff-mode-tab" data-diffmode="autofix" onclick="setSplitDiffMode('autofix')">Proposed Fix</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="toggleCollapseCleanLines()">Collapse Context</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('splitDiffModal').close()" data-i18n="btnClose">Close</button>
+        </div>
+      </div>
+      <div id="splitDiffIdeLinks" class="row-gap"></div>
+      <div id="splitDiffProofSlot"></div>
+      <div id="splitDiffBody" style="max-height:62vh;overflow:auto"></div>
+    </div>
+  </dialog>
+
   <script src="/vendor/mermaid.min.js"></script>
   <script src="/i18n.js"></script>
-  <script src="/app.js"></script>
+  <script src="/dist/app.bundle.js"></script>
 </body>
 </html>

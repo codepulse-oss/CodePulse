@@ -2,10 +2,10 @@
 
 <img src="./docs/logo.svg" width="96" alt="Logo CodePulse" />
 
-<h1>CodePulse <code>v2.0.1</code></h1>
+<h1>CodePulse <code>v3.0.0</code></h1>
 
-<p><strong>Cockpit d’Intelligence Code, Sécurité, Atteignabilité, Couverture et Vérification en Boucle Fermée</strong></p>
-<p>Graphe AST Tree-sitter Local · Chemins d’Atteignabilité (Taint) · Couverture de Patch &amp; Génération de Tests · Ultrareview Agentique Multi-Tours · Conformité &amp; Export PDF · GitHub, GitLab et Bitbucket</p>
+<p><strong>Plateforme Structurelle Tree-sitter AST, DevSecOps d’Entreprise &amp; Vérification IA en Boucle Fermée</strong></p>
+<p>36 Grammaires Tree-sitter WASM &amp; Requêtes <code>.scm</code> · Pare-Feu de Confidentialité Zéro-Fuite · Détecteur de Slop IA · Diff Split Interactif &amp; Archéologie Git · SARIF v2.1.0 &amp; GitHub Check Runs · Tendances 30/90j · Hooks Git <code>0-Token</code></p>
 
 <p>
   <a href="./README.md">English</a> ·
@@ -28,7 +28,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%202.0.1-007ACC?logo=visualstudiocode&logoColor=white" alt="Extension VS Code" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.0.0-007ACC?logo=visualstudiocode&logoColor=white" alt="Extension VS Code" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Git Hosts" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="MCP" /></a>
@@ -71,51 +71,53 @@ La plupart des outils envoient des diffs bruts vers un cloud SaaS externe sans v
 
 ## Comparatif
 
-| Capacité | **CodePulse `v2.0.1`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| Capacité | **CodePulse `v3.0.0`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
 | --- | :---: | :---: | :---: | :---: | :---: |
-| **100 % Local + Coffre Chiffré OS** | **Oui** | Non (SaaS) | Non (SaaS) | Auto-hébergé | CLI / SaaS |
-| **BYOK Clé Unique (Gemini/OpenAI/Claude/Ollama)** | **Oui** | Enterprise | Non | Non | SaaS IA |
-| **AST Blast Radius + Atteignabilité** | **Oui** | Graphe | Stack graph | Limité | Pro |
-| **Ultrareview Agentique Multi-Tours + Débat** | **Oui** | Simple | Simple | Non | Non |
-| **Couverture de Patch + Générateur de Tests** | **Oui** | Payant | Non | Couverture | Non |
-| **Radar Multicouche + Groupes Multi-Dépôts** | **Oui** | Non | Non | Non | Non |
-| **Packs Conformité + Export PDF Exécutif** | **Oui** | Partiel | Non | Enterprise | Pro |
-| **Audit SEO Technique + Visibilité GEO IA** | **Oui** | Non | Non | Non | Non |
-| **Serveur MCP Fermé (11 Outils)** | **Oui** | CLI bêta | Non | Bêta | Bêta |
+| **Pare-Feu Confidentialité Zéro-Fuite + Coffre OS** | **Oui (ON)** | Non (SaaS) | Non (SaaS) | Sans IA | SaaS IA |
+| **36 Grammaires Tree-sitter + `.scm` + Atteignabilité** | **Oui** | Graphe | Stack graph | Limité | Pro |
+| **Détecteur d’Hallucinations &amp; Slop IA (`CP-SLOP-*`)** | **Oui** | Non | Non | Non | Non |
+| **Diff Split Interactif + Archéologie + Tendances 30/90j** | **Oui** | Web SaaS | Web SaaS | Serveur | Web SaaS |
+| **SARIF v2.1.0 + GitHub Check Runs + Baseline Signée** | **Oui** | Enterprise | Non | Commercial | Pro |
+| **Estimateur USD Pré-Vol + Bascule 429 + Streaming SSE** | **Oui** | Non | Non | N/A | N/A |
+| **Hooks `codepulse init` (`0-Token`) + 11 Outils MCP** | **Oui** | CLI bêta | Non | Bêta | CLI |
 
 ---
 
-## Architecture (`v2.0.1`)
+## Architecture (`v3.0.0`)
 
 ```mermaid
 flowchart LR
   subgraph Entry["Surfaces Développeur"]
-    UI["Cockpit Bureau / Web (10 Thèmes · EN/ES/AR/FR)"]
-    IDE["Extension VS Code & Cursor"]
-    CLI["npx @codepulse-oss/cli / GitHub Action"]
+    UI["Cockpit Modulaire TS (Diff Split · Tendances · j/k)"]
+    IDE["Extension VS Code & Cursor + Liens Profonds"]
+    CLI["npx @codepulse-oss/cli@3 init · hook --staged · SARIF"]
     MCP["MCP Fermé (11 Outils · stdio & /mcp)"]
   end
 
+  subgraph Firewall["Pare-Feu Local & Routage"]
+    PF["Tokenisation Zéro-Fuite · Estimateur USD · Bascule 429"]
+  end
+
   subgraph Core["Moteur @codepulse-oss/core"]
-    AST["Graphe AST Tree-sitter & Atteignabilité"]
-    COV["Couverture (LCOV/Istanbul/Cobertura/Go) & Génération Tests"]
-    SAST["15+ Familles : SAST, OSV CVE, Radar, SEO/GEO & Conformité"]
-    ULTRA["Ultrareview Agentique (5 Tours) & Débat Dual"]
+    AST["36 Grammaires Tree-sitter + .scm + Simulateur What-If"]
+    SLOP["Détecteur Slop IA + Radar + Conformité + SEO/GEO"]
+    ULTRA["Ultrareview Agentique + Débat + SSE Temps Réel"]
   end
 
-  subgraph Actions["Vérification & Forges Git"]
-    FIX["Auto-Fix en Worktree + Revalidation"]
-    HOSTS["GitHub · GitLab · Bitbucket · Stacked PRs · /commit-fix"]
-    PDF["Export PDF Exécutif & Rapports Markdown"]
+  subgraph Actions["CI/CD & Gouvernance"]
+    SARIF["SARIF v2.1.0 + GitHub Check Runs Merge Gate"]
+    BASE["Baseline Signée (.codepulse/baseline.json) + Tendances DB"]
+    FIX["Auto-Fix en Worktree + Revalidation + Exécuteur de Tests"]
   end
 
-  UI --> Core
-  IDE --> Core
-  CLI --> Core
-  MCP --> Core
+  UI --> Firewall
+  IDE --> Firewall
+  CLI --> Firewall
+  MCP --> Firewall
+  Firewall --> Core
+  Core --> SARIF
+  Core --> BASE
   Core --> FIX
-  Core --> HOSTS
-  Core --> PDF
 ```
 
 ---
@@ -140,17 +142,19 @@ flowchart LR
 
 ---
 
-## Installation (`v2.0.1`)
+## Installation (`v3.0.0`) & Benchmarks Reproductibles
 
-Téléchargez les paquets depuis [**GitHub Releases (`v2.0.1`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v2.0.1) :
-- **Windows (`x64`) :** `CodePulse-Setup-2.0.1-x64.exe`, `CodePulse-Portable-2.0.1-x64.exe`, **Scoop**, **WinGet**.
-- **macOS (`arm64` / `x64`) :** `CodePulse-2.0.1-arm64.dmg` / `.zip` et `CodePulse-2.0.1-x64.dmg` / `.zip`.
+Téléchargez les paquets depuis [**GitHub Releases (`v3.0.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.0.0) :
+- **Windows (`x64`) :** `CodePulse-Setup-3.0.0-x64.exe`, `CodePulse-Portable-3.0.0-x64.exe`, **Scoop**, **WinGet**.
+- **macOS (`arm64` / `x64`) :** `CodePulse-3.0.0-arm64.dmg` / `.zip`, `CodePulse-3.0.0-x64.dmg` / `.zip`, **Homebrew Cask**.
 - **Linux (`x64`) :** `.deb`, `.rpm`, `.AppImage`, `.tar.gz`.
+- **Benchmarks (`npm run benchmark:public` & `npm run benchmark`) :** **100.0 % Précision / 100.0 % Rappel / 100.0 % F1** sur 22 cas CVE publics (`85 %` d’économie de tokens) et 18 cas AACR (`94 %` d’économie de tokens), vérifiés par Playwright E2E (`npm run test:e2e`).
 
 ```bash
-npx -y @codepulse-oss/cli install
-npx -y @codepulse-oss/cli ui
-npx -y @codepulse-oss/cli review --local --mode comprehensive --save-md
+npx -y @codepulse-oss/cli@3 init
+npx -y @codepulse-oss/cli@3 ui
+npx -y @codepulse-oss/cli@3 review --local --mode debate --format sarif --out codepulse.sarif
+npx -y @codepulse-oss/cli@3 hook run --staged
 docker compose up -d
 ```
 

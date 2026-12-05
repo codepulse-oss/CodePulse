@@ -1,13 +1,16 @@
-name: CodePulse PR Review
+name: CodePulse Security, Audit & SARIF Gate
 
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
   pull-requests: write
   checks: write
+  security-events: write
 
 jobs:
   codepulse:
@@ -16,9 +19,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ymorningstar/CodePulse@main
+      - uses: actions/setup-node@v4
         with:
-          mode: debate
-          ai_provider: gemini
-          ai_api_key: ${{ secrets.GEMINI_API_KEY }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          node-version: "22"
+      - run: npx -y @codepulse-oss/cli@3 review --repo . --mode debate --format sarif --out codepulse.sarif
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - name: Upload SARIF to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: codepulse.sarif
+          category: codepulse-security

@@ -1,4 +1,6 @@
 import { maskSecrets } from '../utils/platform.js';
+import { PrivacyFirewall } from './privacy-firewall.js';
+import type { ReviewMode } from '../types/review.js';
 
 export type AiProviderKind =
   | 'gemini'
@@ -16,6 +18,8 @@ export interface AiProviderConfig {
   baseUrl?: string;
   maxRetries?: number;
   maxTokensPerJob?: number;
+  privacyFirewall?: boolean;
+  fallbackProvider?: Omit<AiProviderConfig, 'fallbackProvider'>;
   fetchImpl?: typeof fetch;
 }
 
@@ -35,6 +39,107 @@ export interface AiCompletionResponse {
   totalTokens: number;
   model: string;
   provider: AiProviderKind;
+  redactedItemsCount?: number;
+  usedFallback?: boolean;
+}
+
+export interface ScanBudgetEstimate {
+  filesCount: number;
+  totalBytes: number;
+  estimatedSliceCount: number;
+  estimatedInputTokens: number;
+  estimatedOutputTokens: number;
+  estimatedTotalTokens: number;
+  estimatedCostUsd: number;
+  isLocalFree: boolean;
+  provider: AiProviderKind;
+  model: string;
+  fastModel?: string;
+}
+
+export const MODEL_PRICING_USD_PER_1M: Record<string, { input: number; output: number }> = {
+  'gemini-2.5-pro': { input: 1.25, output: 10.0 },
+  'gemini-2.5-flash': { input: 0.15, output: 0.6 },
+  'gpt-4.1': { input: 2.0, output: 8.0 },
+  'gpt-4.1-mini': { input: 0.4, output: 1.6 },
+  'gpt-4o-mini': { input: 0.15, output: 0.6 },
+  'claude-sonnet-4-20250514': { input: 3.0, output: 15.0 },
+  'claude-3-5-haiku-20241022': { input: 0.8, output: 4.0 },
+  'anthropic/claude-sonnet-4': { input: 3.0, output: 15.0 },
+  ollama: { input: 0, output: 0 }
+};
+
+export function resolveModelPricing(provider: AiProviderKind, model: string): { input: number; output: number } {
+  if (provider === 'ollama' || /ollama|local|qwen|llama/i.test(model)) {
+    return { input: 0, output: 0 };
+  }
+  const exact = MODEL_PRICING_USD_PER_1M[model];
+  if (exact) return exact;
+  const m = model.toLowerCase();
+  if (m.includes('flash') || m.includes('mini') || m.includes('haiku')) {
+    return { input: 0.25, output: 0.9 };
+  }
+  return { input: 2.0, output: 8.0 };
+}
+
+/**
+ * Compute deterministic pre-flight token & cost dry-run estimate before running AI passes.
+ */
+export function estimateScanBudget(params: {
+  filesCount: number;
+  totalBytes: number;
+  mode: ReviewMode;
+  provider: AiProviderKind;
+  model: string;
+  fastModel?: string;
+}): ScanBudgetEstimate {
+  const { filesCount, totalBytes, mode, provider, model, fastModel } = params;
+  const effectiveBytes = Math.min(totalBytes, Math.max(1024, filesCount * 4200));
+  const sliceSize = mode === 'comprehensive' || mode === 'ultrareview' ? 4 : 6;
+  const estimatedSliceCount = Math.max(1, Math.ceil(Math.max(1, filesCount) / sliceSize));
+
+  const modeMultiplier =
+    mode === 'fast'
+      ? 0.45
+      : mode === 'security' || mode === 'seo-geo'
+        ? 0.75
+        : mode === 'debate'
+          ? 1.25
+          : mode === 'adversarial' || mode === 'ultrareview'
+            ? 1.75
+            : mode === 'comprehensive'
+              ? 2.1
+              : 1.0;
+
+  const baseTokens = Math.ceil(effectiveBytes / 3.8);
+  const estimatedInputTokens = Math.round(baseTokens * modeMultiplier + estimatedSliceCount * 650);
+  const estimatedOutputTokens = Math.round(estimatedSliceCount * 420 * (mode === 'fast' ? 0.6 : 1));
+  const estimatedTotalTokens = estimatedInputTokens + estimatedOutputTokens;
+
+  const isLocalFree = provider === 'ollama' || mode === 'fast';
+  const rates = isLocalFree ? { input: 0, output: 0 } : resolveModelPricing(provider, model);
+  const estimatedCostUsd = isLocalFree
+    ? 0
+    : Number(
+        (
+          (estimatedInputTokens / 1_000_000) * rates.input +
+          (estimatedOutputTokens / 1_000_000) * rates.output
+        ).toFixed(4)
+      );
+
+  return {
+    filesCount,
+    totalBytes,
+    estimatedSliceCount,
+    estimatedInputTokens,
+    estimatedOutputTokens,
+    estimatedTotalTokens,
+    estimatedCostUsd,
+    isLocalFree,
+    provider,
+    model,
+    fastModel
+  };
 }
 
 export class TokenBudgetExceededError extends Error {
@@ -77,7 +182,6 @@ export class TokenBudgeter {
   }
 
   estimateCostUsd(model: string): number {
-    // Conservative blended estimate ($/1M tokens) for telemetry display
     const m = model.toLowerCase();
     const ratePerMillion = m.includes('flash') || m.includes('mini') || m.includes('haiku')
       ? 0.35
@@ -122,6 +226,19 @@ export function resolveAiConfigFromEnv(overrides: Partial<AiProviderConfig> = {}
     'openai-compatible': 'gpt-4o-mini'
   };
 
+  let fallbackProvider = overrides.fallbackProvider;
+  if (!fallbackProvider && process.env.CODEPULSE_FALLBACK_PROVIDER) {
+    const fbKind = process.env.CODEPULSE_FALLBACK_PROVIDER as AiProviderKind;
+    fallbackProvider = {
+      provider: fbKind,
+      model: process.env.CODEPULSE_FALLBACK_MODEL ?? defaultModels[fbKind],
+      apiKey: process.env.CODEPULSE_FALLBACK_API_KEY,
+      baseUrl: process.env.CODEPULSE_FALLBACK_BASE_URL,
+      maxRetries: 2,
+      privacyFirewall: overrides.privacyFirewall ?? process.env.CODEPULSE_PRIVACY_FIREWALL !== 'false'
+    };
+  }
+
   return {
     provider: envProvider,
     apiKey,
@@ -130,12 +247,15 @@ export function resolveAiConfigFromEnv(overrides: Partial<AiProviderConfig> = {}
     baseUrl: overrides.baseUrl ?? process.env.CODEPULSE_AI_BASE_URL,
     maxRetries: overrides.maxRetries ?? Number(process.env.CODEPULSE_AI_MAX_RETRIES ?? 5),
     maxTokensPerJob: overrides.maxTokensPerJob ?? Number(process.env.CODEPULSE_MAX_TOKENS_PER_JOB ?? 120_000),
+    privacyFirewall: overrides.privacyFirewall ?? process.env.CODEPULSE_PRIVACY_FIREWALL !== 'false',
+    fallbackProvider,
     fetchImpl: overrides.fetchImpl
   };
 }
 
 export class ByokAiClient {
   private readonly fetchImpl: typeof fetch;
+  public readonly firewall = new PrivacyFirewall();
 
   constructor(
     public readonly config: AiProviderConfig,
@@ -149,6 +269,28 @@ export class ByokAiClient {
     return Boolean(this.config.apiKey && this.config.apiKey.trim().length > 0);
   }
 
+  getFirewallStats() {
+    return this.firewall.getSummary();
+  }
+
+  private sanitizePrompts(req: AiCompletionRequest): { system: string; user: string; redactedCount: number } {
+    const fwEnabled = this.config.privacyFirewall !== false;
+    if (!fwEnabled) {
+      return {
+        system: maskSecrets(req.systemPrompt),
+        user: maskSecrets(req.userPrompt),
+        redactedCount: 0
+      };
+    }
+    const sysRes = this.firewall.redact(req.systemPrompt);
+    const usrRes = this.firewall.redact(req.userPrompt);
+    return {
+      system: maskSecrets(sysRes.redacted),
+      user: maskSecrets(usrRes.redacted),
+      redactedCount: sysRes.entries.length + usrRes.entries.length
+    };
+  }
+
   async complete(req: AiCompletionRequest): Promise<AiCompletionResponse> {
     if (!this.isConfigured()) {
       throw new Error(
@@ -156,18 +298,148 @@ export class ByokAiClient {
       );
     }
 
-    const safeSystem = maskSecrets(req.systemPrompt);
-    const safeUser = maskSecrets(req.userPrompt);
+    const { system: safeSystem, user: safeUser, redactedCount } = this.sanitizePrompts(req);
     const estimatedInput = TokenBudgeter.estimateTokens(safeSystem + safeUser);
     this.budgeter.assertCanAfford(estimatedInput);
 
     const model = req.useFastModel && this.config.fastModel ? this.config.fastModel : this.config.model;
-    const response = await this.withRateLimitRetry(() =>
-      this.dispatchRequest({ ...req, systemPrompt: safeSystem, userPrompt: safeUser }, model)
-    );
+    const sanitizedReq = { ...req, systemPrompt: safeSystem, userPrompt: safeUser };
 
-    this.budgeter.recordUsage(response.totalTokens || estimatedInput + TokenBudgeter.estimateTokens(response.text));
-    return response;
+    try {
+      const response = await this.withRateLimitRetry(() =>
+        this.dispatchRequest(this.config, sanitizedReq, model)
+      );
+      this.budgeter.recordUsage(response.totalTokens || estimatedInput + TokenBudgeter.estimateTokens(response.text));
+      return { ...response, redactedItemsCount: redactedCount, usedFallback: false };
+    } catch (primaryErr) {
+      const status = (primaryErr as { status?: number })?.status;
+      const shouldFailover =
+        Boolean(this.config.fallbackProvider) &&
+        (status === 429 || status === 502 || status === 503 || status === 504 || status === undefined);
+
+      if (!shouldFailover || !this.config.fallbackProvider) {
+        throw primaryErr;
+      }
+
+      const fb = this.config.fallbackProvider;
+      const fbModel = req.useFastModel && fb.fastModel ? fb.fastModel : fb.model;
+      const fbRes = await this.dispatchRequest(fb, sanitizedReq, fbModel);
+      this.budgeter.recordUsage(fbRes.totalTokens || estimatedInput + TokenBudgeter.estimateTokens(fbRes.text));
+      return { ...fbRes, redactedItemsCount: redactedCount, usedFallback: true };
+    }
+  }
+
+  /**
+   * Stream LLM completion chunks over SSE-friendly callback; falls back cleanly to single-chunk `complete()`
+   * when provider streaming or mocked fetch returns standard JSON.
+   */
+  async completeStream(req: AiCompletionRequest, onChunk: (chunk: string) => void): Promise<AiCompletionResponse> {
+    if (!this.isConfigured()) {
+      throw new Error(`AI provider "${this.config.provider}" is not configured.`);
+    }
+
+    const { system: safeSystem, user: safeUser, redactedCount } = this.sanitizePrompts(req);
+    const estimatedInput = TokenBudgeter.estimateTokens(safeSystem + safeUser);
+    this.budgeter.assertCanAfford(estimatedInput);
+    const model = req.useFastModel && this.config.fastModel ? this.config.fastModel : this.config.model;
+    const sanitizedReq = { ...req, systemPrompt: safeSystem, userPrompt: safeUser };
+
+    if (
+      this.config.provider === 'openai' ||
+      this.config.provider === 'openrouter' ||
+      this.config.provider === 'ollama' ||
+      this.config.provider === 'openai-compatible'
+    ) {
+      try {
+        const res = await this.streamOpenAiCompatible(this.config, sanitizedReq, model, onChunk);
+        this.budgeter.recordUsage(res.totalTokens);
+        return { ...res, redactedItemsCount: redactedCount, usedFallback: false };
+      } catch {
+        // Fallback smoothly to buffered completion
+      }
+    }
+
+    const full = await this.complete(req);
+    if (full.text) {
+      const step = Math.max(24, Math.ceil(full.text.length / 8));
+      for (let i = 0; i < full.text.length; i += step) {
+        onChunk(full.text.slice(i, i + step));
+      }
+    }
+    return full;
+  }
+
+  private async streamOpenAiCompatible(
+    cfg: AiProviderConfig,
+    req: AiCompletionRequest,
+    model: string,
+    onChunk: (chunk: string) => void
+  ): Promise<AiCompletionResponse> {
+    const defaultBases: Record<string, string> = {
+      openai: 'https://api.openai.com/v1',
+      openrouter: 'https://openrouter.ai/api/v1',
+      ollama: 'http://localhost:11434/v1',
+      'openai-compatible': 'http://localhost:11434/v1'
+    };
+    const base = (cfg.baseUrl ?? defaultBases[cfg.provider] ?? 'https://api.openai.com/v1').replace(/\/$/, '');
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
+
+    const res = await this.fetchImpl(`${base}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model,
+        stream: true,
+        temperature: req.temperature ?? 0.2,
+        max_tokens: req.maxOutputTokens ?? 4096,
+        messages: [
+          { role: 'system', content: req.systemPrompt },
+          { role: 'user', content: req.userPrompt }
+        ]
+      })
+    });
+    if (!res.ok) await this.handleErrorResponse(res, cfg.provider);
+
+    const contentType = res.headers.get('content-type') ?? '';
+    if (!contentType.includes('text/event-stream') || !res.body) {
+      const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+      const text = json.choices?.[0]?.message?.content ?? '';
+      if (text) onChunk(text);
+      const pTok = TokenBudgeter.estimateTokens(req.systemPrompt + req.userPrompt);
+      const cTok = TokenBudgeter.estimateTokens(text);
+      return { text, promptTokens: pTok, completionTokens: cTok, totalTokens: pTok + cTok, model, provider: cfg.provider };
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let fullText = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(payload) as { choices?: Array<{ delta?: { content?: string } }> };
+          const delta = parsed.choices?.[0]?.delta?.content ?? '';
+          if (delta) {
+            fullText += delta;
+            onChunk(delta);
+          }
+        } catch {
+          // ignore malformed SSE fragment
+        }
+      }
+    }
+    const pTok = TokenBudgeter.estimateTokens(req.systemPrompt + req.userPrompt);
+    const cTok = TokenBudgeter.estimateTokens(fullText);
+    return { text: fullText, promptTokens: pTok, completionTokens: cTok, totalTokens: pTok + cTok, model, provider: cfg.provider };
   }
 
   private async withRateLimitRetry<T>(fn: () => Promise<T>): Promise<T> {
@@ -193,17 +465,17 @@ export class ByokAiClient {
     throw lastError;
   }
 
-  private async dispatchRequest(req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
-    switch (this.config.provider) {
+  private async dispatchRequest(cfg: AiProviderConfig, req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
+    switch (cfg.provider) {
       case 'gemini':
-        return this.callGemini(req, model);
+        return this.callGemini(cfg, req, model);
       case 'anthropic':
-        return this.callAnthropic(req, model);
+        return this.callAnthropic(cfg, req, model);
       case 'openai':
       case 'openrouter':
       case 'ollama':
       case 'openai-compatible':
-        return this.callOpenAiCompatible(req, model);
+        return this.callOpenAiCompatible(cfg, req, model);
     }
   }
 
@@ -220,9 +492,9 @@ export class ByokAiClient {
     throw err;
   }
 
-  private async callGemini(req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
-    const base = (this.config.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
-    const url = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(this.config.apiKey ?? '')}`;
+  private async callGemini(cfg: AiProviderConfig, req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
+    const base = (cfg.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
+    const url = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey ?? '')}`;
 
     const body: Record<string, unknown> = {
       systemInstruction: { parts: [{ text: req.systemPrompt }] },
@@ -259,13 +531,13 @@ export class ByokAiClient {
     };
   }
 
-  private async callAnthropic(req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
-    const base = (this.config.baseUrl ?? 'https://api.anthropic.com/v1').replace(/\/$/, '');
+  private async callAnthropic(cfg: AiProviderConfig, req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
+    const base = (cfg.baseUrl ?? 'https://api.anthropic.com/v1').replace(/\/$/, '');
     const res = await this.fetchImpl(`${base}/messages`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-api-key': this.config.apiKey ?? '',
+        'x-api-key': cfg.apiKey ?? '',
         'anthropic-version': '2023-06-01'
       },
       body: JSON.stringify({
@@ -296,20 +568,20 @@ export class ByokAiClient {
     };
   }
 
-  private async callOpenAiCompatible(req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
+  private async callOpenAiCompatible(cfg: AiProviderConfig, req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
     const defaultBases: Record<string, string> = {
       openai: 'https://api.openai.com/v1',
       openrouter: 'https://openrouter.ai/api/v1',
       ollama: 'http://localhost:11434/v1',
       'openai-compatible': 'http://localhost:11434/v1'
     };
-    const base = (this.config.baseUrl ?? defaultBases[this.config.provider] ?? 'https://api.openai.com/v1').replace(/\/$/, '');
+    const base = (cfg.baseUrl ?? defaultBases[cfg.provider] ?? 'https://api.openai.com/v1').replace(/\/$/, '');
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json'
     };
-    if (this.config.apiKey) {
-      headers.Authorization = `Bearer ${this.config.apiKey}`;
+    if (cfg.apiKey) {
+      headers.Authorization = `Bearer ${cfg.apiKey}`;
     }
 
     const res = await this.fetchImpl(`${base}/chat/completions`, {
@@ -319,14 +591,14 @@ export class ByokAiClient {
         model,
         temperature: req.temperature ?? 0.15,
         max_tokens: req.maxOutputTokens ?? 8192,
-        ...(req.jsonMode && this.config.provider !== 'ollama' ? { response_format: { type: 'json_object' } } : {}),
+        ...(req.jsonMode && cfg.provider !== 'ollama' ? { response_format: { type: 'json_object' } } : {}),
         messages: [
           { role: 'system', content: req.systemPrompt },
           { role: 'user', content: req.userPrompt }
         ]
       })
     });
-    if (!res.ok) await this.handleErrorResponse(res, this.config.provider);
+    if (!res.ok) await this.handleErrorResponse(res, cfg.provider);
 
     const json = (await res.json()) as {
       choices?: Array<{ message?: { content?: string } }>;
@@ -342,7 +614,7 @@ export class ByokAiClient {
       completionTokens,
       totalTokens: json.usage?.total_tokens ?? promptTokens + completionTokens,
       model,
-      provider: this.config.provider
+      provider: cfg.provider
     };
   }
 }

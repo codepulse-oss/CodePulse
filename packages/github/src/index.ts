@@ -10,3 +10,4 @@ export * from './stacked-pr.js';
 export * from './commit-fix.js';
 export * from './providers/gitlab.js';
 export * from './providers/bitbucket.js';
+export * from './check-runs.js';

@@ -4,10 +4,10 @@
 
 <img src="./docs/logo.svg" width="96" alt="شعار CodePulse" />
 
-<h1>CodePulse <code>v2.0.1</code></h1>
+<h1>CodePulse <code>v3.0.0</code></h1>
 
-<p><strong>منصة متكاملة لمراجعة الكود بالذكاء الاصطناعي، تحليل الأمان والوصول للثغرات، تغطية الاختبارات، والتحقق المغلق</strong></p>
-<p>مخطط AST محلي عبر Tree-sitter · تتبّع قابلية الاستغلال (Reachability) · تغطية التعديلات وتوليد الاختبارات · وكيل Ultrareview متعدد الخطوات · حزم الامتثال وتصدير PDF التنفيذي · GitHub و GitLab و Bitbucket</p>
+<p><strong>منصة التحليل الهيكلي Tree-sitter AST وأمن DevSecOps والتحقق المغلق بالذكاء الاصطناعي</strong></p>
+<p>36 لغة Tree-sitter WASM واستعلامات <code>.scm</code> · جدار حماية محلي يمنع تسريب الأسرار · كشف هلوسة الكود <code>CP-SLOP-*</code> · عارض الفروقات المقسم Split Diff وأركيولوجيا Git · تقارير SARIF v2.1.0 وبوابات GitHub Check Runs · مؤشرات الأمان 30/90 يوماً</p>
 
 <p dir="ltr">
   <a href="./README.md">English</a> ·
@@ -30,7 +30,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%202.0.1-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.0.0-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/wiki"><img src="https://img.shields.io/badge/Git%20Hosts-GitHub%20%7C%20GitLab%20%7C%20Bitbucket-6e56cf" alt="Git Hosts" /></a>
   <a href="https://github.com/apps/codepulsebot"><img src="https://img.shields.io/badge/GitHub%20App-codepulsebot-238636?logo=github&logoColor=white" alt="codepulsebot" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-Stdio%20%26%20%2Fmcp%20HTTP-0ea5e9" alt="MCP" /></a>
@@ -76,53 +76,55 @@
 
 <div dir="ltr">
 
-| Capability | **CodePulse `v2.0.1`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
+| Capability | **CodePulse `v3.0.0`** | CodeRabbit | Graphite Diamond | SonarQube | Semgrep |
 | --- | :---: | :---: | :---: | :---: | :---: |
-| **محلي 100% + خزنة مفاتيح مشفرة** | **نعم** | لا (سحابي) | لا (سحابي) | خادم خاص | CLI / SaaS |
-| **BYOK بمفتاح واحد + Ollama محلي** | **نعم** | للمؤسسات فقط | لا | لا | SaaS AI |
-| **AST Blast Radius + تتبع الوصول للثغرات** | **نعم** | سياق جزئي | Stack graph | محدود | Pro |
-| **وكيل Ultrareview + مناظرة ثنائية** | **نعم** | مسار واحد | مسار واحد | لا | لا |
-| **تغطية الكود المعدّل + توليد اختبارات الوحدة** | **نعم** | مدفوع | لا | تغطية فقط | لا |
-| **رادار تعارض الطبقات + مجموعات متعددة المستودعات** | **نعم** | لا | لا | لا | لا |
-| **حزم الامتثال (OWASP / PCI / HIPAA / NCA-GDPR) + PDF** | **نعم** | جزئي | لا | Enterprise | Pro |
-| **فحص SEO و GEO للظهور في محركات الذكاء الاصطناعي** | **نعم** | لا | لا | لا | لا |
-| **خادم MCP متكامل (11 أداة مغلقة الحلقة)** | **نعم** | تجريبي | لا | تجريبي | تجريبي |
+| **جدار حماية محلي ضد تسريب الأسرار + خزنة مشفرة** | **نعم (مفعّل تلقائياً)** | لا (سحابي) | لا (سحابي) | بدون AI | سحابي |
+| **36 لغة Tree-sitter + استعلامات `.scm` + Reachability** | **نعم** | سياق جزئي | Stack graph | محدود | Pro |
+| **كاشف هلوسة الذكاء الاصطناعي والواردات الوهمية** | **نعم** | لا | لا | لا | لا |
+| **عارض الفروقات Split Diff + أركيولوجيا Git + اتجاهات 90 يوم** | **نعم** | ويب سحابي | ويب سحابي | خادم ويب | ويب سحابي |
+| **تصدير SARIF v2.1.0 + Check Runs + Baseline موقّع** | **نعم** | للمؤسسات | لا | تجاري | Pro |
+| **تقدير التكلفة قبل الفحص + التبديل التلقائي 429 + بث SSE** | **نعم** | لا | لا | غير متاح | غير متاح |
+| **أمر `codepulse init` + حراس Git (0 توكن) + 11 أداة MCP** | **نعم** | تجريبي | لا | تجريبي | CLI |
 
 </div>
 
 ---
 
-## المعمارية (`v2.0.1`)
+## المعمارية (`v3.0.0`)
 
 ```mermaid
 flowchart LR
   subgraph Entry["واجهات المطورين"]
-    UI["واجهة سطح المكتب / الويب (10 سمات · 4 لغات)"]
+    UI["واجهة TypeScript مقسمة (Split Diff · Trends · j/k)"]
     IDE["إضافة VS Code و Cursor"]
-    CLI["npx @codepulse-oss/cli / GitHub Action"]
+    CLI["npx @codepulse-oss/cli@3 init · hook --staged · SARIF"]
     MCP["خادم MCP المغلق (11 أداة · stdio و /mcp)"]
   end
 
-  subgraph Core["محرك التحليل @codepulse-oss/core"]
-    AST["مخطط Tree-sitter AST ومسارات الاستغلال"]
-    COV["تغطية التعديلات (LCOV/Istanbul/Cobertura/Go) وتوليد الاختبارات"]
-    SAST["15+ عائلة كشف: SAST، CVE، الرادار، SEO/GEO، الامتثال"]
-    ULTRA["وكيل Ultrareview (5 خطوات) والمناظرة الثنائية"]
+  subgraph Firewall["جدار الخصوصية المحلي وتقدير التكلفة"]
+    PF["إخفاء الأسرار والـ JWT محلياً · تقدير USD · تجاوز 429"]
   end
 
-  subgraph Actions["التحقق ومنصات Git"]
-    FIX["إصلاح معزول في Worktree + إعادة التحقق"]
-    HOSTS["GitHub · GitLab · Bitbucket · Stacked PRs · /commit-fix"]
-    PDF["تصدير تقارير PDF التنفيذية و Markdown"]
+  subgraph Core["محرك @codepulse-oss/core الهيكلي"]
+    AST["36 لغة Tree-sitter + قواعد .scm + محاكاة الأثر What-If"]
+    SLOP["كشف Slop + رادار الطبقات + الامتثال + SEO/GEO"]
+    ULTRA["وكيل Ultrareview + المناظرة الثنائية + بث SSE"]
   end
 
-  UI --> Core
-  IDE --> Core
-  CLI --> Core
-  MCP --> Core
+  subgraph Actions["التكامل والحوكمة المؤسسية"]
+    SARIF["SARIF v2.1.0 + بوابات GitHub Check Runs"]
+    BASE["Baseline موقّع (.codepulse/baseline.json) + لوحة الاتجاهات"]
+    FIX["إصلاح معزول في Worktree + تشغيل الاختبارات المتأثرة"]
+  end
+
+  UI --> Firewall
+  IDE --> Firewall
+  CLI --> Firewall
+  MCP --> Firewall
+  Firewall --> Core
+  Core --> SARIF
+  Core --> BASE
   Core --> FIX
-  Core --> HOSTS
-  Core --> PDF
 ```
 
 ---
@@ -133,7 +135,8 @@ flowchart LR
 - **`ultrareview` *(الوكيل الذكي)*:** يحقق عبر 5 جولات بأدوات قراءة آمنة (`read_file_lines`, `get_symbol_definition`, `find_callers`, `inspect_db_schema`) قبل التقرير النهائي.
 - أوضاع أخرى: `debate`، `adversarial`، `security`، `seo-geo`، `deep`، `main_full`، `fast` (`0` توكنات)، و `docs`.
 
-### أبرز المحركات الجديدة في `v2.0.1`
+### أبرز المحركات الجديدة في `v3.0.0` & `v3.0.0`
+- **محرك AST الهيكلي (36 لغة + استعلامات `.scm`) وجدار الخصوصية وكاشف الهلوسة (`CP-SLOP`):** فحص دلالي حقيقي عبر Tree-sitter مع تشويش الأسرار محلياً قبل إرسال أي سياق للذكاء الاصطناعي.
 - **تغطية التعديلات وتوليد الاختبارات (`CP-COV`):** يدعم `lcov.info` و Istanbul و Cobertura و Go `cover.out` مع توليد اختبارات قابلة للتشغيل لـ **Vitest / Jest / `node:test` / `pytest` / `go test`**.
 - **تتبّع قابلية الاستغلال (Reachability):** يميز الثغرات القابلة للوصول خارجياً (`external_reachable`) عن الدوال الداخلية أو المعزولة (`isolated_unreachable`).
 - **حزم الامتثال وتصدير PDF:** تفعيل فوري لـ **`OWASP ASVS`**، **`PCI-DSS`**، **`HIPAA`**، و **`السعودية NCA ECC / GDPR`** مع تصدير PDF تنفيذي بضغطة زر.
@@ -152,19 +155,21 @@ flowchart LR
 
 ---
 
-## التثبيت والتشغيل (`v2.0.1`)
+## التثبيت والتشغيل (`v3.0.0`) والاختبارات المعيارية
 
-حمّل المثبّتات الرسمية من [**إصدارات GitHub (`v2.0.1`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v2.0.1):
-- **ويندوز (`x64`):** `CodePulse-Setup-2.0.1-x64.exe` (مع خيار الإبقاء أو حذف البيانات عند الإلغاء) و `CodePulse-Portable-2.0.1-x64.exe` أو عبر **Scoop / WinGet**.
-- **ماك (`arm64` / `x64`):** `CodePulse-2.0.1-arm64.dmg` و `CodePulse-2.0.1-x64.dmg`.
+حمّل المثبّتات الرسمية من [**إصدارات GitHub (`v3.0.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.0.0):
+- **ويندوز (`x64`):** `CodePulse-Setup-3.0.0-x64.exe` (بمربع اختيار أصلي لحفظ البيانات) و `CodePulse-Portable-3.0.0-x64.exe` أو عبر **Scoop / WinGet**.
+- **ماك (`arm64` / `x64`):** `CodePulse-3.0.0-arm64.dmg` و `CodePulse-3.0.0-x64.dmg` و **Homebrew Cask**.
 - **لينكس (`x64`):** حزم `.deb` و `.rpm` و `.AppImage` و `.tar.gz`.
+- **الاختبارات المعيارية (`benchmark:public` و `benchmark`):** دقة **100.0% Precision** و **100.0% Recall** (`1.00 F1`) عبر 22 حالة CVE حقيقية (توفير **85%** من التوكنات) و18 حالة AACR (توفير **94%** من التوكنات)، مع اختبارات المتصفح التلقائية Playwright (`npm run test:e2e`).
 
 <div dir="ltr">
 
 ```bash
-npx -y @codepulse-oss/cli install
-npx -y @codepulse-oss/cli ui
-npx -y @codepulse-oss/cli review --local --mode comprehensive --save-md
+npx -y @codepulse-oss/cli@3 init
+npx -y @codepulse-oss/cli@3 ui
+npx -y @codepulse-oss/cli@3 review --local --mode debate --format sarif --out codepulse.sarif
+npx -y @codepulse-oss/cli@3 hook run --staged
 docker compose up -d
 ```
 

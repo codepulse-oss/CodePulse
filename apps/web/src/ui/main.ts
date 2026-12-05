@@ -1,0 +1,1181 @@
+import { api, openExternalDoc, showToast, streamChatSse, subscribeJobSse, withButtonLoading } from './api';
+import { inspectGraphNode, loadGraph, renderGraphSvg, resetGraphZoom, runAffectedTestsUi, simulateGraphImpact, zoomGraph } from './blast-simulator';
+import { openSplitDiffModal, revalidateFromDiff, setSplitDiffMode, suppressToBaseline, toggleCollapseCleanLines } from './diff-viewer';
+import { registerKeyboardShortcuts } from './keyboard';
+import {
+  applyLang,
+  applyTheme,
+  getSelectedModelValue,
+  loadLegalDoc,
+  loadSettings,
+  loadTelemetryPreview,
+  pollDeviceOnce,
+  populateModelDropdown,
+  saveGeneralPreferences,
+  setLanguage,
+  setTheme,
+  stopDevicePolling,
+  toggleCustomModel
+} from './settings';
+import { loadSecurityTrends, removeBaselineSuppressionUi } from './trends-dashboard';
+import { THEMES_CATALOG, escapeHtml, state, t } from './types';
+import { downloadSarif, renderSelectedJob, setAllFindingsExpanded, showMoreInGroup, toggleWalkthroughMode } from './virtual-list';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const win = window as unknown as Record<string, any>;
+
+function renderUpdateState(u: Record<string, unknown> | null): void {
+  if (!u) return;
+  state.lastUpdateState = u;
+  const pill = document.getElementById('versionPill');
+  const banner = document.getElementById('updateBanner');
+  const bannerText = document.getElementById('updateBannerText');
+  const bannerActions = document.getElementById('updateBannerActions');
+  if (!pill || !banner || !bannerText || !bannerActions) return;
+
+  const ver = String(u.currentVersion || '3.0.0');
+  const status = String(u.status || 'idle');
+  const latest = String(u.latestVersion || '');
+  if (status === 'checking') {
+    pill.textContent = `v${ver} ⟳`;
+    pill.className = 'pill pill-accent clickable';
+  } else if (status === 'available') {
+    pill.textContent = `Update v${latest} Available`;
+    pill.className = 'pill pill-warn clickable';
+    banner.classList.remove('hidden');
+    bannerText.textContent = t('updAvailableText', { version: latest });
+    const dlBtn = u.manualDownloadOnly
+      ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(u.releaseUrl || 'https://github.com/ymorningstar/CodePulse/releases/latest')}" target="_blank" rel="noreferrer">${escapeHtml(t('updBtnDownloadDmg'))}</a>`
+      : `<button class="btn btn-sm btn-primary" onclick="downloadAppUpdate()">${escapeHtml(t('updBtnDownload'))}</button>`;
+    bannerActions.innerHTML = `${dlBtn}<button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnSkip'))}</button>`;
+  } else if (status === 'downloading') {
+    const pct = Number(u.downloadPercent ?? 0);
+    pill.textContent = `Downloading ${pct}%`;
+    pill.className = 'pill pill-accent clickable';
+    banner.classList.remove('hidden');
+    bannerText.textContent = t('updDownloadingText', { version: latest, percent: pct });
+    bannerActions.innerHTML = '';
+  } else if (status === 'downloaded') {
+    pill.textContent = `Restart for v${latest}`;
+    pill.className = 'pill pill-warn clickable';
+    banner.classList.remove('hidden');
+    bannerText.textContent = t('updDownloadedText', { version: latest });
+    bannerActions.innerHTML = `<button class="btn btn-sm btn-primary" onclick="installAppUpdate()">${escapeHtml(t('updBtnInstall'))}</button><button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnOnQuit'))}</button>`;
+  } else {
+    pill.textContent = `v${ver} ✓`;
+    pill.className = 'pill pill-ok clickable';
+    banner.classList.add('hidden');
+  }
+}
+
+async function refreshHealth(): Promise<void> {
+  const h = await api('/api/health');
+  const aiEl = document.getElementById('aiStatusPill');
+  if (aiEl) {
+    aiEl.innerHTML = `<span class="status-dot ${h.aiConfigured ? 'ok' : 'warn'}"></span><span>AI: ${escapeHtml(h.aiProvider)}/${escapeHtml(h.aiModel)} ${h.aiConfigured ? 'Ready' : '(Setup)'}</span>`;
+    aiEl.onclick = () => win.openSettingsModal('ai');
+  }
+  const ghEl = document.getElementById('ghStatusPill');
+  if (ghEl) {
+    ghEl.innerHTML = `<span class="status-dot ${h.githubConnected ? 'ok' : ''}"></span><span>${h.githubConnected ? 'GitHub Connected' : 'GitHub: Connect'}</span>`;
+  }
+  const qPill = document.getElementById('queuePill');
+  if (qPill) qPill.textContent = `Queue: ${h.activeJobs}/${h.concurrency}`;
+  const qCounter = document.getElementById('queueCounter');
+  if (qCounter) qCounter.textContent = `${h.activeJobs}/${h.concurrency}`;
+
+  if (!state.onboardingChecked) {
+    state.onboardingChecked = true;
+    const s = await api('/api/settings').catch(() => ({}));
+    if (!h.aiConfigured || h.reposCount === 0 || !s.consentCompleted) {
+      win.openOnboardingWizard(!h.aiConfigured ? 0 : !h.githubConnected ? 1 : h.reposCount === 0 ? 2 : 3);
+    }
+  }
+}
+
+async function refreshJobs(): Promise<void> {
+  const data = await api('/api/jobs');
+  state.jobs = data.jobs || [];
+  if (!state.selectedJobId && state.jobs.length > 0 && !state.findingsViewCleared) {
+    state.selectedJobId = state.jobs[0]!.id;
+  }
+  const el = document.getElementById('jobList');
+  if (el) {
+    el.innerHTML = state.jobs
+      .slice(0, 14)
+      .map((j) => {
+        const canCancel = j.status === 'queued' || j.status === 'running';
+        const canRetry = j.status === 'completed' || j.status === 'failed' || j.status === 'cancelled';
+        const repoObj = state.repos.find((r) => r.id === j.repoId);
+        const repoLabel = j.repoName || repoObj?.name || 'workspace';
+        const prLabel = j.prNumber ? ` · PR #${j.prNumber}` : '';
+        const statusCls =
+          j.status === 'completed'
+            ? j.mergeGatePassed
+              ? 'pill-ok'
+              : 'pill-danger'
+            : j.status === 'cancelled' || j.status === 'failed'
+              ? 'pill-muted'
+              : 'pill-accent';
+        return `
+        <div class="list-item ${j.id === state.selectedJobId ? 'active' : ''}" onclick="selectJob('${j.id}')">
+          <div class="finding-top">
+            <strong>${escapeHtml(repoLabel)}${escapeHtml(prLabel)} · ${escapeHtml(j.mode)}</strong>
+            <span class="pill ${statusCls}">${j.status}</span>
+          </div>
+          <div class="muted">${escapeHtml(j.target)} · ${escapeHtml(j.currentStep || '')} (${j.progress}%)</div>
+          <div class="progress-bar"><div class="progress-fill" style="width:${j.progress}%"></div></div>
+          <div class="finding-actions" onclick="event.stopPropagation()">
+            ${canCancel ? `<button class="btn btn-xs btn-danger" onclick="cancelJob('${j.id}', this)">Cancel</button>` : ''}
+            ${canRetry ? `<button class="btn btn-xs btn-ghost" onclick="retryJob('${j.id}', this)">Retry</button>` : ''}
+          </div>
+        </div>`;
+      })
+      .join('');
+  }
+
+  const activeSelected = state.jobs.find((j) => j.id === state.selectedJobId && (j.status === 'running' || j.status === 'queued'));
+  if (activeSelected && (!state.activeSse || state.activeSse.readyState === 2)) {
+    subscribeJobSse(activeSelected.id, (ev) => {
+      if (ev.type === 'job_completed' || ev.type === 'job_failed') {
+        delete state.fullJobCache[activeSelected.id];
+        void refreshJobs();
+      } else if (ev.job) {
+        const idx = state.jobs.findIndex((x) => x.id === activeSelected.id);
+        if (idx >= 0) {
+          state.jobs[idx] = { ...state.jobs[idx]!, ...(ev.job as Partial<typeof state.jobs[number]>) };
+          const banner = document.getElementById('jobHeaderBanner');
+          if (banner && state.jobs[idx]!.status === 'running') {
+            banner.textContent = `Live SSE: ${state.jobs[idx]!.currentStep || ''} (${state.jobs[idx]!.progress}%)`;
+          }
+        }
+      }
+    });
+  }
+
+  await renderSelectedJob();
+}
+
+async function loadPulseAndSlices(btnEl?: HTMLElement | null): Promise<void> {
+  if (!state.selectedRepoId) return;
+  const run = async () => {
+    const [pulse, graph] = await Promise.all([
+      api(`/api/pulse/${state.selectedRepoId}`).catch(() => ({ currentScore: 100, history: [] })),
+      api(`/api/graph/${state.selectedRepoId}`).catch(() => ({ slices: [] }))
+    ]);
+    const score = pulse.currentScore ?? 100;
+    const topPill = document.getElementById('pulseScorePill');
+    if (topPill) topPill.innerHTML = `<span class="status-dot ${score >= 85 ? 'ok' : 'warn'}"></span><span>Pulse: ${score}/100</span>`;
+    const bigNum = document.getElementById('pulseBigNumber');
+    if (bigNum) {
+      bigNum.textContent = `${score}`;
+      bigNum.style.color = score >= 85 ? 'var(--green)' : score >= 60 ? 'var(--amber)' : 'var(--red)';
+    }
+    const hist = pulse.history || [];
+    const latest = hist[hist.length - 1];
+    const brk = document.getElementById('pulseBreakdown');
+    if (brk) brk.textContent = latest ? `${latest.criticalCount} Critical · ${latest.highCount} High · ${latest.mediumCount} Medium` : 'No historical scans yet';
+    const pts = hist.length > 0 ? hist : [{ pulseScore: score }];
+    const w = 420;
+    const h = 72;
+    const coords = pts.map((p: { pulseScore: number }, i: number) => {
+      const x = pts.length === 1 ? w / 2 : Math.round((i / (pts.length - 1)) * (w - 20)) + 10;
+      const y = Math.round(h - 10 - ((p.pulseScore || 0) / 100) * (h - 20));
+      return `${x},${y}`;
+    });
+    const sparkWrap = document.getElementById('pulseSparklineWrap');
+    if (sparkWrap) {
+      sparkWrap.innerHTML = `<svg width="100%" height="${h}" viewBox="0 0 ${w} ${h}" style="background:var(--surface-3);border:1px solid var(--border);border-radius:6px"><polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${coords.join(' ')}" />${coords.map((c: string) => { const [cx, cy] = c.split(','); return `<circle cx="${cx}" cy="${cy}" r="3.5" fill="var(--green)" />`; }).join('')}</svg>`;
+    }
+    const slices = graph.slices || [];
+    const sWrap = document.getElementById('slicesContainer');
+    if (sWrap) {
+      sWrap.innerHTML =
+        slices.length === 0
+          ? '<div class="muted">Run Scan Main Branch to partition semantic feature slices.</div>'
+          : slices
+              .map(
+                (s: { name: string; domain: string; riskScore: number; status: string; files?: string[] }) => `
+        <div class="card clickable" onclick="switchTab('findings')">
+          <div class="finding-top"><strong>${escapeHtml(s.name)}</strong><span class="pill ${s.riskScore >= 60 ? 'pill-danger' : 'pill-muted'}">${s.riskScore}/100</span></div>
+          <div class="muted mono" style="margin-top:4px">${escapeHtml(s.domain)} · ${s.files?.length || 0} files · ${escapeHtml(s.status)}</div>
+        </div>`
+              )
+              .join('');
+    }
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+}
+
+async function refreshRepos(): Promise<void> {
+  const { repos } = await api('/api/repos');
+  state.repos = repos || [];
+  if ((!state.selectedRepoId || !state.repos.some((r) => r.id === state.selectedRepoId)) && state.repos.length > 0) {
+    state.selectedRepoId = state.repos[0]!.id;
+  }
+  const el = document.getElementById('repoList');
+  if (el) {
+    el.innerHTML =
+      state.repos.length === 0
+        ? `<div class="muted">${escapeHtml(t('noRepos'))}</div>`
+        : state.repos
+            .map(
+              (r) => `
+      <div class="list-item ${r.id === state.selectedRepoId ? 'active' : ''}" onclick="selectRepo('${r.id}')">
+        <div class="finding-top">
+          <strong>${escapeHtml(r.name)}</strong>
+          <button type="button" class="btn btn-xs btn-ghost" title="Remove repo" onclick="event.stopPropagation(); removeRepo('${r.id}')">×</button>
+        </div>
+        <div class="muted mono">${escapeHtml(r.localPath || `${r.githubOwner}/${r.githubRepo}`)}</div>
+      </div>`
+            )
+            .join('');
+  }
+  await Promise.all([win.refreshOpenPrs(), win.refreshPreFlightEstimate(), loadPulseAndSlices()]);
+}
+
+function getMcpConfigs() {
+  const origin = window.location.origin;
+  return {
+    stdio: JSON.stringify({ mcpServers: { codepulse: { command: 'npx', args: ['-y', '@codepulse-oss/cli', 'mcp', '--stdio'] } } }, null, 2),
+    http: JSON.stringify({ mcpServers: { codepulse: { url: `${origin}/mcp`, headers: state.authToken ? { Authorization: `Bearer ${state.authToken}` } : undefined } } }, null, 2)
+  };
+}
+
+function renderMcpConfigBox(): void {
+  const el = document.getElementById('mcpConfigSnippet');
+  if (el) el.textContent = getMcpConfigs().http;
+}
+
+function renderPendingPrBanner(pendingPrs: Array<Record<string, unknown>>): void {
+  const banner = document.getElementById('pendingPrBanner');
+  const txt = document.getElementById('pendingPrText');
+  const actions = document.getElementById('pendingPrActions');
+  if (!banner || !txt || !actions) return;
+
+  const list = Array.isArray(pendingPrs) ? pendingPrs : [];
+  if (list.length === 0) {
+    banner.classList.add('hidden');
+    return;
+  }
+
+  banner.classList.remove('hidden');
+  const first = list[0]!;
+  const repoSlug = `${String(first.owner || '')}/${String(first.repo || '')}`;
+
+  txt.replaceChildren();
+  const strongEl = document.createElement('strong');
+  strongEl.textContent = `${list.length} open PR update(s) detected`;
+  txt.appendChild(strongEl);
+  txt.appendChild(document.createTextNode(' on '));
+  const codeEl = document.createElement('code');
+  codeEl.textContent = repoSlug;
+  txt.appendChild(codeEl);
+  if (first.prNumber) {
+    const prNum = Number.parseInt(String(first.prNumber), 10);
+    const titlePreview = first.title ? `: ${String(first.title).slice(0, 60)}` : '';
+    txt.appendChild(document.createTextNode(` (e.g. PR #${Number.isFinite(prNum) ? prNum : ''}${titlePreview})`));
+  }
+
+  actions.replaceChildren();
+  const reviewBtn = document.createElement('button');
+  reviewBtn.type = 'button';
+  reviewBtn.className = 'btn btn-sm btn-primary';
+  reviewBtn.textContent = 'Review Now';
+  reviewBtn.addEventListener('click', () => win.reviewPendingPr(reviewBtn));
+
+  const dismissBtn = document.createElement('button');
+  dismissBtn.type = 'button';
+  dismissBtn.className = 'btn btn-sm btn-ghost';
+  dismissBtn.textContent = 'Dismiss';
+  dismissBtn.addEventListener('click', () => win.dismissPendingPrs(dismissBtn));
+
+  actions.appendChild(reviewBtn);
+  actions.appendChild(dismissBtn);
+}
+
+async function refreshPendingPrs(): Promise<void> {
+  const res = await api('/api/github/pending-prs').catch(() => ({ pendingPrs: [] }));
+  renderPendingPrBanner(res.pendingPrs || []);
+}
+
+function maybeShowFirstScanStarPrompt(): void {
+  if (state.starPromptDismissed || !state.consentCompleted) return;
+  if (document.getElementById('starToastBanner')) return;
+  const stack = document.getElementById('toastStack');
+  if (!stack) return;
+  const el = document.createElement('div');
+  el.id = 'starToastBanner';
+  el.className = 'toast toast-info';
+  const body = document.createElement('div');
+  body.className = 'form-stack';
+  const strong = document.createElement('strong');
+  strong.textContent = 'First scan complete!';
+  const desc = document.createElement('span');
+  desc.textContent = 'Find CodePulse useful? A quick GitHub star supports open-source development.';
+  const row = document.createElement('div');
+  row.className = 'row-gap';
+  const starLink = document.createElement('a');
+  starLink.className = 'btn btn-sm btn-primary';
+  starLink.href = 'https://github.com/ymorningstar/CodePulse';
+  starLink.target = '_blank';
+  starLink.rel = 'noreferrer';
+  starLink.textContent = 'Star on GitHub ⭐';
+  starLink.addEventListener('click', (ev) => {
+    openExternalDoc(ev, starLink.href);
+    void win.dismissStarPrompt(false);
+  });
+  const laterBtn = document.createElement('button');
+  laterBtn.type = 'button';
+  laterBtn.className = 'btn btn-sm btn-ghost';
+  laterBtn.textContent = 'Maybe Later';
+  laterBtn.addEventListener('click', () => win.dismissStarPrompt(false));
+  row.appendChild(starLink);
+  row.appendChild(laterBtn);
+  body.appendChild(strong);
+  body.appendChild(desc);
+  body.appendChild(row);
+  el.appendChild(body);
+  stack.appendChild(el);
+}
+
+async function renderMarkdownWithMermaid(markdown: string): Promise<void> {
+  const outEl = document.getElementById('docsOutput');
+  if (!outEl) return;
+  const parts = String(markdown || '').split(/```mermaid\s*\r?\n([\s\S]*?)```/g);
+  outEl.innerHTML = '';
+  const mmd = (globalThis as unknown as { mermaid?: { initialize: (o: unknown) => void; render: (id: string, txt: string) => Promise<{ svg: string }> } }).mermaid;
+  for (let i = 0; i < parts.length; i++) {
+    const chunk = parts[i] ?? '';
+    if (!chunk.trim()) continue;
+    if (i % 2 === 0) {
+      const pre = document.createElement('pre');
+      pre.className = 'code-block';
+      pre.textContent = chunk.trim();
+      outEl.appendChild(pre);
+    } else {
+      const box = document.createElement('div');
+      box.className = 'mermaid-box';
+      if (mmd?.render) {
+        try {
+          mmd.initialize({ startOnLoad: false, theme: state.theme === 'light' || state.theme === 'paper' ? 'default' : 'dark' });
+          const { svg } = await mmd.render(`mmd-${Date.now()}-${i}`, chunk.trim());
+          box.innerHTML = svg;
+        } catch {
+          box.innerHTML = `<pre class="code-block">${escapeHtml(chunk)}</pre>`;
+        }
+      } else {
+        box.innerHTML = `<pre class="code-block">${escapeHtml(chunk)}</pre>`;
+      }
+      outEl.appendChild(box);
+    }
+  }
+}
+
+async function loadModelCatalog(): Promise<void> {
+  const res = await api('/api/settings/models');
+  state.modelCatalog = res.models || {};
+  populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel');
+  populateModelDropdown('wizProvider', 'wizModel', 'wizCustomModel');
+}
+
+async function refreshAll(): Promise<void> {
+  await loadModelCatalog();
+  const [, , , , , , upd] = await Promise.all([
+    refreshHealth(),
+    refreshRepos(),
+    refreshJobs(),
+    win.loadBridgePlatforms(),
+    win.loadOutputRule(),
+    loadSettings(),
+    api('/api/app/update-status'),
+    refreshPendingPrs()
+  ]);
+  renderUpdateState(upd);
+}
+
+function connectWs(): void {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const tokenParam = state.authToken ? `?token=${encodeURIComponent(state.authToken)}` : '';
+  const ws = new WebSocket(`${proto}//${location.host}/ws${tokenParam}`);
+  ws.onmessage = (ev) => {
+    try {
+      const parsed = JSON.parse(ev.data) as { type: string; jobId?: string; pendingPrs?: Array<Record<string, unknown>> };
+      if (parsed.type === 'pr_updates_detected') {
+        renderPendingPrBanner(parsed.pendingPrs || []);
+        return;
+      }
+      if ((parsed.type === 'job_completed' || parsed.type === 'job_failed') && parsed.jobId) {
+        delete state.fullJobCache[parsed.jobId];
+        if (parsed.type === 'job_completed') {
+          setTimeout(() => maybeShowFirstScanStarPrompt(), 900);
+        }
+      }
+    } catch {
+      // ignore non-json
+    }
+    if (state.wsRefreshTimer) clearTimeout(state.wsRefreshTimer);
+    state.wsRefreshTimer = setTimeout(() => {
+      void refreshJobs();
+      void refreshHealth();
+    }, 300);
+  };
+  ws.onclose = () => setTimeout(connectWs, 3000);
+}
+
+// --- Register window globals for HTML & inline controls ---
+win.setTheme = setTheme;
+win.setLanguage = setLanguage;
+win.openExternalDoc = openExternalDoc;
+win.populateModelDropdown = populateModelDropdown;
+win.toggleCustomModel = toggleCustomModel;
+win.loadLegalDoc = loadLegalDoc;
+win.loadTelemetryPreview = loadTelemetryPreview;
+win.loadSettings = () => loadSettings();
+win.saveGeneralPreferences = (btnEl: HTMLElement | null) => saveGeneralPreferences(btnEl, async () => { await Promise.all([refreshHealth(), loadSettings()]); });
+win.setAllFindingsExpanded = setAllFindingsExpanded;
+win.showMoreInGroup = showMoreInGroup;
+win.toggleWalkthroughMode = toggleWalkthroughMode;
+win.downloadSarif = downloadSarif;
+win.renderSelectedJob = renderSelectedJob;
+win.openSplitDiffModal = openSplitDiffModal;
+win.setSplitDiffMode = setSplitDiffMode;
+win.toggleCollapseCleanLines = toggleCollapseCleanLines;
+win.revalidateFromDiff = revalidateFromDiff;
+win.suppressToBaseline = suppressToBaseline;
+win.loadSecurityTrends = loadSecurityTrends;
+win.removeBaselineSuppressionUi = removeBaselineSuppressionUi;
+win.zoomGraph = zoomGraph;
+win.resetGraphZoom = resetGraphZoom;
+win.loadGraph = loadGraph;
+win.renderGraphSvg = renderGraphSvg;
+win.inspectGraphNode = inspectGraphNode;
+win.simulateGraphImpact = simulateGraphImpact;
+win.runAffectedTestsUi = runAffectedTestsUi;
+win.loadPulseAndSlices = loadPulseAndSlices;
+win.refreshJobs = refreshJobs;
+win.refreshAll = refreshAll;
+
+win.switchTab = (tabName: string) => {
+  document.querySelectorAll<HTMLElement>('#mainTabs .tab').forEach((tEl) => {
+    tEl.classList.toggle('active', tEl.dataset.tab === tabName);
+  });
+  document.querySelectorAll('.tab-content').forEach((c) => {
+    c.classList.toggle('active', c.id === `tab-${tabName}`);
+  });
+  if (tabName === 'graph') void loadGraph();
+  if (tabName === 'mainAudit') { void loadPulseAndSlices(); void win.loadRepoGroups(); }
+  if (tabName === 'trends') void loadSecurityTrends();
+  if (tabName === 'rules') void win.loadMemoryRules();
+  if (tabName === 'bridge') renderMcpConfigBox();
+};
+
+document.querySelectorAll<HTMLElement>('#mainTabs .tab').forEach((btn) => {
+  btn.onclick = () => win.switchTab(btn.dataset.tab || 'findings');
+});
+
+document.getElementById('addRepoBtn')?.addEventListener('click', () => (document.getElementById('repoModal') as HTMLDialogElement | null)?.showModal());
+
+const authForm = document.getElementById('authModalForm');
+if (authForm) {
+  authForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const tok = (document.getElementById('authTokenInput') as HTMLInputElement).value.trim();
+    if (!tok) return;
+    state.authToken = tok;
+    localStorage.setItem('codepulse_auth_token', tok);
+    (document.getElementById('authModal') as HTMLDialogElement).close();
+    connectWs();
+    await refreshAll();
+    showToast('ok', 'Authenticated with access token.');
+  };
+}
+
+win.openSettingsModal = async (paneName = 'general') => {
+  win.showSettingsPane(paneName);
+  (document.getElementById('settingsModal') as HTMLDialogElement).showModal();
+  await loadSettings();
+  if (paneName === 'privacy') await loadTelemetryPreview();
+  if (paneName === 'legal') await loadLegalDoc('termsMd');
+};
+
+win.showSettingsPane = (paneName: string) => {
+  document.querySelectorAll<HTMLElement>('#settingsNav .settings-nav-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.spane === paneName);
+  });
+  document.querySelectorAll('.settings-pane').forEach((p) => {
+    p.classList.toggle('hidden', p.id !== `spane-${paneName}`);
+  });
+  if (paneName === 'privacy') void loadTelemetryPreview();
+  if (paneName === 'legal') void loadLegalDoc('termsMd');
+};
+
+win.checkForUpdatesFromSettings = async (btnEl: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => {
+    const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
+    renderUpdateState(st);
+    const box = document.getElementById('settingsUpdateStatus');
+    if (box) {
+      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.0.0'})`;
+    }
+    showToast('info', `Update status: ${st.status}`);
+  });
+};
+
+win.openCommandPalette = () => {
+  (document.getElementById('cmdPaletteModal') as HTMLDialogElement).showModal();
+  const inp = document.getElementById('cmdPaletteInput') as HTMLInputElement;
+  inp.value = '';
+  inp.focus();
+  win.renderCommandPaletteResults();
+};
+
+win.renderCommandPaletteResults = () => {
+  const q = ((document.getElementById('cmdPaletteInput') as HTMLInputElement).value || '').toLowerCase();
+  const commands = [
+    { label: 'Run Full Spectrum Audit (All Engines)', hint: 'AST + SAST + Extended + OSV + Radar + SEO/GEO + Debate', run: () => win.runAction('directory', 'comprehensive') },
+    { label: 'Run Local Debate Review', hint: 'Scan local_uncommitted', run: () => win.runAction('local_uncommitted', 'debate') },
+    { label: 'Open Security Trends Dashboard (30/90d)', hint: 'Pulse Velocity, MTTR & Hotspots', run: () => win.switchTab('trends') },
+    { label: 'Open 30s Guided PR Walkthrough', hint: 'Architectural Story Order', run: () => { win.switchTab('findings'); void toggleWalkthroughMode(); } },
+    { label: 'Run SEO & GEO AI Search Audit', hint: 'Mode: seo-geo', run: () => win.runAction('directory', 'seo-geo') },
+    { label: 'Run Adversarial Security Scan', hint: 'Scan security & races', run: () => win.runAction('branch_diff', 'adversarial') },
+    { label: 'Scan Main Branch (Full Audit)', hint: 'main_full + Pulse', run: () => win.runAction('main_full', 'comprehensive') },
+    { label: 'Generate Living Architecture Docs', hint: 'ARCHITECTURE.md + Mermaid', run: () => win.generateDocsAction() },
+    { label: 'Open Preferences / Settings', hint: 'Ctrl+, · Privacy Firewall, Themes, AI', run: () => win.openSettingsModal('general') },
+    { label: 'Re-run Guided Onboarding', hint: 'Step-by-step AI, GitHub & Repo wizard', run: () => win.openOnboardingWizard(0) },
+    { label: 'Language: English', hint: 'LTR', run: () => setLanguage('en') },
+    { label: 'Language: العربية (Arabic · Cairo)', hint: 'RTL', run: () => setLanguage('ar') },
+    { label: 'Language: Español', hint: 'LTR', run: () => setLanguage('es') },
+    { label: 'Language: Français', hint: 'LTR', run: () => setLanguage('fr') },
+    ...THEMES_CATALOG.map((th) => ({ label: `Theme: ${th.label}`, hint: `Switch palette (${th.id})`, run: () => setTheme(th.id) })),
+    { label: 'Open Blast Radius Graph', hint: 'Tab: Graph & What-If Simulator', run: () => win.switchTab('graph') },
+    { label: 'Open Main Audit & Pulse Score', hint: 'Tab: Main Audit', run: () => win.switchTab('mainAudit') },
+    { label: 'Open Agent Bridge (/mcp)', hint: 'Tab: Bridge', run: () => win.switchTab('bridge') },
+    ...state.repos.map((r) => ({ label: `Select Repo: ${r.name}`, hint: r.localPath || `${r.githubOwner}/${r.githubRepo}`, run: () => win.selectRepo(r.id) }))
+  ].filter((c) => !q || c.label.toLowerCase().includes(q) || (c.hint || '').toLowerCase().includes(q));
+
+  win.__paletteActions = commands;
+  const box = document.getElementById('cmdPaletteResults');
+  if (box) {
+    box.innerHTML = commands
+      .slice(0, 12)
+      .map((c, idx) => `<div class="list-item" onclick="execPaletteAction(${idx})"><div class="finding-top"><strong>${escapeHtml(c.label)}</strong><span class="muted mono">${escapeHtml(c.hint || '')}</span></div></div>`)
+      .join('');
+  }
+};
+
+win.execPaletteAction = (idx: number) => {
+  const act = (win.__paletteActions || [])[idx] as { run?: () => void } | undefined;
+  (document.getElementById('cmdPaletteModal') as HTMLDialogElement).close();
+  if (act?.run) act.run();
+};
+
+const verPill = document.getElementById('versionPill');
+if (verPill) {
+  verPill.onclick = async () => {
+    const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
+    renderUpdateState(st);
+    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.0.0'} is up to date.`);
+  };
+}
+win.downloadAppUpdate = async () => renderUpdateState(await api('/api/app/update-download', { method: 'POST', body: '{}' }));
+win.installAppUpdate = async () => api('/api/app/update-install', { method: 'POST', body: '{}' });
+if (win.codepulseDesktop?.onUpdateStatus) {
+  win.codepulseDesktop.onUpdateStatus((st: Record<string, unknown>) => renderUpdateState(st));
+}
+
+win.saveAndTestAi = async (btnEl: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => {
+    const provider = (document.getElementById('dialProvider') as HTMLSelectElement).value;
+    const model = getSelectedModelValue('dialModel', 'dialCustomModel');
+    const baseUrl = (document.getElementById('dialBaseUrl') as HTMLInputElement | null)?.value.trim() || '';
+    const apiKey = (document.getElementById('dialApiKey') as HTMLInputElement).value.trim() || undefined;
+    const budget = Number((document.getElementById('dialBudgetWarn') as HTMLInputElement | null)?.value || 2);
+    const badge = document.getElementById('aiTestBadge');
+    if (badge) { badge.textContent = 'Testing...'; badge.className = 'pill pill-accent'; }
+
+    await api('/api/settings/secrets', { method: 'POST', body: JSON.stringify({ provider, model, baseUrl, apiKey }) });
+    await api('/api/settings', { method: 'PUT', body: JSON.stringify({ tokenBudgetWarnUsd: budget }) });
+    (document.getElementById('dialApiKey') as HTMLInputElement).value = '';
+
+    const testRes = await api('/api/settings/test-ai', { method: 'POST', body: JSON.stringify({ provider, model, baseUrl }) });
+    if (testRes.ok) {
+      if (badge) { badge.textContent = `Connected ✓ (${testRes.latencyMs}ms)`; badge.className = 'pill pill-ok'; }
+      showToast('ok', `Connected to ${provider}/${model} (${testRes.latencyMs}ms).`);
+    } else {
+      if (badge) { badge.textContent = 'Error'; badge.className = 'pill pill-danger'; }
+      showToast('err', testRes.error || 'AI connection test failed');
+    }
+    await Promise.all([refreshHealth(), loadSettings()]);
+  });
+};
+
+win.openGithubConnectModal = () => (document.getElementById('githubConnectModal') as HTMLDialogElement).showModal();
+win.showGhTab = (tabName: string, btn: HTMLElement) => {
+  btn.parentElement?.querySelectorAll('.tab').forEach((tEl) => tEl.classList.remove('active'));
+  btn.classList.add('active');
+  ['device', 'pat', 'cli', 'app'].forEach((name) => {
+    document.getElementById(`ghTab-${name}`)?.classList.toggle('hidden', name !== tabName);
+  });
+};
+
+const onDeviceSuccess = async () => { await Promise.all([refreshHealth(), loadSettings(), win.loadGithubRepos()]); };
+win.checkDeviceAuthorizationNow = async (containerId: string, btnEl: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => { await pollDeviceOnce(containerId, onDeviceSuccess); });
+};
+
+win.startDeviceFlow = async (containerId: string, btnEl: HTMLElement | null) => {
+  stopDevicePolling();
+  const run = async () => {
+    const box = document.getElementById(containerId);
+    if (!box) return;
+    box.classList.remove('hidden');
+    box.innerHTML = '<div class="muted">Requesting GitHub Device Code...</div>';
+    const res = await api('/api/github/device/start', { method: 'POST', body: '{}' });
+    if (res.error) { box.innerHTML = `<div style="color:var(--red)">${escapeHtml(res.error)}</div>`; return showToast('err', res.error); }
+
+    state.deviceSession = { sessionId: res.sessionId, interval: res.interval || 5 };
+    box.innerHTML = `<div>Enter this code on GitHub:</div><div class="device-code-big">${escapeHtml(res.userCode)}</div><div class="row-gap"><button type="button" class="btn btn-sm btn-secondary" onclick="copyText('${escapeHtml(res.userCode)}', 'Device code copied')">Copy Code</button><a class="btn btn-sm btn-primary" href="${escapeHtml(res.verificationUri)}" target="_blank" rel="noreferrer">Open GitHub Device Page</a><button type="button" class="btn btn-sm btn-secondary" onclick="checkDeviceAuthorizationNow('${containerId}', this)">I Authorized — Check Now</button></div><div id="${containerId}-status" class="muted" style="margin-top:8px">Waiting for authorization...</div>`;
+
+    if (win.codepulseDesktop?.openExternal) win.codepulseDesktop.openExternal(res.verificationUri);
+    else window.open(res.verificationUri, '_blank', 'noopener');
+
+    state.devicePollActive = true;
+    const loop = async () => {
+      if (!state.devicePollActive) return;
+      const delayMs = Math.max((state.deviceSession?.interval || 5) + 1, 6) * 1000;
+      state.devicePollTimer = setTimeout(async () => {
+        if (!state.devicePollActive) return;
+        const done = await pollDeviceOnce(containerId, onDeviceSuccess);
+        if (!done && state.devicePollActive) void loop();
+      }, delayMs);
+    };
+    void loop();
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+};
+
+win.savePatFromInput = async (inputId: string, btnEl: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => {
+    const inp = document.getElementById(inputId) as HTMLInputElement;
+    const token = inp.value.trim();
+    if (!token) return showToast('err', 'Paste a GitHub PAT first.');
+    await api('/api/settings/secrets', { method: 'POST', body: JSON.stringify({ githubToken: token }) });
+    inp.value = '';
+    showToast('ok', 'GitHub token saved securely locally.');
+    await Promise.all([refreshHealth(), loadSettings(), win.loadGithubRepos()]);
+  });
+};
+
+win.openOnboardingWizard = (stepIdx = 0) => {
+  win.showWizardStep(stepIdx);
+  (document.getElementById('onboardingModal') as HTMLDialogElement).showModal();
+  if (stepIdx === 2) void win.loadGithubRepos();
+};
+
+win.showWizardStep = (idx: number) => {
+  [0, 1, 2, 3].forEach((i) => {
+    document.getElementById(`wizTab${i}`)?.classList.toggle('active', i === idx);
+    document.getElementById(`wizStep${i}`)?.classList.toggle('hidden', i !== idx);
+  });
+};
+
+win.wizardSaveAndTestAi = async (btnEl: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => {
+    const provider = (document.getElementById('wizProvider') as HTMLSelectElement).value;
+    const model = getSelectedModelValue('wizModel', 'wizCustomModel');
+    const apiKey = (document.getElementById('wizApiKey') as HTMLInputElement).value.trim() || undefined;
+    const statusEl = document.getElementById('wizAiStatus');
+    if (statusEl) statusEl.textContent = 'Saving & testing connection...';
+    await api('/api/settings/secrets', { method: 'POST', body: JSON.stringify({ provider, model, apiKey }) });
+    const testRes = await api('/api/settings/test-ai', { method: 'POST', body: JSON.stringify({ provider, model }) });
+    if (testRes.ok) {
+      if (statusEl) statusEl.innerHTML = `<span style="color:var(--green)">Connected ✓ (${testRes.latencyMs}ms)</span>`;
+      showToast('ok', `AI Connected (${testRes.latencyMs}ms).`);
+      await Promise.all([refreshHealth(), loadSettings()]);
+      win.showWizardStep(1);
+    } else {
+      if (statusEl) statusEl.innerHTML = `<span style="color:var(--red)">${escapeHtml(testRes.error || 'Failed')}</span>`;
+      showToast('err', testRes.error || 'AI connection failed');
+    }
+  });
+};
+
+win.finishOnboardingConsent = async (btnEl: HTMLElement | null) => {
+  if (!(document.getElementById('wizAcceptTerms') as HTMLInputElement | null)?.checked) {
+    return showToast('err', 'Please accept Terms of Service & Privacy Policy to continue.');
+  }
+  await withButtonLoading(btnEl, async () => {
+    const optIn = Boolean((document.getElementById('wizTelemetryOptIn') as HTMLInputElement | null)?.checked);
+    await api('/api/settings', { method: 'PUT', body: JSON.stringify({ telemetryOptIn: optIn, consentCompleted: true }) });
+    (document.getElementById('onboardingModal') as HTMLDialogElement).close();
+    showToast('ok', 'CodePulse setup complete!');
+    await loadSettings();
+  });
+};
+
+win.loadGithubRepos = async (btnEl?: HTMLElement | null) => {
+  const run = async () => {
+    const box = document.getElementById('wizRepoResults');
+    if (!box) return;
+    box.innerHTML = '<div class="muted">Loading accessible public & private repos...</div>';
+    const res = await api('/api/github/repos');
+    if (res.error) { box.innerHTML = `<div class="muted">${escapeHtml(res.error)}</div>`; return; }
+    state.githubRepos = res.repos || [];
+    if (state.githubRepos.length === 0) {
+      box.innerHTML = `<div class="card"><div class="muted" style="margin-bottom:8px">No repositories accessible to CodePulsebot yet.</div><div class="row-gap"><a class="btn btn-sm btn-primary" href="https://github.com/apps/codepulsebot/installations/new" target="_blank" rel="noreferrer">Install CodePulsebot on Your Repos</a><button type="button" class="btn btn-sm btn-secondary" onclick="loadGithubRepos(this)">Refresh Repos</button></div></div>`;
+      return;
+    }
+    win.filterGithubRepos();
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+};
+
+win.filterGithubRepos = () => {
+  const q = ((document.getElementById('wizRepoSearch') as HTMLInputElement).value || '').toLowerCase();
+  const box = document.getElementById('wizRepoResults');
+  if (!box) return;
+  const filtered = state.githubRepos.filter((r) => r.fullName.toLowerCase().includes(q));
+  box.innerHTML =
+    filtered.length === 0
+      ? '<div class="muted">No matching repositories found.</div>'
+      : filtered
+          .slice(0, 40)
+          .map((r) => `<div class="list-item" onclick="connectGithubRepo('${escapeHtml(r.owner)}','${escapeHtml(r.name)}','${escapeHtml(r.defaultBranch)}')"><div class="finding-top"><strong>${escapeHtml(r.fullName)}</strong><span class="pill pill-muted">${r.private ? 'Private' : 'Public'}</span></div><div class="muted">${escapeHtml(r.description || r.defaultBranch)}</div></div>`)
+          .join('');
+};
+
+win.connectGithubRepo = async (owner: string, name: string, defaultBranch: string) => {
+  const res = await api('/api/repos', { method: 'POST', body: JSON.stringify({ name: `${owner}/${name}`, githubOwner: owner, githubRepo: name, defaultBranch }) });
+  if (res.repo) {
+    state.selectedRepoId = res.repo.id;
+    showToast('ok', `Connected ${owner}/${name}`);
+    win.showWizardStep(3);
+    await refreshAll();
+  }
+};
+
+win.pickNativeFolderAndConnect = async (btnEl: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => {
+    const folder = win.codepulseDesktop?.pickLocalFolder
+      ? await win.codepulseDesktop.pickLocalFolder()
+      : (await api('/api/desktop/pick-folder', { method: 'POST', body: '{}' })).folder;
+    if (!folder) return;
+    const res = await api('/api/repos', { method: 'POST', body: JSON.stringify({ localPath: folder }) });
+    if (res.repo) {
+      state.selectedRepoId = res.repo.id;
+      showToast('ok', `Connected ${res.repo.name}`);
+      win.showWizardStep(3);
+      await refreshAll();
+    }
+  });
+};
+
+win.browseLocalPathIntoModal = async () => {
+  const folder = win.codepulseDesktop?.pickLocalFolder
+    ? await win.codepulseDesktop.pickLocalFolder()
+    : (await api('/api/desktop/pick-folder', { method: 'POST', body: '{}' })).folder;
+  if (folder) (document.getElementById('modalLocalPath') as HTMLInputElement).value = folder;
+};
+
+win.onLaunchTargetChange = () => {
+  const tgt = (document.getElementById('launchTarget') as HTMLSelectElement).value;
+  document.getElementById('launchPrWrap')?.classList.toggle('hidden', tgt !== 'pr');
+  document.getElementById('launchDirWrap')?.classList.toggle('hidden', tgt !== 'directory');
+  void win.refreshPreFlightEstimate();
+};
+
+win.refreshPreFlightEstimate = async (btnEl?: HTMLElement | null) => {
+  const run = async () => {
+    const el = document.getElementById('estimateSummary');
+    if (!el) return;
+    if (!state.selectedRepoId) { el.textContent = t('estimatePending'); return; }
+    const target = (document.getElementById('launchTarget') as HTMLSelectElement).value;
+    if (target === 'docs') { el.textContent = 'Docs generator uses local AST graph + optional BYOK AI synthesis.'; return; }
+    const mode = (document.getElementById('launchMode') as HTMLSelectElement).value;
+    const res = await api('/api/jobs/estimate', { method: 'POST', body: JSON.stringify({ repoId: state.selectedRepoId, target, mode }) }).catch(() => ({}));
+    if (res.estimate) {
+      const e = res.estimate;
+      const costBadge = e.isLocalFree || mode === 'fast' ? '$0.00 (Free Local / Zero Token)' : `~$${Number(e.estimatedCostUsd ?? 0).toFixed(4)}`;
+      el.textContent = `Est (${e.model}): ${e.fileCount} files · ${e.estimatedSliceCount || 1} slices · ~${Number(e.estimatedTotalTokens ?? e.astSlicedTokens ?? 0).toLocaleString()} tokens (${e.tokenSavingsPercent}% AST saved) · ${costBadge}`;
+    }
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+};
+
+win.refreshOpenPrs = async (btnEl?: HTMLElement | null) => {
+  const run = async () => {
+    const sel = document.getElementById('launchPrSelect') as HTMLSelectElement | null;
+    if (!sel) return;
+    const repo = state.repos.find((r) => r.id === state.selectedRepoId);
+    if (!repo?.githubOwner || !repo?.githubRepo) { sel.innerHTML = '<option value="">Local-only repo (no GitHub remote)</option>'; return; }
+    sel.innerHTML = '<option value="">Loading open PRs...</option>';
+    const res = await api(`/api/github/repos/${encodeURIComponent(repo.githubOwner)}/${encodeURIComponent(repo.githubRepo)}/pulls`);
+    if (res.error || !res.pulls?.length) { sel.innerHTML = `<option value="">${escapeHtml(res.error || 'No open Pull Requests')}</option>`; return; }
+    sel.innerHTML = res.pulls.map((p: { number: number; baseRef: string; headRef: string; title: string; author: string }) => `<option value="${p.number}" data-base="${escapeHtml(p.baseRef)}" data-head="${escapeHtml(p.headRef)}">#${p.number} ${escapeHtml(p.title)} (${escapeHtml(p.author)})</option>`).join('');
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+};
+
+win.launchConfiguredScan = async (btnEl: HTMLElement | null) => {
+  if (!state.selectedRepoId) return win.openOnboardingWizard(2);
+  const target = (document.getElementById('launchTarget') as HTMLSelectElement).value;
+  if (target === 'docs') return win.generateDocsAction(btnEl);
+  await withButtonLoading(btnEl, async () => {
+    const mode = (document.getElementById('launchMode') as HTMLSelectElement).value;
+    const prSel = document.getElementById('launchPrSelect') as HTMLSelectElement;
+    const selectedOpt = prSel.options[prSel.selectedIndex];
+    const prNumber = target === 'pr' && prSel.value ? Number(prSel.value) : undefined;
+    if (target === 'pr' && !prNumber) { showToast('err', 'Select an open Pull Request first.'); return; }
+    state.findingsViewCleared = false;
+    const res = await api('/api/jobs', {
+      method: 'POST',
+      body: JSON.stringify({
+        repoId: state.selectedRepoId,
+        target,
+        mode,
+        prNumber,
+        baseRef: selectedOpt?.dataset?.base,
+        headRef: selectedOpt?.dataset?.head,
+        directoryPath: target === 'directory' ? (document.getElementById('launchDirInput') as HTMLInputElement).value.trim() : undefined,
+        postToGithub: (document.getElementById('launchPostGh') as HTMLInputElement).checked,
+        saveMarkdownOnce: (document.getElementById('launchSaveMd') as HTMLInputElement).checked
+      })
+    });
+    if (res.error) return showToast('err', res.error);
+    if (res.job) { state.selectedJobId = res.job.id; showToast('ok', `Queued ${mode} scan (${target}).`); await refreshJobs(); }
+  });
+};
+
+const repoForm = document.getElementById('repoModalForm');
+if (repoForm) {
+  repoForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await api('/api/repos', {
+      method: 'POST',
+      body: JSON.stringify({
+        localPath: (document.getElementById('modalLocalPath') as HTMLInputElement).value.trim() || undefined,
+        githubOwner: (document.getElementById('modalGhOwner') as HTMLInputElement).value.trim() || undefined,
+        githubRepo: (document.getElementById('modalGhRepo') as HTMLInputElement).value.trim() || undefined,
+        autofixEnabled: (document.getElementById('modalAutofix') as HTMLInputElement).checked
+      })
+    });
+    if (res.error) return showToast('err', res.error);
+    if (res.repo) {
+      state.selectedRepoId = res.repo.id;
+      (document.getElementById('repoModal') as HTMLDialogElement).close();
+      showToast('ok', `Connected repository ${res.repo.name}`);
+      await refreshAll();
+    }
+  };
+}
+
+win.removeRepo = async (repoId: string) => { await api(`/api/repos/${repoId}`, { method: 'DELETE' }); if (state.selectedRepoId === repoId) state.selectedRepoId = null; showToast('info', 'Repository removed.'); await refreshRepos(); };
+win.selectRepo = async (id: string) => { state.selectedRepoId = id; await Promise.all([refreshRepos(), win.loadOutputRule(), win.loadMemoryRules()]); };
+win.clearCompletedJobs = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api('/api/jobs/history', { method: 'DELETE' }); state.fullJobCache = {}; showToast('info', `Cleared ${res.cleared || 0} completed job(s).`); await refreshJobs(); }); };
+win.clearSelectedFindingsView = () => { state.findingsViewCleared = true; state.selectedJobId = null; void renderSelectedJob(); };
+win.selectJob = async (id: string) => { state.findingsViewCleared = false; state.selectedJobId = id; await refreshJobs(); };
+win.cancelJob = async (jobId: string, btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { await api(`/api/jobs/${jobId}/cancel`, { method: 'POST', body: '{}' }); showToast('info', `Cancelled job ${jobId.slice(0, 8)}.`); await refreshJobs(); }); };
+win.retryJob = async (jobId: string, btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { state.findingsViewCleared = false; const res = await api(`/api/jobs/${jobId}/retry`, { method: 'POST', body: '{}' }); if (res.job) state.selectedJobId = res.job.id; showToast('ok', 'Re-queued scan job.'); await refreshJobs(); }); };
+
+win.toggleFindingContext = async (findingId: string, btnEl: HTMLElement | null) => {
+  const slot = document.getElementById(`ctx-${findingId}`);
+  if (!slot) return;
+  if (slot.innerHTML.trim()) { slot.innerHTML = ''; return; }
+  await withButtonLoading(btnEl, async () => {
+    const res = await api(`/api/findings/${findingId}/context`);
+    if (!res.lines?.length) { slot.innerHTML = '<div class="muted" style="margin-top:6px">Source file unavailable locally.</div>'; return; }
+    slot.innerHTML = `<div class="diff-panel">${res.lines.map((l: { line: number; text: string }) => `<div class="diff-row ${l.line >= res.highlightStart && l.line <= res.highlightEnd ? 'diff-line-hl' : ''}"><span class="diff-ln">${l.line}</span><span>${escapeHtml(l.text)}</span></div>`).join('')}</div>`;
+  });
+};
+
+win.dismissFindingToMemory = async (findingId: string, btnEl: HTMLElement | null) => {
+  const reason = prompt('Reason to teach CodePulse Team Memory (optional):', 'Intentional / mitigated upstream');
+  if (reason === null) return;
+  await withButtonLoading(btnEl, async () => {
+    await api(`/api/findings/${findingId}/ignore`, { method: 'POST', body: JSON.stringify({ reason }) });
+    if (state.selectedJobId) delete state.fullJobCache[state.selectedJobId];
+    showToast('ok', 'Pattern saved to .codepulse/memory.json.');
+    await Promise.all([refreshJobs(), win.loadMemoryRules()]);
+  });
+};
+
+win.runAction = async (target: string, defaultMode: string, btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return win.openOnboardingWizard(2);
+  await withButtonLoading(btnEl, async () => {
+    let mode = defaultMode;
+    if (defaultMode !== 'seo-geo' && defaultMode !== 'comprehensive') {
+      if ((document.getElementById('toggleAdversarial') as HTMLInputElement).checked) mode = 'adversarial';
+      else if ((document.getElementById('toggleDebate') as HTMLInputElement).checked && defaultMode === 'debate') mode = 'debate';
+    }
+    state.findingsViewCleared = false;
+    const res = await api('/api/jobs', {
+      method: 'POST',
+      body: JSON.stringify({ repoId: state.selectedRepoId, target, mode, saveMarkdownOnce: (document.getElementById('toggleSaveOnce') as HTMLInputElement).checked })
+    });
+    if (res.error) return showToast('err', res.error);
+    if (res.job) { state.selectedJobId = res.job.id; showToast('ok', `Started ${mode} scan.`); await refreshJobs(); }
+  });
+};
+
+win.copyText = async (txt: string, toastMsg = 'Copied to clipboard.') => { await navigator.clipboard.writeText(txt); showToast('ok', toastMsg, 2600); };
+win.copyReportMd = async (jobId: string, btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const { markdown } = await api(`/api/jobs/${jobId}/markdown`); await navigator.clipboard.writeText(markdown); showToast('ok', 'Markdown report copied.'); }); };
+win.copyAgentPrompt = async (jobId: string, btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const { markdown } = await api(`/api/jobs/${jobId}/markdown`); await navigator.clipboard.writeText(`Fix all Critical/High CodePulse blockers below and call revalidate_findings:\n\n${markdown}`); showToast('ok', 'AI Agent prompt copied.'); }); };
+win.exportJobMd = async (jobId: string, btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const exportDir = (document.getElementById('ruleExportDir') as HTMLInputElement).value || './reports'; const res = await api(`/api/jobs/${jobId}/export-md`, { method: 'POST', body: JSON.stringify({ exportDir }) }); showToast(res.writtenPath ? 'ok' : 'err', res.writtenPath ? `Saved to ${res.writtenPath}` : (res.error || 'Export failed')); }); };
+win.exportJobPdf = async (jobId: string, btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api(`/api/jobs/${jobId}/export-pdf`, { method: 'POST', body: '{}' }); if (res.saved && res.path) return showToast('ok', `Executive PDF saved to ${res.path}`); if (res.printUrl) { window.open(res.printUrl, '_blank'); showToast('info', 'Opened Executive Audit report (Print -> Save as PDF).'); } }); };
+
+win.generateTestsForFinding = async (targetFile: string, findingId: string, btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return;
+  const slot = document.getElementById(`testgen-${findingId}`);
+  if (slot && slot.childElementCount > 0) { slot.replaceChildren(); return; }
+  await withButtonLoading(btnEl, async () => {
+    const res = await api('/api/testing/generate', { method: 'POST', body: JSON.stringify({ repoId: state.selectedRepoId, targetFile, findingId, writeToDisk: false }) });
+    if (res.error) return showToast('err', res.error);
+    if (slot) {
+      slot.replaceChildren();
+      const box = document.createElement('div');
+      box.className = 'card form-stack';
+      box.style.marginTop = '8px';
+      const hdr = document.createElement('div');
+      hdr.className = 'card-header';
+      const title = document.createElement('strong');
+      title.textContent = `${res.framework} -> ${res.suggestedTestPath}`;
+      const writeBtn = document.createElement('button');
+      writeBtn.type = 'button';
+      writeBtn.className = 'btn btn-sm btn-primary';
+      writeBtn.textContent = 'Write Test File';
+      writeBtn.addEventListener('click', async () => {
+        const wRes = await api('/api/testing/generate', { method: 'POST', body: JSON.stringify({ repoId: state.selectedRepoId, targetFile, findingId, writeToDisk: true }) });
+        showToast(wRes.writtenPath ? 'ok' : 'err', wRes.writtenPath ? `Saved test: ${wRes.writtenPath}` : 'Write failed');
+      });
+      hdr.appendChild(title);
+      hdr.appendChild(writeBtn);
+      const pre = document.createElement('pre');
+      pre.className = 'code-block';
+      pre.textContent = res.testCode || '';
+      box.appendChild(hdr);
+      box.appendChild(pre);
+      slot.appendChild(box);
+    }
+  });
+};
+
+win.exportContextPack = async (format = 'markdown', btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return win.openOnboardingWizard(2);
+  await withButtonLoading(btnEl, async () => {
+    const res = await api(`/api/context-pack/${state.selectedRepoId}?format=${encodeURIComponent(format)}`);
+    if (res.error) return showToast('err', res.error);
+    await navigator.clipboard.writeText(res.pack.content);
+    showToast('ok', `Copied ${format.toUpperCase()} Smart Context Pack (${res.pack.fileCount} files).`);
+  });
+};
+
+win.autofixFinding = async (findingId: string, btnEl?: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => {
+    const optIn = (document.getElementById('toggleAutofix') as HTMLInputElement).checked;
+    const res = await api(`/api/findings/${findingId}/autofix`, { method: 'POST', body: JSON.stringify({ optIn }) });
+    showToast(res.attempt ? 'ok' : 'err', res.attempt ? `Worktree patch ready on ${res.attempt.branchName} (${res.attempt.status}). Run Revalidate to verify.` : (res.error || 'Auto-Fix failed'));
+  });
+};
+
+win.revalidateAction = async (findingIds: string[] | undefined, btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return;
+  await withButtonLoading(btnEl, async () => {
+    const res = await api('/api/revalidate', { method: 'POST', body: JSON.stringify({ repoId: state.selectedRepoId, baseScanId: state.selectedJobId, findingIds }) });
+    if (state.selectedJobId) delete state.fullJobCache[state.selectedJobId];
+    showToast('ok', `Revalidated: ${res.verifiedFixedIds?.length || 0} fixed, ${res.stillOpenIds?.length || 0} still open.`);
+    await refreshJobs();
+  });
+};
+
+win.selectDocSection = (sec: string) => { state.activeDocSection = sec; if (state.docsCache?.[sec]) void renderMarkdownWithMermaid(state.docsCache[sec]!); };
+win.generateDocsAction = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return win.openOnboardingWizard(2);
+  win.switchTab('docs');
+  await withButtonLoading(btnEl, async () => {
+    const docs = await api('/api/docs/generate', { method: 'POST', body: JSON.stringify({ repoId: state.selectedRepoId }) });
+    state.docsCache = docs;
+    await renderMarkdownWithMermaid(docs[state.activeDocSection] || docs.architectureMd || '');
+    showToast('ok', `Generated ${docs.writtenFiles?.length || 4} project doc files.`);
+  });
+};
+
+win.loadMemoryRules = async (btnEl?: HTMLElement | null) => {
+  const el = document.getElementById('memoryRulesList');
+  if (!el) return;
+  if (!state.selectedRepoId) { el.innerHTML = '<div class="muted">Select a repository with a local path to inspect memory rules.</div>'; return; }
+  const run = async () => {
+    const res = await api(`/api/memory/${state.selectedRepoId}`).catch(() => ({}));
+    const rules = res.memory?.rules || [];
+    el.innerHTML = rules.length === 0 ? '<div class="muted">No ignored patterns yet in .codepulse/memory.json.</div>' : rules.map((r: { id: string; ruleId?: string; titlePattern?: string; fingerprint?: string; filePattern?: string; reason?: string }) => `<div class="list-item"><div class="finding-top"><code class="mono">${escapeHtml(r.ruleId || r.titlePattern || r.fingerprint)}</code><button type="button" class="btn btn-sm btn-danger" onclick="deleteMemoryRule('${r.id}', this)">Remove</button></div><div class="muted">${escapeHtml(r.filePattern || '*')} — ${escapeHtml(r.reason || 'Suppressed')}</div></div>`).join('');
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+};
+win.deleteMemoryRule = async (ruleId: string, btnEl: HTMLElement | null) => { if (!state.selectedRepoId) return; await withButtonLoading(btnEl, async () => { await api(`/api/memory/${state.selectedRepoId}/${ruleId}`, { method: 'DELETE' }); showToast('info', 'Removed memory rule.'); await win.loadMemoryRules(); }); };
+
+win.loadOutputRule = async () => {
+  const id = state.selectedRepoId || 'default';
+  const { rule } = await api(`/api/output-rules/${id}`);
+  if (rule) {
+    (document.getElementById('ruleExportDir') as HTMLInputElement).value = rule.exportDir;
+    (document.getElementById('ruleTemplate') as HTMLInputElement).value = rule.filenameTemplate;
+    (document.getElementById('ruleAutoSave') as HTMLInputElement).checked = rule.autoSave;
+    (document.getElementById('rulePostGh') as HTMLInputElement).checked = rule.postGithubComments;
+    (document.getElementById('ruleCommentPolicy') as HTMLSelectElement).value = rule.commentPolicy;
+  }
+};
+const outForm = document.getElementById('outputRuleForm');
+if (outForm) {
+  outForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const id = state.selectedRepoId || 'default';
+    await api(`/api/output-rules/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        exportDir: (document.getElementById('ruleExportDir') as HTMLInputElement).value,
+        filenameTemplate: (document.getElementById('ruleTemplate') as HTMLInputElement).value,
+        autoSave: (document.getElementById('ruleAutoSave') as HTMLInputElement).checked,
+        postGithubComments: (document.getElementById('rulePostGh') as HTMLInputElement).checked,
+        commentPolicy: (document.getElementById('ruleCommentPolicy') as HTMLSelectElement).value
+      })
+    });
+    showToast('ok', 'Output routing rule saved.');
+  };
+}
+
+win.saveMultiHostTokens = async (btnEl: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => {
+    const gitlabBaseUrl = (document.getElementById('settingsGitlabUrl') as HTMLInputElement | null)?.value.trim() || 'https://gitlab.com';
+    const gitlabToken = (document.getElementById('settingsGitlabToken') as HTMLInputElement | null)?.value.trim() || undefined;
+    const bitbucketUsername = (document.getElementById('settingsBitbucketUser') as HTMLInputElement | null)?.value.trim() || undefined;
+    const bitbucketToken = (document.getElementById('settingsBitbucketToken') as HTMLInputElement | null)?.value.trim() || undefined;
+    const res = await api('/api/settings/secrets', { method: 'POST', body: JSON.stringify({ gitlabBaseUrl, gitlabToken, bitbucketUsername, bitbucketToken }) });
+    if (res.error) return showToast('err', res.error);
+    showToast('ok', 'GitLab / Bitbucket credentials stored locally in .env Vault.');
+  });
+};
+
+win.loadRepoGroups = async () => {
+  const listEl = document.getElementById('repoGroupsList');
+  if (!listEl) return;
+  const res = await api('/api/repos/groups').catch(() => ({ groups: [] }));
+  const groups = res.groups || [];
+  if (groups.length === 0) { listEl.textContent = 'No linked multi-repo groups yet.'; return; }
+  listEl.replaceChildren();
+  for (const g of groups) {
+    const row = document.createElement('div');
+    row.className = 'card row-gap';
+    row.style.justifyContent = 'space-between';
+    row.style.marginBottom = '6px';
+    const info = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = g.name;
+    const meta = document.createElement('span');
+    meta.className = 'muted mono';
+    meta.textContent = ` (${g.repoIds.length} repos)`;
+    info.appendChild(title); info.appendChild(meta);
+    const radarBtn = document.createElement('button');
+    radarBtn.type = 'button';
+    radarBtn.className = 'btn btn-sm btn-secondary';
+    radarBtn.textContent = 'Run Group Drift Radar';
+    radarBtn.addEventListener('click', async () => {
+      const rRes = await api(`/api/repos/groups/${g.id}/radar`, { method: 'POST', body: '{}' });
+      showToast('info', `Group "${g.name}": ${rRes.findings?.length || 0} cross-repo drift finding(s).`);
+    });
+    row.appendChild(info); row.appendChild(radarBtn); listEl.appendChild(row);
+  }
+};
+
+win.createRepoGroupPrompt = async (btnEl: HTMLElement | null) => {
+  if ((state.repos || []).length < 2) return showToast('info', 'Connect at least 2 repositories first.');
+  const name = prompt('Enter Multi-Repo Group Name (e.g. fullstack-app):', 'fullstack-stack');
+  if (!name?.trim()) return;
+  await withButtonLoading(btnEl, async () => {
+    const repoIds = state.repos.map((r) => r.id);
+    await api('/api/repos/groups', { method: 'POST', body: JSON.stringify({ name: name.trim(), repoIds }) });
+    await win.loadRepoGroups();
+    showToast('ok', `Linked ${repoIds.length} repositories under "${name.trim()}".`);
+  });
+};
+
+win.dismissStarPrompt = async (showNotice = false) => {
+  state.starPromptDismissed = true;
+  localStorage.setItem('codepulse_star_dismissed', '1');
+  document.getElementById('starToastBanner')?.remove();
+  await api('/api/settings', { method: 'PUT', body: JSON.stringify({ starPromptDismissed: true }) }).catch(() => undefined);
+  if (showNotice) showToast('info', 'Thanks for using CodePulse!', 2000);
+};
+
+win.reviewPendingPr = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api('/api/github/pending-prs/review', { method: 'POST', body: JSON.stringify({ all: true }) }); renderPendingPrBanner(res.pendingPrs || []); showToast('ok', `Queued ${res.enqueued || 0} PR review(s).`); await refreshJobs(); }); };
+win.dismissPendingPrs = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { await api('/api/github/pending-prs/dismiss', { method: 'POST', body: JSON.stringify({ all: true }) }); renderPendingPrBanner([]); }); };
+win.pollGithubNow = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api('/api/github/poll-now', { method: 'POST', body: '{}' }); if (res.error) return showToast('err', res.error); renderPendingPrBanner(res.pendingPrs || []); showToast('ok', `Synced ${res.polledRepos} GitHub repo(s): ${res.triggersCount || 0} trigger(s).`); await refreshJobs(); }); };
+
+win.copyMcpConfig = async (kind: 'stdio' | 'http') => { await navigator.clipboard.writeText(getMcpConfigs()[kind]); renderMcpConfigBox(); showToast('ok', `Copied ${kind.toUpperCase()} MCP config.`); };
+win.testMcpHealth = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api('/api/mcp/health', { method: 'POST', body: '{}' }); const el = document.getElementById('mcpHealthStatus'); const txt = res.ok ? `Healthy · ${res.transport} (${res.endpoint}) · ${res.toolsCount} tools` : 'MCP Unavailable'; if (el) el.textContent = txt; showToast(res.ok ? 'ok' : 'err', txt); }); };
+win.loadBridgePlatforms = async (btnEl?: HTMLElement | null) => {
+  const run = async () => {
+    renderMcpConfigBox();
+    const { platforms } = await api('/api/bridge/detect');
+    const listEl = document.getElementById('bridgeList');
+    if (listEl) {
+      listEl.innerHTML = (platforms || []).map((p: { displayName: string; configured: boolean; detected: boolean; configPath: string }) => `<div class="card"><div class="finding-top"><strong>${escapeHtml(p.displayName)}</strong><span class="pill ${p.configured ? 'pill-ok' : p.detected ? 'pill-accent' : 'pill-muted'}">${p.configured ? 'Connected' : p.detected ? 'Detected' : 'Not Found'}</span></div><div class="muted mono" style="margin-top:6px;word-break:break-all">${escapeHtml(p.configPath)}</div></div>`).join('');
+    }
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+};
+win.installAllDetectedAgents = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api('/api/bridge/install', { method: 'POST', body: JSON.stringify({}) }); showToast('ok', `Configured ${res.results.filter((r: { action: string }) => r.action === 'installed').length} agent(s).`); await win.loadBridgePlatforms(); }); };
+
+// Live SSE Streaming Chat Commander (with slash-command fast dispatch)
+const chatForm = document.getElementById('chatForm');
+if (chatForm) {
+  chatForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('chatInput') as HTMLInputElement;
+    const msg = input.value.trim();
+    if (!msg) return;
+    input.value = '';
+    const hist = document.getElementById('chatHistory')!;
+    const userEl = document.createElement('div');
+    userEl.className = 'chat-msg user';
+    userEl.textContent = msg;
+    hist.appendChild(userEl);
+
+    const botEl = document.createElement('div');
+    botEl.className = 'chat-msg bot';
+    hist.appendChild(botEl);
+
+    if (/(?:scan|review|audit|revalidate|افحص|راجع|شامل|تحقق)/i.test(msg)) {
+      const res = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg, repoId: state.selectedRepoId }) });
+      botEl.textContent = String(res.reply || '');
+      await refreshJobs();
+    } else {
+      await streamChatSse(
+        msg,
+        state.selectedRepoId,
+        (delta) => { botEl.textContent += delta; hist.scrollTop = hist.scrollHeight; },
+        (fullText) => { if (!botEl.textContent) botEl.textContent = fullText; hist.scrollTop = hist.scrollHeight; }
+      );
+    }
+    hist.scrollTop = hist.scrollHeight;
+  };
+}
+
+registerKeyboardShortcuts({
+  openCommandPalette: () => win.openCommandPalette(),
+  openSettingsModal: (pane) => win.openSettingsModal(pane),
+  autofixFinding: (id) => win.autofixFinding(id),
+  generateTestsForFinding: (f, id) => win.generateTestsForFinding(f, id),
+  suppressToBaseline: (id) => suppressToBaseline(id)
+});
+
+applyTheme(state.theme);
+applyLang(renderUpdateState);
+void refreshAll();
+connectWs();

@@ -1,0 +1,197 @@
+export interface ThemeDef {
+  id: string;
+  label: string;
+  colors: [string, string, string];
+}
+
+export interface ArcheologyMeta {
+  commitSha: string;
+  ageDays: number;
+  author: string;
+  summary: string;
+}
+
+export interface FindingItem {
+  id: string;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  tier?: string;
+  confidence: number;
+  category: string;
+  title: string;
+  body: string;
+  file: string;
+  line_start: number;
+  line_end: number;
+  symbol?: string;
+  source: string;
+  rule_id?: string;
+  blast_radius: {
+    risk_score: number;
+    direct_callers: string[];
+    affected_tests: string[];
+    impacted_files: string[];
+  };
+  recommendation: string;
+  patch_suggestion?: string;
+  evidence?: string;
+  reachability?: string;
+  call_path?: string[];
+  compliance_tags?: string[];
+  archeology?: ArcheologyMeta;
+  debate?: {
+    status?: string;
+    reviewer_argument?: string;
+    skeptic_argument?: string;
+    resolution_note?: string;
+  };
+  status: string;
+}
+
+export interface ReviewOutputPayload {
+  verdict: string;
+  summary: string;
+  merge_gate: {
+    passed: boolean;
+    blockers_count: number;
+    high_count: number;
+    reason: string;
+  };
+  findings: FindingItem[];
+  next_steps?: string[];
+  seoScore?: number;
+  geoScore?: number;
+  patchCoveragePercent?: number;
+}
+
+export interface JobItem {
+  id: string;
+  repoId: string;
+  repoName?: string;
+  target: string;
+  mode: string;
+  status: string;
+  progress: number;
+  currentStep?: string;
+  prNumber?: number | null;
+  verdict?: string | null;
+  mergeGatePassed?: boolean | null;
+  summary?: string | null;
+  resultJson?: ReviewOutputPayload | null;
+}
+
+export interface RepoItem {
+  id: string;
+  name: string;
+  localPath?: string | null;
+  githubOwner?: string | null;
+  githubRepo?: string | null;
+  defaultBranch?: string;
+}
+
+export interface UiState {
+  lang: string;
+  theme: string;
+  authToken: string;
+  repos: RepoItem[];
+  selectedRepoId: string | null;
+  jobs: JobItem[];
+  fullJobCache: Record<string, JobItem>;
+  selectedJobId: string | null;
+  findingsViewCleared: boolean;
+  activeFindingIndex: number;
+  visibleFindingIds: string[];
+  modelCatalog: Record<string, string[]>;
+  githubRepos: Array<{ fullName: string; owner: string; name: string; defaultBranch: string; private: boolean; description?: string }>;
+  onboardingChecked: boolean;
+  devicePollTimer: ReturnType<typeof setTimeout> | null;
+  devicePollActive: boolean;
+  deviceSession: { sessionId: string; interval: number } | null;
+  lastUpdateState: Record<string, unknown> | null;
+  starPromptDismissed: boolean;
+  consentCompleted: boolean;
+  graphData: {
+    nodes: Array<{ id: string; file: string; kind: string; name: string; lineStart: number; lineEnd: number }>;
+    edges: Array<{ file: string; line: number; targetName: string; kind: string }>;
+    slices: Array<{ name: string; domain: string; riskScore: number; status: string; files?: string[] }>;
+  };
+  graphZoom: number;
+  graphPanX: number;
+  graphPanY: number;
+  docsCache: Record<string, string> | null;
+  legalCache: Record<string, string> | null;
+  activeDocSection: string;
+  wsRefreshTimer: ReturnType<typeof setTimeout> | null;
+  activeSse: EventSource | null;
+}
+
+export const THEMES_CATALOG: ThemeDef[] = [
+  { id: 'obsidian', label: 'Obsidian', colors: ['#0b0d11', '#11141a', '#5e6ad2'] },
+  { id: 'slate', label: 'Slate', colors: ['#10151e', '#161d29', '#3b82f6'] },
+  { id: 'nord', label: 'Nord Arctic', colors: ['#2e3440', '#3b4252', '#88c0d0'] },
+  { id: 'tokyo', label: 'Tokyo Night', colors: ['#1a1b26', '#1f2335', '#7aa2f7'] },
+  { id: 'emerald', label: 'Emerald', colors: ['#07130f', '#0b1c16', '#10b981'] },
+  { id: 'rose', label: 'Rosé Pine', colors: ['#191724', '#1f1d2e', '#ebbcba'] },
+  { id: 'dracula', label: 'Dracula', colors: ['#1e1f29', '#282a36', '#bd93f9'] },
+  { id: 'amber', label: 'Solar Amber', colors: ['#16110b', '#1f1810', '#f59e0b'] },
+  { id: 'light', label: 'Clean Light', colors: ['#f8f9fb', '#ffffff', '#4f46e5'] },
+  { id: 'paper', label: 'Warm Paper', colors: ['#f7f4ec', '#fffdf8', '#b45309'] }
+];
+
+interface I18nBundle {
+  DEFAULT_LOCALE: string;
+  LOCALE_META: Record<string, { label: string; dir: string }>;
+  I18N: Record<string, Record<string, string>>;
+}
+
+export function getI18nBundle(): I18nBundle {
+  return (globalThis as unknown as { CODEPULSE_I18N: I18nBundle }).CODEPULSE_I18N;
+}
+
+const bundle = getI18nBundle();
+
+export const state: UiState = {
+  lang: localStorage.getItem('codepulse_lang') || bundle.DEFAULT_LOCALE || 'en',
+  theme: localStorage.getItem('codepulse_theme') || 'obsidian',
+  authToken: localStorage.getItem('codepulse_auth_token') || '',
+  repos: [],
+  selectedRepoId: null,
+  jobs: [],
+  fullJobCache: {},
+  selectedJobId: null,
+  findingsViewCleared: false,
+  activeFindingIndex: 0,
+  visibleFindingIds: [],
+  modelCatalog: {},
+  githubRepos: [],
+  onboardingChecked: false,
+  devicePollTimer: null,
+  devicePollActive: false,
+  deviceSession: null,
+  lastUpdateState: null,
+  starPromptDismissed: false,
+  consentCompleted: false,
+  graphData: { nodes: [], edges: [], slices: [] },
+  graphZoom: 1,
+  graphPanX: 0,
+  graphPanY: 0,
+  docsCache: null,
+  legalCache: null,
+  activeDocSection: 'architectureMd',
+  wsRefreshTimer: null,
+  activeSse: null
+};
+
+export function t(key: string, vars: Record<string, string | number> = {}): string {
+  const b = getI18nBundle();
+  const dict = b.I18N[state.lang] || b.I18N.en;
+  let str = dict[key] ?? b.I18N.en[key] ?? key;
+  for (const [k, v] of Object.entries(vars)) {
+    str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+  }
+  return str;
+}
+
+export function escapeHtml(s: unknown): string {
+  const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return String(s ?? '').replace(/[&<>"']/g, (c) => map[c] ?? c);
+}

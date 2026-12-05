@@ -12,6 +12,9 @@ import { runCrossLayerDriftRadar } from '../audit/cross-layer-radar.js';
 import { applyCompliancePackTags, runCompliancePackChecks, type CompliancePackId } from '../audit/compliance.js';
 import { runExtendedDetectors } from '../audit/extended-detectors.js';
 import { annotateFindingsReachability } from '../audit/reachability.js';
+import { detectAiSlopAndHallucinations } from '../audit/slop-detector.js';
+import { filterFindingsByBaseline } from '../audit/baseline.js';
+import { enrichFindingsArcheology } from '../audit/archeology.js';
 import { scanSeoAndGeo } from '../audit/seo-geo-scanner.js';
 import { analyzeDiffCoverage } from '../testing/coverage-analyzer.js';
 import { filterFindingsByMemory } from './memory.js';
@@ -216,7 +219,17 @@ export class CodePulseReviewEngine {
       candidates.push(...radarFindings);
     }
 
-    // 2d. Technical SEO & GEO AI Search Visibility Audit (in comprehensive mode for web repos)
+    // 2d. AI Hallucination & Slop Detector (`CP-SLOP-*`)
+    const slopDiags = await detectAiSlopAndHallucinations({
+      repoPath: req.repoPath,
+      files: changedPaths,
+      astNodes: nodes
+    });
+    for (const d of slopDiags) {
+      candidates.push(this.diagnosticToFinding(d, blastByFile.get(d.file)));
+    }
+
+    // 2e. Technical SEO & GEO AI Search Visibility Audit (in comprehensive mode for web repos)
     let seoScore: number | undefined;
     let geoScore: number | undefined;
     if (req.mode === 'comprehensive') {
@@ -283,14 +296,17 @@ export class CodePulseReviewEngine {
       ...(restrictToChangedFiles ? { validFiles: new Set(changedPaths) } : {})
     });
     const memFiltered = await filterFindingsByMemory(req.repoPath, validatedFindings);
+    const baselineFiltered = await filterFindingsByBaseline(req.repoPath, memFiltered.findings);
     const activePacks = this.db.getSetting<CompliancePackId[]>('audit.compliancePacks', []) ?? [];
     if (activePacks.length > 0) {
       const compFindings = await runCompliancePackChecks(req.repoPath, changedPaths, activePacks);
-      memFiltered.findings.push(...compFindings);
+      baselineFiltered.findings.push(...compFindings);
     }
-    const reachabilityAnnotated = annotateFindingsReachability(memFiltered.findings, nodes, edges);
-    const findings = applyCompliancePackTags(reachabilityAnnotated, activePacks);
+    const reachabilityAnnotated = annotateFindingsReachability(baselineFiltered.findings, nodes, edges);
+    const taggedFindings = applyCompliancePackTags(reachabilityAnnotated, activePacks);
+    const findings = isGit ? await enrichFindingsArcheology(req.repoPath, taggedFindings) : taggedFindings;
 
+    const totalSuppressed = memFiltered.suppressedCount + baselineFiltered.suppressedCount;
     const summary = [
       `Scanned ${changedPaths.length} file(s) across ${bundles.length} cohesive bundle(s) in \`${req.mode}\` mode.`,
       coverageRes.summary.detected
@@ -298,7 +314,7 @@ export class CodePulseReviewEngine {
         : '',
       seoScore !== undefined ? `SEO ${seoScore}/100 · GEO ${geoScore}/100.` : '',
       `Tools: ${sastRes.toolsExecuted.join(', ')}.`,
-      `Findings: ${findings.length} verified (${stats.droppedDrift} coordinate-drift dropped, ${stats.deduplicated} deduplicated, ${memFiltered.suppressedCount} muted by team memory).`
+      `Findings: ${findings.length} verified (${stats.droppedDrift} coordinate-drift dropped, ${stats.deduplicated} deduplicated, ${totalSuppressed} muted by memory/baseline).`
     ]
       .filter(Boolean)
       .join(' ');

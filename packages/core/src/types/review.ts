@@ -97,6 +97,12 @@ export const ReviewFindingSchema = z.object({
   reachability: ReachabilitySchema.optional(),
   call_path: z.array(z.string()).optional(),
   compliance_tags: z.array(z.string()).optional(),
+  archeology: z.object({
+    commitSha: z.string(),
+    ageDays: z.number(),
+    author: z.string(),
+    summary: z.string()
+  }).optional(),
   debate: DebatePositionSchema.optional(),
   status: FindingStatusSchema.default('open')
 });

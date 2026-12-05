@@ -14,7 +14,10 @@ import {
   GitAdapter,
   TreeSitterGraphIndexer,
   addIgnoredPattern,
+  buildGuidedWalkthrough,
+  computeHotspotMatrix,
   computePulseScore,
+  estimateScanBudget,
   estimateScanPreFlight,
   generateProjectDocs,
   generateSmartContextPack,
@@ -23,14 +26,19 @@ import {
   loadFeedbackMemory,
   maskSecrets,
   persistEnvVariables,
+  removeBaselineSuppression,
   removeIgnoredPattern,
   renderExecutiveAuditHtml,
   renderReviewMarkdown,
+  renderSarifReport,
   resolveAiConfigFromEnv,
   revalidateFindings,
+  runCommand,
   runControlledAutoFix,
   runCrossLayerDriftRadar,
   saveMarkdownReport,
+  upsertBaselineSuppression,
+  verifyTeamBaseline,
   type AiProviderKind,
   type CompliancePackId,
   type ReviewMode,
@@ -175,7 +183,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
 
   const db = new CodePulseDatabase(dbPath);
-  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '2.0.1');
+  const queue = new JobQueueManager(db, options.concurrency, options.appVersion ?? '3.0.0');
   const app = Fastify({ logger: false });
 
   function resolveHttpWorkspacePath(candidate: string | undefined, repoLocalPath?: string | null): string | undefined {
@@ -581,7 +589,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     const ghAuth = await resolveGitHubAuth();
     return {
       ok: true,
-      version: options.appVersion ?? '2.0.1',
+      version: options.appVersion ?? '3.0.0',
       platform: process.platform,
       node: process.version,
       concurrency: queue.concurrency,
@@ -813,6 +821,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       repoId?: string;
       repoPath?: string;
       target?: ReviewTarget;
+      mode?: ReviewMode;
       baseRef?: string;
       headRef?: string;
       model?: string;
@@ -838,7 +847,76 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       headRef: body.headRef,
       model: body.model ?? aiCfg.model
     });
-    return { estimate };
+    const budget = estimateScanBudget({
+      filesCount: Math.max(1, estimate.fileCount),
+      totalBytes: Math.max(2048, estimate.fileCount * 3600),
+      mode: body.mode ?? 'debate',
+      provider: aiCfg.provider,
+      model: body.model ?? aiCfg.model,
+      fastModel: aiCfg.fastModel
+    });
+    return {
+      estimate: {
+        ...estimate,
+        ...budget
+      }
+    };
+  });
+
+  // Real-Time Server-Sent Events (SSE) job stream
+  app.get('/api/jobs/:id/stream', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const job = db.getJob(id);
+    if (!job) return reply.code(404).send({ error: 'Job not found' });
+
+    reply.raw.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    reply.raw.setHeader('Cache-Control', 'no-cache, no-transform');
+    reply.raw.setHeader('Connection', 'keep-alive');
+    reply.raw.flushHeaders?.();
+
+    const writeSse = (payload: unknown) => {
+      if (reply.raw.writableEnded) return;
+      reply.raw.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    writeSse({ type: 'snapshot', jobId: id, job });
+    if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
+      reply.raw.end();
+      return reply;
+    }
+
+    const unsub = queue.subscribe((ev) => {
+      if (ev.jobId !== id) return;
+      writeSse(ev);
+      if (ev.type === 'job_completed' || ev.type === 'job_failed' || ev.type === 'job_cancelled') {
+        unsub();
+        reply.raw.end();
+      }
+    });
+
+    request.raw.on('close', () => {
+      unsub();
+    });
+    return reply;
+  });
+
+  // Export SARIF v2.1.0 report for GitHub Security Code Scanning
+  app.get('/api/jobs/:id/sarif', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const job = db.getJob(id);
+    if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
+    const sarif = renderSarifReport(job.resultJson, { toolVersion: options.appVersion ?? '3.0.0' });
+    return reply.type('application/sarif+json; charset=utf-8').send(sarif);
+  });
+
+  // Guided 30-Second PR Walkthrough Order ("Architectural Story Order")
+  app.get('/api/jobs/:id/walkthrough', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const job = db.getJob(id);
+    if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
+    const uniqueFiles = Array.from(new Set(job.resultJson.findings.map((f) => f.file)));
+    const groups = buildGuidedWalkthrough(uniqueFiles);
+    return { jobId: id, totalFiles: uniqueFiles.length, groups };
   });
 
   app.get('/api/jobs/:id/print', async (request, reply) => {
@@ -1227,6 +1305,119 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
   });
 
+  // Interactive Split Diff Viewer payload (`Before` vs `After` vs `Proposed Auto-Fix` + VS Code/Cursor URIs)
+  app.get('/api/findings/:id/diff', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const finding = db.getFinding(id);
+    if (!finding) return reply.code(404).send({ error: 'Finding not found' });
+    const repo = db.getRepo(finding.repoId);
+    if (!repo?.localPath) {
+      return {
+        file: finding.file,
+        startLine: finding.line_start,
+        endLine: finding.line_end,
+        beforeLines: [],
+        afterLines: [],
+        proposedAfterLines: [],
+        patchSuggestion: finding.patch_suggestion ?? null
+      };
+    }
+
+    const repoRootAbs = path.resolve(repo.localPath);
+    const targetAbs = path.resolve(repoRootAbs, finding.file);
+    if (!targetAbs.startsWith(repoRootAbs + path.sep) && targetAbs !== repoRootAbs) {
+      return reply.code(403).send({ error: 'Path traversal blocked' });
+    }
+
+    const currentRaw = await fs.readFile(targetAbs, 'utf8').catch(() => '');
+    const currentLines = currentRaw ? currentRaw.split(/\r?\n/) : [];
+    const start = Math.max(1, finding.line_start - 10);
+    const end = Math.min(Math.max(1, currentLines.length), Math.max(finding.line_end, finding.line_start) + 10);
+
+    // Fetch HEAD version if git repo exists to show true Before vs After diff
+    const headShow = await runCommand('git', ['show', `HEAD:${finding.file.replace(/\\/g, '/')}`], {
+      cwd: repoRootAbs,
+      timeoutMs: 3000
+    });
+    const headLines = headShow.exitCode === 0 ? headShow.stdout.split(/\r?\n/) : currentLines;
+
+    const beforeLines = headLines.slice(start - 1, end).map((text, idx) => ({
+      line: start + idx,
+      text: maskSecrets(text),
+      changed: currentLines[start - 1 + idx] !== text
+    }));
+    const afterLines = currentLines.slice(start - 1, end).map((text, idx) => ({
+      line: start + idx,
+      text: maskSecrets(text),
+      highlight: start + idx >= finding.line_start && start + idx <= finding.line_end,
+      changed: headLines[start - 1 + idx] !== text
+    }));
+
+    const normalizedUriPath = targetAbs.replace(/\\/g, '/');
+    return {
+      file: finding.file,
+      absPath: targetAbs,
+      vscodeUri: `vscode://file/${normalizedUriPath}:${finding.line_start}`,
+      cursorUri: `cursor://file/${normalizedUriPath}:${finding.line_start}`,
+      startLine: start,
+      highlightStart: finding.line_start,
+      highlightEnd: finding.line_end,
+      beforeLines,
+      afterLines,
+      patchSuggestion: finding.patch_suggestion ?? null,
+      archeology: finding.archeology ?? null,
+      finding
+    };
+  });
+
+  // --- Signed Team Baseline & Suppression Governance (`.codepulse/baseline.json`) ---
+  app.get('/api/baseline/:repoId', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repo with localPath not found' });
+    const verification = await verifyTeamBaseline(repo.localPath);
+    return verification;
+  });
+
+  app.post('/api/baseline/:repoId/suppress', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const body = (request.body ?? {}) as { findingId: string; reason?: string; reviewer?: string; expiryDate?: string };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repo with localPath not found' });
+    const finding = body.findingId ? db.getFinding(body.findingId) : null;
+    if (!finding) return reply.code(404).send({ error: 'Finding not found' });
+    const saved = await upsertBaselineSuppression(repo.localPath, {
+      finding,
+      reason: body.reason ?? 'Accepted / suppressed via CodePulse Team Baseline',
+      reviewer: body.reviewer ?? 'cockpit-user',
+      expiryDate: body.expiryDate
+    });
+    db.updateFindingStatus(finding.id, 'dismissed');
+    return { ok: true, baseline: saved };
+  });
+
+  app.delete('/api/baseline/:repoId/:fingerprint', async (request, reply) => {
+    const { repoId, fingerprint } = request.params as { repoId: string; fingerprint: string };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repo with localPath not found' });
+    const saved = await removeBaselineSuppression(repo.localPath, fingerprint);
+    return { ok: true, baseline: saved };
+  });
+
+  // --- Security Velocity Trends (30/90d) & Hotspot Churn×Complexity Matrix ---
+  app.get('/api/trends/:repoId', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const q = request.query as { days?: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repo not found' });
+    const days = Math.max(7, Math.min(365, Number(q.days ?? 90) || 90));
+    const trends = db.getSecurityTrends(repoId, days);
+    const nodes = db.getAstNodesForRepo(repoId);
+    const hotspots = repo.localPath ? await computeHotspotMatrix(repo.localPath, nodes, 15) : [];
+    const baseline = repo.localPath ? await verifyTeamBaseline(repo.localPath) : null;
+    return { trends, hotspots, baseline };
+  });
+
   app.get('/api/memory/:repoId', async (request, reply) => {
     const { repoId } = request.params as { repoId: string };
     const repo = db.getRepo(repoId);
@@ -1282,6 +1473,52 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       nodes: db.getAstNodesForRepo(repoId).slice(0, 300),
       edges: db.getAstEdgesForRepo(repoId).slice(0, 500),
       slices: db.listSlices(repoId)
+    };
+  });
+
+  // "What-If" Breakage Simulator on Blast Radius Graph
+  app.get('/api/graph/:repoId/simulate', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const q = request.query as { file?: string; symbol?: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repo not found' });
+    const file = q.file?.trim();
+    if (!file) return reply.code(400).send({ error: 'file query parameter required' });
+    const indexer = new TreeSitterGraphIndexer(db);
+    const blast = indexer.queryBlastRadius(repoId, [file], q.symbol ? [q.symbol] : []);
+    const allNodes = db.getAstNodesForRepo(repoId);
+    const affectedFileSet = new Set([file, ...blast.dependents]);
+    const affectedRoutes = allNodes
+      .filter((n) => n.kind === 'route' && affectedFileSet.has(n.file))
+      .map((n) => ({ file: n.file, route: n.name, line: n.lineStart }));
+    return {
+      targetFile: file,
+      symbol: q.symbol ?? null,
+      ...blast,
+      affectedRoutes
+    };
+  });
+
+  // 1-Click Run Affected Unit Tests from What-If Simulator
+  app.post('/api/testing/run-affected', async (request, reply) => {
+    const body = (request.body ?? {}) as { repoId?: string; testFiles?: string[] };
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+
+    const safeFiles = (body.testFiles ?? [])
+      .filter((f) => typeof f === 'string' && !f.includes('..') && /\.(?:test|spec)\.[A-Za-z0-9]+$/i.test(f))
+      .slice(0, 10);
+
+    const args = safeFiles.length > 0 ? ['--test', ...safeFiles] : ['test'];
+    const bin = safeFiles.length > 0 ? process.execPath : process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const startedAt = performance.now();
+    const res = await runCommand(bin, args, { cwd: repo.localPath, timeoutMs: 45_000 });
+    return {
+      passed: res.exitCode === 0,
+      exitCode: res.exitCode,
+      durationMs: Math.round(performance.now() - startedAt),
+      testFiles: safeFiles,
+      output: maskSecrets(`${res.stdout}\n${res.stderr}`).slice(0, 6000)
     };
   });
 
@@ -1373,6 +1610,9 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       enableOsv: db.getSetting<boolean>('scan.enableOsv', true) !== false,
       enableRadar: db.getSetting<boolean>('scan.enableRadar', true) !== false,
       includeSeoGeo: db.getSetting<boolean>('scan.includeSeoGeo', true) !== false,
+      privacyFirewall: db.getSetting<boolean>('ai.privacyFirewall', true) !== false,
+      fallbackProvider: db.getSetting<string>('ai.fallbackProvider') ?? '',
+      fallbackModel: db.getSetting<string>('ai.fallbackModel') ?? '',
       tokenBudgetWarnUsd: db.getSetting<number>('ai.tokenBudgetWarnUsd', 2),
       telemetryOptIn: queue.telemetry.isOptedIn(),
       consentCompleted: queue.telemetry.hasCompletedConsent(),
@@ -1400,6 +1640,9 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       enableOsv?: boolean;
       enableRadar?: boolean;
       includeSeoGeo?: boolean;
+      privacyFirewall?: boolean;
+      fallbackProvider?: string;
+      fallbackModel?: string;
       tokenBudgetWarnUsd?: number;
       telemetryOptIn?: boolean;
       consentCompleted?: boolean;
@@ -1445,6 +1688,9 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     if (body.enableOsv !== undefined) db.setSetting('scan.enableOsv', Boolean(body.enableOsv));
     if (body.enableRadar !== undefined) db.setSetting('scan.enableRadar', Boolean(body.enableRadar));
     if (body.includeSeoGeo !== undefined) db.setSetting('scan.includeSeoGeo', Boolean(body.includeSeoGeo));
+    if (body.privacyFirewall !== undefined) db.setSetting('ai.privacyFirewall', Boolean(body.privacyFirewall));
+    if (body.fallbackProvider !== undefined) db.setSetting('ai.fallbackProvider', body.fallbackProvider);
+    if (body.fallbackModel !== undefined) db.setSetting('ai.fallbackModel', body.fallbackModel);
     if (typeof body.tokenBudgetWarnUsd === 'number') db.setSetting('ai.tokenBudgetWarnUsd', body.tokenBudgetWarnUsd);
     if (body.telemetryOptIn !== undefined) queue.telemetry.setOptIn(Boolean(body.telemetryOptIn));
     if (body.consentCompleted !== undefined) queue.telemetry.setConsentCompleted(Boolean(body.consentCompleted));
@@ -1485,7 +1731,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.get('/api/telemetry/preview', async () => {
-    const ver = options.appVersion ?? '2.0.1';
+    const ver = options.appVersion ?? '3.0.0';
     return {
       stats: queue.telemetry.getLocalStats(),
       samplePayload: queue.telemetry.buildSanitizedPayload({
@@ -1496,7 +1742,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   app.post('/api/telemetry/flush', async () => {
-    const ver = options.appVersion ?? '2.0.1';
+    const ver = options.appVersion ?? '3.0.0';
     return queue.telemetry.recordAndFlush({
       eventType: 'app_heartbeat',
       appVersion: ver
@@ -1747,7 +1993,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '2.0.1';
+  const currentVersion = options.appVersion ?? '3.0.0';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {
@@ -1953,13 +2199,62 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       };
     }
 
-    const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+    const aiClient = new ByokAiClient(resolveAiConfigFromEnv({
+      privacyFirewall: db.getSetting<boolean>('ai.privacyFirewall', true) !== false
+    }));
     const answer = await answerNaturalLanguagePrQuestion({
       question: maskSecrets(msg),
       astNodes: repo ? db.getAstNodesForRepo(repo.id) : [],
       aiClient
     });
     return { action: 'answered', reply: answer };
+  });
+
+  // Live SSE streaming endpoint for Natural Language Chat
+  app.post('/api/chat/stream', async (request, reply) => {
+    const body = (request.body ?? {}) as { message: string; repoId?: string };
+    const msg = (body.message ?? '').trim();
+    if (!msg) return reply.code(400).send({ error: 'Message is required' });
+
+    reply.raw.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    reply.raw.setHeader('Cache-Control', 'no-cache, no-transform');
+    reply.raw.setHeader('Connection', 'keep-alive');
+    reply.raw.flushHeaders?.();
+
+    const write = (obj: unknown) => {
+      if (!reply.raw.writableEnded) reply.raw.write(`data: ${JSON.stringify(obj)}\n\n`);
+    };
+
+    const repo = body.repoId ? db.getRepo(body.repoId) : db.listRepos()[0] ?? null;
+    const aiCfg = resolveAiConfigFromEnv({
+      provider: db.getSetting<AiProviderKind>('ai.provider'),
+      model: db.getSetting<string>('ai.model'),
+      privacyFirewall: db.getSetting<boolean>('ai.privacyFirewall', true) !== false
+    });
+    const aiClient = new ByokAiClient(aiCfg);
+
+    if (aiClient.isConfigured()) {
+      const nodes = repo ? db.getAstNodesForRepo(repo.id).slice(0, 60) : [];
+      const res = await aiClient.completeStream(
+        {
+          systemPrompt: 'You are CodePulse, an interactive local-first AI code security & architecture assistant.',
+          userPrompt: `Question: ${maskSecrets(msg)}\n\nKnown Symbols:\n${nodes.map((n) => `${n.file}:${n.lineStart} ${n.kind} ${n.name}`).join('\n')}`,
+          temperature: 0.2
+        },
+        (chunk) => write({ type: 'chunk', delta: chunk })
+      );
+      write({ type: 'done', reply: res.text, firewall: aiClient.getFirewallStats() });
+    } else {
+      const fallback = await answerNaturalLanguagePrQuestion({
+        question: maskSecrets(msg),
+        astNodes: repo ? db.getAstNodesForRepo(repo.id) : [],
+        aiClient
+      });
+      write({ type: 'chunk', delta: fallback });
+      write({ type: 'done', reply: fallback });
+    }
+    reply.raw.end();
+    return reply;
   });
 
   // --- Universal Agent Bridge ---

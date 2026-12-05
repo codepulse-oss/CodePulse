@@ -12,6 +12,9 @@ import { runSastSuite } from '../sast/runner.js';
 import { runCrossLayerDriftRadar } from './cross-layer-radar.js';
 import { runExtendedDetectors } from './extended-detectors.js';
 import { annotateFindingsReachability } from './reachability.js';
+import { detectAiSlopAndHallucinations } from './slop-detector.js';
+import { filterFindingsByBaseline } from './baseline.js';
+import { enrichFindingsArcheology } from './archeology.js';
 import { scanSeoAndGeo } from './seo-geo-scanner.js';
 import {
   mapSeverityToTier,
@@ -277,7 +280,36 @@ Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low"
     astNodes: nodes
   });
   const memFiltered = await filterFindingsByMemory(repoPath, validatedRaw);
-  const validated = annotateFindingsReachability(memFiltered.findings, nodes, db.getAstEdgesForRepo(repoId));
+  const baselineFiltered = await filterFindingsByBaseline(repoPath, memFiltered.findings);
+  const slopDiags = await detectAiSlopAndHallucinations({ repoPath, files, astNodes: nodes });
+  for (const d of slopDiags) {
+    const blast = indexer.queryBlastRadius(repoId, [d.file]);
+    baselineFiltered.findings.push({
+      id: `slop-${crypto.createHash('sha1').update(`${d.ruleId}:${d.file}:${d.lineStart}`).digest('hex').slice(0, 10)}`,
+      severity: d.severity,
+      tier: mapSeverityToTier(d.severity),
+      confidence: 0.9,
+      category: d.category,
+      title: `[AI Slop] ${d.ruleId}: ${d.message.slice(0, 80)}`,
+      body: d.message,
+      file: d.file,
+      line_start: d.lineStart,
+      line_end: d.lineEnd,
+      source: 'ast',
+      rule_id: d.ruleId,
+      blast_radius: {
+        risk_score: blast.riskScore,
+        direct_callers: blast.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`),
+        affected_tests: blast.affectedTests,
+        impacted_files: blast.dependents
+      },
+      recommendation: d.suggestion ?? 'Resolve hallucinated import or stub.',
+      evidence: d.snippet,
+      status: 'open'
+    });
+  }
+  const reachAnnotated = annotateFindingsReachability(baselineFiltered.findings, nodes, db.getAstEdgesForRepo(repoId));
+  const validated = isGit ? await enrichFindingsArcheology(repoPath, reachAnnotated) : reachAnnotated;
 
   if (isGit) {
     const sha = await git.getHeadSha();

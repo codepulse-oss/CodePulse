@@ -1,7 +1,11 @@
-## CodePulse Wiki (`v2.0.1`)
+## CodePulse Wiki (`v3.0.0`)
 
 - [Home](./Home)
 - [Installation & Setup](./Installation-and-Setup)
+- [Privacy Firewall & AST Queries](./Privacy-Firewall-and-AST-Queries)
+- [SARIF v2.1.0 & Check Runs](./SARIF-and-Check-Runs)
+- [Git Hooks & Signed Team Baseline](./Git-Hooks-and-Team-Baseline)
+- [Security Trends & Split Diff Viewer](./Security-Trends-and-Diff-Viewer)
 - [Scan Modes & Detectors](./Scan-Modes-and-Detectors)
 - [Testing, Coverage & Reachability](./Testing-Coverage-and-Reachability)
 - [SEO & GEO Auditing](./SEO-and-GEO-Auditing)

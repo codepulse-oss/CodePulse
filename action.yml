@@ -46,6 +46,10 @@ inputs:
     description: "Optional relative folder to save Markdown report artifact"
     required: false
     default: ""
+  sarif_out:
+    description: "Optional path to write SARIF v2.1.0 report for GitHub Security upload-sarif"
+    required: false
+    default: "codepulse.sarif"
 
 outputs:
   verdict:
@@ -60,6 +64,9 @@ outputs:
   report_path:
     description: "Path to saved Markdown report if save_md was set"
     value: ${{ steps.run_codepulse.outputs.report_path }}
+  sarif_file:
+    description: "Path to generated SARIF v2.1.0 report"
+    value: ${{ steps.run_codepulse.outputs.sarif_file }}
 
 runs:
   using: "composite"
@@ -85,10 +92,15 @@ runs:
         if [ -n "${{ inputs.save_md }}" ]; then
           SAVE_FLAG="--save-md ${{ inputs.save_md }}"
         fi
+        SARIF_PATH="${{ inputs.sarif_out }}"
         if [ -f "${{ github.action_path }}/packages/cli/dist/index.js" ]; then
           CMD="node ${{ github.action_path }}/packages/cli/dist/index.js"
         else
           CMD="npx -y @codepulse-oss/cli@latest"
+        fi
+        if [ -n "$SARIF_PATH" ]; then
+          $CMD review --from "${{ inputs.base_ref }}" --to "${{ inputs.head_ref }}" --mode "${{ inputs.mode }}" --format sarif --out "$SARIF_PATH" || true
+          echo "sarif_file=$SARIF_PATH" >> "$GITHUB_OUTPUT"
         fi
         $CMD review --from "${{ inputs.base_ref }}" --to "${{ inputs.head_ref }}" --mode "${{ inputs.mode }}" --json $WAIT_FLAG $SAVE_FLAG > codepulse-result.json || EXIT_CODE=$?
         VERDICT=$(node -e "const r=JSON.parse(require('fs').readFileSync('codepulse-result.json','utf8')); console.log(r.verdict)")

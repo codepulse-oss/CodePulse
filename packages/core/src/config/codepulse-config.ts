@@ -8,10 +8,12 @@ export interface AttributionConfig {
 }
 
 export interface CodePulseRepoConfig {
+  privacyFirewall: boolean;
   attribution: AttributionConfig;
 }
 
 export const DEFAULT_CODEPULSE_REPO_CONFIG: CodePulseRepoConfig = {
+  privacyFirewall: true,
   attribution: {
     enabled: true,
     showTokenSavings: true,
@@ -21,10 +23,11 @@ export const DEFAULT_CODEPULSE_REPO_CONFIG: CodePulseRepoConfig = {
 
 /**
  * Lightweight zero-dependency `.codepulse.yml` parser for repository-level settings
- * (`attribution.enabled`, `attribution.show_token_savings`, `attribution.repo_url`).
+ * (`privacy_firewall`, `attribution.enabled`, `attribution.show_token_savings`, `attribution.repo_url`).
  */
 export function parseCodePulseYamlConfig(rawYaml: string): CodePulseRepoConfig {
   const cfg: CodePulseRepoConfig = {
+    privacyFirewall: DEFAULT_CODEPULSE_REPO_CONFIG.privacyFirewall,
     attribution: { ...DEFAULT_CODEPULSE_REPO_CONFIG.attribution }
   };
 
@@ -33,6 +36,13 @@ export function parseCodePulseYamlConfig(rawYaml: string): CodePulseRepoConfig {
     const hashIdx = rawLine.indexOf('#');
     const line = hashIdx >= 0 ? rawLine.slice(0, hashIdx) : rawLine;
     if (!line.trim()) continue;
+
+    const topPrivacy = /^\s*privacy_firewall\s*:\s*(.+)$/.exec(line);
+    if (topPrivacy?.[1]) {
+      cfg.privacyFirewall = topPrivacy[1].trim().replace(/^['"]|['"]$/g, '') !== 'false';
+      inAttribution = false;
+      continue;
+    }
 
     if (/^\s*attribution\s*:\s*$/.test(line)) {
       inAttribution = true;
@@ -70,5 +80,5 @@ export async function loadCodePulseRepoConfig(repoPath: string): Promise<CodePul
       // try next
     }
   }
-  return { attribution: { ...DEFAULT_CODEPULSE_REPO_CONFIG.attribution } };
+  return { privacyFirewall: true, attribution: { ...DEFAULT_CODEPULSE_REPO_CONFIG.attribution } };
 }

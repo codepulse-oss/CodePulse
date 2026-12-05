@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   ByokAiClient,
@@ -6,16 +7,23 @@ import {
   CodePulseReviewEngine,
   GitAdapter,
   commandExists,
+  estimateScanBudget,
   generateProjectDocs,
   renderReviewMarkdown,
+  renderSarifReport,
   resolveAiConfigFromEnv,
   revalidateFindings,
   runControlledAutoFix,
   saveMarkdownReport,
   scanMainBranch,
+  upsertBaselineSuppression,
+  verifyTeamBaseline,
   type ReviewMode,
+  type ReviewOutput,
   type ReviewTarget
 } from '@codepulse-oss/core';
+import { runCodePulseInit } from './init.js';
+import { installGitHooks, runStagedGitHook } from './hooks.js';
 import {
   JobQueueManager,
   detectInstalledPlatforms,
@@ -122,7 +130,24 @@ async function cmdReview(flags: Record<string, string | boolean>) {
           ? 'directory'
           : 'local_uncommitted';
     const mode = (typeof flags.mode === 'string' ? flags.mode : 'debate') as ReviewMode;
-    const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+    const aiCfg = resolveAiConfigFromEnv();
+    if (flags.estimate) {
+      const git = new GitAdapter(repoPath);
+      const isGit = await git.isGitRepo();
+      const files = isGit ? await git.listTrackedFiles() : [];
+      const est = estimateScanBudget({
+        filesCount: Math.max(1, files.length),
+        totalBytes: Math.max(4096, files.length * 3200),
+        mode,
+        provider: aiCfg.provider,
+        model: aiCfg.model,
+        fastModel: aiCfg.fastModel
+      });
+      console.log(JSON.stringify(est, null, 2));
+      return;
+    }
+
+    const aiClient = new ByokAiClient(aiCfg);
 
     const engine = new CodePulseReviewEngine(db);
     const output = await engine.runReview({
@@ -156,10 +181,15 @@ async function cmdReview(flags: Record<string, string | boolean>) {
       });
     }
 
-    if (flags.json) {
-      console.log(JSON.stringify(output, null, 2));
+    const format = typeof flags.format === 'string' ? flags.format.toLowerCase() : flags.json ? 'json' : 'markdown';
+    const rendered = await renderOutputByFormat(output, format, { repoName: repo.name, mode, target });
+    if (typeof flags.out === 'string') {
+      const outPath = path.resolve(flags.out);
+      await fs.mkdir(path.dirname(outPath), { recursive: true });
+      await fs.writeFile(outPath, rendered + '\n', 'utf8');
+      console.log(`Wrote ${format.toUpperCase()} report -> ${outPath}`);
     } else {
-      console.log(renderReviewMarkdown(output, { repoName: repo.name, mode, target }));
+      console.log(rendered);
     }
 
     if (!output.merge_gate.passed && flags.wait) {
@@ -198,7 +228,22 @@ async function cmdScanMain(flags: Record<string, string | boolean>) {
       forceFullRescan: Boolean(flags.force),
       aiClient
     });
-    if (flags.json) {
+    const format = typeof flags.format === 'string' ? flags.format.toLowerCase() : flags.json ? 'json' : 'markdown';
+    if (format === 'sarif') {
+      const sarifStr = await renderOutputByFormat(res.output, 'sarif', {
+        repoName: repo.name,
+        mode: 'deep',
+        target: 'main_full'
+      });
+      if (typeof flags.out === 'string') {
+        const outPath = path.resolve(flags.out);
+        await fs.mkdir(path.dirname(outPath), { recursive: true });
+        await fs.writeFile(outPath, sarifStr + '\n', 'utf8');
+        console.log(`Wrote SARIF report -> ${outPath}`);
+      } else {
+        console.log(sarifStr);
+      }
+    } else if (flags.json) {
       console.log(JSON.stringify(res, null, 2));
     } else {
       console.log(renderReviewMarkdown(res.output, { repoName: repo.name, mode: 'deep', target: 'main_full' }));
@@ -344,9 +389,103 @@ async function cmdGithubApp(rest: string[], flags: Record<string, string | boole
   console.log('Callback will persist GITHUB_APP_ID, GITHUB_WEBHOOK_SECRET, and GITHUB_APP_PRIVATE_KEY into .env.');
 }
 
+async function renderOutputByFormat(
+  output: ReviewOutput,
+  format: string,
+  context: { repoName: string; mode: ReviewMode; target: ReviewTarget }
+): Promise<string> {
+  if (format === 'sarif') {
+    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.0.0' }), null, 2);
+  }
+  if (format === 'json') {
+    return JSON.stringify(output, null, 2);
+  }
+  return renderReviewMarkdown(output, context);
+}
+
+async function cmdInit(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const res = await runCodePulseInit({
+    repoPath,
+    withWorkflow: !flags['no-workflow'],
+    withHooks: !flags['no-hooks'],
+    force: Boolean(flags.force),
+    aiProvider: typeof flags.provider === 'string' ? flags.provider : undefined
+  });
+  console.log(JSON.stringify(res, null, 2));
+}
+
+async function cmdHook(rest: string[], flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const sub = rest[0] ?? 'run';
+  if (sub === 'install') {
+    const target = flags['pre-push'] ? 'both' : 'pre-commit';
+    const installed = await installGitHooks(repoPath, target);
+    console.log(JSON.stringify({ installed }, null, 2));
+    return;
+  }
+  const hookRes = await runStagedGitHook(repoPath);
+  if (flags.json) {
+    console.log(JSON.stringify(hookRes, null, 2));
+  } else if (hookRes.passed) {
+    console.log(`PASS: Scanned ${hookRes.scannedFiles} staged file(s) (0 tokens, 0 blockers).`);
+  } else {
+    console.error(`BLOCKED commit: ${hookRes.blockers.length} critical/high finding(s) in staged changes:`);
+    for (const b of hookRes.blockers) {
+      console.error(`  - [${b.severity.toUpperCase()}] ${b.file}:${b.line} (${b.ruleId}) ${b.message}`);
+    }
+  }
+  if (!hookRes.passed) process.exitCode = 1;
+}
+
+async function cmdBaseline(rest: string[], flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const sub = rest[0] ?? 'verify';
+  if (sub === 'verify') {
+    const res = await verifyTeamBaseline(repoPath);
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.validIntegrity) process.exitCode = 1;
+    return;
+  }
+  if (sub === 'update') {
+    const findingId = typeof flags.finding === 'string' ? flags.finding : '';
+    const reason = typeof flags.reason === 'string' ? flags.reason : 'Reviewed and accepted by team';
+    const reviewer = typeof flags.reviewer === 'string' ? flags.reviewer : 'cli-user';
+    const expiryDate = typeof flags.expires === 'string' ? flags.expires : undefined;
+    if (!findingId) {
+      throw new Error('Pass --finding <id> --reason "..." to suppress into .codepulse/baseline.json');
+    }
+    const db = new CodePulseDatabase(getDbPath(repoPath));
+    try {
+      const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+      const latestJob = db.listJobs(5).find((j) => j.repoId === repo.id);
+      const findings = latestJob ? db.getFindingsByJob(latestJob.id) : [];
+      const found = findings.find((f) => f.id === findingId);
+      if (!found) {
+        throw new Error(`Finding "${findingId}" not found in local CodePulse DB.`);
+      }
+      const saved = await upsertBaselineSuppression(repoPath, { finding: found, reason, reviewer, expiryDate });
+      console.log(JSON.stringify(saved, null, 2));
+    } finally {
+      db.close();
+    }
+    return;
+  }
+  throw new Error(`Unknown baseline subcommand "${sub}". Use: verify | update`);
+}
+
 async function main() {
   const { command, rest, flags } = parseArgs(process.argv.slice(2));
   switch (command) {
+    case 'init':
+      await cmdInit(flags);
+      break;
+    case 'hook':
+      await cmdHook(rest, flags);
+      break;
+    case 'baseline':
+      await cmdBaseline(rest, flags);
+      break;
     case 'install':
       await cmdInstall(flags);
       break;
@@ -384,15 +523,18 @@ async function main() {
       await cmdGithubApp(rest, flags);
       break;
     default:
-      console.log(`CodePulse CLI v2.0.1
+      console.log(`CodePulse CLI v3.0.0
 Usage:
-  codepulse ui [--port 4310]                  Launch Web Cockpit + WebSocket queue
+  codepulse init [--no-workflow] [--no-hooks] Zero-friction setup (.codepulse.yml, SARIF workflow, baseline, hooks)
+  codepulse hook install|run --staged         0-token git staged secret & AST vulnerability guard
+  codepulse baseline verify|update            Signed team suppression baseline (.codepulse/baseline.json)
+  codepulse ui [--port 4310]                  Launch Web Cockpit + SSE/WebSocket queue
   codepulse install [--dry-run] [--platform]  Connect installed AI coding agents (MCP + skills + hooks)
   codepulse doctor                            Verify toolchain, AI key, and agent bridges
   codepulse uninstall [--platform]            Remove CodePulse MCP entries
   codepulse github-app setup [--org <org>]    1-Click GitHub App (codepulse[bot]) Manifest setup
-  codepulse review [--local|--from main] [--mode comprehensive|debate|adversarial|security|seo-geo|fast] [--wait] [--json] [--save-md]
-  codepulse scan [--force] [--json]           Full main-branch semantic slice audit
+  codepulse review [--local|--from main] [--mode ...] [--format markdown|json|sarif] [--out file] [--estimate] [--wait]
+  codepulse scan [--force] [--format sarif]   Full main-branch semantic slice audit
   codepulse docs [--out ./docs]               Generate ARCHITECTURE.md, API, DB ERD & RBAC docs
   codepulse fix --finding <id> --opt-in       Isolated git worktree Auto-Fix (marks uncertain)
   codepulse revalidate [--scan <id>]          Re-verify fixes and promote to verified_fixed

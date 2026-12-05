@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import esbuild from 'esbuild';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(__dirname, '..');
@@ -61,3 +62,17 @@ for (const [pkg, file] of fontFiles) {
   }
 }
 console.log(`Copied ${copiedFonts} offline .woff2 font files -> ${path.relative(repoRoot, fontsOut)}`);
+
+// Bundle modular TypeScript Cockpit UI cleanly into public/dist/app.bundle.js for web & Electron
+const uiOutDir = path.join(webRoot, 'public', 'dist');
+await fs.mkdir(uiOutDir, { recursive: true });
+await esbuild.build({
+  entryPoints: [path.join(webRoot, 'src', 'ui', 'main.ts')],
+  outfile: path.join(uiOutDir, 'app.bundle.js'),
+  bundle: true,
+  platform: 'browser',
+  target: 'es2022',
+  format: 'iife',
+  sourcemap: true
+});
+console.log(`Bundled Cockpit UI -> ${path.relative(repoRoot, path.join(uiOutDir, 'app.bundle.js'))}`);

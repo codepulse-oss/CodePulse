@@ -888,6 +888,75 @@ export class CodePulseDatabase {
     }));
   }
 
+  getSecurityTrends(repoId: string, days = 90): SecurityTrendsReport {
+    const cutoffIso = new Date(Date.now() - Math.max(1, days) * 86_400_000).toISOString();
+    const snapshots = this.db
+      .prepare('SELECT * FROM pulse_history WHERE repo_id = ? AND created_at >= ? ORDER BY created_at ASC')
+      .all(repoId, cutoffIso) as Array<Record<string, unknown>>;
+
+    const findingsRows = this.db
+      .prepare('SELECT category, severity, status, created_at, updated_at FROM findings WHERE repo_id = ?')
+      .all(repoId) as Array<Record<string, unknown>>;
+
+    let openCount = 0;
+    let fixedCount = 0;
+    let totalResolutionMs = 0;
+    let resolvedWithDuration = 0;
+    const catMap = new Map<string, number>();
+
+    for (const row of findingsRows) {
+      const st = String(row.status ?? 'open');
+      const cat = String(row.category ?? 'security');
+      catMap.set(cat, (catMap.get(cat) ?? 0) + 1);
+      if (st === 'verified_fixed' || st === 'dismissed') {
+        fixedCount++;
+        const startMs = Date.parse(String(row.created_at ?? ''));
+        const endMs = Date.parse(String(row.updated_at ?? ''));
+        if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+          totalResolutionMs += endMs - startMs;
+          resolvedWithDuration++;
+        }
+      } else {
+        openCount++;
+      }
+    }
+
+    const mttrHours = resolvedWithDuration > 0
+      ? Number((totalResolutionMs / resolvedWithDuration / 3_600_000).toFixed(2))
+      : 0;
+
+    const topCategories = Array.from(catMap.entries())
+      .map(([category, count]) => ({ category, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+    const series = snapshots.map((r) => ({
+      date: String(r.created_at).slice(0, 10),
+      createdAt: String(r.created_at),
+      pulseScore: Number(r.pulse_score),
+      critical: Number(r.critical_count),
+      high: Number(r.high_count),
+      medium: Number(r.medium_count),
+      low: Number(r.low_count),
+      totalFindings: Number(r.total_findings)
+    }));
+
+    const latestScore = series.length > 0 ? series[series.length - 1]!.pulseScore : 100;
+    const firstScore = series.length > 0 ? series[0]!.pulseScore : latestScore;
+
+    return {
+      repoId,
+      days,
+      latestPulseScore: latestScore,
+      scoreDelta: latestScore - firstScore,
+      openCount,
+      fixedCount,
+      mttrHours,
+      topCategories,
+      series
+    };
+  }
+
   listRepoGroups(): RepoGroupRecord[] {
     const groups = this.db
       .prepare('SELECT * FROM repo_groups ORDER BY updated_at DESC')
@@ -970,6 +1039,27 @@ export interface PulseHistoryRecord {
   lowCount: number;
   totalFindings: number;
   createdAt: string;
+}
+
+export interface SecurityTrendsReport {
+  repoId: string;
+  days: number;
+  latestPulseScore: number;
+  scoreDelta: number;
+  openCount: number;
+  fixedCount: number;
+  mttrHours: number;
+  topCategories: Array<{ category: string; count: number }>;
+  series: Array<{
+    date: string;
+    createdAt: string;
+    pulseScore: number;
+    critical: number;
+    high: number;
+    medium: number;
+    low: number;
+    totalFindings: number;
+  }>;
 }
 
 export function computePulseScore(counts: {

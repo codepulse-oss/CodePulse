@@ -1,0 +1,194 @@
+[
+  {
+    "id": "cve-express-path-traversal",
+    "reference": "CVE-pattern: Express static/sendFile traversal (CWE-22)",
+    "file": "routes/files.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-PATH-TRAVERSAL",
+    "code": "import fs from 'node:fs';\nexport function downloadHandler(req: any, res: any) {\n  const data = fs.readFileSync('/var/uploads/' + req.params.file);\n  res.send(data);\n}\n",
+    "noiseLines": 25
+  },
+  {
+    "id": "cve-nextjs-ssrf-fetch",
+    "reference": "CVE-pattern: Next.js/Node unvalidated server-side fetch SSRF (CWE-918)",
+    "file": "app/api/proxy/route.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-SSRF-FETCH",
+    "code": "export async function GET(req: any) {\n  const r = await fetch(req.query.targetUrl);\n  return r.text();\n}\n",
+    "noiseLines": 20
+  },
+  {
+    "id": "cve-sqli-template",
+    "reference": "CVE-pattern: Parameterless SQL template literal (CWE-89)",
+    "file": "services/orders.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-SQLI-TEMPLATE",
+    "code": "export async function getOrder(db: any, req: any) {\n  return db.query(`SELECT * FROM orders WHERE tenant_id = ${req.params.id}`);\n}\n",
+    "noiseLines": 30
+  },
+  {
+    "id": "cve-sqli-concat",
+    "reference": "CVE-pattern: Legacy query string concatenation (CWE-89)",
+    "file": "services/users.js",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-SQLI-CONCAT",
+    "code": "export function findUser(db, email) {\n  return db.execute('SELECT * FROM users WHERE email = ' + email);\n}\n",
+    "noiseLines": 20
+  },
+  {
+    "id": "cve-django-sqli-fstring",
+    "reference": "CVE-pattern: Django cursor.execute f-string SQLi (CWE-89)",
+    "file": "views/reports.py",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-SQLI-PY-FSTRING",
+    "code": "def load_report(cursor, org_id):\n    cursor.execute(f\"SELECT * FROM invoices WHERE org_id = {org_id}\")\n    return cursor.fetchall()\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "cve-python-pickle-rce",
+    "reference": "CVE-pattern: Arbitrary code execution via pickle.loads (CWE-502)",
+    "file": "workers/session.py",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-PICKLE-LOADS",
+    "code": "import pickle\ndef decode_cookie(raw_bytes):\n    return pickle.loads(raw_bytes)\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "cve-python-pyyaml-load",
+    "reference": "CVE-pattern: PyYAML unsafe yaml.load without SafeLoader (CWE-502)",
+    "file": "config/loader.py",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-INSECURE-YAML",
+    "code": "import yaml\ndef parse_manifest(text):\n    return yaml.load(text)\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "cve-python-subprocess-shell",
+    "reference": "CVE-pattern: Command injection in subprocess shell=True (CWE-78)",
+    "file": "jobs/export.py",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-CMD-PY-SHELL",
+    "code": "import subprocess\ndef run_archive(folder):\n    return subprocess.run(f'tar -cf out.tar {folder}', shell=True)\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "cve-go-exec-sh",
+    "reference": "CVE-pattern: Go exec.Command shell wrapper injection (CWE-78)",
+    "file": "pkg/runner.go",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-CMD-GO-SH",
+    "code": "package pkg\nimport \"os/exec\"\nfunc runScript(cmd string) *exec.Cmd {\n  return exec.Command(\"sh\", \"-c\", cmd)\n}\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "cve-go-sqli-sprintf",
+    "reference": "CVE-pattern: Go fmt.Sprintf SQL query builder injection (CWE-89)",
+    "file": "pkg/store.go",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-SQLI-GO-SPRINTF",
+    "code": "package pkg\nimport \"fmt\"\nfunc buildSql(id string) string {\n  return fmt.Sprintf(\"DELETE FROM sessions WHERE id = %s\", id)\n}\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "cve-jwt-alg-none",
+    "reference": "CVE-pattern: JWT verification bypassing expiration or alg none (CWE-347)",
+    "file": "auth/jwt.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-JWT-NONE",
+    "code": "export function checkJwt(jwt: any, token: string, key: string) {\n  return jwt.verify(token, key, { ignoreExpiration: true });\n}\n",
+    "noiseLines": 20
+  },
+  {
+    "id": "cve-proto-pollution",
+    "reference": "CVE-pattern: Object.assign prototype pollution from req.body (CWE-1321)",
+    "file": "controllers/prefs.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-PROTO-POLLUTE",
+    "code": "export function updatePrefs(req: any, target: Record<string, unknown>) {\n  return Object.assign(target, req.body);\n}\n",
+    "noiseLines": 20
+  },
+  {
+    "id": "cve-react-xss",
+    "reference": "CVE-pattern: React unsanitized dangerouslySetInnerHTML XSS (CWE-79)",
+    "file": "components/Bio.tsx",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-XSS-DANGEROUSLY",
+    "code": "import React from 'react';\nexport function Bio({ html }: { html: string }) {\n  return <section dangerouslySetInnerHTML={{ __html: html }} />;\n}\n",
+    "noiseLines": 20
+  },
+  {
+    "id": "cve-node-vm-escape",
+    "reference": "CVE-pattern: Untrusted JS evaluation in Node vm context (CWE-94)",
+    "file": "plugins/eval.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-DESERIALIZE-VM",
+    "code": "import vm from 'node:vm';\nexport function runUserRule(src: string) {\n  return vm.runInNewContext(src, {});\n}\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "cve-timing-webhook-sig",
+    "reference": "CVE-pattern: Non-constant-time webhook signature verification (CWE-208)",
+    "file": "webhooks/stripe.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-TIMING-COMPARE",
+    "code": "export function verifyWebhook(sigHeader: string, expectedSignature: string) {\n  return sigHeader === expectedSignature;\n}\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "cve-open-redirect",
+    "reference": "CVE-pattern: Unvalidated express redirect(req.query.next) (CWE-601)",
+    "file": "routes/login.ts",
+    "expectedBug": true,
+    "expectedRulePrefix": "CP-AST-OPEN-REDIRECT",
+    "code": "export function finishLogin(req: any, res: any) {\n  return res.redirect(req.query.next);\n}\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "clean-parameterized-sql",
+    "reference": "Control: Safe parameterized pg/sqlite query + comment containing trap words",
+    "file": "safe/db.ts",
+    "expectedBug": false,
+    "code": "// Note: do not use SELECT * FROM users WHERE id = ${id} in production!\nexport async function safeLookup(db: any, id: string) {\n  return db.query('SELECT id, email FROM users WHERE id = $1', [id]);\n}\n",
+    "noiseLines": 25
+  },
+  {
+    "id": "clean-timing-safe-equal",
+    "reference": "Control: Constant-time crypto.timingSafeEqual signature verification",
+    "file": "safe/hmac.ts",
+    "expectedBug": false,
+    "code": "import crypto from 'node:crypto';\nexport function verifySig(sig: Buffer, expectedSignature: Buffer) {\n  if (sig.length !== expectedSignature.length) return false;\n  return crypto.timingSafeEqual(sig, expectedSignature);\n}\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "clean-python-safe-yaml-subproc",
+    "reference": "Control: Safe PyYAML safe_load and subprocess shell=False",
+    "file": "safe/worker.py",
+    "expectedBug": false,
+    "code": "import subprocess\nimport yaml\ndef safe_load_cfg(text, target):\n    data = yaml.safe_load(text)\n    subprocess.run(['ls', '-la', target], shell=False, check=True)\n    return data\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "clean-go-parameterized-sql",
+    "reference": "Control: Parameterized Go SQL query + argument array exec",
+    "file": "safe/store.go",
+    "expectedBug": false,
+    "code": "package safe\nimport \"os/exec\"\nfunc listFiles(dir string) *exec.Cmd {\n  return exec.Command(\"ls\", \"-la\", dir)\n}\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "clean-react-text-render",
+    "reference": "Control: Safe JSX text rendering and useEffect with cleanup",
+    "file": "safe/Widget.tsx",
+    "expectedBug": false,
+    "code": "import React, { useEffect } from 'react';\nexport function Widget({ title }: { title: string }) {\n  useEffect(() => {\n    const onResize = () => {};\n    window.addEventListener('resize', onResize);\n    return () => window.removeEventListener('resize', onResize);\n  }, []);\n  return <div>{title}</div>;\n}\n",
+    "noiseLines": 15
+  },
+  {
+    "id": "clean-safe-tls-and-cors",
+    "reference": "Control: Strict CORS allowlist and enabled TLS validation",
+    "file": "safe/cors.ts",
+    "expectedBug": false,
+    "code": "export const corsOptions = {\n  origin: ['https://app.example.com'],\n  credentials: true\n};\n",
+    "noiseLines": 15
+  }
+]

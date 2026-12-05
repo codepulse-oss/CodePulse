@@ -1,0 +1,187 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { test, expect } from '@playwright/test';
+import { createCodePulseServer } from '../dist/server.js';
+
+let serverUrl = '';
+let closeServer: (() => Promise<void>) | null = null;
+let tmpDir = '';
+let repoId = '';
+
+test.beforeAll(async () => {
+  tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cp-e2e-'));
+  const dbPath = path.join(tmpDir, 'cp.db');
+  const envPath = path.join(tmpDir, '.env');
+  const repoDir = path.join(tmpDir, 'demo-app');
+  await fs.mkdir(path.join(repoDir, 'src'), { recursive: true });
+  await fs.writeFile(
+    path.join(repoDir, 'src', 'pay.ts'),
+    [
+      'export async function charge(db: any, id: string) {',
+      '  return db.query(`SELECT * FROM orders WHERE id = ${id}`);',
+      '}'
+    ].join('\n'),
+    'utf8'
+  );
+
+  const srv = await createCodePulseServer({
+    port: 0,
+    host: '127.0.0.1',
+    dbPath,
+    envPath,
+    pollIntervalSeconds: 0,
+    skipRemoteSync: true
+  });
+  serverUrl = srv.url;
+  closeServer = srv.close;
+
+  // Complete onboarding consent & seed repo + job + findings so cockpit opens directly
+  await srv.app.inject({
+    method: 'PUT',
+    url: '/api/settings',
+    payload: { consentCompleted: true, telemetryOptIn: false }
+  });
+  const repoRes = await srv.app.inject({
+    method: 'POST',
+    url: '/api/repos',
+    payload: { name: 'demo-app', localPath: repoDir }
+  });
+  repoId = (repoRes.json() as { repo: { id: string } }).repo.id;
+
+  const finding = {
+    id: 'e2e-f1',
+    severity: 'critical' as const,
+    confidence: 0.96,
+    category: 'security' as const,
+    title: '[CWE-89] Interpolated SQL query in charge()',
+    body: 'User input concatenated inside template SQL query.',
+    file: 'src/pay.ts',
+    line_start: 2,
+    line_end: 2,
+    rule_id: 'CP-AST-SQLI-TEMPLATE',
+    source: 'sast' as const,
+    reachability: 'external_reachable' as const,
+    call_path: ['POST /charge', 'charge', 'db.query'],
+    archeology: {
+      commitSha: 'e2e1234',
+      ageDays: 4,
+      author: 'Dev',
+      summary: 'Add order lookup'
+    },
+    blast_radius: { risk_score: 85, direct_callers: [], affected_tests: [], impacted_files: [] },
+    recommendation: 'Use parameterized SQL bindings ($1).',
+    patch_suggestion: '-  return db.query(`SELECT * FROM orders WHERE id = ${id}`);\n+  return db.query("SELECT * FROM orders WHERE id = $1", [id]);',
+    status: 'open' as const
+  };
+
+  const job = srv.db.createJob({ repoId, target: 'local_uncommitted', mode: 'debate' });
+  srv.db.saveFindings(job.id, repoId, [finding]);
+  srv.db.recordPulseScore({ repoId, jobId: job.id, findings: [finding] });
+  srv.db.updateJobProgress(job.id, {
+    status: 'completed',
+    progress: 100,
+    verdict: 'needs-attention',
+    mergeGatePassed: false,
+    summary: 'Found 1 critical SQLi vulnerability',
+    result: {
+      verdict: 'needs-attention',
+      summary: 'Found 1 critical SQLi vulnerability',
+      merge_gate: { passed: false, blockers_count: 1, high_count: 0, reason: '1 Critical finding' },
+      findings: [finding],
+      next_steps: []
+    }
+  });
+});
+
+test.afterAll(async () => {
+  if (closeServer) await closeServer();
+  if (tmpDir) await fs.rm(tmpDir, { recursive: true, force: true });
+});
+
+test('Cockpit renders full-width Settings (>=750px), 10 Themes, Arabic RTL, Split Diff Viewer & Security Trends', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(serverUrl, { waitUntil: 'networkidle' });
+
+  // 1. Auto-launched Onboarding Wizard renders 4 steps cleanly (when AI key isn't pre-configured), then Skip closes it
+  const onb = page.locator('#onboardingModal');
+  if (await onb.isVisible()) {
+    await page.click('#wizTab3');
+    await expect(page.locator('#wizAcceptTerms')).toBeVisible();
+    await page.locator('#onboardingModal button:has-text("Skip")').click();
+  }
+
+  // Wait for initial seeded finding and pre-flight estimate
+  await expect(page.locator('#findingsList')).toContainText('Interpolated SQL query');
+  await expect(page.locator('#estimateSummary')).toContainText('files');
+
+  // 2. Settings Modal width >= 750px & sidebar + controls never cramped
+  await page.click('#settingsBtn');
+  const settingsBox = await page.locator('#settingsModal').boundingBox();
+  expect(settingsBox).not.toBeNull();
+  expect(settingsBox!.width).toBeGreaterThanOrEqual(750);
+
+  // Switch through AI & Privacy panes inside Settings
+  await page.click('[data-spane="ai"]');
+  await expect(page.locator('#settingsFallbackProvider')).toBeVisible();
+  await page.click('[data-spane="privacy"]');
+  await expect(page.locator('#settingsPrivacyFirewall')).toBeVisible();
+
+  // 2. Test all 10 Visual Themes via Swatch Picker (inside General & Appearance pane)
+  await page.click('[data-spane="general"]');
+  const swatches = page.locator('.theme-swatch-card');
+  await expect(swatches).toHaveCount(10);
+  const expectedThemes = ['obsidian', 'slate', 'nord', 'tokyo', 'emerald', 'rose', 'dracula', 'amber', 'light', 'paper'];
+  for (let i = 0; i < expectedThemes.length; i++) {
+    await swatches.nth(i).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', expectedThemes[i]!);
+  }
+  await swatches.first().click();
+
+  // 3. Test Arabic RTL mode & verify zero horizontal overflow, then restore English
+  await page.click('[data-spane="general"]');
+  await page.selectOption('#settingsLangSelect', 'ar');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+  const rtlOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 4);
+  expect(rtlOverflow).toBe(false);
+  await page.selectOption('#settingsLangSelect', 'en');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+
+  // Close Settings
+  await page.locator('#settingsModal .settings-header button').click();
+
+  // 4. Open Onboarding Wizard & verify 4 steps
+  await page.evaluate(() => (window as unknown as { openOnboardingWizard: (i: number) => void }).openOnboardingWizard(0));
+  await expect(page.locator('#onboardingModal')).toBeVisible();
+  await page.click('#wizTab3');
+  await expect(page.locator('#wizAcceptTerms')).toBeVisible();
+  await page.locator('#onboardingModal button:has-text("Skip")').click();
+
+  // 5. Expand Finding -> Open Interactive Split Diff Viewer -> Switch modes
+  await page.locator('.finding-row').first().click();
+  await page.locator('button:has-text("Split Diff Viewer")').first().click();
+  await expect(page.locator('#splitDiffModal')).toBeVisible();
+  await expect(page.locator('#splitDiffBody')).toContainText('Before (HEAD / Base)');
+  await expect(page.locator('#splitDiffBody')).toContainText('After (Working Tree / PR)');
+  await expect(page.locator('#splitDiffIdeLinks')).toContainText('Open in VS Code');
+  await page.click('button[data-diffmode="autofix"]');
+  await expect(page.locator('#splitDiffBody')).toContainText('Proposed Auto-Fix Patch Preview');
+  await page.locator('#splitDiffModal button:has-text("Close")').click();
+
+  // 6. Security Trends Dashboard Tab
+  await page.click('button[data-tab="trends"]');
+  await expect(page.locator('#trendsContainer')).toContainText('Pulse Score & Vulnerability Velocity');
+  await expect(page.locator('#trendsContainer')).toContainText('Mean Time to Remediate');
+
+  // 7. Mobile/Narrow Responsive Breakpoint (700px collapses settings sidebar cleanly)
+  await page.setViewportSize({ width: 700, height: 900 });
+  await page.click('#settingsBtn');
+  const cols = await page.locator('.settings-shell').evaluate((el) => getComputedStyle(el).gridTemplateColumns);
+  expect(cols.split(' ').length).toBe(1);
+
+  expect(consoleErrors).toEqual([]);
+});

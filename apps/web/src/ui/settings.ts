@@ -1,0 +1,281 @@
+import { api, showToast, withButtonLoading } from './api';
+import { THEMES_CATALOG, escapeHtml, getI18nBundle, state, t } from './types';
+
+export function renderThemeSwatchGrid(): void {
+  const wrap = document.getElementById('themeSwatchGrid');
+  if (!wrap) return;
+  wrap.replaceChildren();
+  for (const th of THEMES_CATALOG) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `theme-swatch-card ${state.theme === th.id ? 'active' : ''}`;
+    btn.addEventListener('click', () => {
+      void setTheme(th.id);
+    });
+    const dots = document.createElement('div');
+    dots.className = 'theme-swatch-dots';
+    for (const hex of th.colors) {
+      const dot = document.createElement('span');
+      dot.className = 'theme-dot';
+      dot.style.background = hex;
+      dots.appendChild(dot);
+    }
+    const lbl = document.createElement('span');
+    lbl.textContent = th.label;
+    btn.appendChild(dots);
+    btn.appendChild(lbl);
+    wrap.appendChild(btn);
+  }
+}
+
+export function applyTheme(theme: string): void {
+  const validIds = THEMES_CATALOG.map((x) => x.id);
+  const valid = validIds.includes(theme) ? theme : 'obsidian';
+  state.theme = valid;
+  document.documentElement.setAttribute('data-theme', valid);
+  localStorage.setItem('codepulse_theme', valid);
+  const sel = document.getElementById('settingsThemeSelect') as HTMLSelectElement | null;
+  if (sel) sel.value = valid;
+  renderThemeSwatchGrid();
+}
+
+export async function setTheme(nextTheme: string, persist = true): Promise<void> {
+  applyTheme(nextTheme);
+  if (persist) {
+    await api('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ theme: state.theme })
+    }).catch(() => undefined);
+    showToast('ok', `Theme switched to ${state.theme}.`, 2500);
+  }
+}
+
+export function applyLang(onRenderUpdate?: (u: Record<string, unknown>) => void): void {
+  const { I18N, LOCALE_META } = getI18nBundle();
+  if (!I18N[state.lang]) state.lang = 'en';
+  const meta = LOCALE_META[state.lang] || LOCALE_META.en;
+  document.documentElement.lang = state.lang;
+  document.documentElement.dir = meta.dir;
+
+  const settingsSel = document.getElementById('settingsLangSelect') as HTMLSelectElement | null;
+  if (settingsSel) settingsSel.value = state.lang;
+
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (!key) return;
+    const val = t(key);
+    if (val) el.textContent = val;
+  });
+
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (!key) return;
+    const val = t(key);
+    if (val) el.setAttribute('placeholder', val);
+  });
+
+  if (state.lastUpdateState && onRenderUpdate) {
+    onRenderUpdate(state.lastUpdateState);
+  }
+}
+
+export async function setLanguage(nextLang: string, persist = true): Promise<void> {
+  const { I18N } = getI18nBundle();
+  state.lang = I18N[nextLang] ? nextLang : 'en';
+  localStorage.setItem('codepulse_lang', state.lang);
+  applyLang();
+  if (persist) {
+    await api('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ language: state.lang })
+    }).catch(() => undefined);
+  }
+}
+
+export async function loadSettings(onReload?: () => Promise<void>): Promise<void> {
+  const s = await api('/api/settings');
+  if (s.language && !localStorage.getItem('codepulse_lang')) {
+    await setLanguage(s.language, false);
+  }
+  if (s.theme && !localStorage.getItem('codepulse_theme')) {
+    applyTheme(s.theme);
+  }
+  const setVal = (id: string, v: string | number) => {
+    const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
+    if (el) el.value = String(v);
+  };
+  const setChk = (id: string, v: unknown) => {
+    const el = document.getElementById(id) as HTMLInputElement | null;
+    if (el) el.checked = Boolean(v);
+  };
+
+  setVal('dialProvider', s.provider || 'gemini');
+  populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', s.model);
+  setVal('dialBaseUrl', s.baseUrl || '');
+  setVal('dialBudgetWarn', s.tokenBudgetWarnUsd ?? 2);
+  setChk('settingsPrivacyFirewall', s.privacyFirewall !== false);
+  setVal('settingsFallbackProvider', s.fallbackProvider || '');
+  setVal('settingsFallbackModel', s.fallbackModel || '');
+
+  setVal('wizProvider', s.provider || 'gemini');
+  populateModelDropdown('wizProvider', 'wizModel', 'wizCustomModel', s.model);
+
+  setVal('settingsThemeSelect', s.theme || state.theme);
+  setVal('settingsLangSelect', s.language || state.lang);
+  setVal('settingsCloseAction', s.closeAction || 'tray');
+  setChk('settingsOpenAtLogin', s.openAtLogin);
+  setVal('settingsConcurrency', s.concurrency ?? 4);
+  setChk('settingsCheckUpdatesStartup', s.checkUpdatesOnStartup !== false);
+  setChk('settingsAutoDownload', s.autoDownloadUpdates);
+  setVal('settingsPollSeconds', s.pollSeconds ?? 60);
+  setChk('settingsAutoScanPrs', Boolean(s.autoScanOpenPrsOnPoll));
+  setChk('settingsIncludeSeoGeo', s.includeSeoGeo !== false);
+  setChk('settingsEnableOsv', s.enableOsv !== false);
+  setChk('settingsEnableRadar', s.enableRadar !== false);
+  setChk('settingsAutofixDefault', s.autofixDefault);
+  setChk('settingsTelemetryOptIn', s.telemetryOptIn);
+  setChk('toggleAutofix', s.autofixDefault);
+  setVal('settingsGitlabUrl', s.gitlabBaseUrl || 'https://gitlab.com');
+
+  const activePacks = new Set(s.compliancePacks || []);
+  document.querySelectorAll<HTMLInputElement>('.compliance-pack-chk').forEach((chk) => {
+    chk.checked = activePacks.has(chk.value);
+  });
+  state.starPromptDismissed = Boolean(s.starPromptDismissed || localStorage.getItem('codepulse_star_dismissed'));
+  state.consentCompleted = Boolean(s.consentCompleted);
+
+  const vaultEl = document.getElementById('vaultStatus');
+  if (vaultEl) {
+    vaultEl.textContent = `AI Key: ${s.hasApiKey ? s.maskedKey : 'Not set'} · GitHub: ${s.hasGithubToken ? s.maskedGithubToken : 'Not set'} · Firewall: ${s.privacyFirewall !== false ? 'ON' : 'OFF'}`;
+  }
+  if (onReload) await onReload();
+}
+
+export function populateModelDropdown(providerId: string, selectId: string, customId: string, currentVal?: string): void {
+  const providerEl = document.getElementById(providerId) as HTMLSelectElement | null;
+  const sel = document.getElementById(selectId) as HTMLSelectElement | null;
+  if (!providerEl || !sel) return;
+  const models = state.modelCatalog[providerEl.value] || ['gemini-2.5-pro'];
+  sel.innerHTML =
+    models.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('') +
+    '<option value="__custom__">Custom model...</option>';
+  const customEl = document.getElementById(customId) as HTMLInputElement | null;
+  if (currentVal && models.includes(currentVal)) {
+    sel.value = currentVal;
+    if (customEl) customEl.classList.add('hidden');
+  } else if (currentVal) {
+    sel.value = '__custom__';
+    if (customEl) {
+      customEl.value = currentVal;
+      customEl.classList.remove('hidden');
+    }
+  }
+}
+
+export function toggleCustomModel(selectId: string, customId: string): void {
+  const sel = document.getElementById(selectId) as HTMLSelectElement | null;
+  const c = document.getElementById(customId);
+  if (c && sel) c.classList.toggle('hidden', sel.value !== '__custom__');
+}
+
+export function getSelectedModelValue(selectId: string, customId: string): string {
+  const sel = (document.getElementById(selectId) as HTMLSelectElement | null)?.value || '';
+  return sel === '__custom__' ? ((document.getElementById(customId) as HTMLInputElement | null)?.value.trim() || '') : sel;
+}
+
+export async function saveGeneralPreferences(btnEl: HTMLElement | null, refreshAllFn: () => Promise<void>): Promise<void> {
+  await withButtonLoading(btnEl, async () => {
+    const getVal = (id: string, fallback: string) => (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null)?.value ?? fallback;
+    const getChk = (id: string) => Boolean((document.getElementById(id) as HTMLInputElement | null)?.checked);
+    const body = {
+      theme: getVal('settingsThemeSelect', state.theme),
+      language: getVal('settingsLangSelect', state.lang),
+      concurrency: Number(getVal('settingsConcurrency', '4')),
+      pollSeconds: Number(getVal('settingsPollSeconds', '60')),
+      closeAction: getVal('settingsCloseAction', 'tray'),
+      openAtLogin: getChk('settingsOpenAtLogin'),
+      checkUpdatesOnStartup: getChk('settingsCheckUpdatesStartup'),
+      autoDownloadUpdates: getChk('settingsAutoDownload'),
+      includeSeoGeo: getChk('settingsIncludeSeoGeo'),
+      enableOsv: getChk('settingsEnableOsv'),
+      enableRadar: getChk('settingsEnableRadar'),
+      privacyFirewall: getChk('settingsPrivacyFirewall'),
+      fallbackProvider: getVal('settingsFallbackProvider', ''),
+      fallbackModel: getVal('settingsFallbackModel', ''),
+      autoScanOpenPrsOnPoll: getChk('settingsAutoScanPrs'),
+      autofixDefault: getChk('settingsAutofixDefault'),
+      telemetryOptIn: getChk('settingsTelemetryOptIn'),
+      compliancePacks: Array.from(document.querySelectorAll<HTMLInputElement>('.compliance-pack-chk:checked')).map((el) => el.value)
+    };
+    const res = await api('/api/settings', { method: 'PUT', body: JSON.stringify(body) });
+    if (res.error) return showToast('err', res.error);
+    await Promise.all([refreshAllFn(), loadTelemetryPreview()]);
+    showToast('ok', 'Preferences saved cleanly.');
+  });
+}
+
+export async function loadTelemetryPreview(btnEl?: HTMLElement | null): Promise<void> {
+  const run = async () => {
+    const res = await api('/api/telemetry/preview').catch(() => ({}));
+    const statsEl = document.getElementById('telemetryLocalStats');
+    const preEl = document.getElementById('telemetryPayloadPreview');
+    if (statsEl && res.stats) {
+      statsEl.textContent = `Opt-In: ${res.stats.optIn ? 'ENABLED' : 'DISABLED (Default)'} · Scans: ${res.stats.totalScans} · Findings: ${res.stats.totalFindings}`;
+    }
+    if (preEl && res.samplePayload) {
+      preEl.textContent = JSON.stringify(res.samplePayload, null, 2);
+    }
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+}
+
+export async function loadLegalDoc(docKey: string): Promise<void> {
+  const viewer = document.getElementById('legalDocViewer');
+  if (!state.legalCache) {
+    state.legalCache = await api('/api/legal/docs').catch(() => ({}));
+  }
+  if (viewer && state.legalCache) viewer.textContent = state.legalCache[docKey] || 'Document unavailable.';
+}
+
+export function stopDevicePolling(): void {
+  state.devicePollActive = false;
+  if (state.devicePollTimer) {
+    clearTimeout(state.devicePollTimer);
+    state.devicePollTimer = null;
+  }
+}
+
+export async function pollDeviceOnce(containerId: string, onSuccess: () => Promise<void>): Promise<boolean> {
+  if (!state.deviceSession?.sessionId) return true;
+  const statusEl = document.getElementById(`${containerId}-status`);
+  if (statusEl) statusEl.textContent = 'Checking authorization with GitHub...';
+
+  const p = await api('/api/github/device/poll', {
+    method: 'POST',
+    body: JSON.stringify({ sessionId: state.deviceSession.sessionId })
+  }).catch((err: Error) => ({ status: 'error', error: err.message }));
+
+  if (p.status === 'authorized') {
+    stopDevicePolling();
+    if (statusEl) statusEl.innerHTML = `<span style="color:var(--green)">Authorized ✓ (${escapeHtml(p.maskedGithubToken || '')})</span>`;
+    showToast('ok', 'GitHub authorized! Loading your repositories...');
+    await onSuccess();
+    return true;
+  }
+
+  if (p.status === 'expired' || p.status === 'denied' || p.status === 'error') {
+    stopDevicePolling();
+    if (statusEl) statusEl.innerHTML = `<span style="color:var(--red)">${escapeHtml(p.error || p.status)}</span>`;
+    showToast('err', p.error || `GitHub authorization ${p.status}`);
+    return true;
+  }
+
+  if (p.status === 'slow_down' && p.interval) {
+    state.deviceSession.interval = p.interval;
+  }
+  if (statusEl) {
+    statusEl.textContent = `Waiting for GitHub approval (checking every ${Math.max((state.deviceSession.interval || 5) + 1, 6)}s)...`;
+  }
+  return false;
+}

@@ -54,7 +54,7 @@ export class JobQueueManager {
   constructor(
     public readonly db: CodePulseDatabase,
     public concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4),
-    public readonly appVersion: string = '2.0.1'
+    public readonly appVersion: string = '3.0.0'
   ) {
     this.engine = new CodePulseReviewEngine(db);
     this.telemetry = new TelemetryManager(db);
@@ -205,11 +205,26 @@ export class JobQueueManager {
   private createAiClientFromSettings(): ByokAiClient {
     const savedProvider = this.db.getSetting<string>('ai.provider');
     const savedModel = this.db.getSetting<string>('ai.model');
+    const savedFastModel = this.db.getSetting<string>('ai.fastModel');
     const savedBaseUrl = this.db.getSetting<string>('ai.baseUrl');
+    const privacyFirewall = this.db.getSetting<boolean>('ai.privacyFirewall', true) !== false;
+    const savedFallbackProvider = this.db.getSetting<string>('ai.fallbackProvider');
+    const savedFallbackModel = this.db.getSetting<string>('ai.fallbackModel');
     const config = resolveAiConfigFromEnv({
       ...(savedProvider ? { provider: savedProvider as ReturnType<typeof resolveAiConfigFromEnv>['provider'] } : {}),
       ...(savedModel ? { model: savedModel } : {}),
-      ...(savedBaseUrl ? { baseUrl: savedBaseUrl } : {})
+      ...(savedFastModel ? { fastModel: savedFastModel } : {}),
+      ...(savedBaseUrl ? { baseUrl: savedBaseUrl } : {}),
+      privacyFirewall,
+      ...(savedFallbackProvider
+        ? {
+            fallbackProvider: {
+              provider: savedFallbackProvider as ReturnType<typeof resolveAiConfigFromEnv>['provider'],
+              model: savedFallbackModel ?? savedModel ?? 'gemini-2.5-flash',
+              privacyFirewall
+            }
+          }
+        : {})
     });
     return new ByokAiClient(config);
   }

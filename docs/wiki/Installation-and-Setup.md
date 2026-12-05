@@ -1,25 +1,29 @@
-# Installation & Setup (`v2.0.1`)
+# Installation & Setup (`v3.0.0`)
 
 ## 1. Desktop Installers (Windows, macOS & Linux)
-Download official installers directly from [**GitHub Releases (`v2.0.1`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v2.0.1):
+Download official installers directly from [**GitHub Releases (`v3.0.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.0.0):
 
 ### Windows (`x64`)
-- `CodePulse-Setup-2.0.1-x64.exe` (NSIS installer, System Tray, Auto-Updater via `latest.yml`, and native Uninstaller checkbox (unchecked by default) allowing you to optionally remove local data under `%APPDATA%\CodePulse` and `%USERPROFILE%\.codepulse`).
-- `CodePulse-Portable-2.0.1-x64.exe`
+- `CodePulse-Setup-3.0.0-x64.exe` (NSIS installer, System Tray, Auto-Updater via `latest.yml`, and native `nsDialogs` Uninstaller checkbox — unchecked by default — allowing you to optionally remove local data under `%APPDATA%\CodePulse` and `%USERPROFILE%\.codepulse`).
+- `CodePulse-Portable-3.0.0-x64.exe`
 ```powershell
 scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json
 winget install CodePulse.CodePulse
 ```
 
 ### macOS (`arm64` Apple Silicon & `x64` Intel)
-- `CodePulse-2.0.1-arm64.dmg` / `CodePulse-2.0.1-arm64.zip` (Apple Silicon)
-- `CodePulse-2.0.1-x64.dmg` / `CodePulse-2.0.1-x64.zip` (Intel)
+- `CodePulse-3.0.0-arm64.dmg` / `CodePulse-3.0.0-arm64.zip` (Apple Silicon)
+- `CodePulse-3.0.0-x64.dmg` / `CodePulse-3.0.0-x64.zip` (Intel)
+- Homebrew Cask formula generated alongside every tagged release (`packaging/homebrew/Casks/codepulse.rb` + attached `codepulse.rb` asset on GitHub Releases):
+```bash
+brew install --cask ./codepulse.rb --no-quarantine
+```
 - Updates notify you cleanly with a direct **Download .dmg Release** link.
 
 ### Linux (`x64` All Major Distributions)
-- **Debian / Ubuntu / Mint / Pop!_OS:** `sudo apt install ./CodePulse-2.0.1-amd64.deb`
-- **Fedora / RHEL / openSUSE:** `sudo dnf install ./CodePulse-2.0.1-x86_64.rpm`
-- **Universal AppImage / Arch / Portable:** `CodePulse-2.0.1-x86_64.AppImage` (`latest-linux.yml`) or `CodePulse-2.0.1-x64.tar.gz`
+- **Debian / Ubuntu / Mint / Pop!_OS:** `sudo apt install ./CodePulse-3.0.0-amd64.deb`
+- **Fedora / RHEL / openSUSE:** `sudo dnf install ./CodePulse-3.0.0-x86_64.rpm`
+- **Universal AppImage / Arch / Portable:** `CodePulse-3.0.0-x86_64.AppImage` (`latest-linux.yml`) or `CodePulse-3.0.0-x64.tar.gz`
 
 ---
 
@@ -32,6 +36,7 @@ winget install CodePulse.CodePulse
 
 ## 3. CLI (`@codepulse-oss/cli`) & Docker Server
 ```bash
+npx -y @codepulse-oss/cli init      # Interactive repo bootstrap (.codepulse.yml + hook + baseline + CI)
 npx -y @codepulse-oss/cli install   # Connect Antigravity, Cursor, Claude Code, Codex, Windsurf, OpenCode
 npx -y @codepulse-oss/cli ui        # Launch Cockpit Web Workbench on http://127.0.0.1:4310
 docker compose up -d                # Self-host Docker container with /mcp Streamable HTTP endpoint

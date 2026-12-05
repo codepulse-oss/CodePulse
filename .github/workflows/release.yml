@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional release tag name (e.g. v2.0.1)"
+        description: "Optional release tag name (e.g. v3.0.0)"
         required: false
-        default: "v2.0.1"
+        default: "v3.0.0"
 
 permissions:
   contents: write
@@ -161,9 +161,16 @@ jobs:
         with:
           name: macos-artifacts
           path: release-files
-      - name: Verify Artifacts & Compute SHA256SUMS.txt
+      - name: Verify Artifacts, Sync Homebrew Cask & Compute SHA256SUMS.txt
         shell: bash
         run: |
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}"
+          VER="${TAG#v}"
+          ARM_SHA=$(sha256sum release-files/CodePulse-"$VER"-arm64.dmg 2>/dev/null | awk '{print $1}' || true)
+          X64_SHA=$(sha256sum release-files/CodePulse-"$VER"-x64.dmg 2>/dev/null | awk '{print $1}' || true)
+          if [ -f packaging/homebrew/Casks/codepulse.rb ] && [ -n "$ARM_SHA" ] && [ -n "$X64_SHA" ]; then
+            sed -e "s/version \".*\"/version \"$VER\"/" -e "s/:no_check/\"$ARM_SHA\"/" -e "s/intel: \".*\"/intel: \"$X64_SHA\"/" packaging/homebrew/Casks/codepulse.rb > release-files/codepulse.rb || cp packaging/homebrew/Casks/codepulse.rb release-files/codepulse.rb
+          fi
           ls -la release-files/
           (cd release-files && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt)
           cat release-files/SHA256SUMS.txt

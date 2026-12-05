@@ -1,0 +1,313 @@
+import { api, showToast, withButtonLoading } from './api';
+import { renderInlinePatchPreview } from './diff-viewer';
+import { escapeHtml, state, t, type FindingItem } from './types';
+
+const MAX_ITEMS_PER_GROUP_WINDOW = 60;
+const groupRenderLimits = new Map<string, number>();
+
+export function getFindingDomainKey(f: FindingItem): string {
+  const rid = String(f.rule_id || '');
+  if (rid.startsWith('OSV-') || rid.includes('CVE-')) return 'cves';
+  if (rid.startsWith('CP-SLOP-')) return 'slop';
+  if (f.category === 'security' || f.category === 'auth') return 'security-auth';
+  if (f.category === 'migration-drift' || f.category === 'architecture') return 'drift';
+  if (f.category === 'performance' || f.category === 'concurrency') return 'perf';
+  if (f.category === 'reliability' || f.category === 'logic' || f.category === 'finance' || f.category === 'null-safety') return 'reliability';
+  if (f.category === 'accessibility') return 'a11y';
+  if (f.category === 'env-config' || f.category === 'iac-docker') return 'env-ci';
+  if (f.category === 'seo' || f.category === 'geo') return 'seo-geo';
+  return 'quality';
+}
+
+export function getCategoryMeta(groupKey: string): { tag: string; label: string } {
+  const map: Record<string, { tag: string; label: string }> = {
+    'security-auth': { tag: 'SEC', label: 'Security & Auth' },
+    cves: { tag: 'CVE', label: 'Dependency CVEs' },
+    slop: { tag: 'SLOP', label: 'AI Hallucination & Slop' },
+    drift: { tag: 'API', label: 'Cross-Layer Drift' },
+    perf: { tag: 'PERF', label: 'Performance & N+1' },
+    reliability: { tag: 'REL', label: 'Reliability & Logic' },
+    a11y: { tag: 'A11Y', label: 'Accessibility' },
+    'env-ci': { tag: 'ENV', label: 'Environment & CI' },
+    'seo-geo': { tag: 'GEO', label: 'SEO & GEO' },
+    quality: { tag: 'QUAL', label: 'Dead Code & Quality' }
+  };
+  return map[groupKey] || { tag: 'ITEM', label: String(groupKey).toUpperCase() };
+}
+
+export function setAllFindingsExpanded(expand: boolean): void {
+  document.querySelectorAll('#findingsList details').forEach((d) => {
+    (d as HTMLDetailsElement).open = expand;
+  });
+}
+
+export function showMoreInGroup(groupKey: string): void {
+  const prev = groupRenderLimits.get(groupKey) ?? MAX_ITEMS_PER_GROUP_WINDOW;
+  groupRenderLimits.set(groupKey, prev + 80);
+  void renderSelectedJob();
+}
+
+export async function toggleWalkthroughMode(btnEl?: HTMLElement | null): Promise<void> {
+  const panel = document.getElementById('walkthroughPanel');
+  if (!panel || !state.selectedJobId) return;
+  if (!panel.classList.contains('hidden')) {
+    panel.classList.add('hidden');
+    return;
+  }
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{ totalFiles: number; groups: Array<{ step: number; title: string; summary: string; files: string[] }> }>(
+      `/api/jobs/${encodeURIComponent(state.selectedJobId!)}/walkthrough`
+    );
+    const groups = res.groups || [];
+    panel.classList.remove('hidden');
+    if (groups.length === 0) {
+      panel.innerHTML = '<div class="muted">No modified files mapped for walkthrough yet.</div>';
+      return;
+    }
+    panel.innerHTML = `
+      <div class="card-header">
+        <strong>30-Second Guided Walkthrough (Architectural Story Order · ${res.totalFiles} file(s))</strong>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="document.getElementById('walkthroughPanel').classList.add('hidden')">×</button>
+      </div>
+      <div class="walkthrough-steps">
+        ${groups
+          .map(
+            (g) => `
+          <div class="walkthrough-step">
+            <div><strong>${escapeHtml(g.title)}</strong></div>
+            <div class="muted">${escapeHtml(g.summary)}</div>
+            <div class="mono" style="font-size:10.5px;margin-top:4px">${g.files.slice(0, 5).map((f) => escapeHtml(f)).join(', ')}</div>
+          </div>`
+          )
+          .join('')}
+      </div>`;
+  });
+}
+
+export function highlightActiveFindingRow(): void {
+  const rows = Array.from(document.querySelectorAll<HTMLElement>('.finding-acc[data-fidx]'));
+  rows.forEach((el) => {
+    const idx = Number(el.dataset.fidx);
+    el.classList.toggle('kbd-active', idx === state.activeFindingIndex);
+  });
+  const activeEl = rows[state.activeFindingIndex];
+  if (activeEl) {
+    activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+
+export async function renderSelectedJob(): Promise<void> {
+  const summaryJob = state.jobs.find((j) => j.id === state.selectedJobId);
+  const banner = document.getElementById('jobHeaderBanner');
+  const list = document.getElementById('findingsList');
+  const countLabel = document.getElementById('findingsCountLabel');
+  if (!banner || !list) return;
+
+  if (!summaryJob || state.findingsViewCleared) {
+    banner.textContent = t('emptyFindingsBanner');
+    list.innerHTML = '';
+    state.visibleFindingIds = [];
+    if (countLabel) countLabel.textContent = '';
+    return;
+  }
+
+  let job = summaryJob;
+  if (summaryJob.status === 'completed' && !summaryJob.resultJson) {
+    if (!state.fullJobCache[summaryJob.id]) {
+      const fullRes = await api<{ job?: typeof summaryJob }>(`/api/jobs/${summaryJob.id}`).catch(() => ({ job: undefined }));
+      if (fullRes.job) state.fullJobCache[summaryJob.id] = fullRes.job;
+    }
+    job = state.fullJobCache[summaryJob.id] || summaryJob;
+  }
+
+  if (!job.resultJson) {
+    banner.textContent = `Job ${job.id}: ${job.status} (${job.currentStep || ''})`;
+    list.innerHTML = '';
+    state.visibleFindingIds = [];
+    if (countLabel) countLabel.textContent = '';
+    return;
+  }
+
+  const out = job.resultJson;
+  const groupBy = (document.getElementById('findingsGroupBy') as HTMLSelectElement | null)?.value || 'category';
+  const sevFilter = (document.getElementById('findingsSeverityFilter') as HTMLSelectElement | null)?.value || 'all';
+  const diffMode = (document.getElementById('diffViewMode') as HTMLSelectElement | null)?.value || 'unified';
+  const query = ((document.getElementById('findingsSearchInput') as HTMLInputElement | null)?.value || '').toLowerCase().trim();
+
+  const visible = out.findings.filter((f) => {
+    if (sevFilter === 'blockers' && f.severity !== 'critical' && f.severity !== 'high') return false;
+    if (query) {
+      const hay = `${f.file} ${f.title} ${f.rule_id || ''} ${f.category}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  state.visibleFindingIds = visible.map((f) => f.id);
+  if (state.activeFindingIndex >= state.visibleFindingIds.length) state.activeFindingIndex = 0;
+
+  if (countLabel) countLabel.textContent = `${visible.length} / ${out.findings.length} shown`;
+
+  const seoGeoHtml =
+    out.seoScore !== undefined || out.geoScore !== undefined
+      ? `<span class="pill pill-accent">SEO: ${out.seoScore ?? 100}/100</span> <span class="pill pill-ok">GEO AI: ${out.geoScore ?? 100}/100</span>`
+      : '';
+  const covHtml =
+    out.patchCoveragePercent !== undefined
+      ? `<span class="pill ${out.patchCoveragePercent >= 60 ? 'pill-ok' : 'pill-warn'}">Patch Cov: ${out.patchCoveragePercent}%</span>`
+      : '';
+
+  banner.innerHTML = `
+    <div class="finding-top">
+      <div class="row-gap">
+        <strong>Verdict:</strong> ${escapeHtml(out.verdict.toUpperCase())} |
+        <strong>Merge Gate:</strong> <span class="pill ${out.merge_gate.passed ? 'pill-ok' : 'pill-danger'}">${out.merge_gate.passed ? 'PASS' : 'BLOCKED'}</span>
+        <span class="muted mono">(${out.merge_gate.blockers_count} Critical, ${out.merge_gate.high_count} High)</span>
+        ${seoGeoHtml} ${covHtml}
+      </div>
+      <div class="finding-actions" style="margin-top:0">
+        <button class="btn btn-sm btn-secondary" onclick="toggleWalkthroughMode(this)">30s Walkthrough</button>
+        <button class="btn btn-sm btn-secondary" onclick="copyReportMd('${job.id}', this)">Copy MD</button>
+        <button class="btn btn-sm btn-secondary" onclick="downloadSarif('${job.id}', this)">SARIF v2.1</button>
+        <button class="btn btn-sm btn-secondary" onclick="exportJobMd('${job.id}', this)">Save .md</button>
+        <button class="btn btn-sm btn-secondary" onclick="exportJobPdf('${job.id}', this)">Export PDF</button>
+        <button class="btn btn-sm btn-primary" onclick="copyAgentPrompt('${job.id}', this)">Copy Prompt for AI Agent</button>
+      </div>
+    </div>
+    <div class="muted" style="margin-top:6px">${escapeHtml(out.summary)}</div>`;
+
+  if (visible.length === 0) {
+    list.innerHTML = '<div class="card muted">No open findings match this filter. Merge gate clear!</div>';
+    return;
+  }
+
+  const groups = new Map<string, FindingItem[]>();
+  for (const f of visible) {
+    const key = groupBy === 'severity' ? f.severity : getFindingDomainKey(f);
+    const arr = groups.get(key) || [];
+    arr.push(f);
+    groups.set(key, arr);
+  }
+
+  let globalIdx = 0;
+  list.innerHTML = Array.from(groups.entries())
+    .map(([groupKey, items]) => {
+      const crit = items.filter((i) => i.severity === 'critical').length;
+      const high = items.filter((i) => i.severity === 'high').length;
+      const med = items.filter((i) => i.severity === 'medium').length;
+      const meta =
+        groupBy === 'severity'
+          ? { tag: groupKey.slice(0, 4).toUpperCase(), label: groupKey.toUpperCase() }
+          : getCategoryMeta(groupKey);
+
+      const chips = [
+        crit ? `<span class="pill pill-danger">${crit} Critical</span>` : '',
+        high ? `<span class="pill pill-warn">${high} High</span>` : '',
+        med ? `<span class="pill pill-accent">${med} Medium</span>` : ''
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      const windowLimit = groupRenderLimits.get(groupKey) ?? MAX_ITEMS_PER_GROUP_WINDOW;
+      const sliced = items.slice(0, windowLimit);
+      const hiddenCount = Math.max(0, items.length - sliced.length);
+
+      const rowsHtml = sliced
+        .map((f) => {
+          const rowIdx = globalIdx++;
+          const sevCls =
+            f.severity === 'critical'
+              ? 'pill-danger'
+              : f.severity === 'high'
+                ? 'pill-warn'
+                : f.severity === 'medium'
+                  ? 'pill-accent'
+                  : 'pill-muted';
+          const debateHtml = f.debate
+            ? `<details class="debate-proof">
+          <summary>Debate Proof (${escapeHtml(f.debate.status || 'agreed')})</summary>
+          <div class="debate-grid">
+            <div class="debate-cell"><strong>Finder / Red Team</strong><p class="muted">${escapeHtml(f.debate.reviewer_argument || '')}</p></div>
+            <div class="debate-cell"><strong>Skeptic / Defense</strong><p class="muted">${escapeHtml(f.debate.skeptic_argument || '')}</p></div>
+            <div class="debate-cell"><strong>Judge Resolution</strong><p class="muted">${escapeHtml(f.debate.resolution_note || '')}</p></div>
+          </div>
+        </details>`
+            : '';
+
+          const reachCls =
+            f.reachability === 'external_reachable'
+              ? 'reach-external'
+              : f.reachability === 'isolated_unreachable'
+                ? 'reach-isolated'
+                : 'reach-internal';
+          const reachPill = f.reachability ? `<span class="reach-pill ${reachCls}">${escapeHtml(f.reachability)}</span>` : '';
+          const compPills = (f.compliance_tags || []).slice(0, 3).map((tag) => `<span class="pill pill-accent">${escapeHtml(tag)}</span>`).join(' ');
+          const archTag = f.archeology
+            ? `<span class="pill pill-muted mono" title="${escapeHtml(f.archeology.summary)}">${escapeHtml(f.archeology.commitSha)} · ${f.archeology.ageDays}d</span>`
+            : '';
+
+          return `
+      <details class="finding-acc sev-${f.severity} ${rowIdx === state.activeFindingIndex ? 'kbd-active' : ''}" data-fidx="${rowIdx}" data-fid="${escapeHtml(f.id)}">
+        <summary class="finding-row">
+          <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>
+          <span class="finding-row-loc">${escapeHtml(f.file)}:${f.line_start}</span>
+          <span class="finding-row-title">${escapeHtml(f.title)}</span>
+          <span class="row-gap">${archTag}${reachPill}<span class="pill pill-muted">${Math.round(f.confidence * 100)}% · Blast ${f.blast_radius.risk_score} · ${escapeHtml(f.status)}</span></span>
+        </summary>
+        <div class="finding-detail">
+          <div class="finding-meta">
+            <code>${escapeHtml(f.file)}:${f.line_start}${f.line_end !== f.line_start ? '-' + f.line_end : ''}</code>
+            · Rule: <b>${escapeHtml(f.rule_id || f.source)}</b> · Blast Risk: <b>${f.blast_radius.risk_score}/100</b>
+            ${f.call_path?.length ? `· Call Path: <code>${escapeHtml(f.call_path.join(' → '))}</code>` : ''}
+            ${compPills ? ` <span class="row-gap">${compPills}</span>` : ''}
+          </div>
+          <div>${escapeHtml(f.body)}</div>
+          <div style="font-size:12px;margin-top:6px;color:var(--accent)"><b>Fix Recommendation:</b> ${escapeHtml(f.recommendation)}</div>
+          ${f.patch_suggestion ? renderInlinePatchPreview(f.patch_suggestion, diffMode) : ''}
+          ${debateHtml}
+          <div id="ctx-${f.id}"></div>
+          <div id="testgen-${f.id}"></div>
+          <div class="finding-actions">
+            <button class="btn btn-sm btn-primary" onclick="openSplitDiffModal('${f.id}', this)">Split Diff Viewer</button>
+            <button class="btn btn-sm btn-ghost" onclick="toggleFindingContext('${f.id}', this)">Inspect Source Lines</button>
+            <button class="btn btn-sm btn-secondary" onclick="generateTestsForFinding('${escapeHtml(f.file)}', '${f.id}', this)">Generate Tests</button>
+            <button class="btn btn-sm btn-secondary" onclick="autofixFinding('${f.id}', this)">Auto-Fix (Worktree)</button>
+            <button class="btn btn-sm btn-ghost" onclick="revalidateAction(['${f.id}'], this)">Revalidate</button>
+            <button class="btn btn-sm btn-ghost" onclick="suppressToBaseline('${f.id}', this)">Baseline Suppress</button>
+            <button class="btn btn-sm btn-ghost" onclick="dismissFindingToMemory('${f.id}', this)">${escapeHtml(t('btnDismissFalsePositive'))}</button>
+          </div>
+        </div>
+      </details>`;
+        })
+        .join('');
+
+      const moreBtn =
+        hiddenCount > 0
+          ? `<button type="button" class="btn btn-sm btn-ghost" style="margin:6px 10px" onclick="showMoreInGroup('${escapeHtml(groupKey)}')">Show +80 more (${hiddenCount} remaining)…</button>`
+          : '';
+
+      return `
+      <details class="cat-group" open>
+        <summary class="cat-summary">
+          <span class="row-gap"><span class="kbd-hint">${escapeHtml(meta.tag)}</span><strong>${escapeHtml(meta.label)}</strong><span class="pill pill-muted">${items.length}</span></span>
+          <span class="row-gap">${chips}</span>
+        </summary>
+        <div class="cat-items">${rowsHtml}${moreBtn}</div>
+      </details>`;
+    })
+    .join('');
+}
+
+export async function downloadSarif(jobId: string, btnEl?: HTMLElement | null): Promise<void> {
+  await withButtonLoading(btnEl, async () => {
+    const sarif = await api(`/api/jobs/${encodeURIComponent(jobId)}/sarif`);
+    const blob = new Blob([JSON.stringify(sarif, null, 2)], { type: 'application/sarif+json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `codepulse-${jobId.slice(0, 8)}.sarif`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('ok', 'Downloaded SARIF v2.1.0 report.');
+  });
+}

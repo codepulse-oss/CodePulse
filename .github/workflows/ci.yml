@@ -24,3 +24,9 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npm test
+      - name: Install Chromium for Playwright E2E
+        if: runner.os == 'Linux'
+        run: npm exec --workspace=apps/web -- playwright install --with-deps chromium
+      - name: Run Headless Cockpit E2E Suite
+        if: runner.os == 'Linux'
+        run: npm run test:e2e
