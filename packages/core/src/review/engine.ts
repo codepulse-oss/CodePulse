@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { readTextLinesStreaming } from '../utils/platform.js';
 import { TokenBudgetExceededError, type ByokAiClient } from '../ai/provider.js';
 import type { CodePulseDatabase } from '../db/database.js';
 import { GitAdapter, type DiffFile } from '../git/git-adapter.js';
@@ -224,8 +225,9 @@ export class CodePulseReviewEngine {
       enableExternalTools: req.enableExternalSast ?? true
     });
 
+    const isWholeRepoScope = req.target === 'directory' || req.target === 'main_full';
     const filteredDiags =
-      req.mode !== 'comprehensive' &&
+      !isWholeRepoScope &&
       (req.target === 'local_uncommitted' || req.target === 'branch_diff' || req.target === 'pr')
         ? filterDiagnosticsToDiff(sastRes.diagnostics, diffFiles, 'diff_context')
         : sastRes.diagnostics;
@@ -238,12 +240,13 @@ export class CodePulseReviewEngine {
     if (req.mode !== 'fast') {
       this.emit(req, 'audit', 'extended_detectors', 48, 'Running extended detectors (A11y, Perf/N+1, Reliability, Env, CI)...');
       const allTrackedOrChanged =
-        req.mode === 'comprehensive' && isGit
+        req.mode === 'comprehensive' && isWholeRepoScope && isGit
           ? Array.from(new Set([...changedPaths, ...(await git.listTrackedFiles()).filter(isEligibleAiSourceFile)]))
           : changedPaths;
       const extDiags = await runExtendedDetectors({
         repoPath: req.repoPath,
         files: allTrackedOrChanged,
+        unlimited: req.mode === 'comprehensive' || req.auditDepth === 'exhaustive_fortress',
         signal: req.signal
       });
       for (const d of extDiags) {
@@ -289,7 +292,7 @@ export class CodePulseReviewEngine {
     // 2e. Technical SEO & GEO AI Search Visibility Audit (in comprehensive mode for web repos)
     let seoScore: number | undefined;
     let geoScore: number | undefined;
-    if (req.mode === 'comprehensive') {
+    if (req.mode === 'comprehensive' && isWholeRepoScope) {
       const seoFiles = isGit ? await git.listTrackedFiles() : changedPaths;
       const seoRes = await scanSeoAndGeo({
         repoPath: req.repoPath,
@@ -383,11 +386,7 @@ export class CodePulseReviewEngine {
 
     // 4. Deterministic Position-Drift Validation, Memory Suppression & Stage 4 Agent-2 Tool-Using Verification
     this.emit(req, 'validator', 'position_validation', 84, 'Validating file coordinates, exploit reachability, and baseline filters...');
-    const restrictToChangedFiles =
-      req.mode !== 'comprehensive' &&
-      req.mode !== 'ultrareview' &&
-      req.target !== 'directory' &&
-      req.target !== 'main_full';
+    const restrictToChangedFiles = !isWholeRepoScope;
     const { findings: validatedFindings, stats } = await validateAndFilterFindings(req.repoPath, candidates, {
       astNodes: nodes,
       minSeverity: req.minSeverity ?? 'low',
@@ -486,20 +485,19 @@ export class CodePulseReviewEngine {
     const files: DiffFile[] = [];
     const tracked = isGit && !req.directoryPath ? await git.listTrackedFiles() : await this.walkFiles(root, req.repoPath);
     const eligiblePaths = tracked.filter((rel) => req.mode !== 'comprehensive' || isEligibleAiSourceFile(rel));
-    const pathsToLoad =
-      req.mode === 'comprehensive' || req.auditDepth === 'exhaustive_fortress'
-        ? eligiblePaths
-        : eligiblePaths.slice(0, 800);
+    const isUnlimited = req.mode === 'comprehensive' || req.auditDepth === 'exhaustive_fortress';
+    const pathsToLoad = isUnlimited ? eligiblePaths : eligiblePaths.slice(0, 800);
 
     for (const rel of pathsToLoad) {
       try {
         const abs = path.join(req.repoPath, rel);
         const stat = await fs.stat(abs);
-        if (!stat.isFile() || stat.size > 2_000_000) continue;
-        const content = await fs.readFile(abs, 'utf8');
-        if (content.includes('\0')) continue;
-        const lines = content.split(/\r?\n/);
+        if (!stat.isFile()) continue;
+        if (!isUnlimited && stat.size > 2_000_000) continue;
+        const lines = await readTextLinesStreaming(abs, stat.size);
+        if (!lines) continue;
         const added = lines.map((_, i) => i + 1);
+        const rawDiff = lines.join('\n');
         files.push({
           oldPath: rel,
           newPath: rel,
@@ -513,11 +511,11 @@ export class CodePulseReviewEngine {
               header: `@@ -1,${lines.length} +1,${lines.length} @@`,
               addedLines: added,
               deletedLines: [],
-              content: lines.map((l, idx) => `${idx + 1}: ${l}`).join('\n')
+              content: lines.map((l, idx) => `[L${idx + 1}] ${l}`).join('\n')
             }
           ],
           addedLineSet: new Set(added),
-          rawDiff: content
+          rawDiff
         });
       } catch {
         // skip unreadable
@@ -644,9 +642,15 @@ export class CodePulseReviewEngine {
       };
     });
 
+    const unlimited = req.mode === 'comprehensive' || req.auditDepth === 'exhaustive_fortress';
     const diffContext = maskSecrets(
       bundle.files
-        .map((f) => `### FILE: ${f.newPath} (${f.status})\n${f.rawDiff.slice(0, 12_000)}`)
+        .map((f) => {
+          const text = unlimited
+            ? f.rawDiff
+            : f.rawDiff.slice(0, 12_000);
+          return `### FILE: ${f.newPath} (${f.status})\n${text}`;
+        })
         .join('\n\n')
     );
 

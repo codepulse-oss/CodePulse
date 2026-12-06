@@ -376,91 +376,105 @@ export async function runGlobalCrossModuleSynthesisPass(options: {
     return { findings: [] };
   }
 
-  const pageRankMap = renderRepoPageRankMap(nodes, edges, { maxFiles: 20, maxTokens: 2500 });
+  const pageRankMap = renderRepoPageRankMap(nodes, edges, { maxFiles: 25, maxTokens: 2800 });
   const sqlTables = nodes
     .filter((n) => n.kind === 'sql_table')
-    .slice(0, 20)
     .map((t) => `${t.name} (${t.file}:${t.lineStart})`);
   const gitHistText = await executeAgentReadOnlyTool(repoPath, nodes, edges, { tool: 'get_git_history' });
 
-  const digestPayload = {
-    repository: repoName,
-    slices: sliceSummaries.map((s) => ({
-      domain: s.domain,
-      fileCount: s.fileCount,
-      riskScore: s.riskScore,
-      sampleFiles: s.files.slice(0, 8)
-    })),
-    sqlTables,
-    existingFindingsDigest: candidates.slice(0, 120).map((f) => ({
-      severity: f.severity,
-      category: f.category,
-      file: f.file,
-      line: f.line_start,
-      title: f.title
-    }))
-  };
+  const DIGEST_PAGE_SIZE = 120;
+  const totalPages = Math.max(1, Math.ceil(candidates.length / DIGEST_PAGE_SIZE));
+  const out: ReviewFinding[] = [];
+  const seenSynthKeys = new Set<string>();
 
-  try {
-    const res = await aiClient.complete({
-      systemPrompt: `You are the Stage 3 System-Wide Cross-Module & Temporal Synthesis Architect.
-Analyze the condensed module map, Weighted PageRank hubs, SQL tables, recent git commit churn, and Stage 2 findings to detect MULTI-HOP COMPOUND VULNERABILITIES and TEMPORAL REGRESSIONS across modules (e.g., auth middleware relaxation in module A leaving webhook/admin route in module B exposed, or recent migration drift breaking a downstream worker).
+  for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+    const start = pageIdx * DIGEST_PAGE_SIZE;
+    const candidatePage = candidates.slice(start, start + DIGEST_PAGE_SIZE);
+    const digestPayload = {
+      repository: repoName,
+      digestPage: `${pageIdx + 1}/${totalPages}`,
+      totalCandidateFindings: candidates.length,
+      slices: sliceSummaries.map((s) => ({
+        domain: s.domain,
+        fileCount: s.fileCount,
+        riskScore: s.riskScore,
+        sampleFiles: s.files.slice(0, 8)
+      })),
+      sqlTables: pageIdx === 0 ? sqlTables : sqlTables.slice(0, 25),
+      existingFindingsDigest: candidatePage.map((f) => ({
+        severity: f.severity,
+        category: f.category,
+        file: f.file,
+        line: f.line_start,
+        title: f.title
+      }))
+    };
+
+    try {
+      const res = await aiClient.complete({
+        systemPrompt: `You are the Stage 3 System-Wide Cross-Module & Temporal Synthesis Architect.
+Analyze the condensed module map, Weighted PageRank hubs, SQL tables, recent git commit churn, and Stage 2 findings page ${pageIdx + 1}/${totalPages} to detect MULTI-HOP COMPOUND VULNERABILITIES and TEMPORAL REGRESSIONS across modules (e.g., auth middleware relaxation in module A leaving webhook/admin route in module B exposed, or recent migration drift breaking a downstream worker).
 Only report real, concrete file coordinates from the repository map. Avoid duplicating findings already listed in existingFindingsDigest.
 Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low", "confidence": 0.0-1.0, "category": "security|auth|logic|finance|concurrency|migration-drift|architecture|reliability", "title": "...", "body": "...", "file": "exact/path", "line_start": 1, "line_end": 1, "recommendation": "..." } ] }`,
-      userPrompt: `SUMMARY:\n${JSON.stringify(digestPayload, null, 2)}\n\nPAGERANK MAP:\n${pageRankMap.mapText}\n\nRECENT GIT CHURN:\n${gitHistText}`,
-      jsonMode: true,
-      temperature: 0.1,
-      onDiagnosticTrace: onDiagnosticTrace
-        ? (ev) =>
-            onDiagnosticTrace({
-              timestamp: new Date().toISOString(),
-              stage: 4,
-              fileRange: `${sliceSummaries.length} slices`,
-              provider: ev.provider,
-              model: ev.model,
-              status: ev.status,
-              payloadBytes: ev.payloadBytes,
-              outcome: ev.outcome,
-              detail: ev.detail
-            })
-        : undefined
-    });
-
-    const parsed = extractJsonObjectSafe<{ findings?: Array<Partial<ReviewFinding>> }>(res.text);
-    const out: ReviewFinding[] = [];
-    for (const f of parsed?.findings ?? []) {
-      if (!f.file || !f.title) continue;
-      const file = toPosixPath(f.file);
-      const blast = blastLookup(file);
-      out.push({
-        id: `synth-${crypto.createHash('sha1').update(`${file}:${f.line_start ?? 1}:${f.title}`).digest('hex').slice(0, 10)}`,
-        severity: (f.severity as FindingSeverity) ?? 'high',
-        tier: mapSeverityToTier((f.severity as FindingSeverity) ?? 'high'),
-        confidence: Math.max(0.65, Math.min(1, Number(f.confidence ?? 0.84))),
-        category: (f.category as FindingCategory) ?? 'architecture',
-        title: `[Cross-Module Synthesis] ${f.title}`,
-        body: f.body ?? f.title,
-        file,
-        line_start: Math.max(1, Number(f.line_start ?? 1)),
-        line_end: Math.max(1, Number(f.line_end ?? f.line_start ?? 1)),
-        source: 'ai',
-        blast_radius: {
-          risk_score: blast?.riskScore ?? 55,
-          direct_callers: blast?.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`) ?? [],
-          affected_tests: blast?.affectedTests ?? [],
-          impacted_files: blast?.dependents ?? []
-        },
-        recommendation: f.recommendation ?? 'Verify cross-module boundary and add integration tests.',
-        status: 'open'
+        userPrompt: `SUMMARY:\n${JSON.stringify(digestPayload, null, 2)}\n\nPAGERANK MAP:\n${pageRankMap.mapText}\n\nRECENT GIT CHURN:\n${gitHistText}`,
+        jsonMode: true,
+        temperature: 0.1,
+        onDiagnosticTrace: onDiagnosticTrace
+          ? (ev) =>
+              onDiagnosticTrace({
+                timestamp: new Date().toISOString(),
+                stage: 4,
+                batch: pageIdx + 1,
+                fileRange: `${sliceSummaries.length} slices (digest ${pageIdx + 1}/${totalPages})`,
+                provider: ev.provider,
+                model: ev.model,
+                status: ev.status,
+                payloadBytes: ev.payloadBytes,
+                outcome: ev.outcome,
+                detail: ev.detail
+              })
+          : undefined
       });
+
+      const parsed = extractJsonObjectSafe<{ findings?: Array<Partial<ReviewFinding>> }>(res.text);
+      for (const f of parsed?.findings ?? []) {
+        if (!f.file || !f.title) continue;
+        const file = toPosixPath(f.file);
+        const lineStart = Math.max(1, Number(f.line_start ?? 1));
+        const dedupeKey = `${file}:${lineStart}:${f.title.trim().toLowerCase()}`;
+        if (seenSynthKeys.has(dedupeKey)) continue;
+        seenSynthKeys.add(dedupeKey);
+        const blast = blastLookup(file);
+        out.push({
+          id: `synth-${crypto.createHash('sha1').update(`${file}:${lineStart}:${f.title}`).digest('hex').slice(0, 10)}`,
+          severity: (f.severity as FindingSeverity) ?? 'high',
+          tier: mapSeverityToTier((f.severity as FindingSeverity) ?? 'high'),
+          confidence: Math.max(0.65, Math.min(1, Number(f.confidence ?? 0.84))),
+          category: (f.category as FindingCategory) ?? 'architecture',
+          title: `[Cross-Module Synthesis] ${f.title}`,
+          body: f.body ?? f.title,
+          file,
+          line_start: lineStart,
+          line_end: Math.max(lineStart, Number(f.line_end ?? lineStart)),
+          source: 'ai',
+          blast_radius: {
+            risk_score: blast?.riskScore ?? 55,
+            direct_callers: blast?.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`) ?? [],
+            affected_tests: blast?.affectedTests ?? [],
+            impacted_files: blast?.dependents ?? []
+          },
+          recommendation: f.recommendation ?? 'Verify cross-module boundary and add integration tests.',
+          status: 'open'
+        });
+      }
+    } catch (err) {
+      if (err instanceof TokenBudgetExceededError) {
+        return { findings: out, budgetWarning: err.message, stoppedEarly: true };
+      }
+      // Continue remaining pages gracefully on transient failure
     }
-    return { findings: out };
-  } catch (err) {
-    if (err instanceof TokenBudgetExceededError) {
-      return { findings: [], budgetWarning: err.message, stoppedEarly: true };
-    }
-    return { findings: [] };
   }
+  return { findings: out };
 }
 
 export type DiscoveryPersona = '2A_security_concurrency' | '2B_integrity_contracts';

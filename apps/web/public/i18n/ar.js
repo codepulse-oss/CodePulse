@@ -321,6 +321,7 @@
   "menuHelp": "مساعدة",
   "btnClearSearch": "مسح",
   "lblAllChangesSaved": "تم حفظ كل التغييرات ✓",
-  "setTabShortcuts": "اختصارات لوحة المفاتيح"
+  "setTabShortcuts": "اختصارات لوحة المفاتيح",
+  "btnShortcuts": "الاختصارات"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

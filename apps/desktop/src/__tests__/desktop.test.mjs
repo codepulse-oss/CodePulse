@@ -33,7 +33,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v3.2.3'));
+    assert.ok(res.stdout.includes('v3.2.4'));
   }
 });
 
@@ -226,7 +226,7 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
   const osTmp = (await import('node:os')).default.tmpdir();
   const stateDir = await fs.mkdtemp(path.join(osTmp, 'cp-updater-v322-'));
   const statePath = path.join(stateDir, 'updater-state.json');
-  const fakeExe = path.join(stateDir, 'CodePulse-Setup-3.2.3.exe');
+  const fakeExe = path.join(stateDir, 'CodePulse-Setup-3.2.4.exe');
   await fs.writeFile(fakeExe, 'MZ', 'utf8');
 
   class LoopUpdater extends EventEmitter {
@@ -235,11 +235,11 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
     downloadCount = 0;
     installCalls = [];
     async checkForUpdates() {
-      this.emit('update-available', { version: '3.2.3', releaseNotes: 'Patch' });
+      this.emit('update-available', { version: '3.2.4', releaseNotes: 'Patch' });
     }
     async downloadUpdate() {
       this.downloadCount++;
-      this.emit('update-downloaded', { version: '3.2.3', downloadedFile: fakeExe });
+      this.emit('update-downloaded', { version: '3.2.4', downloadedFile: fakeExe });
     }
     quitAndInstall(isSilent, isForceRunAfter) {
       this.installCalls.push({ isSilent, isForceRunAfter });
@@ -282,9 +282,9 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
     async () => ({
       ok: true,
       json: async () => ({
-        tag_name: 'v3.2.3',
+        tag_name: 'v3.2.4',
         body: 'Release',
-        html_url: 'https://github.com/codepulse-oss/CodePulse/releases/tag/v3.2.3'
+        html_url: 'https://github.com/codepulse-oss/CodePulse/releases/tag/v3.2.4'
       })
     }),
     { env: { PORTABLE_EXECUTABLE_DIR: 'C:\\Portable' } }

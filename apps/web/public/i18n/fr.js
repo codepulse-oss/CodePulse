@@ -321,6 +321,7 @@
   "menuHelp": "Aide",
   "btnClearSearch": "Effacer",
   "lblAllChangesSaved": "Tout enregistré ✓",
-  "setTabShortcuts": "Raccourcis clavier"
+  "setTabShortcuts": "Raccourcis clavier",
+  "btnShortcuts": "Raccourcis"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -1,12 +1,12 @@
 # Universal Git Forges, GitLab, Bitbucket, Azure DevOps, Gitea & Multi-Repo Workspaces
 
-## 1. Unified 6-Forge Registry (`GitForgeProvider` · `v3.2.3`)
+## 1. Unified 6-Forge Registry (`GitForgeProvider` · `v3.2.4`)
 In **Settings → GitHub & Scan Policies → Universal Git Forges** (or via `.env`), connect any forge using your own PAT / Project Bot Token with zero central servers:
 - **GitHub (Cloud & Enterprise Server):** `GITHUB_TOKEN`, Device Flow, or CodePulsebot App Manifest (`/api/forges`)
 - **GitLab Cloud & Self-Hosted Enterprise:** `GITLAB_TOKEN` + `GITLAB_BASE_URL` (default `https://gitlab.com`) — posts MR Discussions (`/discussions`) & Commit Status (`/statuses/:sha`)
 - **Bitbucket Cloud & Data Center:** `BITBUCKET_TOKEN` (+ `BITBUCKET_USERNAME`, `BITBUCKET_BASE_URL` for Data Center `rest/api/1.0`) — posts PR inline comments & build statuses
-- **Azure DevOps Cloud & Server (`v3.2.3`):** `AZURE_DEVOPS_TOKEN` + `AZURE_DEVOPS_BASE_URL` (`https://dev.azure.com/{org}`) — posts Pull Request Threads (`api-version=7.1`) & PR Policy Statuses
-- **Gitea / Forgejo / Codeberg (`v3.2.3`):** `GITEA_TOKEN` + `GITEA_BASE_URL` (default `https://codeberg.org`) — posts PR Reviews & Commit Statuses
+- **Azure DevOps Cloud & Server (`v3.2.4`):** `AZURE_DEVOPS_TOKEN` + `AZURE_DEVOPS_BASE_URL` (`https://dev.azure.com/{org}`) — posts Pull Request Threads (`api-version=7.1`) & PR Policy Statuses
+- **Gitea / Forgejo / Codeberg (`v3.2.4`):** `GITEA_TOKEN` + `GITEA_BASE_URL` (default `https://codeberg.org`) — posts PR Reviews & Commit Statuses
 - **Generic Private HTTPS / Local Git:** Works offline with working trees or private HTTPS remotes.
 - **Universal Webhooks:** `POST /api/webhooks/forge/:provider` (timing-safe HMAC-SHA256 / secret verification across GitHub, GitLab, Bitbucket, Azure DevOps, & Gitea/Forgejo).
 

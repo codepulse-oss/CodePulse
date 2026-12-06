@@ -266,6 +266,32 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   await expect(page.locator('.pipeline-trace-drawer')).toBeVisible();
   await expect(page.locator('#appMenuBar')).toBeVisible();
 
+  // v3.2.4 Layout Assertions: 2-row studio header, inline <select> pills (<260px), & clickable Shortcuts button
+  const layoutBoxes = await page.evaluate(() => {
+    const strip = document.getElementById('appTitlebarStrip')?.getBoundingClientRect();
+    const topMain = document.getElementById('appTopbarMain')?.getBoundingClientRect();
+    const toolbar = document.getElementById('findingsToolbar')?.getBoundingClientRect();
+    const toolbarText = document.getElementById('findingsToolbar')?.textContent || '';
+    const selectWidths = ['findingsGroupBy', 'findingsSeverityFilter', 'findingsSortSelect', 'diffViewMode'].map((id) => {
+      const wrap = document.getElementById(id)?.closest('.cp-select-wrap') as HTMLElement | null;
+      return wrap ? wrap.getBoundingClientRect().width : 0;
+    });
+    return { strip, topMain, toolbar, toolbarText, selectWidths };
+  });
+  expect(layoutBoxes.strip).toBeTruthy();
+  expect(layoutBoxes.topMain).toBeTruthy();
+  expect(layoutBoxes.strip!.y + layoutBoxes.strip!.height).toBeLessThanOrEqual(layoutBoxes.topMain!.y + 1);
+  for (const w of layoutBoxes.selectWidths) {
+    expect(w).toBeGreaterThan(90);
+    expect(w).toBeLessThan(260);
+  }
+  expect(layoutBoxes.toolbarText).not.toContain('j/k · d · f · t · w');
+  await expect(page.locator('#findingsShortcutsBtn')).toBeVisible();
+  await page.click('#findingsShortcutsBtn');
+  await expect(page.locator('#settingsModal')).toBeVisible();
+  await expect(page.locator('#spane-shortcuts')).toBeVisible();
+  await page.click('#settingsModal button:has-text("Close")');
+
   // Interactive SEO & GEO pills jump to SEO/GEO tab and filter cleanly
   await page.click('button:has-text("SEO: 92/100")');
   await expect(page.locator('#tab-seoGeo')).toHaveClass(/active/);

@@ -321,6 +321,7 @@
   "menuHelp": "ヘルプ",
   "btnClearSearch": "クリア",
   "lblAllChangesSaved": "すべて保存済み ✓",
-  "setTabShortcuts": "キーボードショートカット"
+  "setTabShortcuts": "キーボードショートカット",
+  "btnShortcuts": "ショートカット"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

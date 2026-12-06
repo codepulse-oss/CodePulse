@@ -321,6 +321,7 @@
   "menuHelp": "도움말",
   "btnClearSearch": "지우기",
   "lblAllChangesSaved": "모든 변경 사항 저장됨 ✓",
-  "setTabShortcuts": "단축키"
+  "setTabShortcuts": "단축키",
+  "btnShortcuts": "단축키"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -321,6 +321,7 @@
   "menuHelp": "Ayuda",
   "btnClearSearch": "Limpiar",
   "lblAllChangesSaved": "Todo guardado ✓",
-  "setTabShortcuts": "Atajos de teclado"
+  "setTabShortcuts": "Atajos de teclado",
+  "btnShortcuts": "Atajos"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

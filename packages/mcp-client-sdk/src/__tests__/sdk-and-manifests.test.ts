@@ -127,12 +127,13 @@ test('All 9 localized READMEs stay concise (450-1050 lines), include 3 flowchart
     assert.ok(raw.includes('npx-%40codepulse--oss%2Fcli-0284c7'), `${filename} missing cobalt 0284c7 npx badge`);
     assert.ok(raw.includes('docs/demo.gif') && raw.includes('docs/sample-report/index.html'), `${filename} missing hero walkthrough/sample report`);
     assert.ok(!/\bvoidex\b/i.test(raw), `${filename} contains forbidden stale competitor branding`);
+    assert.ok(!/700k/i.test(raw), `${filename} contains forbidden 700k-LOC cap phrasing`);
 
     for (const competitor of ['CodeRabbit', 'SonarQube', 'Semgrep', 'Snyk', 'GitHub Copilot']) {
       assert.ok(raw.includes(competitor), `${filename} missing competitor comparison column: ${competitor}`);
     }
 
-    for (const ver of ['v3.2.0', 'v3.2.1', 'v3.2.2', 'v3.2.3']) {
+    for (const ver of ['v3.2.0', 'v3.2.1', 'v3.2.2', 'v3.2.3', 'v3.2.4']) {
       assert.ok(raw.includes(ver), `${filename} missing release history milestone: ${ver}`);
     }
 

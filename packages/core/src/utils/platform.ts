@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
+import readline from 'node:readline';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
@@ -261,4 +262,43 @@ export function maskSecrets(text: string, extraSecrets: string[] = []): string {
     }
   }
   return result;
+}
+
+/**
+ * Safely stream-read lines from any UTF-8 text file of arbitrary size (returns null for binary NUL files).
+ */
+export async function readTextLinesStreaming(absPath: string, sizeBytes?: number): Promise<string[] | null> {
+  const fh = await fs.open(absPath, 'r');
+  try {
+    const probe = Buffer.allocUnsafe(Math.min(4096, Math.max(1, sizeBytes ?? 4096)));
+    const { bytesRead } = await fh.read(probe, 0, probe.length, 0);
+    if (bytesRead > 0 && probe.subarray(0, bytesRead).includes(0)) {
+      return null;
+    }
+  } finally {
+    await fh.close();
+  }
+
+  if (sizeBytes !== undefined && sizeBytes <= 2_000_000) {
+    const raw = await fs.readFile(absPath, 'utf8');
+    if (raw.includes('\0')) return null;
+    return raw.split(/\r?\n/);
+  }
+
+  const lines: string[] = [];
+  const stream = fsSync.createReadStream(absPath, { encoding: 'utf8' });
+  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  try {
+    for await (const line of rl) {
+      if (line.includes('\0')) {
+        rl.close();
+        stream.destroy();
+        return null;
+      }
+      lines.push(line);
+    }
+  } finally {
+    rl.close();
+  }
+  return lines;
 }

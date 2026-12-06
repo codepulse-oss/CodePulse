@@ -1,8 +1,8 @@
-// Localized rich chapter summaries and UI/table column labels for all 9 CodePulse v3.2.3 READMEs.
+// Localized rich chapter summaries and UI/table column labels for all 9 CodePulse v3.2.4 READMEs.
 export const SECTION_COPY = {
   en: {
     archIntro: 'CodePulse runs strictly local-first with Electron/Fastify/SQLite on your workstation and supports Exhaustive Fortress deep chunking without silent context truncation.',
-    matrixIntro: 'How CodePulse v3.2.3 compares across privacy, anti-truncation deep reasoning, runtime verification, and developer workflow ownership:',
+    matrixIntro: 'How CodePulse v3.2.4 compares across privacy, anti-truncation deep reasoning, runtime verification, and developer workflow ownership:',
     installIntro: 'Install CodePulse desktop binaries on Windows, macOS, and Linux, run zero-install CLI via `npx`, or self-host the Cockpit & Streamable `/mcp` endpoint with Docker.',
     cockpitIntro: 'Designed for zero-clutter focus: resizable 2-column studio workbench, live diffing, Apache ECharts analytics, 20 themes (including Sakura Pink and Blush Rose Light), and 9 complete languages.',
     modesIntro: 'Choose the exact trade-off between zero-token deterministic gates (`fast`, `seo-geo`, `test-suite`) and multi-stage Exhaustive Fortress reasoning (`comprehensive`, `exhaustive_fortress`).',
@@ -22,7 +22,7 @@ export const SECTION_COPY = {
   },
   ar: {
     archIntro: 'يعمل CodePulse محلياً بالكامل عبر Electron وFastify وSQLite مع تقسيم الحصن الشامل Exhaustive Fortress دون اقتطاع صامت للسياق.',
-    matrixIntro: 'مقارنة CodePulse v3.2.3 من حيث الخصوصية، التحليل العميق غير المقتطع، التحقق التشغيلي، واستقلالية المطور:',
+    matrixIntro: 'مقارنة CodePulse v3.2.4 من حيث الخصوصية، التحليل العميق غير المقتطع، التحقق التشغيلي، واستقلالية المطور:',
     installIntro: 'ثبّت حزم سطح المكتب على Windows وmacOS وLinux، أو شغّل CLI مباشرة عبر npx، أو استضف Cockpit وخادم /mcp عبر Docker.',
     cockpitIntro: 'مصمم لتركيز هادئ بلا فوضى: استوديو بعمودين قابل للطي، مقارنة فورية للفروقات، رسوم ECharts، 20 ثيم (بما فيها Sakura Pink وBlush Rose Light)، و9 لغات كاملة.',
     modesIntro: 'اختر التوازن الدقيق بين بوابات الفحص الحتمية بلا توكنز (`fast`, `seo-geo`, `test-suite`) والتحليل العميق متعدد المراحل (`comprehensive`, `exhaustive_fortress`).',
@@ -42,7 +42,7 @@ export const SECTION_COPY = {
   },
   es: {
     archIntro: 'CodePulse opera de forma 100% local-first con Electron, Fastify y SQLite en tu equipo, ejecutando segmentación profunda Exhaustive Fortress sin cortes silenciosos.',
-    matrixIntro: 'Comparativa multidimensional de CodePulse v3.2.3 en privacidad, profundidad sin truncamiento, verificación en runtime y control del desarrollador:',
+    matrixIntro: 'Comparativa multidimensional de CodePulse v3.2.4 en privacidad, profundidad sin truncamiento, verificación en runtime y control del desarrollador:',
     installIntro: 'Instala los binarios de escritorio en Windows, macOS y Linux, ejecuta el CLI con npx o despliega el Cockpit y `/mcp` mediante Docker.',
     cockpitIntro: 'Estudio Calm de 2 columnas diseñado para enfocarte: comparador visual en vivo, gráficos Apache ECharts, 20 temas (incluyendo Sakura Pink y Blush Rose Light) y 9 idiomas.',
     modesIntro: 'Combina puertas deterministas de cero tokens (`fast`, `seo-geo`, `test-suite`) con análisis multiagente profundo (`comprehensive`, `exhaustive_fortress`).',
@@ -62,7 +62,7 @@ export const SECTION_COPY = {
   },
   fr: {
     archIntro: 'CodePulse fonctionne localement avec Electron, Fastify et SQLite, offrant le découpage Exhaustive Fortress sans aucune troncature silencieuse.',
-    matrixIntro: 'Comparatif multidimensionnel de CodePulse v3.2.3 : confidentialité, raisonnement profond sans troncature, vérification runtime et maîtrise développeur :',
+    matrixIntro: 'Comparatif multidimensionnel de CodePulse v3.2.4 : confidentialité, raisonnement profond sans troncature, vérification runtime et maîtrise développeur :',
     installIntro: 'Installez les binaires Desktop sur Windows, macOS et Linux, lancez la CLI via npx ou hébergez le Cockpit et `/mcp` avec Docker.',
     cockpitIntro: 'Workbench 2 colonnes apaisé avec diff en direct, graphiques Apache ECharts, 20 thèmes (dont Sakura Pink et Blush Rose Light) et 9 langues complètes.',
     modesIntro: 'Choisissez entre des contrôles déterministes à 0 jeton (`fast`, `seo-geo`, `test-suite`) et l’audit approfondi multi-étapes (`comprehensive`, `exhaustive_fortress`).',
@@ -82,7 +82,7 @@ export const SECTION_COPY = {
   },
   de: {
     archIntro: 'CodePulse arbeitet lokal mit Electron, Fastify und SQLite und führt Exhaustive-Fortress-Chunking ohne stilles Kontext-Abschneiden durch.',
-    matrixIntro: 'Mehrdimensionaler Vergleich von CodePulse v3.2.3 bei Datenschutz, tiefer nicht-gekappten Analyse, Laufzeitprüfung und Entwicklerkontrolle:',
+    matrixIntro: 'Mehrdimensionaler Vergleich von CodePulse v3.2.4 bei Datenschutz, tiefer nicht-gekappten Analyse, Laufzeitprüfung und Entwicklerkontrolle:',
     installIntro: 'Installieren Sie Desktop-Binaries für Windows, macOS und Linux, nutzen Sie die CLI per npx oder betreiben Sie Cockpit und `/mcp` im Docker-Container.',
     cockpitIntro: 'Ruhige 2-Spalten-Workbench mit Live-Diffs, Apache-ECharts-Analysen, 20 Themes (inkl. Sakura Pink & Blush Rose Light) sowie 9 Sprachen.',
     modesIntro: 'Wählen Sie zwischen deterministischen Zero-Token-Prüfungen (`fast`, `seo-geo`, `test-suite`) und mehrstufigen Tiefen-Audits (`comprehensive`, `exhaustive_fortress`).',
@@ -102,7 +102,7 @@ export const SECTION_COPY = {
   },
   zh: {
     archIntro: 'CodePulse 基于本地 Electron + Fastify + SQLite 运行，借助 Exhaustive Fortress 分片技术彻底消除大型文件的上下文截断。',
-    matrixIntro: 'CodePulse v3.2.3 在隐私安全、零截断深度推理、运行时闭环验证与研发掌控力上的多维度对比：',
+    matrixIntro: 'CodePulse v3.2.4 在隐私安全、零截断深度推理、运行时闭环验证与研发掌控力上的多维度对比：',
     installIntro: '支持 Windows、macOS、Linux 桌面安装包，npx 零安装启动 CLI，以及 Docker 自托管 Cockpit 与 `/mcp` 端点。',
     cockpitIntro: '双栏沉浸式工作台整合实时 Diff 对比、Apache ECharts 趋势图表、20 款精致主题（含樱花粉与腮红浅色）与 9 种语言界面。',
     modesIntro: '自由切换零 Token 确定性门禁（`fast`, `seo-geo`, `test-suite`）与全流程多智能体深层审计（`comprehensive`, `exhaustive_fortress`）。',
@@ -122,7 +122,7 @@ export const SECTION_COPY = {
   },
   ja: {
     archIntro: 'CodePulse は Electron / Fastify / SQLite による完全ローカル実行を採用し、Exhaustive Fortress 分割でサイレント切り捨てを排除します。',
-    matrixIntro: 'プライバシー、非切り捨て深層推論、ランタイム検証、開発者主導ワークフローにおける CodePulse v3.2.3 の多次元比較：',
+    matrixIntro: 'プライバシー、非切り捨て深層推論、ランタイム検証、開発者主導ワークフローにおける CodePulse v3.2.4 の多次元比較：',
     installIntro: 'Windows / macOS / Linux デスクトップインストーラー、npx CLI 即時起動、または Docker による `/mcp` セルフホスティングを選択できます。',
     cockpitIntro: '洗練された2カラム Cockpit にリアルタイム差分、Apache ECharts 分析、20テーマ（Sakura Pink・Blush Rose Light含む）、9言語UIを統合しました。',
     modesIntro: 'ゼロトークン静的ゲート（`fast`, `seo-geo`, `test-suite`）と多段階ディープ監査（`comprehensive`, `exhaustive_fortress`）を用途に応じて使い分けられます。',
@@ -142,7 +142,7 @@ export const SECTION_COPY = {
   },
   pt: {
     archIntro: 'O CodePulse roda localmente via Electron, Fastify e SQLite com fragmentação Exhaustive Fortress sem cortes silenciosos de contexto.',
-    matrixIntro: 'Comparativo multidimensional do CodePulse v3.2.3 em privacidade, profundidade sem truncamento, verificação runtime e autonomia do dev:',
+    matrixIntro: 'Comparativo multidimensional do CodePulse v3.2.4 em privacidade, profundidade sem truncamento, verificação runtime e autonomia do dev:',
     installIntro: 'Instale os binários Desktop no Windows, macOS e Linux, rode a CLI via npx ou hospede o Cockpit e `/mcp` com Docker.',
     cockpitIntro: 'Workbench calma de 2 colunas com diff em tempo real, gráficos Apache ECharts, 20 temas (incl. Sakura Pink e Blush Rose Light) e 9 idiomas.',
     modesIntro: 'Combine portões determinísticos de zero tokens (`fast`, `seo-geo`, `test-suite`) com raciocínio profundo multiagente (`comprehensive`, `exhaustive_fortress`).',
@@ -162,7 +162,7 @@ export const SECTION_COPY = {
   },
   ko: {
     archIntro: 'CodePulse는 Electron, Fastify, SQLite 기반의 완전 로컬 환경에서 동작하며 Exhaustive Fortress 청킹으로 컨텍스트 잘림을 원천 차단합니다.',
-    matrixIntro: '프라이버시, 비절단 심층 분석, 런타임 검증, 개발자 주도 워크플로 측면의 CodePulse v3.2.3 다차원 비교:',
+    matrixIntro: '프라이버시, 비절단 심층 분석, 런타임 검증, 개발자 주도 워크플로 측면의 CodePulse v3.2.4 다차원 비교:',
     installIntro: 'Windows, macOS, Linux 데스크톱 설치 파일을 내려받거나 npx CLI 실행 또는 Docker로 Cockpit과 `/mcp` 엔드포인트를 셀프 호스팅하세요.',
     cockpitIntro: '집중에 최적화된 2컬럼 스튜디오 워크벤치: 실시간 Diff, Apache ECharts 분석, 20개 테마(Sakura Pink 및 Blush Rose Light 포함), 9개 완전 언어를 제공합니다.',
     modesIntro: '제로 토큰 결정론적 게이트(`fast`, `seo-geo`, `test-suite`)와 다단계 심층 감사(`comprehensive`, `exhaustive_fortress`) 중 목적에 맞게 선택하세요.',

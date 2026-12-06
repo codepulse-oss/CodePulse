@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="92" alt="CodePulse Logo" />
 
-<h1>CodePulse <code>v3.2.3</code></h1>
+<h1>CodePulse <code>v3.2.4</code></h1>
 
 <p><strong>Exhaustive Fortress 深度引擎 · 18 个 MCP 工具 · 9 种完整语言 · 安全交互式终端 · SQL/RLS 与 7 大盲区扫描器 · 15 模型密钥库 + 免费 Pollinations.ai · 7 大零密钥情报 API · SEO/GEO 与被动 DAST 工作室</strong></p>
 <p>[Lnnn] 重叠滑窗全文分片（彻底消除 10k/30 截断）· 双人格 2A/2B 探索 · Agent-2 独立验证 · 第 5 阶段变体追踪 · 统一 test-suite 模式 + 运行时闭环验证 + PR 保障凭据 · 36 种 Tree-sitter WASM 语法 · 20 款主题 · SLSA + VirusTotal 认证发行</p>
@@ -34,14 +34,14 @@
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.2.3-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.2.4-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-18%20Tools%20(Stdio%20%2B%20HTTP)-0ea5e9" alt="18 MCP Tools" /></a>
   <img src="https://img.shields.io/badge/9%20Languages-EN%20%7C%20AR%20%7C%20ES%20%7C%20FR%20%7C%20DE%20%7C%20ZH%20%7C%20JA%20%7C%20PT%20%7C%20KO-7c3aed" alt="9 Languages" />
 </p>
 <p>
   <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-339933?logo=nodedotjs&logoColor=white" alt="Node >=22" />
   <a href="./benchmarks/run-real-world-bench.ts"><img src="https://img.shields.io/badge/Real--World%20Bench-85.7%25%20F1-10b981" alt="Honest Real-World Corpus Benchmark 85.7% F1" /></a>
-  <a href="https://www.virustotal.com/gui/file/0507099c6430cd54b2497d551d1a265be262611011f172f8622c2f20e1a8d0b8"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/codepulse-oss/CodePulse/main/docs/badges/virustotal.json" alt="VirusTotal Windows Verification" /></a>
+  <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/codepulse-oss/CodePulse/main/docs/badges/virustotal.json" alt="VirusTotal Windows Verification" /></a>
   <a href="./docs/RELEASE_SIGNING.md"><img src="https://img.shields.io/badge/SLSA-Build%20Provenance-16a34a?logo=github&logoColor=white" alt="SLSA Build Provenance" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
   <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/SDK%20%26%20Templates-MIT-10b981.svg" alt="SDK & Templates: MIT" /></a>
@@ -57,24 +57,24 @@
   <a href="https://codepulse-oss.github.io/CodePulse/"><strong>Live Site</strong></a>
 </p>
 <br />
-<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.2.3 Live Walkthrough" />
+<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.2.4 Live Walkthrough" />
 <p><em>实时工作台演示：引导向导 -> Split Diff 对比 -> ECharts 趋势图 -> SEO/GEO 与被动 DAST -> 交互终端 -> 樱花粉主题 -> 贡献者列表</em> · <a href="./docs/sample-report/index.html"><strong>打开在线交互式审计报告样例 (docs/sample-report/index.html)</strong></a></p>
 </div>
 
 ---
 
-## CodePulse `v3.2.3` 全新里程碑亮点
+## CodePulse `v3.2.4` 全新里程碑亮点
 
-**CodePulse `v3.2.3`** 彻底消除遗留的上下文截断限制，将深度跨模块推理、运行时闭环验证、安全交互终端以及完整的 9 种语言国际化融为一体：
+**CodePulse `v3.2.4`** 彻底消除遗留的上下文截断限制，将深度跨模块推理、运行时闭环验证、安全交互终端以及完整的 9 种语言国际化融为一体：
 
-1. **CI Green Badges, Extended `180s` VirusTotal Hash Links & CodeQL Hygiene:**
-   Fixes red `release.yml` badge filtering (`?event=push`), replaces npm-red `npx` badges with `#0284c7`, extends VirusTotal Windows polling to `18 × 10s = 180s` with automatic direct `virustotal.com/gui/file/<sha>` README linking, adds Gradle `8.12` + `.github/workflows/codeql.yml` for `java-kotlin`/`actions`/`javascript-typescript`, and hardens ReDoS/URL/path checks.
+1. **Truly Unlimited `∞`-Scale Deep Engine (`0` Remaining Hidden Caps):**
+   Streams source files `> 2 MB` line-by-line via `readTextLinesStreaming` without skipping, removes the `.slice(0, 120)` cross-module synthesis digest limit via multi-page `120`-item pagination, and ensures `comprehensive` / `exhaustive_fortress` process 100% of files and lines cleanly with resumable SQLite `scan_checkpoints`.
 
-2. **Automated Package Taps & Live Pages Deployment:**
-   Deploys [https://codepulse-oss.github.io/CodePulse/](https://codepulse-oss.github.io/CodePulse/), [https://ymorningstar.github.io/](https://ymorningstar.github.io/), [`codepulse-oss/homebrew-codepulse`](https://github.com/codepulse-oss/homebrew-codepulse), and [`codepulse-oss/scoop-codepulse`](https://github.com/codepulse-oss/scoop-codepulse) with automated release SHA-256 sync.
+2. **2-Row Desktop Studio Header, Inline Filter Pills & Clickable `Shortcuts` Button:**
+   Splits `#appTopbar` cleanly into a slim draggable `.titlebar-strip` (menubar + isolated Min/Max/Close controls) above `.topbar-main`, fixes `.cp-select-wrap` so `#findingsToolbar` filter dropdowns sit side-by-side (`< 240px`) instead of stacking `100%` wide, and replaces `j/k · d · f · t · w` with an accessible **`Shortcuts (?)`** button.
 
-3. **8-Tab Notification Badges, Physical-Modeled Acoustic Sound FX & Global Settings Auto-Save:**
-   Adds live count pills across all 8 Workbench tabs, replaces naked robot tones with low-pass/reverb acoustic synthesis (`marimba`, `raindrop`, `tactile`, `analog`, `clown-wah`, `rubber-duck`, `cringe-boom`, `ghost-theremin`, `horror-sting`, `ufo-warp`) with instant audition on selection, and adds Settings Auto-Save (`All changes saved ✓`), `Keyboard Shortcuts` pane, Zen Focus switch, & Cache/Factory Reset.
+3. **Live Bot PR Review, Closed-Loop Auto-Fix & `0` Open CodeQL Alerts:**
+   Verified end-to-end against real GitHub Pull Requests (`postToGithub: true` inline review comments + `PR Guarantee Receipt` + Check Run gate -> Worktree Auto-Fix + `fix-review` -> `revalidate_findings` `open -> verified_fixed`) alongside **`0` open CodeQL alerts** across `javascript-typescript`, `actions`, and `java-kotlin`.
 
 4. **零截断 `Exhaustive Fortress` 深度引擎:**
    移除 `10,000` 字符与第 4 阶段 `30` 候选上限。采用 `250` 行重叠滑窗分片（`20` 行重叠、`[Lnnn]` 精确行号）、双人格 `2A/2B`（最多 4 轮 AST 工具调用）、第 4 阶段分组核验（`25/批`）、第 5 阶段同源漏洞变体追踪以及 SQLite `scan_checkpoints` 断点续扫（支持 `0` 无限制 / `1M+` 预算）。
@@ -108,7 +108,7 @@
 
 大多数 AI 代码审查工具会在 `10,000` 字符处静默截断代码，把源码上传至第三方云中转，并且缺乏 AST 调用链与影响半径感知。
 
-**CodePulse `v3.2.3`** 完全运行在本地设备或自建服务器中：借助 **Tree-sitter WASM + SQL + PageRank** 构建精确依赖图，由 **Zero-Leak 隐私防火墙**实时脱敏，经多智能体协同验证并搜寻同源漏洞变体，直接运行受影响测试并生成可核验的 **PR 保障凭据**。
+**CodePulse `v3.2.4`** 完全运行在本地设备或自建服务器中：借助 **Tree-sitter WASM + SQL + PageRank** 构建精确依赖图，由 **Zero-Leak 隐私防火墙**实时脱敏，经多智能体协同验证并搜寻同源漏洞变体，直接运行受影响测试并生成可核验的 **PR 保障凭据**。
 
 ```bash
 # 1. Initialize .codepulse.yml, GitHub SARIF gate, signed baseline & staged git hook
@@ -129,12 +129,13 @@ npx -y @codepulse-oss/cli@3 verify-runtime --url http://127.0.0.1:4310
 npx -y @codepulse-oss/cli@3 ui
 ```
 
-### Release Timeline (`v1.0.0` -> `v3.2.3`)
+### Release Timeline (`v1.0.0` -> `v3.2.4`)
 
 | Release | Key Engineering Milestones |
 | --- | --- |
+| `v3.2.4` | Truly Unlimited `∞`-Scale streaming (`>2MB` files + paginated `120`-item cross-module synthesis), 2-row Desktop Studio Header, inline `#findingsToolbar` select pills, accessible `Shortcuts (?)` trigger, live GitHub PR Bot Review + Closed-Loop Auto-Fix acceptance, & `0` open CodeQL alerts |
 | `v3.2.3` | Green `release.yml` & cobalt `npx` badges, `180s` VirusTotal polling + auto hash linking, Gradle `8.12` + `.github/workflows/codeql.yml` hardening, automated Pages/Homebrew/Scoop deployment, 8-tab notification badges, physical-modeled acoustic Sound FX + instant audition, global Settings Auto-Save, `Keyboard Shortcuts` pane, Cache/Factory Reset, and concise 9-language flagship READMEs |
-| `v3.2.2` | Obsidian Studio 10/10 polish, Unified Frameless Desktop Chrome, Windows auto-updater failure loop guard (`updater-state.json` & Portable fallback), 7-Stage Unlimited 700k-LOC telemetry (`Stages: 7/7`), pre-flight `11,000`B `pollinations-free` bisector, 9 new security/supply-chain rules, self-dogfooding calibration (`0` critical), and `codepulse-oss/CodePulse` migration |
+| `v3.2.2` | Obsidian Studio 10/10 polish, Unified Frameless Desktop Chrome, Windows auto-updater failure loop guard (`updater-state.json` & Portable fallback), 7-Stage Unlimited telemetry (`Stages: 7/7`), pre-flight `11,000`B `pollinations-free` bisector, 9 new security/supply-chain rules, self-dogfooding calibration (`0` critical), and `codepulse-oss/CodePulse` migration |
 | `v3.2.1` | Universal 6 Git Forges (GitHub, GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo/Codeberg, Generic Git), Smart Hybrid AI Stage Routing + `fallbackChain`, Web Audio Sound FX Studio, 9-Step Spotlight Tour, live Electron zoom & `$0` IDE/MCP/OS/CI manifests |
 | `v3.2.0` | Exhaustive Fortress (zero `10k`/`30`-cap cutoffs), SQL/RLS & blind-spot security scanners, `test-suite` mode (`CP-TEST-GAP`), Ephemeral Runtime Loop, SHA-256 `PR Guarantee Receipt`, `@xterm/xterm` allowlisted terminal, `#authModal` fix, 18 MCP tools, 9 languages & `Oldest -> Newest` Credits registry |
 | `v3.1.0` – `v3.1.7` | Calm 2-Column Studio, 20 themes (`Sakura Pink` & `Blush Rose Light`), Dual SEO/GEO/Desktop+Mobile Vitals + Passive DAST, 15-provider Vault + keyless `Pollinations.ai`, 7 zero-key threat/web APIs, SLSA Provenance, PageRank RepoMap & 6-stage Onboarding |
@@ -146,7 +147,7 @@ npx -y @codepulse-oss/cli@3 ui
 
 CodePulse 基于本地 Electron + Fastify + SQLite 运行，借助 Exhaustive Fortress 分片技术彻底消除大型文件的上下文截断。
 
-`v3.2.3` 的每一次深度审计均执行多阶段可恢复流水线，并通过 SQLite `scan_checkpoints` 记录分片状态：
+`v3.2.4` 的每一次深度审计均执行多阶段可恢复流水线，并通过 SQLite `scan_checkpoints` 记录分片状态：
 
 ```mermaid
 flowchart LR
@@ -181,7 +182,7 @@ flowchart LR
   IN --> IDX --> PIPE --> OUT
 ```
 
-| Mechanism | Legacy (`<=3.1.x`) | `v3.2.3` Unlimited 7-Stage Engine | Source Module |
+| Mechanism | Legacy (`<=3.1.x`) | `v3.2.4` Unlimited 7-Stage Engine | Source Module |
 | --- | --- | --- | --- |
 | File & diff chunking | `10,000`-char cutoff | Overlapping `250`-line (`20` overlap, `[Lnnn]`) chunks — zero cutoff | `packages/core/src/review/pipeline-stages.ts` |
 | Pre-flight `Pollinations.ai` sizing | Occasional `HTTP 413` | Pre-flight `<= 11,000`B JSON body ceiling + recursive bisection | `packages/core/src/ai/provider.ts` |
@@ -192,13 +193,13 @@ flowchart LR
 
 ## 3. 多维度能力对比矩阵
 
-CodePulse v3.2.3 在隐私安全、零截断深度推理、运行时闭环验证与研发掌控力上的多维度对比：
+CodePulse v3.2.4 在隐私安全、零截断深度推理、运行时闭环验证与研发掌控力上的多维度对比：
 
-| Capability | CodePulse `v3.2.3` | CodeRabbit | SonarQube / SonarCloud | Semgrep | Snyk | GitHub Copilot Code Review |
+| Capability | CodePulse `v3.2.4` | CodeRabbit | SonarQube / SonarCloud | Semgrep | Snyk | GitHub Copilot Code Review |
 | --- | --- | --- | --- | --- | --- | --- |
 | **100% Local-First & Air-Gap** | Yes (Electron/SQLite/Ollama) | No (Cloud SaaS) | Self-hosted Server or Cloud | CLI Local / Cloud Platform | Cloud / Partial CLI | No (Cloud Hosted) |
 | **Zero-Cost Built-In Keyless AI** | Yes (`Pollinations.ai`) + 15 BYOK | Paid SaaS Tiers | Paid AI Add-ons | Paid Assistant Tiers | Paid DeepCode AI | Paid Copilot Seat |
-| **Unlimited `700k+`-LOC Chunking** | Yes (`[Lnnn]` + Checkpoints) | PR Diff Focus | Whole-Repo SAST | Rule-Based Files | Rule-Based Files | PR Diff Context Window |
+| **Truly Unlimited `∞`-Scale (`∞` Files · `∞` Lines · Zero Cutoff)** | Yes (`[Lnnn]`, Streaming + Checkpoints) | PR Diff Focus | Whole-Repo SAST | Rule-Based Files | Rule-Based Files | PR Diff Context Window |
 | **36-Grammar WASM + PageRank** | Yes (Offline Bundled) | Cloud AST Context | Multi-Lang Analyzers | Pattern AST Rules | Proprietary Engine | GitHub Graph Only |
 | **SQL/RLS + Cross-File Taint + LLM** | Built-in (`CP-SQL/TAINT/LLM`) | General AI Prompts | Taint in Paid Editions | Pro Engine Rules | Snyk Code Only | Prompt-Dependent |
 | **Dual SEO/GEO + Vitals + DAST** | Built-in (`Ctrl+5`) | No | No | No | Separate Web Tools | No |
@@ -216,11 +217,11 @@ CodePulse v3.2.3 在隐私安全、零截断深度推理、运行时闭环验证
 
 | Platform | Recommended Install Command / Artifact | Details |
 | --- | --- | --- |
-| **Zero-Install CLI / UI / MCP** | `npx -y @codepulse-oss/cli@3.2.3 ui` | Launches Cockpit + `/mcp` HTTP + local SQLite Vault |
-| **Windows (`x64`)** | `winget install CodePulse.CodePulse` or `scoop bucket add codepulse https://github.com/codepulse-oss/scoop-codepulse; scoop install codepulse/codepulse` | `CodePulse-Setup-3.2.3-x64.exe` (NSIS + Loop-Guarded Auto-Updater) & `CodePulse-Portable-3.2.3-x64.exe` |
-| **macOS (`arm64` & `x64`)** | `brew tap codepulse-oss/codepulse && brew install --cask codepulse` | Signed/hashed `CodePulse-3.2.3-arm64.dmg` & `CodePulse-3.2.3-x64.dmg` |
-| **Linux (`x64`)** | `sudo apt install ./CodePulse-3.2.3-amd64.deb` / `.rpm` / `.AppImage` | AppStream `.metainfo.xml`, Snap & Arch `PKGBUILD` included |
-| **Docker (`USER node`)** | `docker run -d -p 4310:4310 -v codepulse-data:/data ghcr.io/codepulse-oss/codepulse:v3.2.3` | Multi-arch (`amd64`/`arm64`) non-root hardened image |
+| **Zero-Install CLI / UI / MCP** | `npx -y @codepulse-oss/cli@3.2.4 ui` | Launches Cockpit + `/mcp` HTTP + local SQLite Vault |
+| **Windows (`x64`)** | `winget install CodePulse.CodePulse` or `scoop bucket add codepulse https://github.com/codepulse-oss/scoop-codepulse; scoop install codepulse/codepulse` | `CodePulse-Setup-3.2.4-x64.exe` (NSIS + Loop-Guarded Auto-Updater) & `CodePulse-Portable-3.2.4-x64.exe` |
+| **macOS (`arm64` & `x64`)** | `brew tap codepulse-oss/codepulse && brew install --cask codepulse` | Signed/hashed `CodePulse-3.2.4-arm64.dmg` & `CodePulse-3.2.4-x64.dmg` |
+| **Linux (`x64`)** | `sudo apt install ./CodePulse-3.2.4-amd64.deb` / `.rpm` / `.AppImage` | AppStream `.metainfo.xml`, Snap & Arch `PKGBUILD` included |
+| **Docker (`USER node`)** | `docker run -d -p 4310:4310 -v codepulse-data:/data ghcr.io/codepulse-oss/codepulse:v3.2.4` | Multi-arch (`amd64`/`arm64`) non-root hardened image |
 | **IDEs (VS Code / Cursor / JetBrains)** | `extensions/vscode-codepulse` (Open VSX) & `extensions/jetbrains-codepulse` | Inline SAST diagnostics & 1-click scan triggers |
 
 ---
@@ -340,7 +341,7 @@ flowchart LR
       "command": "npx",
       "args": [
         "-y",
-        "@codepulse-oss/cli@3.2.3",
+        "@codepulse-oss/cli@3.2.4",
         "mcp",
         "--stdio"
       ]
@@ -436,7 +437,7 @@ architecture:
 pr_review:
   auto_post_comments: false
   enable_pr_guarantee_receipt: true
-  attribution: "Reviewed by CodePulse v3.2.3"
+  attribution: "Reviewed by CodePulse v3.2.4"
 ```
 
 ```yaml
@@ -477,7 +478,7 @@ jobs:
         with:
           node-version: "22"
       - name: Run CodePulse Hybrid AST + SAST + SARIF
-        run: npx -y @codepulse-oss/cli@3.2.3 scan --target branch_diff --mode comprehensive --format sarif --out codepulse.sarif --fail-on-blocker
+        run: npx -y @codepulse-oss/cli@3.2.4 scan --target branch_diff --mode comprehensive --format sarif --out codepulse.sarif --fail-on-blocker
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Upload SARIF
@@ -489,8 +490,8 @@ codepulse_mr_audit:
   image: node:22-alpine
   stage: test
   script:
-    - npx -y @codepulse-oss/cli@3.2.3 scan --target branch_diff --mode security --fail-on-blocker
-    - npx -y @codepulse-oss/cli@3.2.3 retest
+    - npx -y @codepulse-oss/cli@3.2.4 scan --target branch_diff --mode security --fail-on-blocker
+    - npx -y @codepulse-oss/cli@3.2.4 retest
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
@@ -499,7 +500,7 @@ codepulse_mr_audit:
 # Self-Hosted Docker Compose Workbench (compose.yml)
 services:
   codepulse:
-    image: ghcr.io/codepulse-oss/codepulse:v3.2.3
+    image: ghcr.io/codepulse-oss/codepulse:v3.2.4
     restart: unless-stopped
     ports:
       - "127.0.0.1:4310:4310"

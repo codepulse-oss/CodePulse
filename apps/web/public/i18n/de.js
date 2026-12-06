@@ -321,6 +321,7 @@
   "menuHelp": "Hilfe",
   "btnClearSearch": "Leeren",
   "lblAllChangesSaved": "Alles gespeichert ✓",
-  "setTabShortcuts": "Tastenkürzel"
+  "setTabShortcuts": "Tastenkürzel",
+  "btnShortcuts": "Kürzel"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

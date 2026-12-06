@@ -242,6 +242,8 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
       target?: ReviewTarget;
       baseScanId?: string;
       findingIds?: string[];
+      baseRef?: string;
+      headRef?: string;
     };
     const repo = db.getRepo(body.repoId);
     if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
@@ -252,6 +254,8 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
       target: body.target ?? 'local_uncommitted',
       baseScanId: body.baseScanId,
       findingIds: body.findingIds,
+      baseRef: body.baseRef,
+      headRef: body.headRef,
       aiClient
     });
 

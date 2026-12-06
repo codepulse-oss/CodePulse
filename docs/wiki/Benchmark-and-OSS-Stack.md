@@ -1,4 +1,4 @@
-# Reproducible Benchmarks, 39-Item Audit & Permissive OSS Stack (`v3.2.3`)
+# Reproducible Benchmarks, 39-Item Audit & Permissive OSS Stack (`v3.2.4`)
 
 ## 1. Reproducible Benchmarks (`Real-World Corpus` + `Public CVEs` + `AACR`)
 Run all benchmark suites locally after `npm run build`:

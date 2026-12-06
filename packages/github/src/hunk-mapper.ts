@@ -3,6 +3,7 @@ import {
   DEFAULT_CODEPULSE_REPO_CONFIG,
   maskSecrets,
   parseUnifiedDiff,
+  sha256,
   toPosixPath,
   type AttributionConfig,
   type DiffFile,
@@ -227,6 +228,21 @@ export function mapFindingsToGitHubPr(
     }
   }
 
+  const receiptHash = sha256(
+    JSON.stringify({
+      verdict: output.verdict,
+      gate: output.merge_gate.passed,
+      blockers: output.merge_gate.blockers_count,
+      highs: output.merge_gate.high_count,
+      total: output.findings.length,
+      files: diffFiles.map((df) => toPosixPath(df.newPath)).sort()
+    })
+  );
+  summaryLines.push('');
+  summaryLines.push(
+    `**PR Guarantee Receipt (SHA-256):** \`${receiptHash.slice(0, 16)}\` (\`${receiptHash}\`)`
+  );
+
   const attr: AttributionConfig = {
     ...DEFAULT_CODEPULSE_REPO_CONFIG.attribution,
     ...options.attribution
@@ -329,15 +345,15 @@ export async function publishPrReview(options: {
     summaryCommentId = created.data.id;
   }
 
-  // 2. Post inline review comments (if any fall on diff hunks)
+  // 2. Post inline review comments (auto-fallback REQUEST_CHANGES -> COMMENT for self-authored PAT PRs)
   let postedInline = 0;
   if (mapped.inlineComments.length > 0) {
-    await octokit.pulls.createReview({
+    const desiredEvent = output.merge_gate.passed ? 'COMMENT' : 'REQUEST_CHANGES';
+    const reviewPayload = {
       owner,
       repo,
       pull_number: prNumber,
       commit_id: commitSha,
-      event: output.merge_gate.passed ? 'COMMENT' : 'REQUEST_CHANGES',
       body: `CodePulse found ${mapped.inlineComments.length} inline issue(s) on commit \`${commitSha.slice(0, 7)}\`.`,
       comments: mapped.inlineComments.map((c) => ({
         path: c.path,
@@ -346,11 +362,20 @@ export async function publishPrReview(options: {
         side: c.side,
         body: c.body
       }))
-    });
+    };
+    try {
+      await octokit.pulls.createReview({ ...reviewPayload, event: desiredEvent });
+    } catch {
+      if (desiredEvent === 'REQUEST_CHANGES') {
+        await octokit.pulls.createReview({ ...reviewPayload, event: 'COMMENT' });
+      } else {
+        throw new Error('Failed to post inline GitHub PR review comments');
+      }
+    }
     postedInline = mapped.inlineComments.length;
   }
 
-  // 3. Publish GitHub Check Run status with inline annotations (best-effort if token has checks:write)
+  // 3. Publish GitHub Check Run status with inline annotations, or fall back to Commit Status for classic PATs
   try {
     const annotations = output.findings.slice(0, 50).map((f) => ({
       path: toPosixPath(f.file),
@@ -380,7 +405,19 @@ export async function publishPrReview(options: {
       }
     });
   } catch {
-    // Classic PATs without GitHub App checks:write skip gracefully
+    try {
+      await octokit.repos.createCommitStatus({
+        owner,
+        repo,
+        sha: commitSha,
+        state: output.merge_gate.passed ? 'success' : 'failure',
+        context: 'CodePulse Review Gate',
+        description: maskSecrets(output.merge_gate.reason).slice(0, 140),
+        target_url: 'https://github.com/codepulse-oss/CodePulse'
+      });
+    } catch {
+      // Token lacks both checks:write and repo:status
+    }
   }
 
   return { postedInline, summaryCommentId };

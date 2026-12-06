@@ -443,7 +443,7 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
                 mediaType: { format: 'diff' }
               });
               const repoCfg = await loadCodePulseRepoConfig(targetPath);
-              await publishPrReview({
+              const prPublishRes = await publishPrReview({
                 octokit: ghClient.octokit,
                 owner,
                 repo: repoName,
@@ -453,8 +453,22 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
                 prDiffText: String(diffRes.data),
                 attribution: repoCfg.attribution
               });
+              broadcastWsPayload({
+                type: 'pr_review_published',
+                jobId: job.id,
+                prNumber,
+                postedInline: prPublishRes.postedInline,
+                summaryCommentId: prPublishRes.summaryCommentId
+              });
             })
-            .catch(() => undefined)
+            .catch((err) => {
+              broadcastWsPayload({
+                type: 'pr_review_publish_error',
+                jobId: job.id,
+                prNumber,
+                error: (err as Error).message
+              });
+            })
         );
       }
     }

@@ -321,6 +321,7 @@
   "menuHelp": "Help",
   "btnClearSearch": "Clear",
   "lblAllChangesSaved": "All changes saved ✓",
-  "setTabShortcuts": "Keyboard Shortcuts"
+  "setTabShortcuts": "Keyboard Shortcuts",
+  "btnShortcuts": "Shortcuts"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

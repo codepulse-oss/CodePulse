@@ -6,8 +6,8 @@ This registry is automatically synchronized from Git commit history (via `.mailm
 
 | # | Contributor | Role | First Contribution | Commits |
 | --- | --- | --- | --- | ---: |
-| 1 | **Youssif Abdo (@ymorningstar)** ([@ymorningstar](https://github.com/ymorningstar)) | Creator & Lead Architect | `2026-12-05` | 34 |
-| 2 | **github-actions[bot]** (@github-actions[bot]) | Automated Agent | `2026-12-05` | 1 |
+| 1 | **Youssif Abdo (@ymorningstar)** ([@ymorningstar](https://github.com/ymorningstar)) | Creator & Lead Architect | `2026-12-05` | 36 |
+| 2 | **github-actions[bot]** (@github-actions[bot]) | Automated Agent | `2026-12-05` | 2 |
 
 ## Permissive Open-Source Ecosystems (`MIT` / `Apache-2.0` / `ISC` / `BSD`)
 

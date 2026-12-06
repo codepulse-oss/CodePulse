@@ -465,15 +465,61 @@ html[lang="ar"] body {
 .row-gap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
-/* Minimal Topbar */
+/* 2-Row Studio Header */
 .topbar {
+  position: relative;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  gap: 0;
+  flex-shrink: 0;
+}
+
+.titlebar-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 35px;
+  height: 35px;
+  padding-inline: 10px 0;
+  background: var(--surface-3);
+  border-bottom: 1px solid var(--border);
+  gap: 8px;
+}
+
+.titlebar-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  -webkit-app-region: no-drag;
+}
+
+.titlebar-mini-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.topbar-main {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 18px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  padding: 8px 16px;
+  min-height: 46px;
   gap: 12px;
+  -webkit-app-region: no-drag;
 }
 
 .topbar button,
@@ -1578,11 +1624,11 @@ body.zen-mode .zen-exit-float {
   margin: 4px 6px;
 }
 
-/* Collapsible Right AI Assistant Drawer */
+/* Collapsible Right AI Assistant Drawer (strictly bounded inside .cockpit-shell between topbar & status bar) */
 .ai-drawer {
-  position: fixed;
-  top: 49px;
-  bottom: 31px;
+  position: absolute;
+  top: 0;
+  bottom: 0;
   inset-inline-end: 0;
   width: min(360px, 92vw);
   z-index: 500;
@@ -1956,16 +2002,14 @@ html.diff-wrap .diff-code {
   opacity: 0.78;
 }
 
-/* v3.2.2 Frameless Window Chrome, Menubar, Frosted Custom Selects, Settings Search & Interactive Pills */
-body.desktop-frameless .topbar {
+/* v3.2.4 2-Row Frameless Window Chrome, Menubar, Frosted Custom Selects, Settings Search & Interactive Pills */
+body.desktop-frameless .titlebar-strip {
   -webkit-app-region: drag;
-  padding-block: 6px;
-  padding-inline: 12px 0;
-  min-height: 40px;
 }
-body.desktop-frameless .topbar .brand,
-body.desktop-frameless .topbar .menubar-row,
-body.desktop-frameless .topbar .topbar-actions,
+body.desktop-frameless .titlebar-start,
+body.desktop-frameless .menubar-row,
+body.desktop-frameless .win-controls,
+body.desktop-frameless .topbar-main,
 .topbar button,
 .topbar select,
 .topbar input,
@@ -1983,7 +2027,7 @@ body.desktop-frameless .topbar .topbar-actions,
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-inline-start: 10px;
+  margin-inline-start: 4px;
 }
 .menubar-btn {
   background: transparent;
@@ -2050,13 +2094,32 @@ body:not(.desktop-frameless) .desktop-only-item {
   position: relative;
   display: inline-flex;
   align-items: center;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
+  flex: 0 0 auto;
   min-width: 110px;
+}
+.form-stack > .cp-select-wrap,
+label .cp-select-wrap,
+.settings-field .cp-select-wrap,
+.modal .form-stack .cp-select-wrap,
+.field-row > .cp-select-wrap {
+  width: 100%;
+  flex: 1 1 auto;
+}
+.toolbar .cp-select-wrap {
+  width: auto;
+  max-width: 240px;
+  flex: 0 0 auto;
+}
+.toolbar .cp-select-wrap .cp-select-face {
+  padding: 5px 10px;
+  font-size: 12px;
 }
 .cp-select-wrap.cp-select-compact {
   width: auto;
-  min-width: 155px;
-  max-width: 195px;
+  min-width: 145px;
+  max-width: 205px;
 }
 .cp-select-wrap.is-disabled {
   opacity: 0.55;

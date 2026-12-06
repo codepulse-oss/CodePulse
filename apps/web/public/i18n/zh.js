@@ -321,6 +321,7 @@
   "menuHelp": "帮助",
   "btnClearSearch": "清除",
   "lblAllChangesSaved": "已自动保存 ✓",
-  "setTabShortcuts": "键盘快捷键"
+  "setTabShortcuts": "键盘快捷键",
+  "btnShortcuts": "快捷键"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

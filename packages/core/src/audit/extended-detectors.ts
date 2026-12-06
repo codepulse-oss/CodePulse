@@ -1,11 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { FindingCategory, FindingSeverity, NormalizedDiagnostic } from '../types/review.js';
-import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
+import { maskSecrets, readTextLinesStreaming, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
 
 export interface ExtendedDetectorOptions {
   repoPath: string;
   files: string[];
+  unlimited?: boolean;
   signal?: AbortSignal;
 }
 
@@ -151,15 +152,18 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
     const isUiMarkup = ['.tsx', '.jsx', '.html', '.htm', '.vue', '.svelte'].includes(ext);
 
     let content: string;
+    let lines: string[];
     try {
       const stat = await fs.stat(absFile);
-      if (!stat.isFile() || stat.size > 4_000_000) continue;
-      content = await fs.readFile(absFile, 'utf8');
+      if (!stat.isFile()) continue;
+      if (!options.unlimited && stat.size > 4_000_000) continue;
+      const streamedLines = await readTextLinesStreaming(absFile, stat.size);
+      if (!streamedLines) continue;
+      lines = streamedLines;
+      content = lines.join('\n');
     } catch {
       continue;
     }
-
-    const lines = content.split(/\r?\n/);
 
     // Tracked secret / environment / private key files committed in repo tree (CP-SEC-TRACKED-ENV-001)
     if (

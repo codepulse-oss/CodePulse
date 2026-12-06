@@ -5,7 +5,7 @@
 | Mode | Purpose | AI Tokens | Pipelines Executed |
 | --- | --- | --- | --- |
 | **`comprehensive`** *(Flagship)* | Complete **Full Spectrum Audit** across all 18 phases (incl. `exhaustive_fortress` depth!) | Adaptive (`1M+` Fortress) | Overlapping `[Lnnn]` Line-Window Chunking (zero 10k cutoff) -> Dual-Persona `2A`/`2B` Discovery -> Stage 3 Synthesis -> Chunked Stage-4 Verifier (zero 30 cap) -> Stage 5 Bug Variant Hunter -> Unified Test Suite + SQLite `scan_checkpoints` |
-| **`test-suite`** *(New v3.2.3)* | Automated Test Suite & Untested Risk Map Audit | **0**–Low | Discovers unit/integration suites (`CP-TEST-GAP`), verifies assertions/flakiness, and runs Diff-Aware Selective Retest |
+| **`test-suite`** *(New v3.2.4)* | Automated Test Suite & Untested Risk Map Audit | **0**–Low | Discovers unit/integration suites (`CP-TEST-GAP`), verifies assertions/flakiness, and runs Diff-Aware Selective Retest |
 | **`ultrareview`** *(Agentic)* | Deep autonomous multi-turn verification | Med–High | Up to 5 read-only tool-use turns (`read_file_lines`, `get_symbol_definition`, `find_callers`, `inspect_db_schema`, `get_git_history`) + Agent-2 Verification |
 | **`debate`** *(Default PR)* | Balanced precision with false-positive defense | Medium | AST Blast Radius & Reachability + Smart Cohesive Bundles + SAST + Extended Suite + Two-Persona Debate (`Finder` vs. `Skeptic` + Judge) + Position-Drift Validator |
 | **`adversarial`** | Exploits, race conditions & financial edge cases | Med–High | Red-team hostile payload, TOCTOU concurrency, and fail-open passes across caller slices |
