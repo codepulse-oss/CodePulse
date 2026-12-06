@@ -1,1 +1,6 @@
-{"schemaVersion": 1, "label": "Release Workflow", "message": "passing (v3.2.7)", "color": "brightgreen"}
+{
+  "schemaVersion": 1,
+  "label": "Release Workflow",
+  "message": "passing (v3.2.7)",
+  "color": "brightgreen"
+}
