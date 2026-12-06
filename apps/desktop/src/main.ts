@@ -16,7 +16,7 @@ import {
   type MenuItemConstructorOptions,
   type UtilityProcess
 } from 'electron';
-import { autoUpdater } from 'electron-updater';
+import { autoUpdater, CancellationToken } from 'electron-updater';
 import { writeLocalCrashLogSync } from '@codepulse-oss/core';
 import type { DesktopPreferences } from '@codepulse-oss/web';
 import { DesktopUpdaterManager } from './updater.js';
@@ -722,6 +722,10 @@ async function boot(): Promise<void> {
   const publicDir = path.join(resourcesRoot, 'public');
   const wasmDir = path.join(resourcesRoot, 'wasm');
 
+  const pendingUpdaterCacheDir = process.env.LOCALAPPDATA
+    ? path.join(process.env.LOCALAPPDATA, 'codepulse-updater', 'pending')
+    : path.join(path.dirname(userData), 'codepulse-updater', 'pending');
+
   updaterManager = new DesktopUpdaterManager(
     app.getVersion(),
     autoUpdater,
@@ -730,6 +734,8 @@ async function boot(): Promise<void> {
     undefined,
     {
       stateFilePath: path.join(userData, 'updater-state.json'),
+      pendingCacheDir: pendingUpdaterCacheDir,
+      createCancelToken: () => new CancellationToken(),
       onBeforeInstall: releaseLocksForInstaller,
       onOpenPath: async (filePath) => {
         const errStr = await shell.openPath(filePath);
@@ -739,20 +745,25 @@ async function boot(): Promise<void> {
     }
   );
 
+  const autoTriggeredForVersion = new Set<string>();
   updaterManager.subscribe((status) => {
     rebuildTrayMenu();
     workerProc?.postMessage({ type: 'update_status', status });
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('codepulse:update-status-changed', status);
     }
+    const targetVer = status.latestVersion || '';
     if (
       desktopPrefs.autoDownloadUpdates &&
       status.status === 'available' &&
+      targetVer &&
+      !autoTriggeredForVersion.has(targetVer) &&
       !status.manualDownloadOnly &&
       !status.loopDetected &&
       !status.isPortable
     ) {
-      void updaterManager?.downloadUpdate();
+      autoTriggeredForVersion.add(targetVer);
+      void updaterManager?.downloadUpdate({ explicitUserRetry: false });
     }
   });
 
@@ -770,7 +781,8 @@ async function boot(): Promise<void> {
   ipcMain.handle('codepulse:open-saved-report', openSavedReportDialog);
   ipcMain.handle('codepulse:update-status', () => updaterManager!.getStatus());
   ipcMain.handle('codepulse:update-check', () => updaterManager!.checkForUpdates());
-  ipcMain.handle('codepulse:update-download', () => updaterManager!.downloadUpdate());
+  ipcMain.handle('codepulse:update-download', () => updaterManager!.downloadUpdate({ explicitUserRetry: true }));
+  ipcMain.handle('codepulse:update-cancel', () => updaterManager!.cancelDownload());
   ipcMain.handle('codepulse:update-install', () => {
     isQuitting = true;
     updaterManager!.installAndRestart();
@@ -951,7 +963,6 @@ async function boot(): Promise<void> {
     if (msg.type === 'smoke_ok') {
       console.log(`DESKTOP_SMOKE_OK ${msg.url} v${msg.version}`);
       isQuitting = true;
-      workerProc?.kill();
       app.exit(0);
       return;
     }
@@ -1016,7 +1027,10 @@ async function boot(): Promise<void> {
               result = await updaterManager!.checkForUpdates();
               break;
             case 'update-download':
-              result = await updaterManager!.downloadUpdate();
+              result = await updaterManager!.downloadUpdate({ explicitUserRetry: true });
+              break;
+            case 'update-cancel':
+              result = await updaterManager!.cancelDownload();
               break;
             case 'update-install':
               isQuitting = true;

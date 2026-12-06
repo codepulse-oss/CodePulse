@@ -155,7 +155,7 @@
           <span data-i18n="btnAiDrawer">AI Assistant</span>
           <span class="kbd-hint">Ctrl+L</span>
         </button>
-        <button id="versionPill" class="pill pill-version clickable" title="Check for updates">v3.2.4</button>
+        <button id="versionPill" class="pill pill-version clickable" title="Check for updates">v3.2.5</button>
         <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3"></circle>
@@ -364,7 +364,10 @@
 
       <div id="tab-findings" class="tab-content active">
         <div class="toolbar" id="findingsToolbar">
-          <input type="text" id="findingsSearchInput" placeholder="Filter findings (/)..." oninput="debouncedRenderSelectedJob()" style="max-width:185px" />
+          <div class="cp-search-inline" style="max-width:205px">
+            <svg class="cp-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search" id="findingsSearchInput" placeholder="Filter findings (/)..." oninput="debouncedRenderSelectedJob()" />
+          </div>
           <select id="findingsGroupBy" onchange="renderSelectedJob()">
             <option value="category" data-i18n="optGroupCategory">Group: By Category</option>
             <option value="severity" data-i18n="optGroupSeverity">Group: By Severity</option>
@@ -417,7 +420,10 @@
       <div id="tab-graph" class="tab-content">
         <div class="toolbar">
           <button class="btn btn-secondary" onclick="loadGraph(this)" data-i18n="refreshGraph">Refresh AST Graph</button>
-          <input type="text" id="graphSearchInput" data-i18n-placeholder="phGraphSearch" placeholder="Filter file or symbol..." oninput="renderGraphSvg()" />
+          <div class="cp-search-inline" style="max-width:220px">
+            <svg class="cp-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search" id="graphSearchInput" data-i18n-placeholder="phGraphSearch" placeholder="Filter file or symbol..." oninput="renderGraphSvg()" />
+          </div>
           <div class="row-gap">
             <button type="button" class="btn btn-xs btn-primary graph-filter-btn" data-gfilter="all" onclick="setGraphEdgeFilter('all')">All</button>
             <button type="button" class="btn btn-xs btn-ghost graph-filter-btn" data-gfilter="callers" onclick="setGraphEdgeFilter('callers')">Callers Only</button>
@@ -517,7 +523,10 @@
             <button type="button" class="btn btn-sm btn-ghost doc-sec-btn" data-docsec="databaseErdMd" onclick="selectDocSection('databaseErdMd')">DATABASE ERD</button>
             <button type="button" class="btn btn-sm btn-ghost doc-sec-btn" data-docsec="rbacMatrixMd" onclick="selectDocSection('rbacMatrixMd')">RBAC MATRIX</button>
           </div>
-          <input type="text" id="docsSearchInput" placeholder="Search in Docs..." oninput="filterDocsContent()" style="max-width:210px" />
+          <div class="cp-search-inline" style="max-width:225px">
+            <svg class="cp-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="search" id="docsSearchInput" placeholder="Search in Docs..." oninput="filterDocsContent()" />
+          </div>
         </div>
         <div id="docsAiExplainSlot" class="form-stack hidden"></div>
         <div id="docsOutput" class="form-stack"></div>
@@ -781,8 +790,6 @@
     <div class="settings-header">
       <div class="row-gap">
         <h3 data-i18n="settingsTitle">CodePulse Preferences</h3>
-        <span id="settingsSaveStatusPill" class="pill pill-ok" data-i18n="lblAllChangesSaved">All changes saved ✓</span>
-        <span id="settingsUnsavedPill" class="pill pill-warn hidden" data-i18n="lblUnsavedChanges">Saving...</span>
       </div>
       <div class="row-gap">
         <button type="button" id="resetSettingsSectionBtn" class="btn btn-sm btn-ghost" onclick="resetCurrentSettingsSection()" data-i18n="btnResetSection">Reset Section</button>
@@ -792,6 +799,7 @@
     <div class="settings-shell">
       <nav class="settings-nav" id="settingsNav">
         <div class="settings-search-wrap">
+          <svg class="settings-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
           <input type="search" id="settingsSearchInput" class="settings-search-box" data-i18n-placeholder="phSearchSettings" placeholder="Search all settings..." oninput="filterSettingsUi(this.value)" />
           <button type="button" id="settingsSearchClearBtn" class="settings-search-clear hidden" onclick="resetSettingsSearchUi()" aria-label="Clear settings search">&times;</button>
         </div>
@@ -1113,7 +1121,7 @@
               <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
             </label>
-            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.2.4</div>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.2.5</div>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow">Check Now</button>
@@ -1406,7 +1414,7 @@
               <div class="forge-card">
                 <strong>IDEs (VS Code / Open VSX / JetBrains)</strong>
                 <span class="muted"><code>extensions/vscode-codepulse</code> &amp; <code>jetbrains-codepulse</code></span>
-                <button type="button" class="btn btn-xs btn-ghost" onclick="copyText('code --install-extension codepulse-companion-3.2.1.vsix', 'Copied VSIX command')">Copy Install Cmd</button>
+                <button type="button" class="btn btn-xs btn-ghost" onclick="copyText('code --install-extension codepulse-companion-3.2.5.vsix', 'Copied VSIX command')">Copy Install Cmd</button>
               </div>
               <div class="forge-card">
                 <strong>MCP Registries (Official / Smithery / Glama)</strong>
@@ -1510,7 +1518,7 @@
       <!-- Stage 0: Flagship Welcome Screen -->
       <div id="wizStep0" class="form-stack">
         <div class="wizard-hero">
-          <div class="wizard-hero-badge">v3.2.4 · Local-First AI Intelligence</div>
+          <div class="wizard-hero-badge">v3.2.5 · Local-First AI Intelligence</div>
           <h2 style="margin:6px 0 4px" data-i18n="wizHeroTitle">Ship Safer Code, Docs &amp; Visibility — Privately on Your Machine</h2>
           <p class="muted" style="margin:0" data-i18n="wizHeroSub">Zero cloud lock-in. Tree-sitter AST graphs across 36+ languages, multi-agent SAST review, and Dual SEO/GEO/Core Web Vitals in one calm cockpit.</p>
           <div class="wizard-trust-strip">
@@ -1695,10 +1703,7 @@
         </div>
         <div class="wizard-footer">
           <button type="button" class="btn btn-ghost" onclick="showWizardStep(4)" data-i18n="btnBack">← Back</button>
-          <div class="row-gap">
-            <button type="button" id="wizSpotlightTourBtn" class="btn btn-secondary" onclick="completeOnboardingTour(this, true)" data-i18n="btnStartSpotlightTour">Interactive Button Tour (9 Steps)</button>
-            <button type="button" id="wizLaunchWorkspaceBtn" class="btn btn-primary" onclick="completeOnboardingTour(this)" data-i18n="btnFinishSetup">Launch CodePulse Workspace ✓</button>
-          </div>
+          <button type="button" id="wizSpotlightTourBtn" class="btn btn-primary" onclick="completeOnboardingTour(this, true)" data-i18n="btnStartSpotlightTour">Interactive Button Tour (9 Steps) &rarr;</button>
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 # CodePulse Terms of Use
 
-_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.2.4` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Container, VS Code / Open VSX / JetBrains Extensions, and `CodePulsebot`)_
+_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.2.5` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Container, VS Code / Open VSX / JetBrains Extensions, and `CodePulsebot`)_
 
 Welcome to **CodePulse**. By downloading, installing, accessing, or running any component of the CodePulse software suite (**"the Software"**), you agree to be bound by these Terms of Use (**"Terms"**). If you do not agree to these Terms, do not install or use the Software.
 

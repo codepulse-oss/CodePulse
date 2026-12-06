@@ -1,6 +1,6 @@
 {
   "name": "@codepulse-oss/web",
-  "version": "3.2.4",
+  "version": "3.2.5",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -28,13 +28,13 @@
     "build": "node scripts/copy-vendor.mjs && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.ui.json --noEmit",
     "dev": "node dist/server.js",
-    "test": "node --test dist/__tests__/*.test.js",
+    "test": "node --test --test-concurrency=4 dist/__tests__/*.test.js",
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@codepulse-oss/core": "^3.2.4",
-    "@codepulse-oss/github": "^3.2.4",
-    "@codepulse-oss/mcp": "^3.2.4",
+    "@codepulse-oss/core": "^3.2.5",
+    "@codepulse-oss/github": "^3.2.5",
+    "@codepulse-oss/mcp": "^3.2.5",
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.0.2",

@@ -6,8 +6,9 @@ import type { UpdateStatusPayload } from '@codepulse-oss/web';
 export interface UpdaterLike extends EventEmitter {
   autoDownload: boolean;
   autoInstallOnAppQuit: boolean;
+  disableDifferentialDownload?: boolean;
   checkForUpdates(): Promise<unknown>;
-  downloadUpdate(): Promise<unknown>;
+  downloadUpdate(cancellationToken?: unknown): Promise<unknown>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
 }
 
@@ -17,11 +18,15 @@ export interface PersistedUpdaterState {
   lastInstallAttemptVersion?: string;
   lastInstallAttemptAt?: number;
   consecutiveFailures?: number;
+  failedDownloadVersion?: string;
+  failedDownloadAt?: number;
   lastError?: string;
 }
 
 export interface DesktopUpdaterOptions {
   stateFilePath?: string;
+  pendingCacheDir?: string;
+  createCancelToken?: () => { cancelled?: boolean; cancel(): void };
   onBeforeInstall?: () => void;
   onOpenPath?: (filePath: string) => Promise<string> | Promise<void> | void;
   env?: NodeJS.ProcessEnv;
@@ -49,9 +54,12 @@ export class DesktopUpdaterManager {
   private status: UpdateStatusPayload;
   private listeners = new Set<UpdateListener>();
   private activeDownloadPromise: Promise<UpdateStatusPayload> | null = null;
+  private activeCancelToken: { cancelled?: boolean; cancel(): void } | null = null;
   private persisted: PersistedUpdaterState = {};
   private readonly isPortable: boolean;
   private readonly stateFilePath?: string;
+  private readonly pendingCacheDir?: string;
+  private readonly createCancelToken?: () => { cancelled?: boolean; cancel(): void };
   private readonly onBeforeInstall?: () => void;
   private readonly onOpenPath?: (filePath: string) => Promise<string> | Promise<void> | void;
 
@@ -66,6 +74,10 @@ export class DesktopUpdaterManager {
     const env = options.env ?? process.env;
     this.isPortable = this.platform === 'win32' && Boolean(env.PORTABLE_EXECUTABLE_DIR);
     this.stateFilePath = options.stateFilePath;
+    this.pendingCacheDir =
+      options.pendingCacheDir ??
+      (this.platform === 'win32' && env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'codepulse-updater', 'pending') : undefined);
+    this.createCancelToken = options.createCancelToken;
     this.onBeforeInstall = options.onBeforeInstall;
     this.onOpenPath = options.onOpenPath;
 
@@ -109,7 +121,104 @@ export class DesktopUpdaterManager {
       // Never allow electron-updater to silently bypass our idempotent state machine & loop guard
       this.updater.autoDownload = false;
       this.updater.autoInstallOnAppQuit = false;
+      // Disable .blockmap differential downloads (GitHub CDN range redirects abort & leave partial temp-*.exe files)
+      this.updater.disableDifferentialDownload = true;
       this.bindEvents(this.updater);
+    }
+    this.cleanupStalePendingFiles();
+  }
+
+  private cleanupStalePendingFiles(keepTargetVersion?: string): void {
+    if (!this.pendingCacheDir) return;
+    try {
+      if (!fs.existsSync(this.pendingCacheDir)) return;
+      for (const name of fs.readdirSync(this.pendingCacheDir)) {
+        if (/^temp-/i.test(name) || name === 'current.blockmap') {
+          if (keepTargetVersion && name.includes(keepTargetVersion)) continue;
+          try {
+            fs.rmSync(path.join(this.pendingCacheDir, name), { force: true });
+          } catch {
+            // Ignore locked temp file cleanup errors
+          }
+        }
+      }
+    } catch {
+      // Ignore pending cache directory scan failures
+    }
+  }
+
+  private selectPlatformAssetUrl(
+    assets: Array<{ name?: string; browser_download_url?: string }> | undefined,
+    fallbackUrl: string
+  ): string {
+    if (!Array.isArray(assets) || assets.length === 0) return fallbackUrl;
+    let matcher: RegExp;
+    if (this.platform === 'win32') {
+      matcher = this.isPortable ? /CodePulse-Portable-.*-x64\.exe$/i : /CodePulse-Setup-.*-x64\.exe$/i;
+    } else if (this.platform === 'darwin') {
+      matcher = process.arch === 'arm64' ? /CodePulse-.*-arm64\.dmg$/i : /CodePulse-.*-x64\.dmg$/i;
+    } else {
+      matcher = /\.AppImage$/i;
+    }
+    const found = assets.find((a) => typeof a.name === 'string' && matcher.test(a.name) && a.browser_download_url);
+    return found?.browser_download_url || fallbackUrl;
+  }
+
+  private async queryGitHubReleaseFallback(uploadingMissingLatestYml = false): Promise<UpdateStatusPayload> {
+    try {
+      const res = await this.fetchFn(GITHUB_RELEASES_API, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'CodePulse-Desktop' },
+        signal: AbortSignal.timeout(8_000)
+      });
+      if (!res.ok) {
+        return this.update({ status: 'up-to-date', errorMessage: undefined, manualDownloadOnly: this.isPortable || undefined });
+      }
+      const json = (await res.json()) as {
+        tag_name?: string;
+        body?: string;
+        html_url?: string;
+        assets?: Array<{ name?: string; browser_download_url?: string }>;
+      };
+      const latest = String(json.tag_name ?? '').replace(/^v/i, '').trim();
+      if (latest && compareSemver(latest, this.currentVersion) > 0) {
+        const hasLatestYml = Array.isArray(json.assets) && json.assets.some((a) => /^latest(-linux|-mac)?\.yml$/i.test(String(a.name || '')));
+        const releaseUrl = this.selectPlatformAssetUrl(json.assets, json.html_url || `${GITHUB_RELEASES_URL}/tag/v${latest}`);
+        if (this.isPortable || this.platform === 'darwin' || (uploadingMissingLatestYml && !hasLatestYml)) {
+          const reasonNote = this.isPortable
+            ? 'Portable Windows build cannot self-overwrite in place. Download the latest release or use the NSIS installer.'
+            : uploadingMissingLatestYml && !hasLatestYml
+              ? `Release v${latest} assets are finishing upload — retry in-app update shortly or download manually.`
+              : 'Click "Download Release" to get the latest build from GitHub Releases.';
+          return this.update({
+            status: 'available',
+            latestVersion: latest,
+            releaseNotes: `${reasonNote}${json.body ? `\n\n${json.body.slice(0, 600)}` : ''}`,
+            manualDownloadOnly: true,
+            isPortable: this.isPortable ? true : undefined,
+            releaseUrl,
+            errorMessage: undefined
+          });
+        }
+        return this.update({
+          status: 'available',
+          latestVersion: latest,
+          releaseNotes: json.body ? json.body.slice(0, 600) : undefined,
+          releaseUrl,
+          errorMessage: undefined
+        });
+      }
+      return this.update({
+        status: 'up-to-date',
+        latestVersion: latest || this.currentVersion,
+        manualDownloadOnly: this.isPortable || undefined,
+        ...(this.isPortable ? { isPortable: true } : {})
+      });
+    } catch {
+      return this.update({
+        status: 'up-to-date',
+        errorMessage: undefined,
+        manualDownloadOnly: this.isPortable || undefined
+      });
     }
   }
 
@@ -139,17 +248,21 @@ export class DesktopUpdaterManager {
 
   private bindEvents(updater: UpdaterLike): void {
     updater.on('checking-for-update', () => {
+      if (this.activeDownloadPromise || this.status.status === 'downloading') return;
       this.update({ status: 'checking', errorMessage: undefined });
     });
 
     updater.on('update-available', (info: { version?: string; releaseNotes?: string | Array<{ note?: string }> }) => {
+      const latestVersion = info?.version;
+      if (this.activeDownloadPromise || (this.status.status === 'downloading' && this.status.latestVersion === latestVersion)) {
+        return;
+      }
       const notes =
         typeof info?.releaseNotes === 'string'
           ? info.releaseNotes
           : Array.isArray(info?.releaseNotes)
             ? info.releaseNotes.map((r) => r.note ?? '').join('\n')
             : undefined;
-      const latestVersion = info?.version;
       const loopDetected = Boolean(
         latestVersion &&
           this.persisted.lastInstallAttemptVersion === latestVersion &&
@@ -213,14 +326,23 @@ export class DesktopUpdaterManager {
 
     updater.on('error', (err: Error) => {
       const msg = err?.message ?? 'Update error';
-      this.persisted = { ...this.persisted, lastError: msg };
+      const failedVer = this.status.latestVersion;
+      const wasDownloading = this.status.status === 'downloading' || Boolean(this.activeDownloadPromise);
+      this.persisted = {
+        ...this.persisted,
+        lastError: msg,
+        ...(wasDownloading && failedVer ? { failedDownloadVersion: failedVer, failedDownloadAt: Date.now() } : {})
+      };
       this.savePersistedState();
-      // Gracefully ignore missing release/404/offline network noise unless user explicitly asked
       if (/404|Cannot find latest|ENOTFOUND|ECONNREFUSED|ERR_NAME_NOT_RESOLVED|net::/i.test(msg)) {
-        this.update({
-          status: 'up-to-date',
-          errorMessage: undefined
-        });
+        if (!wasDownloading && this.status.status !== 'downloaded') {
+          this.update({
+            status: 'up-to-date',
+            errorMessage: undefined
+          });
+        } else if (wasDownloading) {
+          this.update({ status: 'error', errorMessage: msg });
+        }
         return;
       }
       this.update({
@@ -268,6 +390,16 @@ export class DesktopUpdaterManager {
       });
     }
 
+    // Idempotent State Clobber Guard: never interrupt or reset an active/completed download!
+    if (
+      this.activeDownloadPromise ||
+      this.status.status === 'downloading' ||
+      (this.status.status === 'downloaded' &&
+        (!this.status.latestVersion || this.persisted.downloadedVersion === this.status.latestVersion))
+    ) {
+      return this.getStatus();
+    }
+
     // Unsigned macOS or Windows Portable (.exe) -> non-looping GitHub Release check
     if (this.platform === 'darwin' || this.isPortable || !this.updater) {
       this.update({
@@ -276,39 +408,7 @@ export class DesktopUpdaterManager {
         manualDownloadOnly: true,
         ...(this.isPortable ? { isPortable: true } : {})
       });
-      try {
-        const res = await this.fetchFn(GITHUB_RELEASES_API, {
-          headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'CodePulse-Desktop' },
-          signal: AbortSignal.timeout(8_000)
-        });
-        if (!res.ok) {
-          return this.update({ status: 'up-to-date', errorMessage: undefined, manualDownloadOnly: true });
-        }
-        const json = (await res.json()) as { tag_name?: string; body?: string; html_url?: string };
-        const latest = String(json.tag_name ?? '').replace(/^v/i, '').trim();
-        if (latest && compareSemver(latest, this.currentVersion) > 0) {
-          return this.update({
-            status: 'available',
-            latestVersion: latest,
-            releaseNotes:
-              (this.isPortable
-                ? 'Portable Windows build cannot self-overwrite in place. Download the latest release or use the NSIS installer.'
-                : 'Click "Download Release" to get the latest build from GitHub Releases.') +
-              (json.body ? `\n\n${json.body.slice(0, 600)}` : ''),
-            manualDownloadOnly: true,
-            isPortable: this.isPortable ? true : undefined,
-            releaseUrl: json.html_url || `${GITHUB_RELEASES_URL}/tag/v${latest}`
-          });
-        }
-        return this.update({
-          status: 'up-to-date',
-          latestVersion: latest || this.currentVersion,
-          manualDownloadOnly: true,
-          ...(this.isPortable ? { isPortable: true } : {})
-        });
-      } catch {
-        return this.update({ status: 'up-to-date', errorMessage: undefined, manualDownloadOnly: true });
-      }
+      return this.queryGitHubReleaseFallback(false);
     }
 
     this.update({ status: 'checking', errorMessage: undefined });
@@ -316,7 +416,10 @@ export class DesktopUpdaterManager {
       await this.updater.checkForUpdates();
     } catch (err) {
       const msg = (err as Error).message;
-      if (/404|Cannot find latest|ENOTFOUND|net::/i.test(msg)) {
+      if (/404|Cannot find latest/i.test(msg)) {
+        return this.queryGitHubReleaseFallback(true);
+      }
+      if (/ENOTFOUND|ECONNREFUSED|net::/i.test(msg)) {
         return this.update({ status: 'up-to-date', errorMessage: undefined });
       }
       return this.update({ status: 'error', errorMessage: msg });
@@ -324,7 +427,26 @@ export class DesktopUpdaterManager {
     return this.getStatus();
   }
 
-  async downloadUpdate(): Promise<UpdateStatusPayload> {
+  async cancelDownload(): Promise<UpdateStatusPayload> {
+    if (this.activeCancelToken) {
+      try {
+        this.activeCancelToken.cancelled = true;
+        this.activeCancelToken.cancel();
+      } catch {
+        // Ignore cancellation signal error
+      }
+      this.activeCancelToken = null;
+    }
+    this.activeDownloadPromise = null;
+    this.cleanupStalePendingFiles();
+    return this.update({
+      status: this.status.latestVersion ? 'available' : 'idle',
+      downloadPercent: undefined,
+      errorMessage: 'Update download cancelled by user.'
+    });
+  }
+
+  async downloadUpdate(opts: { explicitUserRetry?: boolean } = {}): Promise<UpdateStatusPayload> {
     if (!this.updater || !this.isPackaged || this.isPortable || this.status.manualDownloadOnly) {
       return this.update({
         status: this.status.manualDownloadOnly ? 'available' : 'up-to-date',
@@ -336,10 +458,27 @@ export class DesktopUpdaterManager {
       return this.getStatus();
     }
 
+    // Failed-download cooldown guard: halt automatic restart loops after an interrupted/corrupt CDN transfer
+    const targetVer = this.status.latestVersion;
+    if (
+      !opts.explicitUserRetry &&
+      targetVer &&
+      this.persisted.failedDownloadVersion === targetVer &&
+      this.persisted.failedDownloadAt &&
+      Date.now() - this.persisted.failedDownloadAt < LOOP_WINDOW_MS
+    ) {
+      return this.update({
+        status: 'error',
+        errorMessage:
+          this.persisted.lastError ||
+          `Previous download of v${targetVer} was interrupted. Click Retry or download directly from GitHub Releases.`
+      });
+    }
+
     // Idempotent guard: already downloaded for the target version
     if (
       this.status.status === 'downloaded' &&
-      (!this.status.latestVersion || this.persisted.downloadedVersion === this.status.latestVersion || !this.persisted.downloadedVersion)
+      (!targetVer || this.persisted.downloadedVersion === targetVer || !this.persisted.downloadedVersion)
     ) {
       return this.getStatus();
     }
@@ -349,13 +488,47 @@ export class DesktopUpdaterManager {
       return this.activeDownloadPromise;
     }
 
+    if (opts.explicitUserRetry && targetVer && this.persisted.failedDownloadVersion === targetVer) {
+      this.persisted = { ...this.persisted, failedDownloadVersion: undefined, failedDownloadAt: undefined, lastError: undefined };
+      this.savePersistedState();
+    }
+
+    this.cleanupStalePendingFiles();
+    const cancelToken = this.createCancelToken
+      ? this.createCancelToken()
+      : {
+          cancelled: false,
+          cancel() {
+            this.cancelled = true;
+          }
+        };
+    this.activeCancelToken = cancelToken;
+
     this.update({ status: 'downloading', downloadPercent: 0, errorMessage: undefined });
     this.activeDownloadPromise = (async () => {
       try {
-        await this.updater!.downloadUpdate();
+        await this.updater!.downloadUpdate(cancelToken);
       } catch (err) {
-        this.update({ status: 'error', errorMessage: (err as Error).message });
+        if (cancelToken.cancelled) {
+          return this.update({
+            status: targetVer ? 'available' : 'idle',
+            downloadPercent: undefined,
+            errorMessage: 'Update download cancelled by user.'
+          });
+        }
+        const errMsg = (err as Error).message;
+        if (targetVer) {
+          this.persisted = {
+            ...this.persisted,
+            failedDownloadVersion: targetVer,
+            failedDownloadAt: Date.now(),
+            lastError: errMsg
+          };
+          this.savePersistedState();
+        }
+        this.update({ status: 'error', errorMessage: errMsg });
       } finally {
+        this.activeCancelToken = null;
         this.activeDownloadPromise = null;
       }
       return this.getStatus();

@@ -114,7 +114,7 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   const bannerActions = document.getElementById('updateBannerActions');
   if (!pill || !banner || !bannerText || !bannerActions) return;
 
-  const ver = String(u.currentVersion || '3.2.2');
+  const ver = String(u.currentVersion || '3.2.5');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
   const loopDetected = Boolean(u.loopDetected);
@@ -132,7 +132,7 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
     banner.classList.remove('hidden');
     bannerText.textContent = isPortable
       ? `Portable build detected — download v${latest} manually from GitHub Releases.`
-      : t('updAvailableText', { version: latest });
+      : (u.releaseNotes ? String(u.releaseNotes).split('\n')[0] : t('updAvailableText', { version: latest }));
     const dlBtn = u.manualDownloadOnly
       ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(String(u.releaseUrl || 'https://github.com/codepulse-oss/CodePulse/releases/latest'))}" target="_blank" rel="noreferrer">${escapeHtml(t('updBtnDownloadDmg'))}</a>`
       : `<button class="btn btn-sm btn-primary" onclick="downloadAppUpdate()">${escapeHtml(t('updBtnDownload'))}</button>`;
@@ -144,7 +144,18 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
     pill.title = `Downloading CodePulse v${latest} (${pct}%)`;
     banner.classList.remove('hidden');
     bannerText.textContent = t('updDownloadingText', { version: latest, percent: pct });
-    bannerActions.innerHTML = '';
+    bannerActions.innerHTML = `<button class="btn btn-sm btn-ghost" onclick="cancelAppUpdate()">Cancel</button>`;
+  } else if (status === 'error') {
+    pill.textContent = `v${ver}`;
+    pill.className = 'pill pill-version clickable';
+    pill.title = `Update check/download notice: ${String(u.errorMessage || 'Error')}`;
+    banner.classList.remove('hidden');
+    bannerText.textContent = String(u.errorMessage || `Update download for v${latest || ver} paused cleanly.`);
+    const retryBtn = latest
+      ? `<button class="btn btn-sm btn-primary" onclick="downloadAppUpdate()">Retry</button>`
+      : `<button class="btn btn-sm btn-primary" onclick="document.getElementById('versionPill')?.click()">Retry</button>`;
+    const manualHref = escapeHtml(String(u.releaseUrl || 'https://github.com/codepulse-oss/CodePulse/releases/latest'));
+    bannerActions.innerHTML = `${retryBtn}<a class="btn btn-sm btn-secondary" href="${manualHref}" target="_blank" rel="noreferrer">Download Release</a><button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">Dismiss</button>`;
   } else if (status === 'downloaded') {
     pill.textContent = `Restart for v${latest}`;
     pill.className = 'pill pill-update-available clickable';
@@ -244,17 +255,19 @@ function syncActiveElapsedTicker(): void {
 
 let previousTabCounts: Record<string, number> = {};
 
-function setTabBadge(tabName: string, count: number, tone: 'default' | 'warn' | 'danger' | 'accent' = 'default'): void {
+function setTabBadge(tabName: string, count: number, tone: 'default' | 'muted' | 'warn' | 'danger' | 'accent' = 'default'): void {
   const el = document.getElementById(`tabBadge-${tabName}`);
   if (!el) return;
   const activeTab = document.querySelector<HTMLElement>('#mainTabs .tab.active')?.dataset.tab || 'findings';
   const prev = previousTabCounts[tabName] ?? 0;
-  previousTabCounts[tabName] = count;
-  el.textContent = count > 99 ? '99+' : String(Math.max(0, count));
-  el.classList.remove('is-warn', 'is-danger', 'is-accent');
+  const safeCount = Math.max(0, count);
+  previousTabCounts[tabName] = safeCount;
+  el.textContent = safeCount > 999 ? '999+' : String(safeCount);
+  el.title = `${safeCount}`;
+  el.classList.remove('is-warn', 'is-danger', 'is-accent', 'is-muted');
   if (tone !== 'default') el.classList.add(`is-${tone}`);
-  el.classList.toggle('hidden', count <= 0 && tabName !== 'bridge');
-  if (count > prev && activeTab !== tabName && count > 0) {
+  el.classList.toggle('hidden', safeCount <= 0 && tabName !== 'bridge');
+  if (safeCount > prev && activeTab !== tabName && safeCount > 0) {
     el.classList.add('has-unseen');
   }
 }
@@ -1418,12 +1431,24 @@ win.execPaletteAction = (idx: number) => {
 const verPill = document.getElementById('versionPill');
 if (verPill) {
   verPill.onclick = async () => {
+    const curStatus = String(state.lastUpdateState?.status || '');
+    if (curStatus === 'downloading') {
+      document.getElementById('updateBanner')?.classList.remove('hidden');
+      showToast('info', `Update v${String(state.lastUpdateState?.latestVersion || '')} is already downloading (${Number(state.lastUpdateState?.downloadPercent ?? 0)}%).`);
+      return;
+    }
     const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
     renderUpdateState(st);
-    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.1.6'} is up to date.`);
+    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.2.5'} is up to date.`);
   };
 }
-win.downloadAppUpdate = async () => renderUpdateState(await api('/api/app/update-download', { method: 'POST', body: '{}' }));
+win.downloadAppUpdate = async () => {
+  if (state.lastUpdateState?.status === 'downloading') return;
+  renderUpdateState(await api('/api/app/update-download', { method: 'POST', body: '{}' }));
+};
+win.cancelAppUpdate = async () => {
+  renderUpdateState(await api('/api/app/update-cancel', { method: 'POST', body: '{}' }));
+};
 win.installAppUpdate = async () => api('/api/app/update-install', { method: 'POST', body: '{}' });
 win.openCachedInstallerUi = async () => {
   const launched = await win.codepulseDesktop?.openCachedInstaller?.().catch(() => false);

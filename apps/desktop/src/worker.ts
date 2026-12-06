@@ -34,7 +34,7 @@ if (!port) {
 
 let serverInstance: CodePulseAppInstance | null = null;
 let cachedUpdateStatus: UpdateStatusPayload = {
-  currentVersion: '3.2.0',
+  currentVersion: '3.2.5',
   status: 'idle',
   isDesktop: true
 };
@@ -80,6 +80,7 @@ async function handleBoot(msg: BootMessage): Promise<void> {
       getUpdateStatus: () => cachedUpdateStatus,
       checkForUpdates: () => callMain<UpdateStatusPayload>('update-check'),
       downloadUpdate: () => callMain<UpdateStatusPayload>('update-download'),
+      cancelUpdateDownload: () => callMain<UpdateStatusPayload>('update-cancel'),
       installUpdateAndRestart: async () => {
         await callMain('update-install');
       },
@@ -137,6 +138,7 @@ async function handleBoot(msg: BootMessage): Promise<void> {
     await serverInstance.close();
     serverInstance = null;
     port.postMessage({ type: 'smoke_ok', url, version: health.version });
+    setTimeout(() => process.exit(0), 25);
     return;
   }
 

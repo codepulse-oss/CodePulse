@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="92" alt="CodePulse Logo" />
 
-<h1>CodePulse <code>v3.2.4</code></h1>
+<h1>CodePulse <code>v3.2.5</code></h1>
 
 <p><strong>Exhaustive Fortress Deep Engine · 18 MCP Tools · 9 Languages · Safe Interactive Terminal · SQL/RLS & 7 Blind-Spot Scanners · 15-Provider Vault + Keyless Pollinations.ai · 7 Zero-Key Public APIs · Dual SEO/GEO & Passive DAST</strong></p>
 <p>Overlapping [Lnnn] Full-File Chunking (Zero 10k/30-Cap Cutoffs) · Dual-Persona 2A/2B Discovery · Agent-2 Verifier · Stage-5 Variant Hunter · Unified Test Suite + Ephemeral Runtime Loop + PR Guarantee Receipt · 36 Tree-sitter WASM Grammars · 20 Designer Themes · SLSA + VirusTotal Releases</p>
@@ -34,14 +34,14 @@
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.2.4-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.2.5-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-18%20Tools%20(Stdio%20%2B%20HTTP)-0ea5e9" alt="18 MCP Tools" /></a>
   <img src="https://img.shields.io/badge/9%20Languages-EN%20%7C%20AR%20%7C%20ES%20%7C%20FR%20%7C%20DE%20%7C%20ZH%20%7C%20JA%20%7C%20PT%20%7C%20KO-7c3aed" alt="9 Languages" />
 </p>
 <p>
   <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-339933?logo=nodedotjs&logoColor=white" alt="Node >=22" />
   <a href="./benchmarks/run-real-world-bench.ts"><img src="https://img.shields.io/badge/Real--World%20Bench-85.7%25%20F1-10b981" alt="Honest Real-World Corpus Benchmark 85.7% F1" /></a>
-  <a href="https://www.virustotal.com/gui/file/81fda03123f9594a265bf65842ebf75af9be2f736d11bd8bf9fc7816da17d71c"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/codepulse-oss/CodePulse/main/docs/badges/virustotal.json" alt="VirusTotal Windows Verification" /></a>
+  <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/codepulse-oss/CodePulse/main/docs/badges/virustotal.json" alt="VirusTotal Windows Verification" /></a>
   <a href="./docs/RELEASE_SIGNING.md"><img src="https://img.shields.io/badge/SLSA-Build%20Provenance-16a34a?logo=github&logoColor=white" alt="SLSA Build Provenance" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
   <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/SDK%20%26%20Templates-MIT-10b981.svg" alt="SDK & Templates: MIT" /></a>
@@ -57,24 +57,24 @@
   <a href="https://codepulse-oss.github.io/CodePulse/"><strong>Live Site</strong></a>
 </p>
 <br />
-<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.2.4 Live Walkthrough" />
+<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.2.5 Live Walkthrough" />
 <p><em>Live Cockpit Walkthrough: Onboarding -> Split Diff -> ECharts Trends -> SEO/GEO & Passive DAST -> Interactive Terminal -> Sakura Pink -> Credits</em> · <a href="./docs/sample-report/index.html"><strong>Open Live Interactive Sample Audit Report (docs/sample-report/index.html)</strong></a></p>
 </div>
 
 ---
 
-## What's New in CodePulse `v3.2.4` — The Ultimate Milestone
+## What's New in CodePulse `v3.2.5` — The Ultimate Milestone
 
-**CodePulse `v3.2.4`** eliminates every legacy truncation cap and delivers an unmatched local-first DevSecOps workbench uniting deep cross-module static/AI reasoning, runtime verification, safe in-app terminal control, and full 9-language global accessibility:
+**CodePulse `v3.2.5`** eliminates every legacy truncation cap and delivers an unmatched local-first DevSecOps workbench uniting deep cross-module static/AI reasoning, runtime verification, safe in-app terminal control, and full 9-language global accessibility:
 
-1. **Truly Unlimited `∞`-Scale Deep Engine (`0` Remaining Hidden Caps):**
-   Streams source files `> 2 MB` line-by-line via `readTextLinesStreaming` without skipping, removes the `.slice(0, 120)` cross-module synthesis digest limit via multi-page `120`-item pagination, and ensures `comprehensive` / `exhaustive_fortress` process 100% of files and lines cleanly with resumable SQLite `scan_checkpoints`.
+1. **Permanent Zero-Loop Windows Auto-Updater (`disableDifferentialDownload` + Fallback & Cancel):**
+   Disables broken `.blockmap` CDN range restarts, stops `versionPill` / background checks from clobbering active downloads, inspects `GITHUB_RELEASES_API` when `latest.yml` returns `404` mid-upload instead of falsely reporting `up-to-date`, purges stale `temp-*` partials cleanly, enforces failed-download cooldown, and adds in-banner `Cancel` control.
 
-2. **2-Row Desktop Studio Header, Inline Filter Pills & Clickable `Shortcuts` Button:**
-   Splits `#appTopbar` cleanly into a slim draggable `.titlebar-strip` (menubar + isolated Min/Max/Close controls) above `.topbar-main`, fixes `.cp-select-wrap` so `#findingsToolbar` filter dropdowns sit side-by-side (`< 240px`) instead of stacking `100%` wide, and replaces `j/k · d · f · t · w` with an accessible **`Shortcuts (?)`** button.
+2. **Studio UI Polish: Standalone Onboarding Tour CTA, Theme-Matched Search Boxes & Refined Badges:**
+   Removes the Settings header `All changes saved` pill while keeping silent background auto-save, makes `Interactive Button Tour (9 Steps)` Step 5's sole primary CTA, themes all `type="search"`/`url`/`email` inputs cleanly across all 20 dark & light themes (`::-webkit-search-cancel-button` hidden + leading search SVG), and refines `.tab-count-badge` pills (`999+` support + sleek dot indicator).
 
-3. **Live Bot PR Review, Closed-Loop Auto-Fix & `0` Open CodeQL Alerts:**
-   Verified end-to-end against real GitHub Pull Requests (`postToGithub: true` inline review comments + `PR Guarantee Receipt` + Check Run gate -> Worktree Auto-Fix + `fix-review` -> `revalidate_findings` `open -> verified_fixed`) alongside **`0` open CodeQL alerts** across `javascript-typescript`, `actions`, and `java-kotlin`.
+3. **10/10 Sequential Flagship READMEs Across All 9 Languages:**
+   Renumbers sections strictly `1..15` with zero gaps, aligns every `Table of Contents` `#anchor` with GitHub's exact slug rules (preserving `_` and `--`), closes all YAML fences cleanly with explicit `sarif_file`, and enforces automated fence & TOC link gates in tests.
 
 4. **Exhaustive Fortress Deep Engine:**
    Removes the legacy `maxCharsPerFile = 10_000` cutoff and Stage-4 `30`-candidate cap. Uses Full-File Overlapping Line-Window Chunking (`250` lines, `20` overlap, exact `[Lnnn]` line anchors), Dual-Persona Stage-2 (`2A` + `2B` with up to `4` AST tool turns), Stage-3 cross-module synthesis, chunked Stage-4 verifier (`25/batch`), Stage-5 Bug Variant Hunter, SQLite `scan_checkpoints` resume, and unlimited (`0`) / `1,000,000+` Fortress budgets.
@@ -86,21 +86,21 @@
 
 ## Table of Contents
 
-- [1. Why CodePulse? & 60-Second Quickstart](#1-why-codepulse-60-second-quickstart)
-- [2. Exhaustive Fortress Pipeline & Anti-Truncation Guarantees](#2-exhaustive-fortress-pipeline-anti-truncation-guarantees)
+- [1. Why CodePulse? & 60-Second Quickstart](#1-why-codepulse--60-second-quickstart)
+- [2. Exhaustive Fortress Pipeline & Anti-Truncation Guarantees](#2-exhaustive-fortress-pipeline--anti-truncation-guarantees)
 - [3. Multi-Dimensional Capability Matrix](#3-multi-dimensional-capability-matrix)
-- [4. Installation & Cross-Platform Deployment](#4-installation-cross-platform-deployment)
-- [5. Calm 2-Column Cockpit, 20 Themes & 9 Languages](#5-calm-2-column-cockpit-20-themes-9-languages)
+- [4. Installation & Cross-Platform Deployment](#4-installation--cross-platform-deployment)
+- [5. Calm 2-Column Cockpit, 20 Themes & 9 Languages](#5-calm-2-column-cockpit-20-themes--9-languages)
 - [6. Scan Modes (`test-suite`, `comprehensive`, `exhaustive_fortress`)](#6-scan-modes-test-suite-comprehensive-exhaustivefortress)
-- [7. 36 Tree-sitter Grammars & All Blind-Spot Engines](#7-36-tree-sitter-grammars-all-blind-spot-engines)
-- [8. Dual SEO, GEO, Core Web Vitals & Passive DAST Studio](#8-dual-seo-geo-core-web-vitals-passive-dast-studio)
-- [9. CLI, 18-Tool MCP Server, SDK & `@`-Mention Chat](#9-cli-18-tool-mcp-server-sdk--mention-chat)
-- [10. 15-Provider Vault, Pollinations.ai & 7 Zero-Key Public APIs](#10-15-provider-vault-pollinationsai-7-zero-key-public-apis)
-- [12. Configuration (`.codepulse.yml`), Rules & Env Variables](#12-configuration-codepulseyml-rules-env-variables)
-- [13. CI/CD Cookbook (GitHub Actions, GitLab CI, Bitbucket & Docker)](#13-cicd-cookbook-github-actions-gitlab-ci-bitbucket-docker)
-- [17. Honest Reproducible Benchmarks & Self-Dogfooding](#17-honest-reproducible-benchmarks-self-dogfooding)
-- [18. Troubleshooting FAQ, Keyboard Shortcuts & Build Guide](#18-troubleshooting-faq-keyboard-shortcuts-build-guide)
-- [19. Monorepo Map, Contributors (`Oldest -> Newest`) & Governance](#19-monorepo-map-contributors-oldest---newest-governance)
+- [7. 36 Tree-sitter Grammars & All Blind-Spot Engines](#7-36-tree-sitter-grammars--all-blind-spot-engines)
+- [8. Dual SEO, GEO, Core Web Vitals & Passive DAST Studio](#8-dual-seo-geo-core-web-vitals--passive-dast-studio)
+- [9. CLI, 18-Tool MCP Server, SDK & `@`-Mention Chat](#9-cli-18-tool-mcp-server-sdk---mention-chat)
+- [10. 15-Provider Vault, Pollinations.ai & 7 Zero-Key Public APIs](#10-15-provider-vault-pollinationsai--7-zero-key-public-apis)
+- [11. Configuration (`.codepulse.yml`), Rules & Env Variables](#11-configuration-codepulseyml-rules--env-variables)
+- [12. CI/CD Cookbook (GitHub Actions, GitLab CI, Bitbucket & Docker)](#12-cicd-cookbook-github-actions-gitlab-ci-bitbucket--docker)
+- [13. Honest Reproducible Benchmarks & Self-Dogfooding](#13-honest-reproducible-benchmarks--self-dogfooding)
+- [14. Troubleshooting FAQ, Keyboard Shortcuts & Build Guide](#14-troubleshooting-faq-keyboard-shortcuts--build-guide)
+- [15. Monorepo Map, Contributors (`Oldest -> Newest`) & Governance](#15-monorepo-map-contributors-oldest---newest--governance)
 
 ---
 
@@ -108,7 +108,7 @@
 
 Most AI reviewers silently slice only the first 8–10 files or truncate large files at `10,000` characters, upload raw source code to cloud relays, lack AST call-graph awareness, and collapse critical DB migrations, RLS policies, LLM prompt injections, or race conditions into generic prose.
 
-**CodePulse `v3.2.4`** runs locally on your machine or self-hosted server, builds a deterministic **Tree-sitter WASM + SQL + PageRank dependency graph**, protects every outgoing prompt behind a **Zero-Leak Privacy Firewall**, proves findings across a **multi-stage verifier & Stage-5 variant hunter**, tests impacted code directly, and prints cryptographic **PR Guarantee Receipts** — starting with zero mandatory cloud accounts.
+**CodePulse `v3.2.5`** runs locally on your machine or self-hosted server, builds a deterministic **Tree-sitter WASM + SQL + PageRank dependency graph**, protects every outgoing prompt behind a **Zero-Leak Privacy Firewall**, proves findings across a **multi-stage verifier & Stage-5 variant hunter**, tests impacted code directly, and prints cryptographic **PR Guarantee Receipts** — starting with zero mandatory cloud accounts.
 
 ```bash
 # 1. Initialize .codepulse.yml, GitHub SARIF gate, signed baseline & staged git hook
@@ -129,11 +129,12 @@ npx -y @codepulse-oss/cli@3 verify-runtime --url http://127.0.0.1:4310
 npx -y @codepulse-oss/cli@3 ui
 ```
 
-### Release Timeline (`v1.0.0` -> `v3.2.4`)
+### Release Timeline (`v1.0.0` -> `v3.2.5`)
 
 | Release | Key Engineering Milestones |
 | --- | --- |
-| `v3.2.4` | Truly Unlimited `∞`-Scale streaming (`>2MB` files + paginated `120`-item cross-module synthesis), 2-row Desktop Studio Header, inline `#findingsToolbar` select pills, accessible `Shortcuts (?)` trigger, live GitHub PR Bot Review + Closed-Loop Auto-Fix acceptance, & `0` open CodeQL alerts |
+| `v3.2.5` | Permanent zero-loop Windows Auto-Updater (`disableDifferentialDownload`, `404 latest.yml` API fallback, download `Cancel` + partial cleanup), standalone Onboarding Tour CTA, theme-matched search inputs across 20 themes, crisp `1..15` sequential 9-language READMEs with fixed YAML fences & exact TOC anchors, and live running-PC acceptance |
+| `v3.2.4` | Truly Unlimited `∞`-Scale streaming (`>2MB` files + paginated `120`-item cross-module synthesis), PR diff-scoping fix, 2-row Desktop Studio Header, inline `#findingsToolbar` select pills, accessible `Shortcuts (?)` trigger, live GitHub PR `#4` Bot Review + Closed-Loop Auto-Fix acceptance, & `0` open CodeQL alerts |
 | `v3.2.3` | Green `release.yml` & cobalt `npx` badges, `180s` VirusTotal polling + auto hash linking, Gradle `8.12` + `.github/workflows/codeql.yml` hardening, automated Pages/Homebrew/Scoop deployment, 8-tab notification badges, physical-modeled acoustic Sound FX + instant audition, global Settings Auto-Save, `Keyboard Shortcuts` pane, Cache/Factory Reset, and concise 9-language flagship READMEs |
 | `v3.2.2` | Obsidian Studio 10/10 polish, Unified Frameless Desktop Chrome, Windows auto-updater failure loop guard (`updater-state.json` & Portable fallback), 7-Stage Unlimited telemetry (`Stages: 7/7`), pre-flight `11,000`B `pollinations-free` bisector, 9 new security/supply-chain rules, self-dogfooding calibration (`0` critical), and `codepulse-oss/CodePulse` migration |
 | `v3.2.1` | Universal 6 Git Forges (GitHub, GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo/Codeberg, Generic Git), Smart Hybrid AI Stage Routing + `fallbackChain`, Web Audio Sound FX Studio, 9-Step Spotlight Tour, live Electron zoom & `$0` IDE/MCP/OS/CI manifests |
@@ -147,7 +148,7 @@ npx -y @codepulse-oss/cli@3 ui
 
 CodePulse runs strictly local-first with Electron/Fastify/SQLite on your workstation and supports Exhaustive Fortress deep chunking without silent context truncation.
 
-Every deep scan in CodePulse `v3.2.4` follows an auditable multi-stage engineering pipeline with incremental SQLite checkpoints so large repositories never stall or silently drop context:
+Every deep scan in CodePulse `v3.2.5` follows an auditable multi-stage engineering pipeline with incremental SQLite checkpoints so large repositories never stall or silently drop context:
 
 ```mermaid
 flowchart LR
@@ -182,7 +183,7 @@ flowchart LR
   IN --> IDX --> PIPE --> OUT
 ```
 
-| Mechanism | Legacy (`<=3.1.x`) | `v3.2.4` Unlimited 7-Stage Engine | Source Module |
+| Mechanism | Legacy (`<=3.1.x`) | `v3.2.5` Unlimited 7-Stage Engine | Source Module |
 | --- | --- | --- | --- |
 | File & diff chunking | `10,000`-char cutoff | Overlapping `250`-line (`20` overlap, `[Lnnn]`) chunks — zero cutoff | `packages/core/src/review/pipeline-stages.ts` |
 | Pre-flight `Pollinations.ai` sizing | Occasional `HTTP 413` | Pre-flight `<= 11,000`B JSON body ceiling + recursive bisection | `packages/core/src/ai/provider.ts` |
@@ -193,9 +194,9 @@ flowchart LR
 
 ## 3. Multi-Dimensional Capability Matrix
 
-How CodePulse v3.2.4 compares across privacy, anti-truncation deep reasoning, runtime verification, and developer workflow ownership:
+How CodePulse v3.2.5 compares across privacy, anti-truncation deep reasoning, runtime verification, and developer workflow ownership:
 
-| Capability | CodePulse `v3.2.4` | CodeRabbit | SonarQube / SonarCloud | Semgrep | Snyk | GitHub Copilot Code Review |
+| Capability | CodePulse `v3.2.5` | CodeRabbit | SonarQube / SonarCloud | Semgrep | Snyk | GitHub Copilot Code Review |
 | --- | --- | --- | --- | --- | --- | --- |
 | **100% Local-First & Air-Gap** | Yes (Electron/SQLite/Ollama) | No (Cloud SaaS) | Self-hosted Server or Cloud | CLI Local / Cloud Platform | Cloud / Partial CLI | No (Cloud Hosted) |
 | **Zero-Cost Built-In Keyless AI** | Yes (`Pollinations.ai`) + 15 BYOK | Paid SaaS Tiers | Paid AI Add-ons | Paid Assistant Tiers | Paid DeepCode AI | Paid Copilot Seat |
@@ -217,11 +218,11 @@ Install CodePulse desktop binaries on Windows, macOS, and Linux, run zero-instal
 
 | Platform | Recommended Install Command / Artifact | Details |
 | --- | --- | --- |
-| **Zero-Install CLI / UI / MCP** | `npx -y @codepulse-oss/cli@3.2.4 ui` | Launches Cockpit + `/mcp` HTTP + local SQLite Vault |
-| **Windows (`x64`)** | `winget install CodePulse.CodePulse` or `scoop bucket add codepulse https://github.com/codepulse-oss/scoop-codepulse; scoop install codepulse/codepulse` | `CodePulse-Setup-3.2.4-x64.exe` (NSIS + Loop-Guarded Auto-Updater) & `CodePulse-Portable-3.2.4-x64.exe` |
-| **macOS (`arm64` & `x64`)** | `brew tap codepulse-oss/codepulse && brew install --cask codepulse` | Signed/hashed `CodePulse-3.2.4-arm64.dmg` & `CodePulse-3.2.4-x64.dmg` |
-| **Linux (`x64`)** | `sudo apt install ./CodePulse-3.2.4-amd64.deb` / `.rpm` / `.AppImage` | AppStream `.metainfo.xml`, Snap & Arch `PKGBUILD` included |
-| **Docker (`USER node`)** | `docker run -d -p 4310:4310 -v codepulse-data:/data ghcr.io/codepulse-oss/codepulse:v3.2.4` | Multi-arch (`amd64`/`arm64`) non-root hardened image |
+| **Zero-Install CLI / UI / MCP** | `npx -y @codepulse-oss/cli@3.2.5 ui` | Launches Cockpit + `/mcp` HTTP + local SQLite Vault |
+| **Windows (`x64`)** | `winget install CodePulse.CodePulse` or `scoop bucket add codepulse https://github.com/codepulse-oss/scoop-codepulse; scoop install codepulse/codepulse` | `CodePulse-Setup-3.2.5-x64.exe` (NSIS + Loop-Guarded Auto-Updater) & `CodePulse-Portable-3.2.5-x64.exe` |
+| **macOS (`arm64` & `x64`)** | `brew tap codepulse-oss/codepulse && brew install --cask codepulse` | Signed/hashed `CodePulse-3.2.5-arm64.dmg` & `CodePulse-3.2.5-x64.dmg` |
+| **Linux (`x64`)** | `sudo apt install ./CodePulse-3.2.5-amd64.deb` / `.rpm` / `.AppImage` | AppStream `.metainfo.xml`, Snap & Arch `PKGBUILD` included |
+| **Docker (`USER node`)** | `docker run -d -p 4310:4310 -v codepulse-data:/data ghcr.io/codepulse-oss/codepulse:v3.2.5` | Multi-arch (`amd64`/`arm64`) non-root hardened image |
 | **IDEs (VS Code / Cursor / JetBrains)** | `extensions/vscode-codepulse` (Open VSX) & `extensions/jetbrains-codepulse` | Inline SAST diagnostics & 1-click scan triggers |
 
 ---
@@ -234,7 +235,7 @@ Designed for zero-clutter focus: resizable 2-column studio workbench, live diffi
 - **8 Auto-Hydrated Tabs + Live Notification Badges:** Dynamic count pills across `Findings & Code`, `Blast Radius Graph`, `Main Audit`, `Security Trends`, `SEO/GEO/Vitals`, `Project Docs`, `Rules & Hooks`, and `Agent Bridge (18)` with unvisited pop highlights.
 - **Natural Acoustic Sound FX Studio + Instant Audition:** Multi-layered low-pass (`1.6–2.8 kHz`) + studio `ConvolverNode` reverb audio cues (`Warm Wood Marimba`, `Soft Raindrop Glass`, `Minimal Tactile Click`, `Warm Analog Chime`), plus Comedy/Cringe (`Clown Wah-Wah`, `Rubber Duck Quack`, `Cringe Boom`) and Creepy/Horror (`Ghost Theremin`, `Horror Sting`, `Alien UFO Warp`) presets with automatic audition on selection.
 - **20 Designer Themes:** `obsidian` (default), `slate`, `nord`, `tokyo`, `emerald`, `rose`, `dracula`, `amber`, `pink` (Sakura Pink), `catppuccin`, `gruvbox`, `synthwave`, `ocean`, `forest`, `crimson`, `solarized`, `contrast`, `light`, `paper`, `blush` (Blush Rose Light).
-- **Real-Time Settings Auto-Save, Shortcuts & Data Controls:** Instant persistence (`All changes saved ✓`), searchable `Keyboard Shortcuts` pane, in-Settings `Zen Focus` switch, `Reduced Motion` bypass, and CSRF-guarded `Clear Cache`, `Purge History`, & `Factory Reset`.
+- **Silent Settings Auto-Save, Shortcuts & Data Controls:** Background auto-save persistence, searchable `Keyboard Shortcuts` pane (`Shortcuts (?)` toolbar button), in-Settings `Zen Focus` switch, `Reduced Motion` bypass, theme-matched search inputs, and CSRF-guarded `Clear Cache`, `Purge History`, & `Factory Reset`.
 
 ```mermaid
 flowchart LR
@@ -341,7 +342,7 @@ Automate every audit from terminal CI pipelines or bi-directionally pair Antigra
       "command": "npx",
       "args": [
         "-y",
-        "@codepulse-oss/cli@3.2.4",
+        "@codepulse-oss/cli@3.2.5",
         "mcp",
         "--stdio"
       ]
@@ -414,7 +415,7 @@ flowchart LR
 
 ---
 
-## 12. Configuration (`.codepulse.yml`), Rules & Env Variables
+## 11. Configuration (`.codepulse.yml`), Rules & Env Variables
 
 Govern architecture layer boundaries, suppressions, attribution policies, custom `.ast-rules/*.yml` rewrites, and environment secrets deterministically.
 
@@ -437,7 +438,7 @@ architecture:
 pr_review:
   auto_post_comments: false
   enable_pr_guarantee_receipt: true
-  attribution: "Reviewed by CodePulse v3.2.4"
+  attribution: "Reviewed by CodePulse v3.2.5"
 ```
 
 ```yaml
@@ -454,7 +455,7 @@ fix: "$EL.textContent = String($VAL)"
 
 ---
 
-## 13. CI/CD Cookbook (GitHub Actions, GitLab CI, Bitbucket & Docker)
+## 12. CI/CD Cookbook (GitHub Actions, GitLab CI, Bitbucket & Docker)
 
 Drop-in production YAML pipelines for GitHub Actions (SARIF + Check Runs), GitLab CI, Bitbucket Pipelines, Docker Compose (`USER node`), and staged pre-commit hooks.
 
@@ -478,20 +479,24 @@ jobs:
         with:
           node-version: "22"
       - name: Run CodePulse Hybrid AST + SAST + SARIF
-        run: npx -y @codepulse-oss/cli@3.2.4 scan --target branch_diff --mode comprehensive --format sarif --out codepulse.sarif --fail-on-blocker
+        run: npx -y @codepulse-oss/cli@3.2.5 scan --target branch_diff --mode comprehensive --format sarif --out codepulse.sarif --fail-on-blocker
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Upload SARIF
         if: always()
         uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: codepulse.sarif
+```
+
 ```yaml
 # GitLab CI Merge Request Gate (.gitlab-ci.yml)
 codepulse_mr_audit:
   image: node:22-alpine
   stage: test
   script:
-    - npx -y @codepulse-oss/cli@3.2.4 scan --target branch_diff --mode security --fail-on-blocker
-    - npx -y @codepulse-oss/cli@3.2.4 retest
+    - npx -y @codepulse-oss/cli@3.2.5 scan --target branch_diff --mode security --fail-on-blocker
+    - npx -y @codepulse-oss/cli@3.2.5 retest
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
@@ -500,7 +505,7 @@ codepulse_mr_audit:
 # Self-Hosted Docker Compose Workbench (compose.yml)
 services:
   codepulse:
-    image: ghcr.io/codepulse-oss/codepulse:v3.2.4
+    image: ghcr.io/codepulse-oss/codepulse:v3.2.5
     restart: unless-stopped
     ports:
       - "127.0.0.1:4310:4310"
@@ -517,7 +522,7 @@ volumes:
 
 ---
 
-## 17. Honest Reproducible Benchmarks & Self-Dogfooding
+## 13. Honest Reproducible Benchmarks & Self-Dogfooding
 
 Transparent benchmarks combining our honest multi-engine real-world corpus (`85.7% F1`), 28-case Public CVE & OWASP Juice Shop suite, 18-case AACR suite, and live CodePulse self-dogfooding improvements.
 
@@ -531,7 +536,7 @@ Running CodePulse across its own monorepo (`CodePulse Fixes CodePulse`) resolved
 
 ---
 
-## 18. Troubleshooting FAQ, Keyboard Shortcuts & Build Guide
+## 14. Troubleshooting FAQ, Keyboard Shortcuts & Build Guide
 
 Solve common Electron, Playwright, SQLite, auth modal, GPU, or proxy issues quickly, master every keyboard shortcut, and build installers directly from source.
 
@@ -547,7 +552,7 @@ Full REST/SSE/WS endpoints, SQLite table schemas & deep CI guides live in the [*
 
 ---
 
-## 19. Monorepo Map, Contributors (`Oldest -> Newest`) & Governance
+## 15. Monorepo Map, Contributors (`Oldest -> Newest`) & Governance
 
 Inspect the monorepo package layout, chronological deduplicated contributors (`Oldest -> Newest` via `.mailmap`), good first issues, dual licensing (`AGPL-3.0-only` + `MIT` SDK/Templates), and security disclosure policy.
 

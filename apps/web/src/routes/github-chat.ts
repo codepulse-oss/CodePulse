@@ -279,7 +279,7 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '3.2.0';
+  const currentVersion = options.appVersion ?? '3.2.5';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {
@@ -302,6 +302,13 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
   app.post('/api/app/update-download', async () => {
     if (options.desktopBridge) {
       return options.desktopBridge.downloadUpdate();
+    }
+    return { currentVersion, status: 'up-to-date', isDesktop: false } satisfies UpdateStatusPayload;
+  });
+
+  app.post('/api/app/update-cancel', async () => {
+    if (options.desktopBridge?.cancelUpdateDownload) {
+      return options.desktopBridge.cancelUpdateDownload();
     }
     return { currentVersion, status: 'up-to-date', isDesktop: false } satisfies UpdateStatusPayload;
   });

@@ -56,6 +56,7 @@ export interface DesktopBridge {
   getUpdateStatus: () => UpdateStatusPayload | Promise<UpdateStatusPayload>;
   checkForUpdates: () => Promise<UpdateStatusPayload>;
   downloadUpdate: () => Promise<UpdateStatusPayload>;
+  cancelUpdateDownload?: () => Promise<UpdateStatusPayload>;
   installUpdateAndRestart: () => void | Promise<void>;
   pickLocalFolder?: () => Promise<string | null>;
   getDesktopPrefs?: () => Promise<DesktopPreferences>;

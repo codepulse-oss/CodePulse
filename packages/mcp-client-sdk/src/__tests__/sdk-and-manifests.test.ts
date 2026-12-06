@@ -133,13 +133,56 @@ test('All 9 localized READMEs stay concise (450-1050 lines), include 3 flowchart
       assert.ok(raw.includes(competitor), `${filename} missing competitor comparison column: ${competitor}`);
     }
 
-    for (const ver of ['v3.2.0', 'v3.2.1', 'v3.2.2', 'v3.2.3', 'v3.2.4']) {
+    for (const ver of ['v3.2.0', 'v3.2.1', 'v3.2.2', 'v3.2.3', 'v3.2.4', 'v3.2.5']) {
       assert.ok(raw.includes(ver), `${filename} missing release history milestone: ${ver}`);
     }
 
     for (const g of wasmFiles) {
       assert.ok(raw.includes(`\`${g}\``), `${filename} missing WASM grammar: ${g}`);
     }
+
+    // Strict sequential ## 1. .. ## 15. heading check & zero merged/unclosed fences
+    const numberedHeadings = lines
+      .map((l) => l.match(/^##\s+(\d+)\.\s+(.*)$/))
+      .filter((m): m is RegExpMatchArray => Boolean(m));
+    assert.deepEqual(
+      numberedHeadings.map((m) => Number(m[1])),
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+      `${filename} must have exact sequential sections 1..15`
+    );
+
+    const headingSlugs = new Set(
+      lines
+        .filter((l) => /^##\s+/.test(l))
+        .map((l) =>
+          l
+            .replace(/^##\s+/, '')
+            .replace(/[`*_~]/g, '')
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+            .trim()
+            .replace(/\s/g, '-')
+        )
+    );
+    const tocLinks = [...raw.matchAll(/^- \[[^\]]+\]\(#([^)]+)\)/gm)].map((m) => m[1] ?? '');
+    assert.equal(tocLinks.length, 15, `${filename} TOC must contain 15 links`);
+    for (const anchor of tocLinks) {
+      assert.ok(headingSlugs.has(anchor), `${filename} TOC anchor #${anchor} does not match any section heading slug`);
+    }
+
+    let inFence = false;
+    for (let li = 0; li < lines.length; li++) {
+      const trimmed = (lines[li] ?? '').trim();
+      if (trimmed.startsWith('```')) {
+        if (!inFence) {
+          inFence = true;
+        } else {
+          assert.equal(trimmed, '```', `${filename}:${li + 1} has nested/merged opening fence "${trimmed}" before closing previous fence`);
+          inFence = false;
+        }
+      }
+    }
+    assert.equal(inFence, false, `${filename} has an unclosed fenced code block`);
 
     for (const yb of raw.matchAll(/```ya?ml\r?\n([\s\S]*?)```/g)) {
       assert.doesNotThrow(() => yaml.parse(yb[1] ?? ''), `${filename} contains invalid YAML snippet`);

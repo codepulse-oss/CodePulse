@@ -31,10 +31,11 @@ const FILE_BY_LANG = {
 
 function githubSlug(heading) {
   return heading
+    .replace(/[`*_~]/g, '')
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .trim()
-    .replace(/\s+/g, '-');
+    .replace(/\s/g, '-');
 }
 
 function langNavBar(currentLang) {
@@ -60,7 +61,7 @@ function buildReadme(lang) {
   // --- HERO ---
   push('<div align="center">', '');
   push('<img src="./docs/logo.svg" width="92" alt="CodePulse Logo" />', '');
-  push(`<h1>CodePulse <code>v3.2.4</code></h1>`, '');
+  push(`<h1>CodePulse <code>v3.2.5</code></h1>`, '');
   push(`<p><strong>${L.tagline}</strong></p>`);
   push(`<p>${L.subTagline}</p>`, '');
   push('<p>', '  ' + langNavBar(lang), '</p>', '');
@@ -81,7 +82,7 @@ function buildReadme(lang) {
   push('  <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>');
   push('  <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>');
   push('  <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>');
-  push('  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.2.4-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>');
+  push('  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.2.5-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>');
   push('  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-18%20Tools%20(Stdio%20%2B%20HTTP)-0ea5e9" alt="18 MCP Tools" /></a>');
   push('  <img src="https://img.shields.io/badge/9%20Languages-EN%20%7C%20AR%20%7C%20ES%20%7C%20FR%20%7C%20DE%20%7C%20ZH%20%7C%20JA%20%7C%20PT%20%7C%20KO-7c3aed" alt="9 Languages" />');
   push('</p>');
@@ -107,18 +108,18 @@ function buildReadme(lang) {
   ];
   push('  ' + L.heroQuickLinks.map((lbl, idx) => `<a href="${urls[idx]}"><strong>${lbl}</strong></a>`).join(' ·\n  ') + ' ·\n  <a href="https://codepulse-oss.github.io/CodePulse/"><strong>Live Site</strong></a>');
   push('</p>', '<br />');
-  push('<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.2.4 Live Walkthrough" />');
+  push('<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.2.5 Live Walkthrough" />');
   push(`<p><em>${L.demoCaption}</em> · <a href="./docs/sample-report/index.html"><strong>${L.sampleReportLabel}</strong></a></p>`);
   push('</div>', '', '---', '');
 
-  // --- WHAT'S NEW IN v3.2.4 ---
+  // --- WHAT'S NEW IN v3.2.5 ---
   push(`## ${L.whatsNewTitle}`, '', L.whatsNewLead, '');
-  push('1. **Truly Unlimited `∞`-Scale Deep Engine (`0` Remaining Hidden Caps):**');
-  push('   Streams source files `> 2 MB` line-by-line via `readTextLinesStreaming` without skipping, removes the `.slice(0, 120)` cross-module synthesis digest limit via multi-page `120`-item pagination, and ensures `comprehensive` / `exhaustive_fortress` process 100% of files and lines cleanly with resumable SQLite `scan_checkpoints`.', '');
-  push('2. **2-Row Desktop Studio Header, Inline Filter Pills & Clickable `Shortcuts` Button:**');
-  push('   Splits `#appTopbar` cleanly into a slim draggable `.titlebar-strip` (menubar + isolated Min/Max/Close controls) above `.topbar-main`, fixes `.cp-select-wrap` so `#findingsToolbar` filter dropdowns sit side-by-side (`< 240px`) instead of stacking `100%` wide, and replaces `j/k · d · f · t · w` with an accessible **`Shortcuts (?)`** button.', '');
-  push('3. **Live Bot PR Review, Closed-Loop Auto-Fix & `0` Open CodeQL Alerts:**');
-  push('   Verified end-to-end against real GitHub Pull Requests (`postToGithub: true` inline review comments + `PR Guarantee Receipt` + Check Run gate -> Worktree Auto-Fix + `fix-review` -> `revalidate_findings` `open -> verified_fixed`) alongside **`0` open CodeQL alerts** across `javascript-typescript`, `actions`, and `java-kotlin`.', '');
+  push('1. **Permanent Zero-Loop Windows Auto-Updater (`disableDifferentialDownload` + Fallback & Cancel):**');
+  push('   Disables broken `.blockmap` CDN range restarts, stops `versionPill` / background checks from clobbering active downloads, inspects `GITHUB_RELEASES_API` when `latest.yml` returns `404` mid-upload instead of falsely reporting `up-to-date`, purges stale `temp-*` partials cleanly, enforces failed-download cooldown, and adds in-banner `Cancel` control.', '');
+  push('2. **Studio UI Polish: Standalone Onboarding Tour CTA, Theme-Matched Search Boxes & Refined Badges:**');
+  push('   Removes the Settings header `All changes saved` pill while keeping silent background auto-save, makes `Interactive Button Tour (9 Steps)` Step 5\'s sole primary CTA, themes all `type="search"`/`url`/`email` inputs cleanly across all 20 dark & light themes (`::-webkit-search-cancel-button` hidden + leading search SVG), and refines `.tab-count-badge` pills (`999+` support + sleek dot indicator).', '');
+  push('3. **10/10 Sequential Flagship READMEs Across All 9 Languages:**');
+  push('   Renumbers sections strictly `1..15` with zero gaps, aligns every `Table of Contents` `#anchor` with GitHub\'s exact slug rules (preserving `_` and `--`), closes all YAML fences cleanly with explicit `sarif_file`, and enforces automated fence & TOC link gates in tests.', '');
   L.whatsNewItems.slice(0, 2).forEach(([title, desc], idx) => {
     push(`${idx + 4}. **${title}:**`, `   ${desc}`, '');
   });
@@ -165,10 +166,11 @@ function buildReadme(lang) {
   push('npx -y @codepulse-oss/cli@3 ui');
   push('```', '');
 
-  push('### Release Timeline (`v1.0.0` -> `v3.2.4`)', '');
+  push('### Release Timeline (`v1.0.0` -> `v3.2.5`)', '');
   push('| Release | Key Engineering Milestones |');
   push('| --- | --- |');
-  push('| `v3.2.4` | Truly Unlimited `∞`-Scale streaming (`>2MB` files + paginated `120`-item cross-module synthesis), 2-row Desktop Studio Header, inline `#findingsToolbar` select pills, accessible `Shortcuts (?)` trigger, live GitHub PR Bot Review + Closed-Loop Auto-Fix acceptance, & `0` open CodeQL alerts |');
+  push('| `v3.2.5` | Permanent zero-loop Windows Auto-Updater (`disableDifferentialDownload`, `404 latest.yml` API fallback, download `Cancel` + partial cleanup), standalone Onboarding Tour CTA, theme-matched search inputs across 20 themes, crisp `1..15` sequential 9-language READMEs with fixed YAML fences & exact TOC anchors, and live running-PC acceptance |');
+  push('| `v3.2.4` | Truly Unlimited `∞`-Scale streaming (`>2MB` files + paginated `120`-item cross-module synthesis), PR diff-scoping fix, 2-row Desktop Studio Header, inline `#findingsToolbar` select pills, accessible `Shortcuts (?)` trigger, live GitHub PR `#4` Bot Review + Closed-Loop Auto-Fix acceptance, & `0` open CodeQL alerts |');
   push('| `v3.2.3` | Green `release.yml` & cobalt `npx` badges, `180s` VirusTotal polling + auto hash linking, Gradle `8.12` + `.github/workflows/codeql.yml` hardening, automated Pages/Homebrew/Scoop deployment, 8-tab notification badges, physical-modeled acoustic Sound FX + instant audition, global Settings Auto-Save, `Keyboard Shortcuts` pane, Cache/Factory Reset, and concise 9-language flagship READMEs |');
   push('| `v3.2.2` | Obsidian Studio 10/10 polish, Unified Frameless Desktop Chrome, Windows auto-updater failure loop guard (`updater-state.json` & Portable fallback), 7-Stage Unlimited telemetry (`Stages: 7/7`), pre-flight `11,000`B `pollinations-free` bisector, 9 new security/supply-chain rules, self-dogfooding calibration (`0` critical), and `codepulse-oss/CodePulse` migration |');
   push('| `v3.2.1` | Universal 6 Git Forges (GitHub, GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo/Codeberg, Generic Git), Smart Hybrid AI Stage Routing + `fallbackChain`, Web Audio Sound FX Studio, 9-Step Spotlight Tour, live Electron zoom & `$0` IDE/MCP/OS/CI manifests |');
@@ -212,7 +214,7 @@ function buildReadme(lang) {
   push('  IN --> IDX --> PIPE --> OUT');
   push('```', '');
 
-  push('| Mechanism | Legacy (`<=3.1.x`) | `v3.2.4` Unlimited 7-Stage Engine | Source Module |');
+  push('| Mechanism | Legacy (`<=3.1.x`) | `v3.2.5` Unlimited 7-Stage Engine | Source Module |');
   push('| --- | --- | --- | --- |');
   push('| File & diff chunking | `10,000`-char cutoff | Overlapping `250`-line (`20` overlap, `[Lnnn]`) chunks — zero cutoff | `packages/core/src/review/pipeline-stages.ts` |');
   push('| Pre-flight `Pollinations.ai` sizing | Occasional `HTTP 413` | Pre-flight `<= 11,000`B JSON body ceiling + recursive bisection | `packages/core/src/ai/provider.ts` |');
@@ -222,7 +224,7 @@ function buildReadme(lang) {
 
   // --- SECTION 3: EXPLICIT NAMED COMPETITOR MATRIX ---
   push(`## ${L.sec3Title}`, '', S.matrixIntro, '');
-  push('| Capability | CodePulse `v3.2.4` | CodeRabbit | SonarQube / SonarCloud | Semgrep | Snyk | GitHub Copilot Code Review |');
+  push('| Capability | CodePulse `v3.2.5` | CodeRabbit | SonarQube / SonarCloud | Semgrep | Snyk | GitHub Copilot Code Review |');
   push('| --- | --- | --- | --- | --- | --- | --- |');
   push('| **100% Local-First & Air-Gap** | Yes (Electron/SQLite/Ollama) | No (Cloud SaaS) | Self-hosted Server or Cloud | CLI Local / Cloud Platform | Cloud / Partial CLI | No (Cloud Hosted) |');
   push('| **Zero-Cost Built-In Keyless AI** | Yes (`Pollinations.ai`) + 15 BYOK | Paid SaaS Tiers | Paid AI Add-ons | Paid Assistant Tiers | Paid DeepCode AI | Paid Copilot Seat |');
@@ -241,11 +243,11 @@ function buildReadme(lang) {
   push(`## ${L.sec4Title}`, '', S.installIntro, '');
   push('| Platform | Recommended Install Command / Artifact | Details |');
   push('| --- | --- | --- |');
-  push('| **Zero-Install CLI / UI / MCP** | `npx -y @codepulse-oss/cli@3.2.4 ui` | Launches Cockpit + `/mcp` HTTP + local SQLite Vault |');
-  push('| **Windows (`x64`)** | `winget install CodePulse.CodePulse` or `scoop bucket add codepulse https://github.com/codepulse-oss/scoop-codepulse; scoop install codepulse/codepulse` | `CodePulse-Setup-3.2.4-x64.exe` (NSIS + Loop-Guarded Auto-Updater) & `CodePulse-Portable-3.2.4-x64.exe` |');
-  push('| **macOS (`arm64` & `x64`)** | `brew tap codepulse-oss/codepulse && brew install --cask codepulse` | Signed/hashed `CodePulse-3.2.4-arm64.dmg` & `CodePulse-3.2.4-x64.dmg` |');
-  push('| **Linux (`x64`)** | `sudo apt install ./CodePulse-3.2.4-amd64.deb` / `.rpm` / `.AppImage` | AppStream `.metainfo.xml`, Snap & Arch `PKGBUILD` included |');
-  push('| **Docker (`USER node`)** | `docker run -d -p 4310:4310 -v codepulse-data:/data ghcr.io/codepulse-oss/codepulse:v3.2.4` | Multi-arch (`amd64`/`arm64`) non-root hardened image |');
+  push('| **Zero-Install CLI / UI / MCP** | `npx -y @codepulse-oss/cli@3.2.5 ui` | Launches Cockpit + `/mcp` HTTP + local SQLite Vault |');
+  push('| **Windows (`x64`)** | `winget install CodePulse.CodePulse` or `scoop bucket add codepulse https://github.com/codepulse-oss/scoop-codepulse; scoop install codepulse/codepulse` | `CodePulse-Setup-3.2.5-x64.exe` (NSIS + Loop-Guarded Auto-Updater) & `CodePulse-Portable-3.2.5-x64.exe` |');
+  push('| **macOS (`arm64` & `x64`)** | `brew tap codepulse-oss/codepulse && brew install --cask codepulse` | Signed/hashed `CodePulse-3.2.5-arm64.dmg` & `CodePulse-3.2.5-x64.dmg` |');
+  push('| **Linux (`x64`)** | `sudo apt install ./CodePulse-3.2.5-amd64.deb` / `.rpm` / `.AppImage` | AppStream `.metainfo.xml`, Snap & Arch `PKGBUILD` included |');
+  push('| **Docker (`USER node`)** | `docker run -d -p 4310:4310 -v codepulse-data:/data ghcr.io/codepulse-oss/codepulse:v3.2.5` | Multi-arch (`amd64`/`arm64`) non-root hardened image |');
   push('| **IDEs (VS Code / Cursor / JetBrains)** | `extensions/vscode-codepulse` (Open VSX) & `extensions/jetbrains-codepulse` | Inline SAST diagnostics & 1-click scan triggers |');
   push('', '---', '');
 
@@ -255,7 +257,7 @@ function buildReadme(lang) {
   push('- **8 Auto-Hydrated Tabs + Live Notification Badges:** Dynamic count pills across `Findings & Code`, `Blast Radius Graph`, `Main Audit`, `Security Trends`, `SEO/GEO/Vitals`, `Project Docs`, `Rules & Hooks`, and `Agent Bridge (18)` with unvisited pop highlights.');
   push('- **Natural Acoustic Sound FX Studio + Instant Audition:** Multi-layered low-pass (`1.6–2.8 kHz`) + studio `ConvolverNode` reverb audio cues (`Warm Wood Marimba`, `Soft Raindrop Glass`, `Minimal Tactile Click`, `Warm Analog Chime`), plus Comedy/Cringe (`Clown Wah-Wah`, `Rubber Duck Quack`, `Cringe Boom`) and Creepy/Horror (`Ghost Theremin`, `Horror Sting`, `Alien UFO Warp`) presets with automatic audition on selection.');
   push('- **20 Designer Themes:** `obsidian` (default), `slate`, `nord`, `tokyo`, `emerald`, `rose`, `dracula`, `amber`, `pink` (Sakura Pink), `catppuccin`, `gruvbox`, `synthwave`, `ocean`, `forest`, `crimson`, `solarized`, `contrast`, `light`, `paper`, `blush` (Blush Rose Light).');
-  push('- **Real-Time Settings Auto-Save, Shortcuts & Data Controls:** Instant persistence (`All changes saved ✓`), searchable `Keyboard Shortcuts` pane, in-Settings `Zen Focus` switch, `Reduced Motion` bypass, and CSRF-guarded `Clear Cache`, `Purge History`, & `Factory Reset`.', '');
+  push('- **Silent Settings Auto-Save, Shortcuts & Data Controls:** Background auto-save persistence, searchable `Keyboard Shortcuts` pane (`Shortcuts (?)` toolbar button), in-Settings `Zen Focus` switch, `Reduced Motion` bypass, theme-matched search inputs, and CSRF-guarded `Clear Cache`, `Purge History`, & `Factory Reset`.', '');
 
   push('```mermaid');
   push('flowchart LR');
@@ -342,7 +344,7 @@ function buildReadme(lang) {
   // --- SECTION 9: CLI, 18 MCP TOOLS, 6 GIT FORGES & SDK ---
   push(`## ${L.sec9Title}`, '', S.cliMcpIntro, '');
   push('```json');
-  push(JSON.stringify({ mcpServers: { codepulse: { command: 'npx', args: ['-y', '@codepulse-oss/cli@3.2.4', 'mcp', '--stdio'] } } }, null, 2));
+  push(JSON.stringify({ mcpServers: { codepulse: { command: 'npx', args: ['-y', '@codepulse-oss/cli@3.2.5', 'mcp', '--stdio'] } } }, null, 2));
   push('```', '');
   push('- **Universal 6 Git Forges:** GitHub Cloud/Enterprise (`@codepulsebot`), GitLab Cloud/Self-Hosted, Bitbucket Cloud/Data Center, Azure DevOps (`api-version=7.1`), Gitea / Forgejo / Codeberg, and Private SSH/HTTPS Git.');
   push('- **Programmatic MIT SDK:** `import { CodePulseHttpClient } from "@codepulse-oss/mcp-client-sdk";`');
@@ -424,7 +426,7 @@ function buildReadme(lang) {
   push('pr_review:');
   push('  auto_post_comments: false');
   push('  enable_pr_guarantee_receipt: true');
-  push('  attribution: "Reviewed by CodePulse v3.2.4"');
+  push('  attribution: "Reviewed by CodePulse v3.2.5"');
   push('```', '');
   push('```yaml');
   push('# Custom zero-token .ast-rules/no-raw-innerhtml.yml');
@@ -460,20 +462,23 @@ function buildReadme(lang) {
   push('        with:');
   push('          node-version: "22"');
   push('      - name: Run CodePulse Hybrid AST + SAST + SARIF');
-  push('        run: npx -y @codepulse-oss/cli@3.2.4 scan --target branch_diff --mode comprehensive --format sarif --out codepulse.sarif --fail-on-blocker');
+  push('        run: npx -y @codepulse-oss/cli@3.2.5 scan --target branch_diff --mode comprehensive --format sarif --out codepulse.sarif --fail-on-blocker');
   push('        env:');
   push('          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}');
   push('      - name: Upload SARIF');
   push('        if: always()');
   push('        uses: github/codeql-action/upload-sarif@v3');
+  push('        with:');
+  push('          sarif_file: codepulse.sarif');
+  push('```', '');
   push('```yaml');
   push('# GitLab CI Merge Request Gate (.gitlab-ci.yml)');
   push('codepulse_mr_audit:');
   push('  image: node:22-alpine');
   push('  stage: test');
   push('  script:');
-  push('    - npx -y @codepulse-oss/cli@3.2.4 scan --target branch_diff --mode security --fail-on-blocker');
-  push('    - npx -y @codepulse-oss/cli@3.2.4 retest');
+  push('    - npx -y @codepulse-oss/cli@3.2.5 scan --target branch_diff --mode security --fail-on-blocker');
+  push('    - npx -y @codepulse-oss/cli@3.2.5 retest');
   push('  rules:');
   push('    - if: $CI_PIPELINE_SOURCE == "merge_request_event"');
   push('```', '');
@@ -481,7 +486,7 @@ function buildReadme(lang) {
   push('# Self-Hosted Docker Compose Workbench (compose.yml)');
   push('services:');
   push('  codepulse:');
-  push('    image: ghcr.io/codepulse-oss/codepulse:v3.2.4');
+  push('    image: ghcr.io/codepulse-oss/codepulse:v3.2.5');
   push('    restart: unless-stopped');
   push('    ports:');
   push('      - "127.0.0.1:4310:4310"');
@@ -556,11 +561,35 @@ for (const [lang, filename] of Object.entries(FILE_BY_LANG)) {
   const hasCobaltNpxBadge = out.includes('npx-%40codepulse--oss%2Fcli-0284c7');
   const has700k = /700k/i.test(out);
 
+  const numberedHeadings = fileLines
+    .map((l) => l.match(/^##\s+(\d+)\.\s+(.*)$/))
+    .filter(Boolean);
+  const seqOk =
+    numberedHeadings.length === 15 &&
+    numberedHeadings.every((m, idx) => Number(m[1]) === idx + 1);
+  const headingSlugs = new Set(fileLines.filter((l) => /^##\s+/.test(l)).map((l) => githubSlug(l.replace(/^##\s+/, ''))));
+  const tocLinks = [...out.matchAll(/^- \[[^\]]+\]\(#([^)]+)\)/gm)].map((m) => m[1]);
+  const badToc = tocLinks.length !== 15 || tocLinks.some((a) => !headingSlugs.has(a));
+  let inFence = false;
+  let badFence = false;
+  for (const line of fileLines) {
+    const tr = line.trim();
+    if (tr.startsWith('```')) {
+      if (!inFence) inFence = true;
+      else if (tr !== '```') { badFence = true; break; }
+      else inFence = false;
+    }
+  }
+  if (inFence) badFence = true;
+
   if (
     fileLines.length < 450 ||
     fileLines.length > 1050 ||
     dupHeadings > 0 ||
     badMermaid ||
+    !seqOk ||
+    badToc ||
+    badFence ||
     !hasCompetitors ||
     hasVoidex ||
     has700k ||
@@ -572,6 +601,9 @@ for (const [lang, filename] of Object.entries(FILE_BY_LANG)) {
         lines: fileLines.length,
         dupHeadings,
         mermaidCount: mermaidGraphs.length,
+        seqOk,
+        badToc,
+        badFence,
         hasCompetitors,
         hasVoidex,
         hasReleasePushBadge,

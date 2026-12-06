@@ -1,4 +1,4 @@
-# MCP Bridge & Modular Agent Skills (`v3.2.4`)
+# MCP Bridge & Modular Agent Skills (`v3.2.5`)
 
 CodePulse pairs bi-directionally with Antigravity, Claude Code, Codex, Cursor, Windsurf, OpenCode, and Gemini CLI so coding agents wait cleanly for scan results, inspect Blast Radius callers, verify tests/runtime, fix issues, and revalidate patches until `merge_gate.passed === true`.
 
@@ -20,7 +20,7 @@ CodePulse pairs bi-directionally with Antigravity, Claude Code, Codex, Cursor, W
 15. `generate_sbom` (CycloneDX v1.5 / SPDX JSON)
 16. `get_repo_pagerank_map`
 17. `find_hotspots` (Cyclomatic & Cognitive AST hotspots)
-18. `verify_runtime_and_tests` (**`v3.2.4`:** Ephemeral Runtime Verification Loop, Diff-Aware Selective Retest, & PR Guarantee Receipt!)
+18. `verify_runtime_and_tests` (**`v3.2.5`:** Ephemeral Runtime Verification Loop, Diff-Aware Selective Retest, & PR Guarantee Receipt!)
 
 ## Local Desktop (`--stdio`) vs Docker/Cloud (`/mcp`)
 - **Local Workstation (`npx -y @codepulse-oss/cli install`):**

@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('codepulseDesktop', {
   getUpdateStatus: () => ipcRenderer.invoke('codepulse:update-status'),
   checkForUpdates: () => ipcRenderer.invoke('codepulse:update-check'),
   downloadUpdate: () => ipcRenderer.invoke('codepulse:update-download'),
+  cancelUpdateDownload: () => ipcRenderer.invoke('codepulse:update-cancel'),
   installUpdateAndRestart: () => ipcRenderer.invoke('codepulse:update-install'),
   openCachedInstaller: () => ipcRenderer.invoke('codepulse:open-cached-installer') as Promise<boolean>,
   openExternal: (url: string) => ipcRenderer.invoke('codepulse:open-external', url),

@@ -201,7 +201,7 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   // Close Settings
   await page.locator('#settingsModal .settings-header button:has-text("Close")').click();
 
-  // 4. Resume Onboarding via sidebar pill -> Privacy Step 4 -> Interactive Tour Step 5 -> Complete
+  // 4. Resume Onboarding via sidebar pill -> Privacy Step 4 -> Interactive Tour Step 5 (standalone primary CTA!) -> Complete
   await page.click('#onboardingResumePill .sidebar-setup-btn');
   await expect(page.locator('#onboardingModal')).toBeVisible();
   await page.click('#wizTab4');
@@ -210,7 +210,11 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await page.click('#wizStep4 button:has-text("Save & Continue to Tour")');
   await expect(page.locator('#wizStep5')).toBeVisible();
   await expect(page.locator('#wizStep5')).toContainText('Know Every Button in 15 Seconds');
-  await page.click('#wizLaunchWorkspaceBtn');
+  await expect(page.locator('#wizLaunchWorkspaceBtn')).toHaveCount(0);
+  await expect(page.locator('#wizSpotlightTourBtn')).toHaveClass(/btn-primary/);
+  await page.click('#wizSpotlightTourBtn');
+  await expect(page.locator('#spotlightTourPopover')).toBeVisible();
+  await page.click('#tourSkipBtn');
   await expect(page.locator('#onboardingModal')).toBeHidden();
   await expect(page.locator('#onboardingResumePill')).toBeHidden();
 

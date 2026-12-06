@@ -1,6 +1,6 @@
-# SEO, GEO, Page Vitals & Passive DAST Studio (`v3.2.4`)
+# SEO, GEO, Page Vitals & Passive DAST Studio (`v3.2.5`)
 
-CodePulse `v3.2.4` upgrades **Dual-Engine `SEO, GEO & Page Vitals Studio` (`Ctrl+5`)** with **Read-Only Passive DAST & Client JS Library Hygiene** alongside **Source Code Static Auditing** (`HTML`, `Next.js`, `React`, `Astro`, `Svelte`, `Vue`), **Standalone Live Website URL & Top-5 Sitemap Auditing**, and **Mandatory Desktop (`1440×900`) & Mobile (`390×844`) Core Web Vitals**.
+CodePulse `v3.2.5` upgrades **Dual-Engine `SEO, GEO & Page Vitals Studio` (`Ctrl+5`)** with **Read-Only Passive DAST & Client JS Library Hygiene** alongside **Source Code Static Auditing** (`HTML`, `Next.js`, `React`, `Astro`, `Svelte`, `Vue`), **Standalone Live Website URL & Top-5 Sitemap Auditing**, and **Mandatory Desktop (`1440×900`) & Mobile (`390×844`) Core Web Vitals**.
 
 ## Passive DAST & Client JS Libraries (`passive-dast.ts`)
 - Strictly read-only `GET`/`HEAD` checks respecting **SSRF guards** & **Strict Air-Gap Mode**.

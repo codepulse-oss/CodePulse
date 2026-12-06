@@ -33,7 +33,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v3.2.4'));
+    assert.ok(res.stdout.includes('v3.2.5'));
   }
 });
 
@@ -89,9 +89,14 @@ test('DesktopUpdaterManager state machine transitions cleanly and handles offlin
   assert.ok(states.includes('downloading'));
   assert.ok(states.includes('downloaded'));
 
-  // Offline / 404 latest.yml graceful fallback
-  fake.emit('error', new Error('Cannot find latest.yml'));
-  assert.equal(mgr.getStatus().status, 'up-to-date');
+  // Offline / 404 latest.yml graceful fallback on fresh idle manager
+  const offlineFake = new FakeUpdater();
+  const offlineMgr = new DesktopUpdaterManager('3.2.0', offlineFake, true, 'win32', async () => ({
+    ok: false,
+    json: async () => ({})
+  }));
+  offlineFake.emit('error', new Error('Cannot find latest.yml'));
+  assert.equal(offlineMgr.getStatus().status, 'up-to-date');
 
   // Unsigned macOS graceful GitHub Releases fallback (manualDownloadOnly: true)
   const macMockFetch = async () => ({
@@ -224,22 +229,29 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
   const { DesktopUpdaterManager } = await import(modUrl);
 
   const osTmp = (await import('node:os')).default.tmpdir();
-  const stateDir = await fs.mkdtemp(path.join(osTmp, 'cp-updater-v322-'));
+  const stateDir = await fs.mkdtemp(path.join(osTmp, 'cp-updater-v325-'));
+  const pendingDir = path.join(stateDir, 'pending');
+  await fs.mkdir(pendingDir, { recursive: true });
+  await fs.writeFile(path.join(pendingDir, 'temp-CodePulse-Setup-3.2.2-x64.exe'), 'partial', 'utf8');
+  await fs.writeFile(path.join(pendingDir, 'current.blockmap'), 'stale-blockmap', 'utf8');
   const statePath = path.join(stateDir, 'updater-state.json');
-  const fakeExe = path.join(stateDir, 'CodePulse-Setup-3.2.4.exe');
+  const fakeExe = path.join(stateDir, 'CodePulse-Setup-3.2.5.exe');
   await fs.writeFile(fakeExe, 'MZ', 'utf8');
 
   class LoopUpdater extends EventEmitter {
     autoDownload = true;
     autoInstallOnAppQuit = true;
+    disableDifferentialDownload = false;
+    checkCount = 0;
     downloadCount = 0;
     installCalls = [];
     async checkForUpdates() {
-      this.emit('update-available', { version: '3.2.4', releaseNotes: 'Patch' });
+      this.checkCount++;
+      this.emit('update-available', { version: '3.2.5', releaseNotes: 'Patch' });
     }
     async downloadUpdate() {
       this.downloadCount++;
-      this.emit('update-downloaded', { version: '3.2.4', downloadedFile: fakeExe });
+      this.emit('update-downloaded', { version: '3.2.5', downloadedFile: fakeExe });
     }
     quitAndInstall(isSilent, isForceRunAfter) {
       this.installCalls.push({ isSilent, isForceRunAfter });
@@ -248,15 +260,18 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
 
   let releasedLocks = false;
   const u1 = new LoopUpdater();
-  const m1 = new DesktopUpdaterManager('3.2.2', u1, true, 'win32', undefined, {
+  const m1 = new DesktopUpdaterManager('3.2.4', u1, true, 'win32', undefined, {
     stateFilePath: statePath,
+    pendingCacheDir: pendingDir,
     onBeforeInstall: () => {
       releasedLocks = true;
     }
   });
   assert.equal(u1.autoDownload, false);
+  assert.equal(u1.disableDifferentialDownload, true, 'Must disable .blockmap differential downloads to prevent CDN range restarts');
+  assert.equal((await fs.readdir(pendingDir)).length, 0, 'Startup cleans orphaned temp-* and current.blockmap files');
   await m1.checkForUpdates();
-  await Promise.all([m1.downloadUpdate(), m1.downloadUpdate()]);
+  await Promise.all([m1.downloadUpdate({ explicitUserRetry: true }), m1.downloadUpdate({ explicitUserRetry: true })]);
   assert.equal(u1.downloadCount, 1, 'Concurrent downloadUpdate calls must be idempotent');
   assert.equal(m1.getDownloadedInstallerPath(), fakeExe);
   m1.installAndRestart();
@@ -266,25 +281,98 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
   // Simulate restart back into old version + second failed attempt -> loopDetected halts auto re-download
   m1.installAndRestart();
   const u2 = new LoopUpdater();
-  const m2 = new DesktopUpdaterManager('3.2.2', u2, true, 'win32', undefined, { stateFilePath: statePath });
+  const m2 = new DesktopUpdaterManager('3.2.4', u2, true, 'win32', undefined, { stateFilePath: statePath });
   const checked2 = await m2.checkForUpdates();
   assert.equal(checked2.loopDetected, true);
   assert.equal(checked2.status, 'downloaded');
   await m2.downloadUpdate();
   assert.equal(u2.downloadCount, 0, 'Loop guard must halt re-downloading when installer failed repeatedly');
 
+  // Verify checkForUpdates() during active downloading does NOT clobber state or re-check, and cancelDownload() works cleanly
+  class HangingUpdater extends EventEmitter {
+    autoDownload = true;
+    autoInstallOnAppQuit = true;
+    disableDifferentialDownload = false;
+    checkCount = 0;
+    resolveDownload = null;
+    async checkForUpdates() {
+      this.checkCount++;
+      this.emit('update-available', { version: '3.2.6' });
+    }
+    downloadUpdate() {
+      return new Promise((resolve) => {
+        this.resolveDownload = resolve;
+      });
+    }
+    quitAndInstall() {}
+  }
+  const hangU = new HangingUpdater();
+  let tokenCancelled = false;
+  const hangMgr = new DesktopUpdaterManager('3.2.4', hangU, true, 'win32', undefined, {
+    pendingCacheDir: pendingDir,
+    createCancelToken: () => ({
+      cancelled: false,
+      cancel() {
+        tokenCancelled = true;
+        this.cancelled = true;
+      }
+    })
+  });
+  await hangMgr.checkForUpdates();
+  const dlPromise = hangMgr.downloadUpdate({ explicitUserRetry: true });
+  const midCheck = await hangMgr.checkForUpdates();
+  assert.equal(midCheck.status, 'downloading');
+  assert.equal(hangU.checkCount, 1, 'checkForUpdates while downloading must not re-invoke updater.checkForUpdates');
+  const cancelledState = await hangMgr.cancelDownload();
+  assert.equal(tokenCancelled, true);
+  assert.equal(cancelledState.status, 'available');
+  hangU.resolveDownload?.();
+  await dlPromise;
+
+  // Verify 404 latest.yml fallback during release asset upload inspects GITHUB_RELEASES_API instead of false up-to-date
+  class MissingLatestYmlUpdater extends EventEmitter {
+    autoDownload = true;
+    autoInstallOnAppQuit = true;
+    disableDifferentialDownload = false;
+    async checkForUpdates() {
+      throw new Error('Cannot find latest.yml in the latest release artifacts: HttpError: 404');
+    }
+    async downloadUpdate() {}
+    quitAndInstall() {}
+  }
+  const fallbackMgr = new DesktopUpdaterManager(
+    '3.2.4',
+    new MissingLatestYmlUpdater(),
+    true,
+    'win32',
+    async () => ({
+      ok: true,
+      json: async () => ({
+        tag_name: 'v3.2.6',
+        body: 'Uploading',
+        html_url: 'https://github.com/codepulse-oss/CodePulse/releases/tag/v3.2.6',
+        assets: [{ name: 'CodePulse-Setup-3.2.6-x64.exe', browser_download_url: 'https://github.com/codepulse-oss/CodePulse/releases/download/v3.2.6/CodePulse-Setup-3.2.6-x64.exe' }]
+      })
+    })
+  );
+  const fallbackRes = await fallbackMgr.checkForUpdates();
+  assert.equal(fallbackRes.status, 'available');
+  assert.equal(fallbackRes.latestVersion, '3.2.6');
+  assert.equal(fallbackRes.manualDownloadOnly, true);
+  assert.match(String(fallbackRes.releaseUrl), /CodePulse-Setup-3\.2\.6-x64\.exe/);
+
   // Windows Portable executable must set isPortable + manualDownloadOnly
   const portableMgr = new DesktopUpdaterManager(
-    '3.2.2',
+    '3.2.4',
     null,
     true,
     'win32',
     async () => ({
       ok: true,
       json: async () => ({
-        tag_name: 'v3.2.4',
+        tag_name: 'v3.2.5',
         body: 'Release',
-        html_url: 'https://github.com/codepulse-oss/CodePulse/releases/tag/v3.2.4'
+        html_url: 'https://github.com/codepulse-oss/CodePulse/releases/tag/v3.2.5'
       })
     }),
     { env: { PORTABLE_EXECUTABLE_DIR: 'C:\\Portable' } }

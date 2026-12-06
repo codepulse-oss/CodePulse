@@ -240,8 +240,16 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   await page.uncheck('#settingsZenModeToggle');
   await expect(page.locator('body')).not.toHaveClass(/zen-mode/);
   await page.selectOption('#settingsUiDensity', 'compact');
-  await page.check('#settingsAutoSwitchFindings');
-  await expect(page.locator('#settingsSaveStatusPill')).toContainText('saved', { timeout: 5000 });
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/settings') && r.request().method() === 'PUT'),
+    page.check('#settingsAutoSwitchFindings')
+  ]);
+  await expect(page.locator('#settingsSaveStatusPill')).toHaveCount(0);
+
+  // Verify dark theme-matched search input background (no stark Chromium white box!)
+  const searchBg = await page.locator('#settingsSearchInput').evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(searchBg).not.toBe('rgb(255, 255, 255)');
+  expect(searchBg).not.toBe('rgba(0, 0, 0, 0)');
 
   await page.click('.settings-nav-btn[data-spane="github"]');
   await expect(page.locator('#forgeStatusGrid')).toContainText('Azure DevOps');

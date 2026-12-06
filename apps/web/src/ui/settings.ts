@@ -374,23 +374,8 @@ const NON_AUTOSAVE_IDS = new Set([
 ]);
 
 function setSaveStatusPill(status: 'saving' | 'saved' | 'error'): void {
-  const pill = document.getElementById('settingsSaveStatusPill');
-  const legacy = document.getElementById('settingsUnsavedPill');
-  if (pill) {
-    pill.classList.remove('pill-ok', 'pill-warn', 'pill-danger');
-    if (status === 'saving') {
-      pill.classList.add('pill-warn');
-      pill.textContent = 'Saving...';
-    } else if (status === 'error') {
-      pill.classList.add('pill-danger');
-      pill.textContent = 'Save retry needed';
-    } else {
-      pill.classList.add('pill-ok');
-      pill.textContent = t('lblAllChangesSaved') || 'All changes saved ✓';
-    }
-  }
-  if (legacy) {
-    legacy.classList.toggle('hidden', status !== 'saving');
+  if (status === 'error') {
+    showToast('warn', 'Could not persist settings — check server/storage permissions and retry.', 3500);
   }
 }
 
