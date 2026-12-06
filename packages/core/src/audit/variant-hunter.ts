@@ -54,10 +54,10 @@ function buildVariantSignatures(confirmedFindings: ReviewFinding[]): ExtractedSi
         tokenPattern: /(?:\$queryRawUnsafe|\.query)\s*\(\s*`[^`]*\$\{[^}]+\}[^`]*`/g,
         label: 'raw_sql_interp'
       });
-    } else if (/catch\s*\([^)]*\)\s*\{\s*\}/i.test(text) && !sigs.some((s) => s.label === 'empty_catch')) {
+    } else if (/catch\s{0,10}\([^)\n]{0,80}\)\s{0,10}\{\s{0,20}\}/i.test(text) && !sigs.some((s) => s.label === 'empty_catch')) {
       sigs.push({
         sourceFinding: f,
-        tokenPattern: /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/g,
+        tokenPattern: /\bcatch\s{0,10}(?:\([^)\n]{0,80}\))?\s{0,10}\{\s{0,20}\}/g,
         label: 'empty_catch'
       });
     } else if (f.evidence && f.evidence.length >= 16 && f.symbol && /^[A-Za-z_][A-Za-z0-9_]{2,}$/.test(f.symbol)) {

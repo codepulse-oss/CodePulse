@@ -8,7 +8,7 @@ import {
   type NormalizedDiagnostic,
   type ReviewFinding
 } from '../types/review.js';
-import { maskSecrets, toPosixPath } from '../utils/platform.js';
+import { maskSecrets, toPosixPath, trimTrailingSlashes } from '../utils/platform.js';
 
 export interface SeoGeoScanOptions {
   repoPath: string;
@@ -726,12 +726,12 @@ export async function generateSeoGeoAssetsForRepo(repoPath: string, siteUrl = 'h
     };
     if (pkg.name) siteName = pkg.name.replace(/^@[^/]+\//, '');
     if (pkg.description) description = pkg.description;
-    if (pkg.homepage && /^https?:\/\//i.test(pkg.homepage)) siteUrl = pkg.homepage.replace(/\/+$/, '');
+    if (pkg.homepage && /^https?:\/\//i.test(pkg.homepage)) siteUrl = trimTrailingSlashes(pkg.homepage);
   } catch {
     // Fallback defaults
   }
 
-  const cleanBase = siteUrl.replace(/\/+$/, '');
+  const cleanBase = trimTrailingSlashes(siteUrl);
   const robotsTxt = [
     'User-agent: *',
     'Allow: /',

@@ -2212,3 +2212,99 @@ body:not(.desktop-frameless) .desktop-only-item {
   border-radius: 6px;
   padding: 6px 10px;
 }
+
+/* Workbench Tab Notification Count Badges & Compact Density */
+.nav-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: auto;
+}
+.tab-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-3);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+.tab-count-badge.is-warn {
+  background: rgba(210, 153, 34, 0.16);
+  color: var(--amber);
+  border-color: rgba(210, 153, 34, 0.42);
+}
+.tab-count-badge.is-danger {
+  background: rgba(248, 81, 73, 0.16);
+  color: var(--red);
+  border-color: rgba(248, 81, 73, 0.42);
+}
+.tab-count-badge.is-accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(94, 106, 210, 0.4);
+}
+.tab-count-badge.has-unseen {
+  animation: cpBadgePop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+html.compact-density .list-item {
+  padding: 6px 9px;
+  font-size: 11.5px;
+}
+html.compact-density .finding-acc summary {
+  padding: 7px 10px;
+}
+html.compact-density .setting-section {
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+/* Calm Lightweight GPU Micro-Animations (bypassed strictly on Reduced Motion) */
+@keyframes cpModalIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes cpTabIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes cpMenuIn {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes cpBadgePop {
+  0% { transform: scale(0.84); }
+  60% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+dialog.modal[open] {
+  animation: cpModalIn 0.19s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tab-content.active {
+  animation: cpTabIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cp-select-menu,
+.dropdown-menu:not(.hidden) {
+  animation: cpMenuIn 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+html.reduced-motion *,
+html.reduced-motion *::before,
+html.reduced-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}

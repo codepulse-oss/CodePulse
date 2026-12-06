@@ -319,6 +319,8 @@
   "menuView": "Visualizar",
   "menuWindow": "Janela",
   "menuHelp": "Ajuda",
-  "btnClearSearch": "Limpar"
+  "btnClearSearch": "Limpar",
+  "lblAllChangesSaved": "Tudo salvo ✓",
+  "setTabShortcuts": "Atalhos de teclado"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

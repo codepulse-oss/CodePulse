@@ -18,7 +18,15 @@ import {
 
 function resolveGitHubApiBase(cfg: GitForgeConfig): string {
   const raw = cfg.baseUrl?.trim();
-  if (!raw || raw.includes('github.com')) return 'https://api.github.com';
+  if (!raw) return 'https://api.github.com';
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    if (host === 'github.com' || host === 'api.github.com') {
+      return 'https://api.github.com';
+    }
+  } catch {
+    // Let assertSafeForgeBaseUrl validate and reject malformed baseUrl cleanly
+  }
   const safe = assertSafeForgeBaseUrl(raw, {
     allowInsecureLanHttp: cfg.allowInsecureLanHttp,
     allowedInsecureHosts: cfg.allowedInsecureHosts
@@ -232,7 +240,12 @@ export class GitHubForgeProvider implements GitForgeProvider {
       signal: AbortSignal.timeout(12_000)
     });
 
-    const cleanFile = fix.filePath.replace(/^\/+/, '');
+    const cleanFile = fix.filePath
+      .replace(/^\/+/, '')
+      .split('/')
+      .filter((seg) => seg && seg !== '..' && seg !== '.')
+      .map((seg) => encodeURIComponent(seg))
+      .join('/');
     const curFileRes = await fetchImpl(`${repoBase}/contents/${cleanFile}?ref=${encodeURIComponent(fix.sourceBranch)}`, {
       headers: ghHeaders(cfg.token),
       signal: AbortSignal.timeout(12_000)

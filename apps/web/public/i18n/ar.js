@@ -319,6 +319,8 @@
   "menuView": "عرض",
   "menuWindow": "نافذة",
   "menuHelp": "مساعدة",
-  "btnClearSearch": "مسح"
+  "btnClearSearch": "مسح",
+  "lblAllChangesSaved": "تم حفظ كل التغييرات ✓",
+  "setTabShortcuts": "اختصارات لوحة المفاتيح"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

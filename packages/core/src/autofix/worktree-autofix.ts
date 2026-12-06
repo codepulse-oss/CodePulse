@@ -25,11 +25,30 @@ export interface PatchSnapshotRecord {
  */
 export function parseSearchReplaceBlocks(text: string): SearchReplaceBlock[] {
   const blocks: SearchReplaceBlock[] = [];
-  const re = /<<<<<<<\s*SEARCH\r?\n([\s\S]*?)\r?\n=======\r?\n([\s\S]*?)\r?\n>>>>>>>\s*REPLACE/g;
-  let m: RegExpExecArray | null;
+  const lines = text.split(/\r?\n/);
   let idx = 0;
-  while ((m = re.exec(text)) !== null) {
-    blocks.push({ index: idx++, search: m[1]!, replace: m[2]! });
+  let state: 'idle' | 'search' | 'replace' = 'idle';
+  let searchBuf: string[] = [];
+  let replaceBuf: string[] = [];
+  for (const line of lines) {
+    if (state === 'idle') {
+      if (/^<{7}\s*SEARCH\s*$/.test(line)) {
+        state = 'search';
+        searchBuf = [];
+        replaceBuf = [];
+      }
+    } else if (state === 'search') {
+      if (/^={7}\s*$/.test(line)) {
+        state = 'replace';
+      } else {
+        searchBuf.push(line);
+      }
+    } else if (/^>{7}\s*REPLACE\s*$/.test(line)) {
+      blocks.push({ index: idx++, search: searchBuf.join('\n'), replace: replaceBuf.join('\n') });
+      state = 'idle';
+    } else {
+      replaceBuf.push(line);
+    }
   }
   return blocks;
 }

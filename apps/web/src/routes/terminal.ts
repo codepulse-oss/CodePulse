@@ -17,8 +17,23 @@ const ALLOWED_TERMINAL_BINARIES = new Set([
   'codepulse'
 ]);
 
-const FORBIDDEN_METACHARS_RE = /[;&|`$<>\\r\\n]/;
+const FORBIDDEN_METACHARS_RE = /[;&|`$<>\r\n\\]/;
 const BANNED_DANGEROUS_FLAGS = new Set(['-e', '--eval', '-p', '--print', 'push', 'force-push', 'clean', 'reset']);
+
+const RESOLVED_BINARY_MAP = new Map<string, string>([
+  ['npm', process.platform === 'win32' ? 'npm.cmd' : 'npm'],
+  ['npx', process.platform === 'win32' ? 'npx.cmd' : 'npx'],
+  ['node', process.execPath],
+  ['git', 'git'],
+  ['tsc', 'tsc'],
+  ['eslint', 'eslint'],
+  ['vitest', 'vitest'],
+  ['jest', 'jest'],
+  ['pytest', 'pytest'],
+  ['go', 'go'],
+  ['cargo', 'cargo'],
+  ['codepulse', 'codepulse']
+]);
 
 function tokenizeSafeCommand(raw: string): { bin: string; args: string[] } {
   const trimmed = raw.trim();
@@ -50,11 +65,9 @@ function tokenizeSafeCommand(raw: string): { bin: string; args: string[] } {
     throw new Error('`npm publish` is blocked inside the Cockpit terminal.');
   }
 
-  let resolvedBin = binRaw;
-  if (process.platform === 'win32' && (binRaw === 'npm' || binRaw === 'npx')) {
-    resolvedBin = `${binRaw}.cmd`;
-  } else if (binRaw === 'node') {
-    resolvedBin = process.execPath;
+  const resolvedBin = RESOLVED_BINARY_MAP.get(binRaw);
+  if (!resolvedBin) {
+    throw new Error(`Command "${binRaw}" is not in the safe developer allowlist.`);
   }
 
   return { bin: resolvedBin, args };

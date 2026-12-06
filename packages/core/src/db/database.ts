@@ -1515,6 +1515,44 @@ export class CodePulseDatabase {
     return deleted;
   }
 
+  clearApiCache(): number {
+    const info = this.db.prepare('DELETE FROM api_cache').run();
+    return Number(info.changes ?? 0);
+  }
+
+  purgeScanHistory(): { removedJobs: number } {
+    const info = this.db.prepare("DELETE FROM jobs WHERE status IN ('completed', 'failed', 'cancelled')").run();
+    this.db.prepare('DELETE FROM scan_checkpoints').run();
+    this.optimizeDatabase();
+    return { removedJobs: Number(info.changes ?? 0) };
+  }
+
+  factoryReset(): void {
+    this.db.exec(
+      `BEGIN IMMEDIATE;
+       DELETE FROM findings;
+       DELETE FROM jobs;
+       DELETE FROM slices;
+       DELETE FROM file_index_cache;
+       DELETE FROM scan_checkpoints;
+       DELETE FROM patch_attempts;
+       DELETE FROM pr_threads;
+       DELETE FROM output_rules;
+       DELETE FROM pulse_history;
+       DELETE FROM seo_geo_runs;
+       DELETE FROM repo_schedules;
+       DELETE FROM repo_group_members;
+       DELETE FROM repo_groups;
+       DELETE FROM ast_edges;
+       DELETE FROM ast_nodes;
+       DELETE FROM repos;
+       DELETE FROM api_cache;
+       DELETE FROM settings;
+       COMMIT;`
+    );
+    this.optimizeDatabase();
+  }
+
   getCompletedCheckpoints(repoId: string, mode: string, auditDepth: string): ScanCheckpointRecord[] {
     const rows = this.db
       .prepare(

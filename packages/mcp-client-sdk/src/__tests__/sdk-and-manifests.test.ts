@@ -96,7 +96,7 @@ test('Zero stale legacy org repository links remain anywhere in tracked files', 
   assert.deepEqual(stale, [], `Found stale legacy repo/org references in: ${stale.join(', ')}`);
 });
 
-test('All 9 localized READMEs maintain >=2500 lines, 2 flowchart LR diagrams, sequential A.1..A.N headings, distinct v3.2.0/v3.2.1/v3.2.2 history, valid YAML & exact 36-grammar sync', async () => {
+test('All 9 localized READMEs stay concise (450-1050 lines), include 3 flowchart LR diagrams, named competitors, valid badges, valid YAML & exact 36-grammar sync', async () => {
   const { createRequire } = await import('node:module');
   const req = createRequire(path.join(ROOT_DIR, 'packages', 'core', 'package.json'));
   const yaml = req('yaml') as { parse: (src: string) => unknown };
@@ -111,28 +111,32 @@ test('All 9 localized READMEs maintain >=2500 lines, 2 flowchart LR diagrams, se
   for (const filename of readmeFiles) {
     const raw = await fs.readFile(path.join(ROOT_DIR, filename), 'utf8');
     const lines = raw.split(/\r?\n/);
-    assert.ok(lines.length >= 2500, `${filename} line count ${lines.length} < 2500`);
+    assert.ok(lines.length >= 450 && lines.length <= 1050, `${filename} line count ${lines.length} outside [450, 1050]`);
 
     const headings = lines.filter((l) => /^#{2,3}\s+/.test(l));
     assert.equal(new Set(headings).size, headings.length, `${filename} has duplicate headings`);
 
-    const appNums = [...raw.matchAll(/^### A\.(\d+)\b/gm)].map((m) => Number(m[1]));
-    assert.ok(appNums.length >= 45, `${filename} expected >=45 appendix sections, got ${appNums.length}`);
-    appNums.forEach((n, idx) => assert.equal(n, idx + 1, `${filename} appendix numbering broken at index ${idx}: A.${n}`));
-
     const mermaidGraphs = [...raw.matchAll(/```mermaid\r?\n([\s\S]*?)```/g)].map((m) => m[1] ?? '');
-    assert.equal(mermaidGraphs.length, 2, `${filename} expected 2 Mermaid diagrams, got ${mermaidGraphs.length}`);
+    assert.ok(mermaidGraphs.length >= 3, `${filename} expected >=3 Mermaid diagrams, got ${mermaidGraphs.length}`);
     for (const g of mermaidGraphs) {
       assert.ok(/^flowchart LR\b/m.test(g), `${filename} diagram must be horizontal flowchart LR`);
       assert.ok(!/flowchart TD\b/i.test(g), `${filename} must not contain vertical flowchart TD`);
     }
 
-    assert.ok(raw.includes('v3.2.0') && raw.includes('v3.2.1') && raw.includes('v3.2.2'), `${filename} missing distinct v3.2.0/v3.2.1/v3.2.2 history`);
+    assert.ok(raw.includes('release.yml/badge.svg?event=push'), `${filename} missing fixed release workflow badge URL`);
+    assert.ok(raw.includes('npx-%40codepulse--oss%2Fcli-0284c7'), `${filename} missing cobalt 0284c7 npx badge`);
+    assert.ok(raw.includes('docs/demo.gif') && raw.includes('docs/sample-report/index.html'), `${filename} missing hero walkthrough/sample report`);
+    assert.ok(!/\bvoidex\b/i.test(raw), `${filename} contains forbidden stale competitor branding`);
 
-    const a2Match = raw.match(/### A\.2[^\n]*\r?\n\r?\n([\s\S]*?)### A\.3/);
-    assert.ok(a2Match?.[1], `${filename} missing A.2 table`);
+    for (const competitor of ['CodeRabbit', 'SonarQube', 'Semgrep', 'Snyk', 'GitHub Copilot']) {
+      assert.ok(raw.includes(competitor), `${filename} missing competitor comparison column: ${competitor}`);
+    }
+
+    for (const ver of ['v3.2.0', 'v3.2.1', 'v3.2.2', 'v3.2.3']) {
+      assert.ok(raw.includes(ver), `${filename} missing release history milestone: ${ver}`);
+    }
+
     for (const g of wasmFiles) {
-      assert.ok(a2Match![1].includes(`\`${g}\``), `${filename} Table A.2 missing WASM grammar: ${g}`);
       assert.ok(raw.includes(`\`${g}\``), `${filename} missing WASM grammar: ${g}`);
     }
 

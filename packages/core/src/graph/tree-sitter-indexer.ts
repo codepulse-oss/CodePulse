@@ -1030,7 +1030,7 @@ export function computeSliceComplexityMetrics(
   let cyclomatic = 1;
   let cognitive = 0;
   let nesting = 0;
-  const branchRe = /\b(?:if|else\s+if|for|while|case|catch|elif|unless|match)\b|\?\s*[^:\n]+\s*:|&&|\|\||\?\?/g;
+  const branchRe = /\b(?:if|else\s+if|for|while|case|catch|elif|unless|match)\b|\?[^:\n]{1,120}:|&&|\|\||\?\?/g;
   for (const line of codeSlice.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('#') || trimmed.startsWith('/*')) continue;

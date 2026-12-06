@@ -319,6 +319,8 @@
   "menuView": "表示",
   "menuWindow": "ウィンドウ",
   "menuHelp": "ヘルプ",
-  "btnClearSearch": "クリア"
+  "btnClearSearch": "クリア",
+  "lblAllChangesSaved": "すべて保存済み ✓",
+  "setTabShortcuts": "キーボードショートカット"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

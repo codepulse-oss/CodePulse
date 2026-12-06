@@ -9,7 +9,7 @@ import {
   type NormalizedDiagnostic,
   type ReviewFinding
 } from '../types/review.js';
-import { maskSecrets } from '../utils/platform.js';
+import { isUnsafeHrefScheme, maskSecrets, stripHtmlTagsLinear } from '../utils/platform.js';
 import { auditLiveDomainIntel, type LiveDomainIntelResult } from './web-intel.js';
 import { runPassiveDastAndClientLibAudit, type PassiveDastResult } from './passive-dast.js';
 
@@ -259,13 +259,7 @@ function parseAiBotMatrix(robotsText: string): LiveAiBotStatus[] {
 }
 
 function stripHtmlToPlainText(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return stripHtmlTagsLinear(html);
 }
 
 function parseRawHtmlFallback(rawHtml: string, pageUrl: string) {
@@ -309,7 +303,7 @@ function parseRawHtmlFallback(rawHtml: string, pageUrl: string) {
   }
   const internalLinks = Array.from(rawHtml.matchAll(/<a[^>]+href=["']([^"'#]+)["']/gi))
     .map((m) => m[1] || '')
-    .filter((h) => h && !h.startsWith('mailto:') && !h.startsWith('javascript:'))
+    .filter((h) => Boolean(h) && !h.startsWith('mailto:') && !isUnsafeHrefScheme(h))
     .slice(0, 15);
   const imgsWithoutAlt = Array.from(rawHtml.matchAll(/<img\b([^>]*)>/gi)).filter(
     (m) => !/\balt\s*=/i.test(m[1] || '') && !/aria-hidden=["']true["']/i.test(m[1] || '')
@@ -582,7 +576,7 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
         };
       };
       const doc = g.document;
-      const esc = (v: string) => (g.CSS?.escape ? g.CSS.escape(v) : v.replace(/"/g, '\\"'));
+      const esc = (v: string) => (g.CSS?.escape ? g.CSS.escape(v) : v.replace(/\\/g, '\\\\').replace(/"/g, '\\"'));
 
       const title = doc.title?.trim() ?? '';
       const metaDesc = doc.querySelector('meta[name="description"]')?.getAttribute('content')?.trim() ?? '';
@@ -639,7 +633,11 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
         doc.querySelectorAll('head link[rel="stylesheet"]:not([media="print"])').length;
       const internalLinks = Array.from(doc.querySelectorAll('a[href]'))
         .map((a) => String(a.getAttribute('href') || '').trim())
-        .filter((h) => h && !h.startsWith('#') && !h.startsWith('mailto:') && !h.startsWith('javascript:'))
+        .filter((h) => {
+          if (!h || h.startsWith('#') || h.startsWith('mailto:')) return false;
+          const lower = h.toLowerCase();
+          return !lower.startsWith('javascript:') && !lower.startsWith('data:') && !lower.startsWith('vbscript:');
+        })
         .slice(0, 20);
 
       let maxDomDepth = 0;

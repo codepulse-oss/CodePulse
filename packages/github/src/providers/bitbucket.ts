@@ -52,8 +52,16 @@ function buildBitbucketAuthHeader(cfg: { token: string; username?: string }): st
 
 function resolveBitbucketEndpoint(cfg?: Partial<BitbucketConfig | GitForgeConfig>): { isDataCenter: boolean; apiBase: string; webBase: string } {
   const raw = cfg?.baseUrl?.trim() || process.env.BITBUCKET_BASE_URL?.trim() || '';
-  if (!raw || raw.includes('bitbucket.org')) {
+  if (!raw) {
     return { isDataCenter: false, apiBase: 'https://api.bitbucket.org/2.0', webBase: 'https://bitbucket.org' };
+  }
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    if (host === 'bitbucket.org' || host === 'api.bitbucket.org') {
+      return { isDataCenter: false, apiBase: 'https://api.bitbucket.org/2.0', webBase: 'https://bitbucket.org' };
+    }
+  } catch {
+    // Let assertSafeForgeBaseUrl produce descriptive validation error
   }
   const safe = assertSafeForgeBaseUrl(raw, {
     allowInsecureLanHttp: cfg?.allowInsecureLanHttp,

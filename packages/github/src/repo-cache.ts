@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Octokit } from '@octokit/rest';
-import { maskSecrets, runCommand, safeResolveInside } from '@codepulse-oss/core';
+import { maskSecrets, runCommand, safeResolveInside, trimTrailingSlashes } from '@codepulse-oss/core';
 import { parsePublicRepoInput, type GitHostingProvider } from './url-parser.js';
 
 export interface ManagedRepoSyncOptions {
@@ -189,7 +189,7 @@ export async function fetchPublicPrMetadata(options: {
   const fetchFn = options.fetchImpl ?? globalThis.fetch;
 
   if (options.provider === 'gitlab') {
-    const base = (options.gitLabBaseUrl || 'https://gitlab.com').replace(/\/+$/, '');
+    const base = trimTrailingSlashes(options.gitLabBaseUrl || 'https://gitlab.com');
     const proj = encodeURIComponent(`${options.owner}/${options.repo}`);
     const headers: Record<string, string> = options.token ? { 'PRIVATE-TOKEN': options.token } : {};
     const res = await fetchFn(`${base}/api/v4/projects/${proj}/merge_requests/${options.prNumber}`, {

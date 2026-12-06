@@ -57,7 +57,14 @@ const ALLOWED_VITALS_GRADES = new Set(['good', 'needs_improvement', 'poor']);
 const ALLOWED_REPORT_FORMATS = new Set(['html', 'pdf', 'sarif', 'cyclonedx', 'spdx', 'md']);
 const ALLOWED_LOCAL_RUNTIMES = new Set(['ollama', 'lmstudio', 'cloud-byok', 'none']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const RAW_PII_OR_PATH_RE = /(?:[a-z]:\\|\/(?:Users|home|var|tmp|opt|etc)\/|https?:\/\/|file:\/\/|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})/i;
+const RAW_PII_OR_PATH_RE = /(?:[a-z]:\\|\/(?:Users|home|var|tmp|opt|etc)\/|https?:\/\/|file:\/\/)/i;
+
+function containsEmailLike(str: string): boolean {
+  const atIdx = str.indexOf('@');
+  if (atIdx <= 0 || atIdx >= str.length - 3) return false;
+  const dotIdx = str.indexOf('.', atIdx + 2);
+  return dotIdx > atIdx + 1 && dotIdx < str.length - 1;
+}
 
 function timingSafeEqualStr(a: string, b: string): boolean {
   const enc = new TextEncoder();
@@ -106,8 +113,11 @@ export function validateTelemetryPayload(raw: unknown): { ok: true; data: Record
 
   for (const field of ['errorCode', 'errorComponent', 'errorFingerprint', 'uiTheme', 'scanTarget', 'scanMode'] as const) {
     const val = obj[field];
-    if (val !== undefined && val !== null && RAW_PII_OR_PATH_RE.test(String(val))) {
-      return { ok: false, error: `Rejected unsafe path/URL/PII pattern in "${field}".` };
+    if (val !== undefined && val !== null) {
+      const strVal = String(val);
+      if (strVal.length > 512 || RAW_PII_OR_PATH_RE.test(strVal) || containsEmailLike(strVal)) {
+        return { ok: false, error: `Rejected unsafe path/URL/PII pattern in "${field}".` };
+      }
     }
   }
 

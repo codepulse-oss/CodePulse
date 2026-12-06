@@ -219,8 +219,29 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   await page.click('#settingsBtn');
   await page.click('.settings-nav-btn[data-spane="desktop"]');
   await expect(page.locator('#settingsSoundFxPreset')).toBeVisible();
-  await page.selectOption('#settingsSoundFxPreset', 'glass');
+  await expect(page.locator('#settingsSoundFxPreset optgroup')).toHaveCount(3);
+  await page.selectOption('#settingsSoundFxPreset', 'raindrop');
+  await page.selectOption('#settingsSoundFxPreset', 'clown-wah');
+  await page.selectOption('#settingsSoundFxPreset', 'horror-sting');
   await page.click('#previewSoundDoneBtn');
+
+  // Cache & Data Management controls visible in Storage pane
+  await expect(page.locator('#clearCacheStorageBtn')).toBeVisible();
+  await expect(page.locator('#purgeHistoryStorageBtn')).toBeVisible();
+  await expect(page.locator('#factoryResetStorageBtn')).toBeVisible();
+  await page.click('#clearCacheStorageBtn');
+
+  // Keyboard Shortcuts pane & Zen Toggle + Settings Auto-Save persistence across reload without Save button click
+  await page.click('.settings-nav-btn[data-spane="shortcuts"]');
+  await expect(page.locator('#spane-shortcuts')).toContainText('Ctrl+Shift+Z');
+  await page.click('.settings-nav-btn[data-spane="general"]');
+  await page.check('#settingsZenModeToggle');
+  await expect(page.locator('body')).toHaveClass(/zen-mode/);
+  await page.uncheck('#settingsZenModeToggle');
+  await expect(page.locator('body')).not.toHaveClass(/zen-mode/);
+  await page.selectOption('#settingsUiDensity', 'compact');
+  await page.check('#settingsAutoSwitchFindings');
+  await expect(page.locator('#settingsSaveStatusPill')).toContainText('saved', { timeout: 5000 });
 
   await page.click('.settings-nav-btn[data-spane="github"]');
   await expect(page.locator('#forgeStatusGrid')).toContainText('Azure DevOps');
@@ -251,6 +272,16 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   await expect(page.locator('#seoCodeOutput')).toContainText('SEO missing canonical tag');
   await page.click('button:has-text("All (2)")');
   await expect(page.locator('#seoCodeOutput')).toContainText('GEO AI llms.txt enhancement');
+
+  // 7. v3.2.3 Workbench Tab Notification Badges + Settings Auto-Save persisted across reload without manual Save
+  await expect(page.locator('#tabBadge-findings')).toBeVisible();
+  await expect(page.locator('#tabBadge-bridge')).toContainText('18');
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.locator('html')).toHaveClass(/compact-density/);
+  await page.click('#settingsBtn');
+  await expect(page.locator('#settingsUiDensity')).toHaveValue('compact');
+  await expect(page.locator('#settingsAutoSwitchFindings')).toBeChecked();
+  await page.click('#settingsModal button:has-text("Close")');
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);

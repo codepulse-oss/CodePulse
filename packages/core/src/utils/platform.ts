@@ -4,6 +4,73 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 /**
+ * Trim trailing forward slashes linearly without regex backtracking (CWE-1333 safe).
+ */
+export function trimTrailingSlashes(input: string): string {
+  let end = input.length;
+  while (end > 0 && input.charCodeAt(end - 1) === 47) {
+    end--;
+  }
+  return end === input.length ? input : input.slice(0, end);
+}
+
+/**
+ * Strip `<script>`, `<style>`, `<noscript>` blocks and HTML tags linearly without regex backtracking.
+ */
+export function stripHtmlTagsLinear(html: string): string {
+  let s = html;
+  for (const tag of ['script', 'style', 'noscript']) {
+    const openToken = `<${tag}`;
+    const closeToken = `</${tag}`;
+    let out = '';
+    let pos = 0;
+    const lower = s.toLowerCase();
+    while (pos < s.length) {
+      const start = lower.indexOf(openToken, pos);
+      if (start < 0) {
+        out += s.slice(pos);
+        break;
+      }
+      const nextCh = lower.charCodeAt(start + openToken.length);
+      const isTagBoundary = nextCh === 62 || nextCh === 32 || nextCh === 9 || nextCh === 10 || nextCh === 13 || nextCh === 47;
+      if (!isTagBoundary) {
+        out += s.slice(pos, start + openToken.length);
+        pos = start + openToken.length;
+        continue;
+      }
+      out += s.slice(pos, start) + ' ';
+      const closeStart = lower.indexOf(closeToken, start + openToken.length);
+      if (closeStart < 0) break;
+      const closeEnd = s.indexOf('>', closeStart + closeToken.length);
+      pos = closeEnd < 0 ? s.length : closeEnd + 1;
+    }
+    s = out;
+  }
+  let text = '';
+  let inTag = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    if (ch === 60) {
+      inTag = true;
+      text += ' ';
+    } else if (ch === 62) {
+      inTag = false;
+    } else if (!inTag) {
+      text += s[i];
+    }
+  }
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Check whether an HTML href/src uses an unsafe scriptable or data URI scheme.
+ */
+export function isUnsafeHrefScheme(rawHref: string): boolean {
+  const clean = rawHref.trim().toLowerCase();
+  return clean.startsWith('javascript:') || clean.startsWith('data:') || clean.startsWith('vbscript:');
+}
+
+/**
  * Convert any Windows or POSIX path to forward-slash POSIX notation for
  * consistent storage in SQLite, Git comparisons, and JSON findings.
  */
@@ -74,8 +141,8 @@ export async function writeFileAtomic(
   const absTarget = safeResolveInside(root, path.resolve(filePath));
   const absDir = path.dirname(absTarget);
   await fs.mkdir(absDir, { recursive: true });
-  const tempName = `.${path.basename(absTarget)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-  const tempPath = safeResolveInside(absDir, tempName);
+  const tempName = `.cp-tmp-${process.pid}-${crypto.randomBytes(8).toString('hex')}.tmp`;
+  const tempPath = path.join(absDir, tempName);
   await fs.writeFile(tempPath, content, 'utf8');
 
   const maxAttempts = 5;

@@ -319,6 +319,8 @@
   "menuView": "View",
   "menuWindow": "Window",
   "menuHelp": "Help",
-  "btnClearSearch": "Clear"
+  "btnClearSearch": "Clear",
+  "lblAllChangesSaved": "All changes saved ✓",
+  "setTabShortcuts": "Keyboard Shortcuts"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

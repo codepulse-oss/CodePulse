@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { maskSecrets, type ReviewFinding } from '@codepulse-oss/core';
+import { maskSecrets, trimTrailingSlashes, type ReviewFinding } from '@codepulse-oss/core';
 
 export type GitForgeId =
   | 'github'
@@ -187,7 +187,7 @@ export function assertSafeForgeBaseUrl(
   rawUrl: string,
   options: { allowInsecureLanHttp?: boolean; allowedInsecureHosts?: string[] } = {}
 ): string {
-  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  const trimmed = trimTrailingSlashes(rawUrl.trim());
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
@@ -202,13 +202,13 @@ export function assertSafeForgeBaseUrl(
     throw new Error(`Blocked restricted metadata host "${host}"`);
   }
   if (parsed.protocol === 'https:') {
-    return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}`;
+    return `${parsed.protocol}//${parsed.host}${trimTrailingSlashes(parsed.pathname)}`;
   }
   if (parsed.protocol === 'http:') {
     const explicitlyAllowed = (options.allowedInsecureHosts ?? []).some((x) => x.toLowerCase() === host);
     const lanAllowed = Boolean(options.allowInsecureLanHttp) && isPrivateLanHost(host);
     if (LOOPBACK_HOSTS.has(host) || explicitlyAllowed || lanAllowed) {
-      return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}`;
+      return `${parsed.protocol}//${parsed.host}${trimTrailingSlashes(parsed.pathname)}`;
     }
     throw new Error(`Insecure http:// forge URL "${host}" rejected. Use https:// or explicitly allow LAN host in Settings.`);
   }

@@ -319,6 +319,8 @@
   "menuView": "Ansicht",
   "menuWindow": "Fenster",
   "menuHelp": "Hilfe",
-  "btnClearSearch": "Leeren"
+  "btnClearSearch": "Leeren",
+  "lblAllChangesSaved": "Alles gespeichert ✓",
+  "setTabShortcuts": "Tastenkürzel"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

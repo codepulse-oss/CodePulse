@@ -1,0 +1,6 @@
+name: "CodePulse CodeQL Config"
+paths-ignore:
+  - benchmarks/fixtures
+  - "**/*.test.ts"
+  - "**/*.test.mjs"
+  - "**/*.spec.ts"

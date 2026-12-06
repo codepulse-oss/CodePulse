@@ -39,9 +39,11 @@ import {
   applyAppearancePrefs,
   applyLang,
   applyTheme,
+  clearCacheStorageUi,
   clearSettingsDirty,
   detectLocalModelsUi,
   exportWorkspaceBackupUi,
+  factoryResetAppUi,
   filterSettingsUi,
   getSelectedModelValue,
   loadCreditsRegistryUi,
@@ -51,11 +53,14 @@ import {
   loadTelemetryPreview,
   markSettingsDirty,
   onSelectAiProfileInSettings,
+  onSettingsZenToggleChanged,
+  onSoundFxPresetSelected,
   onSoundFxUiChanged,
   pollDeviceOnce,
   populateModelDropdown,
   previewSoundFxUi,
   pruneStorageUi,
+  purgeScanHistoryUi,
   renderAiProfileSelectors,
   resetSettingsSearchUi,
   restoreWorkspaceBackupUi,
@@ -237,6 +242,53 @@ function syncActiveElapsedTicker(): void {
   }
 }
 
+let previousTabCounts: Record<string, number> = {};
+
+function setTabBadge(tabName: string, count: number, tone: 'default' | 'warn' | 'danger' | 'accent' = 'default'): void {
+  const el = document.getElementById(`tabBadge-${tabName}`);
+  if (!el) return;
+  const activeTab = document.querySelector<HTMLElement>('#mainTabs .tab.active')?.dataset.tab || 'findings';
+  const prev = previousTabCounts[tabName] ?? 0;
+  previousTabCounts[tabName] = count;
+  el.textContent = count > 99 ? '99+' : String(Math.max(0, count));
+  el.classList.remove('is-warn', 'is-danger', 'is-accent');
+  if (tone !== 'default') el.classList.add(`is-${tone}`);
+  el.classList.toggle('hidden', count <= 0 && tabName !== 'bridge');
+  if (count > prev && activeTab !== tabName && count > 0) {
+    el.classList.add('has-unseen');
+  }
+}
+
+export function updateWorkbenchTabBadges(): void {
+  const selJob = state.selectedJobId ? state.fullJobCache[state.selectedJobId] : undefined;
+  const allFindings = selJob?.resultJson?.findings || [];
+  const openFindings = allFindings.filter((f) => f.status !== 'verified_fixed');
+  const criticalCount = openFindings.filter((f) => f.severity === 'critical').length;
+  const highCount = openFindings.filter((f) => f.severity === 'high').length;
+  const findingsTone = criticalCount > 0 ? 'danger' : highCount > 0 ? 'warn' : 'default';
+  setTabBadge('findings', openFindings.length, findingsTone);
+
+  const graphEdgesCount = openFindings.filter((f) => (f.call_path?.length || 0) > 0 || (f.blast_radius?.impacted_files?.length || 0) > 0).length;
+  setTabBadge('graph', graphEdgesCount, graphEdgesCount > 0 ? 'accent' : 'default');
+
+  const archAlerts = openFindings.filter((f) => f.architectureSplitPlan || f.category === 'architecture').length;
+  setTabBadge('mainAudit', archAlerts > 0 ? archAlerts : (selJob?.status === 'completed' ? 1 : 0), archAlerts > 0 ? 'warn' : 'default');
+
+  const trendAlerts = openFindings.filter((f) => Boolean(f.cveId || f.cisaKev)).length;
+  setTabBadge('trends', trendAlerts > 0 ? trendAlerts : state.jobs.filter((j) => j.status === 'completed').length, trendAlerts > 0 ? 'danger' : 'default');
+
+  const seoGeoIssues = openFindings.filter((f) => f.category === 'seo' || f.category === 'geo' || f.category === 'a11y' || /^CP-(?:SEO|GEO|DAST)-/i.test(f.rule_id || '')).length;
+  setTabBadge('seoGeo', seoGeoIssues, seoGeoIssues > 0 ? 'warn' : 'default');
+
+  const docsReady = state.activeDocSection || document.getElementById('docsViewerBox')?.textContent?.trim() ? 5 : 0;
+  setTabBadge('docs', docsReady, docsReady > 0 ? 'accent' : 'default');
+
+  const rulesHits = openFindings.filter((f) => f.status === 'ignored' || f.status === 'suppressed').length;
+  setTabBadge('rules', rulesHits, rulesHits > 0 ? 'accent' : 'default');
+
+  setTabBadge('bridge', 18, 'accent');
+}
+
 async function hydrateAllWorkbenchTabs(jobId?: string | null): Promise<void> {
   const targetJob = jobId ? state.fullJobCache[jobId] || state.jobs.find((j) => j.id === jobId) : undefined;
   if (!targetJob || targetJob.status !== 'completed') return;
@@ -255,6 +307,7 @@ async function hydrateAllWorkbenchTabs(jobId?: string | null): Promise<void> {
 
   renderSeoVitalsStudioShell();
   hydrateSeoGeoFromJob(fullJob);
+  updateWorkbenchTabBadges();
   void Promise.allSettled([
     loadGraph(),
     loadPulseAndSlices(),
@@ -335,6 +388,7 @@ async function refreshJobs(): Promise<void> {
   }
 
   await renderSelectedJob();
+  updateWorkbenchTabBadges();
   if (state.selectedJobId) {
     const sel = state.jobs.find((j) => j.id === state.selectedJobId);
     if (sel?.status === 'completed') void hydrateAllWorkbenchTabs(sel.id);
@@ -925,6 +979,8 @@ function connectWs(): void {
         });
         if (parsed.type === 'job_completed') {
           void hydrateAllWorkbenchTabs(parsed.jobId);
+          const autoSwitch = Boolean((document.getElementById('settingsAutoSwitchFindings') as HTMLInputElement | null)?.checked);
+          if (autoSwitch) win.switchTab('findings');
           setTimeout(() => maybeShowFirstScanStarPrompt(), 900);
         }
       }
@@ -954,7 +1010,11 @@ win.setAllFindingsExpanded = setAllFindingsExpanded;
 win.showMoreInGroup = showMoreInGroup;
 win.toggleWalkthroughMode = toggleWalkthroughMode;
 win.downloadSarif = downloadSarif;
-win.renderSelectedJob = renderSelectedJob;
+win.renderSelectedJob = async () => {
+  await renderSelectedJob();
+  updateWorkbenchTabBadges();
+};
+win.updateWorkbenchTabBadges = updateWorkbenchTabBadges;
 win.openSplitDiffModal = openSplitDiffModal;
 win.setSplitDiffMode = setSplitDiffMode;
 win.setHunkCategoryFilter = setHunkCategoryFilter;
@@ -1165,8 +1225,11 @@ win.scanSecretHistoryUi = async (btnEl?: HTMLElement | null) => {
 
 win.switchTab = (tabName: string) => {
   document.querySelectorAll<HTMLElement>('#mainTabs .tab').forEach((tEl) => {
-    tEl.classList.toggle('active', tEl.dataset.tab === tabName);
+    const isTarget = tEl.dataset.tab === tabName;
+    tEl.classList.toggle('active', isTarget);
+    if (isTarget) tEl.querySelector('.tab-count-badge')?.classList.remove('has-unseen');
   });
+  document.getElementById(`tabBadge-${tabName}`)?.classList.remove('has-unseen');
   document.querySelectorAll('.tab-content').forEach((c) => {
     c.classList.toggle('active', c.id === `tab-${tabName}`);
   });
@@ -2017,7 +2080,17 @@ if (repoForm) {
 
 win.removeRepo = async (repoId: string) => { await api(`/api/repos/${repoId}`, { method: 'DELETE' }); if (state.selectedRepoId === repoId) state.selectedRepoId = null; showToast('info', 'Repository removed.'); await refreshRepos(); };
 win.selectRepo = async (id: string) => { state.selectedRepoId = id; state.docsCache = null; await Promise.all([refreshRepos(), win.loadOutputRule(), win.loadMemoryRules()]); };
-win.clearCompletedJobs = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api('/api/jobs/history', { method: 'DELETE' }); state.fullJobCache = {}; showToast('info', `Cleared ${res.cleared || 0} completed job(s).`); await refreshJobs(); }); };
+win.clearCompletedJobs = async (btnEl: HTMLElement | null) => {
+  const mustConfirm = (document.getElementById('settingsConfirmClearScans') as HTMLInputElement | null)?.checked !== false;
+  if (mustConfirm && !window.confirm('Clear completed scan history from the sidebar?')) return;
+  await withButtonLoading(btnEl, async () => {
+    const res = await api('/api/jobs/history', { method: 'DELETE' });
+    state.fullJobCache = {};
+    showToast('info', `Cleared ${res.cleared || 0} completed job(s).`);
+    await refreshJobs();
+    updateWorkbenchTabBadges();
+  });
+};
 win.clearSelectedFindingsView = () => { state.findingsViewCleared = true; state.selectedJobId = null; state.selectedFindingIds = []; void renderSelectedJob(); };
 
 // --- 1-Click Public Git URL & PR URL Scanner + Responsible Contributor Workflow ---
@@ -2054,15 +2127,22 @@ win.previewGitUrlInput = () => {
   if (isPrUrl && modeSel && (modeSel.value === 'comprehensive' || modeSel.value === 'deep')) {
     modeSel.value = 'debate';
   }
-  const provider = raw.includes('gitlab.')
-    ? 'GitLab'
-    : raw.includes('bitbucket.org')
-      ? 'Bitbucket'
-      : /dev\.azure\.com|visualstudio\.com/i.test(raw)
-        ? 'Azure DevOps'
-        : /codeberg\.org|gitea\.|forgejo\./i.test(raw)
-          ? 'Gitea / Forgejo'
-          : 'GitHub';
+  let parsedHost = '';
+  try {
+    parsedHost = new URL(raw).hostname.toLowerCase();
+  } catch {
+    parsedHost = '';
+  }
+  const provider =
+    parsedHost === 'gitlab.com' || parsedHost.startsWith('gitlab.') || parsedHost.endsWith('.gitlab.com')
+      ? 'GitLab'
+      : parsedHost === 'bitbucket.org' || parsedHost.endsWith('.bitbucket.org')
+        ? 'Bitbucket'
+        : parsedHost === 'dev.azure.com' || parsedHost.endsWith('.visualstudio.com')
+          ? 'Azure DevOps'
+          : parsedHost === 'codeberg.org' || parsedHost.startsWith('gitea.') || parsedHost.startsWith('forgejo.')
+            ? 'Gitea / Forgejo'
+            : 'GitHub';
   preview.innerHTML = isPrUrl
     ? `Detected <strong>${provider} Pull/Merge Request #${escapeHtml(prMatch?.[1] || '')}</strong> · Will shallow-clone public refs and review diff.`
     : `Detected <strong>${provider} Public Repository</strong> (${escapeHtml(raw)}) · Anonymous shallow clone ready.`;
@@ -3086,6 +3166,8 @@ win.toggleZenMode = (force?: boolean) => {
   document.body.classList.toggle('zen-mode', next);
   const btn = document.getElementById('zenModeBtn');
   if (btn) btn.classList.toggle('btn-primary', next);
+  const chk = document.getElementById('settingsZenModeToggle') as HTMLInputElement | null;
+  if (chk && chk.checked !== next) chk.checked = next;
 };
 
 win.toggleAiDrawer = (force?: boolean) => {
@@ -3484,6 +3566,11 @@ win.openPrReceiptModal = openPrReceiptModal;
 win.submitTerminalPrompt = submitTerminalPrompt;
 win.runTerminalCommandChip = runTerminalCommandChip;
 win.onSoundFxUiChanged = onSoundFxUiChanged;
+win.onSoundFxPresetSelected = onSoundFxPresetSelected;
+win.onSettingsZenToggleChanged = onSettingsZenToggleChanged;
+win.clearCacheStorageUi = clearCacheStorageUi;
+win.purgeScanHistoryUi = purgeScanHistoryUi;
+win.factoryResetAppUi = factoryResetAppUi;
 win.previewSoundFxUi = previewSoundFxUi;
 win.loadForgesRegistryUi = loadForgesRegistryUi;
 win.testForgeConnectionUi = testForgeConnectionUi;

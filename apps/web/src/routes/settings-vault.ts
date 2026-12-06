@@ -235,6 +235,10 @@ export function registerSettingsVaultRoutes(
       language: SUPPORTED_LOCALES.has(savedLang) ? savedLang : 'en',
       theme: SUPPORTED_THEMES.has(savedTheme) ? savedTheme : 'obsidian',
       uiScale: db.getSetting<number>('ui.scale', 1) ?? 1,
+      uiDensity: db.getSetting<'cozy' | 'compact'>('ui.density', 'cozy') ?? 'cozy',
+      confirmClearScans: db.getSetting<boolean>('ui.confirmClearScans', true) !== false,
+      autoSwitchFindings: db.getSetting<boolean>('ui.autoSwitchFindings', false) === true,
+      defaultExportFormat: db.getSetting<'md' | 'html' | 'pdf' | 'sarif'>('ui.defaultExportFormat', 'html') ?? 'html',
       reducedMotion: db.getSetting<boolean>('ui.reducedMotion', false) === true,
       diffFontSize: db.getSetting<number>('diff.fontSize', 13) ?? 13,
       diffTabSize: db.getSetting<number>('diff.tabSize', 2) ?? 2,
@@ -320,6 +324,10 @@ export function registerSettingsVaultRoutes(
       language?: string;
       theme?: string;
       uiScale?: number;
+      uiDensity?: 'cozy' | 'compact';
+      confirmClearScans?: boolean;
+      autoSwitchFindings?: boolean;
+      defaultExportFormat?: 'md' | 'html' | 'pdf' | 'sarif';
       reducedMotion?: boolean;
       diffFontSize?: number;
       diffTabSize?: number;
@@ -405,6 +413,14 @@ export function registerSettingsVaultRoutes(
     }
     if (typeof body.uiScale === 'number' && body.uiScale >= 0.85 && body.uiScale <= 1.25) {
       db.setSetting('ui.scale', Number(body.uiScale.toFixed(2)));
+    }
+    if (body.uiDensity === 'cozy' || body.uiDensity === 'compact') {
+      db.setSetting('ui.density', body.uiDensity);
+    }
+    if (body.confirmClearScans !== undefined) db.setSetting('ui.confirmClearScans', Boolean(body.confirmClearScans));
+    if (body.autoSwitchFindings !== undefined) db.setSetting('ui.autoSwitchFindings', Boolean(body.autoSwitchFindings));
+    if (body.defaultExportFormat === 'md' || body.defaultExportFormat === 'html' || body.defaultExportFormat === 'pdf' || body.defaultExportFormat === 'sarif') {
+      db.setSetting('ui.defaultExportFormat', body.defaultExportFormat);
     }
     if (body.reducedMotion !== undefined) db.setSetting('ui.reducedMotion', Boolean(body.reducedMotion));
     if (typeof body.diffFontSize === 'number' && body.diffFontSize >= 10 && body.diffFontSize <= 22) {
@@ -903,6 +919,64 @@ export function registerSettingsVaultRoutes(
       }
     }
     return { ok: true, removedJobs, removedTempDirs, storage: db.getStorageHealth() };
+  });
+
+  const assertSameOriginIfPresent = (origin?: string, hostHeader?: string): boolean => {
+    if (!origin || !hostHeader) return true;
+    try {
+      return new URL(origin).host === hostHeader;
+    } catch {
+      return false;
+    }
+  };
+
+  app.post('/api/storage/clear-cache', async (request, reply) => {
+    if (!assertSameOriginIfPresent(request.headers.origin, request.headers.host)) {
+      return reply.code(403).send({ error: 'Cross-origin storage mutation denied.' });
+    }
+    const clearedCacheRows = db.clearApiCache();
+    let removedTempDirs = 0;
+    const tempBase = path.join(os.tmpdir(), 'codepulse-repos');
+    try {
+      const entries = await fs.readdir(tempBase, { withFileTypes: true });
+      for (const e of entries) {
+        if (e.isDirectory()) {
+          await fs.rm(path.join(tempBase, e.name), { recursive: true, force: true });
+          removedTempDirs++;
+        }
+      }
+    } catch {
+      // Ignore missing temp directory
+    }
+    return { ok: true, clearedCacheRows, removedTempDirs, storage: db.getStorageHealth() };
+  });
+
+  app.post('/api/storage/purge-history', async (request, reply) => {
+    if (!assertSameOriginIfPresent(request.headers.origin, request.headers.host)) {
+      return reply.code(403).send({ error: 'Cross-origin storage mutation denied.' });
+    }
+    const body = (request.body ?? {}) as { confirmPurge?: boolean };
+    if (body.confirmPurge !== true) {
+      return reply.code(400).send({ error: 'confirmPurge: true required to purge scan history.' });
+    }
+    const res = db.purgeScanHistory();
+    return { ok: true, ...res, storage: db.getStorageHealth() };
+  });
+
+  app.post('/api/storage/factory-reset', async (request, reply) => {
+    if (!assertSameOriginIfPresent(request.headers.origin, request.headers.host)) {
+      return reply.code(403).send({ error: 'Cross-origin factory reset denied.' });
+    }
+    const body = (request.body ?? {}) as { confirmReset?: string };
+    if (body.confirmReset !== 'RESET_ALL_DATA') {
+      return reply.code(400).send({ error: 'confirmReset === "RESET_ALL_DATA" confirmation token is required.' });
+    }
+    db.factoryReset();
+    queue.telemetry.setOptIn(false);
+    queue.telemetry.setConsentCompleted(false);
+    const tempBase = path.join(os.tmpdir(), 'codepulse-repos');
+    await fs.rm(tempBase, { recursive: true, force: true }).catch(() => undefined);
+    return { ok: true, resetCompleted: true, storage: db.getStorageHealth() };
   });
 
   app.get('/api/settings/models', async () => {

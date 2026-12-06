@@ -319,6 +319,8 @@
   "menuView": "Ver",
   "menuWindow": "Ventana",
   "menuHelp": "Ayuda",
-  "btnClearSearch": "Limpiar"
+  "btnClearSearch": "Limpiar",
+  "lblAllChangesSaved": "Todo guardado ✓",
+  "setTabShortcuts": "Atajos de teclado"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

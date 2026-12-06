@@ -1,5 +1,5 @@
 import { api, showToast, withButtonLoading } from './api';
-import { getSoundFxConfig, loadSoundFxConfig, playSoundFx, setSoundFxConfig, type SoundFxEvent, type SoundFxPreset } from './sound-fx';
+import { SOUND_FX_PRESETS, getSoundFxConfig, loadSoundFxConfig, normalizeSoundPreset, playSoundFx, setSoundFxConfig, type SoundFxEvent, type SoundFxPreset } from './sound-fx';
 import { THEMES_CATALOG, escapeHtml, getI18nBundle, state, t } from './types';
 
 let themeFilterMode: 'all' | 'dark' | 'light' = 'all';
@@ -150,6 +150,10 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   setVal('settingsThemeSelect', s.theme || state.theme);
   setVal('settingsLangSelect', s.language || state.lang);
   setVal('settingsUiScale', s.uiScale ?? 1);
+  setVal('settingsUiDensity', s.uiDensity || 'cozy');
+  setVal('settingsDefaultExportFormat', s.defaultExportFormat || 'html');
+  setChk('settingsAutoSwitchFindings', Boolean(s.autoSwitchFindings));
+  setChk('settingsConfirmClearScans', s.confirmClearScans !== false);
   setChk('settingsReducedMotion', s.reducedMotion);
   setVal('settingsDiffFontSize', s.diffFontSize ?? 13);
   setVal('settingsDiffTabSize', s.diffTabSize ?? 2);
@@ -158,6 +162,7 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   setVal('settingsDiffDefaultMode', s.diffDefaultMode || 'split');
   setChk('settingsAutoExpandHigh', Boolean(s.autoExpandHighFindings));
   setChk('settingsCollapseLow', s.collapseLowFindings !== false);
+  setChk('settingsZenModeToggle', typeof document !== 'undefined' && document.body.classList.contains('zen-mode'));
   applyAppearancePrefs();
 
   setVal('wizLangSelect', s.language || state.lang);
@@ -215,11 +220,12 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
 
   const sfx = s.soundFx && typeof s.soundFx === 'object' ? setSoundFxConfig(s.soundFx, true) : loadSoundFxConfig();
   setChk('settingsSoundFxEnabled', sfx.enabled);
-  setVal('settingsSoundFxPreset', sfx.preset);
+  setVal('settingsSoundFxPreset', normalizeSoundPreset(sfx.preset));
   setVal('settingsSoundFxVolume', sfx.volume);
   const volLbl = document.getElementById('soundFxVolLabel');
   if (volLbl) volLbl.textContent = `${sfx.volume}%`;
   setChk('settingsSoundFxFocusGuard', sfx.focusGuard);
+  setChk('settingsSoundMuteTour', Boolean(sfx.muteTourClicks || sfx.events?.tour === false));
   setChk('settingsSoundEvtStarted', sfx.events?.started !== false);
   setChk('settingsSoundEvtDone', sfx.events?.done !== false);
   setChk('settingsSoundEvtIssue', sfx.events?.issue !== false);
@@ -237,6 +243,7 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
     vaultEl.textContent = `AI Key: ${s.hasApiKey ? s.maskedKey : 'Not set'} · GitHub: ${s.hasGithubToken ? s.maskedGithubToken : 'Not set'} · Firewall: ${s.privacyFirewall !== false ? 'ON' : 'OFF'}${s.airGapMode ? ' · AIR-GAP' : ''}`;
   }
   clearSettingsDirty();
+  bindSettingsAutoSave();
   void loadStorageHealthUi();
   void loadForgesRegistryUi();
   if (onReload) await onReload();
@@ -247,24 +254,33 @@ export function onSoundFxUiChanged(): void {
     const el = document.getElementById(id) as HTMLInputElement | null;
     return el ? el.checked : fb;
   };
-  const preset = ((document.getElementById('settingsSoundFxPreset') as HTMLSelectElement | null)?.value || 'chime') as SoundFxPreset;
+  const preset = normalizeSoundPreset((document.getElementById('settingsSoundFxPreset') as HTMLSelectElement | null)?.value || 'marimba');
   const vol = Number((document.getElementById('settingsSoundFxVolume') as HTMLInputElement | null)?.value || '65');
   const volLbl = document.getElementById('soundFxVolLabel');
   if (volLbl) volLbl.textContent = `${vol}%`;
+  const muteTour = getChk('settingsSoundMuteTour', false);
   setSoundFxConfig({
     enabled: getChk('settingsSoundFxEnabled', true),
     preset,
     volume: vol,
     focusGuard: getChk('settingsSoundFxFocusGuard', false),
+    muteTourClicks: muteTour,
     events: {
       started: getChk('settingsSoundEvtStarted', true),
       done: getChk('settingsSoundEvtDone', true),
       issue: getChk('settingsSoundEvtIssue', true),
       error: getChk('settingsSoundEvtError', true),
-      tour: true
+      tour: !muteTour
     }
   });
-  markSettingsDirty();
+  markSettingsDirty(true);
+}
+
+export function onSoundFxPresetSelected(): void {
+  onSoundFxUiChanged();
+  const preset = normalizeSoundPreset((document.getElementById('settingsSoundFxPreset') as HTMLSelectElement | null)?.value || 'marimba');
+  const meta = SOUND_FX_PRESETS.find((p) => p.id === preset);
+  playSoundFx(meta?.previewEvent ?? 'done', { forcePreview: true });
 }
 
 export function previewSoundFxUi(ev: SoundFxEvent): void {
@@ -331,16 +347,172 @@ export async function testForgeConnectionUi(forge: string, btnEl?: HTMLElement |
   });
 }
 
-export function markSettingsDirty(): void {
-  document.getElementById('settingsUnsavedPill')?.classList.remove('hidden');
+let settingsAutoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let settingsAutoSaveBound = false;
+
+const NON_AUTOSAVE_IDS = new Set([
+  'settingsSearchInput',
+  'vaultAiKey',
+  'vaultGhToken',
+  'settingsGitlabToken',
+  'settingsBitbucketToken',
+  'settingsBitbucketUser',
+  'settingsAzureToken',
+  'settingsGiteaToken',
+  'restoreBackupFileInput',
+  'dialProfileName',
+  'settingsZenModeToggle',
+  'settingsSoundFxPreset',
+  'settingsSoundFxEnabled',
+  'settingsSoundFxVolume',
+  'settingsSoundFxFocusGuard',
+  'settingsSoundMuteTour',
+  'settingsSoundEvtStarted',
+  'settingsSoundEvtDone',
+  'settingsSoundEvtIssue',
+  'settingsSoundEvtError'
+]);
+
+function setSaveStatusPill(status: 'saving' | 'saved' | 'error'): void {
+  const pill = document.getElementById('settingsSaveStatusPill');
+  const legacy = document.getElementById('settingsUnsavedPill');
+  if (pill) {
+    pill.classList.remove('pill-ok', 'pill-warn', 'pill-danger');
+    if (status === 'saving') {
+      pill.classList.add('pill-warn');
+      pill.textContent = 'Saving...';
+    } else if (status === 'error') {
+      pill.classList.add('pill-danger');
+      pill.textContent = 'Save retry needed';
+    } else {
+      pill.classList.add('pill-ok');
+      pill.textContent = t('lblAllChangesSaved') || 'All changes saved ✓';
+    }
+  }
+  if (legacy) {
+    legacy.classList.toggle('hidden', status !== 'saving');
+  }
+}
+
+export function buildSettingsPayload(): Record<string, unknown> {
+  const getVal = (id: string, fallback: string) =>
+    (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null)?.value ?? fallback;
+  const getChk = (id: string) => Boolean((document.getElementById(id) as HTMLInputElement | null)?.checked);
+  return {
+    theme: getVal('settingsThemeSelect', state.theme),
+    language: getVal('settingsLangSelect', state.lang),
+    uiScale: Number(getVal('settingsUiScale', '1')),
+    uiDensity: getVal('settingsUiDensity', 'cozy'),
+    defaultExportFormat: getVal('settingsDefaultExportFormat', 'html'),
+    autoSwitchFindings: getChk('settingsAutoSwitchFindings'),
+    confirmClearScans: getChk('settingsConfirmClearScans'),
+    reducedMotion: getChk('settingsReducedMotion'),
+    diffFontSize: Number(getVal('settingsDiffFontSize', '13')),
+    diffTabSize: Number(getVal('settingsDiffTabSize', '2')),
+    diffWordWrap: getChk('settingsDiffWordWrap'),
+    diffContextLines: Number(getVal('settingsDiffContextLines', '4')),
+    diffDefaultMode: getVal('settingsDiffDefaultMode', 'split'),
+    autoExpandHighFindings: getChk('settingsAutoExpandHigh'),
+    collapseLowFindings: getChk('settingsCollapseLow'),
+    maxFileKb: Number(getVal('settingsMaxFileKb', '512')),
+    hwAccel: getChk('settingsHwAccel'),
+    autoCleanTempClones: getChk('settingsAutoCleanTemp'),
+    proxyUrl: getVal('settingsProxyUrl', '').trim(),
+    aiTimeoutSec: Number(getVal('settingsAiTimeoutSec', '90')),
+    airGapMode: getChk('settingsAirGapMode'),
+    pollinationsPrivacyAcknowledged: getChk('settingsPollinationsAck'),
+    concurrency: Number(getVal('settingsConcurrency', '4')),
+    pollSeconds: Number(getVal('settingsPollSeconds', '60')),
+    closeAction: getVal('settingsCloseAction', 'tray'),
+    openAtLogin: getChk('settingsOpenAtLogin'),
+    checkUpdatesOnStartup: getChk('settingsCheckUpdatesStartup'),
+    autoDownloadUpdates: getChk('settingsAutoDownload'),
+    muteNotifications: getChk('settingsMuteNotifications'),
+    includeSeoGeo: getChk('settingsIncludeSeoGeo'),
+    enableOsv: getChk('settingsEnableOsv'),
+    enableRadar: getChk('settingsEnableRadar'),
+    privacyFirewall: getChk('settingsPrivacyFirewall'),
+    maxTokensPerJob: Number(getVal('settingsMaxTokensPerJob', '0')),
+    fallbackProvider: getVal('settingsFallbackProvider', ''),
+    fallbackModel: getVal('settingsFallbackModel', ''),
+    stageRouting: {
+      discoveryProfileId: getVal('settingsRouteDiscovery', ''),
+      verifierProfileId: getVal('settingsRouteVerifier', ''),
+      autofixProfileId: getVal('settingsRouteAutofix', '')
+    },
+    fallbackChain: getVal('settingsFallbackChain', '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean),
+    soundFx: getSoundFxConfig(),
+    autoScanOpenPrsOnPoll: getChk('settingsAutoScanPrs'),
+    autofixDefault: getChk('settingsAutofixDefault'),
+    telemetryOptIn: getChk('settingsTelemetryOptIn'),
+    compliancePacks: Array.from(document.querySelectorAll<HTMLInputElement>('.compliance-pack-chk:checked')).map((el) => el.value)
+  };
+}
+
+export async function flushSettingsAutoSave(): Promise<void> {
+  if (settingsAutoSaveTimer) {
+    clearTimeout(settingsAutoSaveTimer);
+    settingsAutoSaveTimer = null;
+  }
+  setSaveStatusPill('saving');
+  try {
+    const res = await api<{ error?: string }>('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(buildSettingsPayload())
+    });
+    if (res?.error) {
+      setSaveStatusPill('error');
+      return;
+    }
+    applyAppearancePrefs();
+    setSaveStatusPill('saved');
+  } catch {
+    setSaveStatusPill('error');
+  }
+}
+
+export function bindSettingsAutoSave(): void {
+  if (settingsAutoSaveBound) return;
+  const modal = document.getElementById('settingsModal');
+  if (!modal) return;
+  settingsAutoSaveBound = true;
+  const handler = (ev: Event) => {
+    const target = ev.target as HTMLElement | null;
+    if (!target || NON_AUTOSAVE_IDS.has(target.id)) return;
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement)) {
+      return;
+    }
+    const immediate = ev.type === 'change' && (target instanceof HTMLSelectElement || target.type === 'checkbox');
+    markSettingsDirty(immediate);
+  };
+  modal.addEventListener('change', handler);
+  modal.addEventListener('input', handler);
+}
+
+export function markSettingsDirty(immediate = false): void {
+  setSaveStatusPill('saving');
+  if (settingsAutoSaveTimer) clearTimeout(settingsAutoSaveTimer);
+  settingsAutoSaveTimer = setTimeout(() => {
+    settingsAutoSaveTimer = null;
+    void flushSettingsAutoSave();
+  }, immediate ? 20 : 280);
 }
 
 export function clearSettingsDirty(): void {
-  document.getElementById('settingsUnsavedPill')?.classList.add('hidden');
+  setSaveStatusPill('saved');
+}
+
+export function onSettingsZenToggleChanged(enabled: boolean): void {
+  const win = window as unknown as { toggleZenMode?: (force?: boolean) => void };
+  win.toggleZenMode?.(enabled);
 }
 
 export function applyAppearancePrefs(): void {
   const scale = (document.getElementById('settingsUiScale') as HTMLSelectElement | null)?.value || '1';
+  const density = (document.getElementById('settingsUiDensity') as HTMLSelectElement | null)?.value || 'cozy';
   const diffFont = (document.getElementById('settingsDiffFontSize') as HTMLInputElement | null)?.value || '13';
   const tabSize = (document.getElementById('settingsDiffTabSize') as HTMLSelectElement | null)?.value || '2';
   const reduced = Boolean((document.getElementById('settingsReducedMotion') as HTMLInputElement | null)?.checked);
@@ -352,6 +524,7 @@ export function applyAppearancePrefs(): void {
   root.style.setProperty('--diff-tab-size', tabSize);
   root.classList.toggle('reduced-motion', reduced);
   root.classList.toggle('diff-wrap', wrap);
+  root.classList.toggle('compact-density', density === 'compact');
 
   const dv = document.getElementById('diffViewMode') as HTMLSelectElement | null;
   if (dv && (defMode === 'split' || defMode === 'unified')) {
@@ -442,6 +615,7 @@ const PANE_LABELS: Record<string, string> = {
   github: 'Forges & Policies',
   privacy: 'Privacy & Backup',
   legal: 'About & Legal',
+  shortcuts: 'Shortcuts',
   credits: 'Credits'
 };
 
@@ -596,58 +770,58 @@ export function getSelectedModelValue(selectId: string, customId: string): strin
   return sel === '__custom__' ? ((document.getElementById(customId) as HTMLInputElement | null)?.value.trim() || '') : sel;
 }
 
+export async function clearCacheStorageUi(btnEl?: HTMLElement | null): Promise<void> {
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{ clearedCacheRows?: number; removedTempDirs?: number }>('/api/storage/clear-cache', {
+      method: 'POST',
+      body: '{}'
+    });
+    await loadStorageHealthUi();
+    showToast('ok', `Cleared ${res.clearedCacheRows ?? 0} cache entry(s) & ${res.removedTempDirs ?? 0} temp git clone(s).`);
+  });
+}
+
+export async function purgeScanHistoryUi(btnEl?: HTMLElement | null): Promise<void> {
+  if (!window.confirm('Purge all completed, failed, and cancelled scan history while keeping repos and credentials?')) return;
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{ removedJobs?: number }>('/api/storage/purge-history', {
+      method: 'POST',
+      body: JSON.stringify({ confirmPurge: true })
+    });
+    await loadStorageHealthUi();
+    const win = window as unknown as { refreshAll?: () => Promise<void> };
+    if (win.refreshAll) await win.refreshAll();
+    showToast('ok', `Purged ${res.removedJobs ?? 0} archived scan(s) & compacted SQLite.`);
+  });
+}
+
+export async function factoryResetAppUi(btnEl?: HTMLElement | null): Promise<void> {
+  if (!window.confirm('Factory Reset: clear ALL local repos, scan history, settings & caches? (.env secrets are untouched unless deleted manually)')) {
+    return;
+  }
+  const token = window.prompt('Type RESET to confirm clearing all CodePulse app data:');
+  if (token?.trim().toUpperCase() !== 'RESET') {
+    showToast('info', 'Factory reset cancelled.');
+    return;
+  }
+  await withButtonLoading(btnEl, async () => {
+    await api('/api/storage/factory-reset', {
+      method: 'POST',
+      body: JSON.stringify({ confirmReset: 'RESET_ALL_DATA' })
+    });
+    try {
+      localStorage.clear();
+    } catch {
+      // ignore storage clear error
+    }
+    showToast('ok', 'All CodePulse workspace data reset. Reloading...');
+    window.location.reload();
+  });
+}
+
 export async function saveGeneralPreferences(btnEl: HTMLElement | null, refreshAllFn: () => Promise<void>): Promise<void> {
   await withButtonLoading(btnEl, async () => {
-    const getVal = (id: string, fallback: string) => (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null)?.value ?? fallback;
-    const getChk = (id: string) => Boolean((document.getElementById(id) as HTMLInputElement | null)?.checked);
-    const body = {
-      theme: getVal('settingsThemeSelect', state.theme),
-      language: getVal('settingsLangSelect', state.lang),
-      uiScale: Number(getVal('settingsUiScale', '1')),
-      reducedMotion: getChk('settingsReducedMotion'),
-      diffFontSize: Number(getVal('settingsDiffFontSize', '13')),
-      diffTabSize: Number(getVal('settingsDiffTabSize', '2')),
-      diffWordWrap: getChk('settingsDiffWordWrap'),
-      diffContextLines: Number(getVal('settingsDiffContextLines', '4')),
-      diffDefaultMode: getVal('settingsDiffDefaultMode', 'split'),
-      autoExpandHighFindings: getChk('settingsAutoExpandHigh'),
-      collapseLowFindings: getChk('settingsCollapseLow'),
-      maxFileKb: Number(getVal('settingsMaxFileKb', '512')),
-      hwAccel: getChk('settingsHwAccel'),
-      autoCleanTempClones: getChk('settingsAutoCleanTemp'),
-      proxyUrl: getVal('settingsProxyUrl', '').trim(),
-      aiTimeoutSec: Number(getVal('settingsAiTimeoutSec', '90')),
-      airGapMode: getChk('settingsAirGapMode'),
-      pollinationsPrivacyAcknowledged: getChk('settingsPollinationsAck'),
-      concurrency: Number(getVal('settingsConcurrency', '4')),
-      pollSeconds: Number(getVal('settingsPollSeconds', '60')),
-      closeAction: getVal('settingsCloseAction', 'tray'),
-      openAtLogin: getChk('settingsOpenAtLogin'),
-      checkUpdatesOnStartup: getChk('settingsCheckUpdatesStartup'),
-      autoDownloadUpdates: getChk('settingsAutoDownload'),
-      muteNotifications: getChk('settingsMuteNotifications'),
-      includeSeoGeo: getChk('settingsIncludeSeoGeo'),
-      enableOsv: getChk('settingsEnableOsv'),
-      enableRadar: getChk('settingsEnableRadar'),
-      privacyFirewall: getChk('settingsPrivacyFirewall'),
-      maxTokensPerJob: Number(getVal('settingsMaxTokensPerJob', '0')),
-      fallbackProvider: getVal('settingsFallbackProvider', ''),
-      fallbackModel: getVal('settingsFallbackModel', ''),
-      stageRouting: {
-        discoveryProfileId: getVal('settingsRouteDiscovery', ''),
-        verifierProfileId: getVal('settingsRouteVerifier', ''),
-        autofixProfileId: getVal('settingsRouteAutofix', '')
-      },
-      fallbackChain: getVal('settingsFallbackChain', '')
-        .split(',')
-        .map((x) => x.trim())
-        .filter(Boolean),
-      soundFx: getSoundFxConfig(),
-      autoScanOpenPrsOnPoll: getChk('settingsAutoScanPrs'),
-      autofixDefault: getChk('settingsAutofixDefault'),
-      telemetryOptIn: getChk('settingsTelemetryOptIn'),
-      compliancePacks: Array.from(document.querySelectorAll<HTMLInputElement>('.compliance-pack-chk:checked')).map((el) => el.value)
-    };
+    const body = buildSettingsPayload();
     const res = await api('/api/settings', { method: 'PUT', body: JSON.stringify(body) });
     if (res.error) return showToast('err', res.error);
     applyAppearancePrefs();

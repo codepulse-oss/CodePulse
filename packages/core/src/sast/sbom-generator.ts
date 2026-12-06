@@ -35,7 +35,7 @@ export interface GeneratedSbomResult {
 function makePurl(ecosystem: SbomComponent['ecosystem'], name: string, version: string): string {
   const cleanVer = version.replace(/^[^0-9A-Za-z]+/, '') || 'unknown';
   if (ecosystem === 'npm') {
-    const encoded = name.startsWith('@') ? name.replace('@', '%40') : name;
+    const encoded = name.startsWith('@') ? `%40${name.slice(1).replaceAll('@', '%40')}` : name;
     return `pkg:npm/${encoded}@${cleanVer}`;
   }
   return `pkg:${ecosystem}/${name}@${cleanVer}`;

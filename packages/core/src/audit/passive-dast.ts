@@ -256,7 +256,7 @@ export async function runPassiveDastAndClientLibAudit(options: {
 
   // Client JS library version fingerprinting from HTML <script src="..."> tags
   const vulnerableClientLibs: PassiveDastLibEntry[] = [];
-  for (const scMatch of options.rawHtml.matchAll(/<script\b[^>]*src\s*=\s*['"]([^'"]+)['"][^>]*>/gi)) {
+  for (const scMatch of options.rawHtml.matchAll(/<script\b[^>]{0,400}\bsrc\s*=\s*['"]([^'"]+)['"]/gi)) {
     const srcUrl = scMatch[1] ?? '';
     for (const rule of CLIENT_LIB_RULES) {
       const vm = rule.regex.exec(srcUrl);

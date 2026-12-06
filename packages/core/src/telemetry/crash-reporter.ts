@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { maskSecrets } from '../utils/platform.js';
+import { maskSecrets, trimTrailingSlashes } from '../utils/platform.js';
 
 const MAX_CRASH_LOG_BYTES = 2 * 1024 * 1024; // 2 MB
 
@@ -160,7 +160,7 @@ export async function testTelemetryHealth(
   endpoint: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<{ ok: boolean; endpoint: string; status: number; latencyMs: number; service?: string; error?: string }> {
-  const base = endpoint.replace(/\/+$/, '');
+  const base = trimTrailingSlashes(endpoint);
   const healthUrl = base.endsWith('/health') ? base : `${base}/health`;
   const start = performance.now();
   const controller = new AbortController();

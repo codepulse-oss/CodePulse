@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional release tag name (e.g. v3.2.1)"
+        description: "Optional release tag name (e.g. v3.2.3)"
         required: false
-        default: "v3.2.1"
+        default: "v3.2.3"
 
 permissions:
   contents: write
@@ -282,11 +282,13 @@ jobs:
             }
             let badgeMsg = 'check SHA256SUMS';
             let badgeColor = 'blue';
+            let setupSha = '';
             const vtRows = new Map();
             if (vtKey && files.length > 0) {
               for (const fname of files) {
                 const full = path.join('release-files', fname);
                 const sha = shaMap.get(fname) || crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+                if (fname.includes('Setup')) setupSha = sha;
                 try {
                   let link = `https://www.virustotal.com/gui/file/${sha}`;
                   let summary = `Submitted ([Report](${link}))`;
@@ -320,8 +322,8 @@ jobs:
                       const upBody = await upRes.json();
                       const analysisId = upBody?.data?.id;
                       if (analysisId) {
-                        for (let i = 0; i < 6; i++) {
-                          await new Promise((r) => setTimeout(r, 8000));
+                        for (let i = 0; i < 18; i++) {
+                          await new Promise((r) => setTimeout(r, 10000));
                           const aRes = await fetch(`https://www.virustotal.com/api/v3/analyses/${analysisId}`, {
                             headers: { 'x-apikey': vtKey }
                           });
@@ -344,10 +346,21 @@ jobs:
                       badgeMsg = `${mal}/${total || 70} clean (${tag})`;
                       badgeColor = mal === 0 ? 'brightgreen' : 'orange';
                     }
+                  } else if (fname.includes('Setup')) {
+                    badgeMsg = `Queued - View Hash (${tag})`;
+                    badgeColor = 'blue';
                   }
                   vtRows.set(fname, summary);
                 } catch (err) {
                   vtRows.set(fname, `Queued (${err.message.slice(0, 40)})`);
+                }
+              }
+            }
+            if (!setupSha) {
+              for (const [fname, sha] of shaMap.entries()) {
+                if (/CodePulse-Setup-.*\.exe$/i.test(fname)) {
+                  setupSha = sha;
+                  break;
                 }
               }
             }
@@ -357,6 +370,7 @@ jobs:
               notes += `| \`${fname}\` | \`${sha.slice(0, 16)}…\` | ${vtText} |\n`;
             }
             fs.writeFileSync(`${process.env.RUNNER_TEMP}/release-notes-security.md`, notes);
+            fs.writeFileSync(`${process.env.RUNNER_TEMP}/vt-setup-sha.txt`, setupSha);
             fs.writeFileSync(
               `${process.env.RUNNER_TEMP}/vt-badge.json`,
               JSON.stringify({ schemaVersion: 1, label: 'VirusTotal Windows', message: badgeMsg, color: badgeColor }, null, 2)
@@ -369,18 +383,32 @@ jobs:
         with:
           ref: main
           path: badge-repo
-      - name: Commit Live VirusTotal Badge JSON
+          persist-credentials: true
+      - name: Commit Live VirusTotal Badge JSON & Direct Hash Links
         if: env.VT_KEY != ''
         shell: bash
         run: |
           if [ -f "$RUNNER_TEMP/vt-badge.json" ]; then
+            SETUP_SHA=$(cat "$RUNNER_TEMP/vt-setup-sha.txt" 2>/dev/null || true)
             cd badge-repo
             mkdir -p docs/badges
             cp "$RUNNER_TEMP/vt-badge.json" docs/badges/virustotal.json
+            if [ -n "$SETUP_SHA" ]; then
+              node -e "
+                const fs = require('fs');
+                const sha = process.argv[1];
+                const url = 'https://www.virustotal.com/gui/file/' + sha;
+                for (const f of fs.readdirSync('.').filter((n) => /^README(?:\.[a-z]{2})?\.md$/.test(n))) {
+                  let s = fs.readFileSync(f, 'utf8');
+                  const next = s.replace(/href=\"https:\/\/(?:www\.virustotal\.com\/(?:gui\/file\/[a-f0-9]+)?|github\.com\/codepulse-oss\/CodePulse\/releases\/latest)\"(?=><img[^>]+alt=\"VirusTotal Windows Verification\")/g, 'href=\"' + url + '\"');
+                  if (next !== s) fs.writeFileSync(f, next, 'utf8');
+                }
+              " "$SETUP_SHA"
+            fi
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add docs/badges/virustotal.json
-            git commit -s -m "chore(security): update VirusTotal release verification badge [skip ci]" || true
+            git add docs/badges/virustotal.json README*.md
+            git commit -s -m "chore(security): update VirusTotal badge & direct file hash link [skip ci]" || true
             git push origin HEAD:main || true
           fi
       - name: Create & Publish Multi-OS GitHub Release
@@ -484,3 +512,31 @@ jobs:
           version: ${{ github.ref_name }}
           installers-regex: 'Setup.*x64\.exe$'
           token: ${{ secrets.WINGET_TOKEN }}
+      - name: Sync Homebrew Tap & Scoop Bucket (when HOMEBREW_TAP_TOKEN / WINGET_TOKEN configured)
+        if: env.TAP_TOKEN != ''
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN || secrets.WINGET_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          VER="${TAG#v}"
+          SUMS=$(curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${TAG}/SHA256SUMS.txt" || true)
+          ARM_SHA=$(printf "%s\n" "$SUMS" | awk '/arm64\.dmg$/ {print $1; exit}')
+          X64_SHA=$(printf "%s\n" "$SUMS" | awk '/x64\.dmg$/ {print $1; exit}')
+          PORTABLE_SHA=$(printf "%s\n" "$SUMS" | awk '/Portable.*x64\.exe$/ {print $1; exit}')
+          if [ -n "$PORTABLE_SHA" ]; then
+            git clone "https://x-access-token:${TAP_TOKEN}@github.com/codepulse-oss/scoop-codepulse.git" scoop-repo || true
+            if [ -d scoop-repo ]; then
+              mkdir -p scoop-repo/bucket
+              sed -e "s/REPLACE_WITH_RELEASE_SHA256/$PORTABLE_SHA/" packaging/scoop/codepulse.json > scoop-repo/bucket/codepulse.json
+              (cd scoop-repo && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com" && git add bucket/codepulse.json && git commit -s -m "chore(scoop): release ${TAG}" && git push) || true
+            fi
+          fi
+          if [ -n "$ARM_SHA" ] && [ -n "$X64_SHA" ]; then
+            git clone "https://x-access-token:${TAP_TOKEN}@github.com/codepulse-oss/homebrew-codepulse.git" brew-repo || true
+            if [ -d brew-repo ]; then
+              mkdir -p brew-repo/Casks brew-repo/Formula
+              sed -e "s/arm: :no_check,/arm: \"$ARM_SHA\",/" -e "s/intel: :no_check/intel: \"$X64_SHA\"/" packaging/homebrew/Casks/codepulse.rb > brew-repo/Casks/codepulse.rb
+              (cd brew-repo && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com" && git add Casks/codepulse.rb && git commit -s -m "chore(homebrew): release ${TAG}" && git push) || true
+            fi
+          fi

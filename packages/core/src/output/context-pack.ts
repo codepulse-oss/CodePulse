@@ -108,6 +108,30 @@ export interface CompressedContextResult {
   firewallRedactions: number;
 }
 
+function stripMultilineCommentsLinear(input: string): string {
+  let out = '';
+  let pos = 0;
+  while (pos < input.length) {
+    const start = input.indexOf('/*', pos);
+    if (start < 0) {
+      out += input.slice(pos);
+      break;
+    }
+    out += input.slice(pos, start);
+    const end = input.indexOf('*/', start + 2);
+    if (end < 0) {
+      out += input.slice(start);
+      break;
+    }
+    const block = input.slice(start, end + 2);
+    if (/(?:TODO|FIXME|@route|@security)/i.test(block)) {
+      out += block;
+    }
+    pos = end + 2;
+  }
+  return out;
+}
+
 /**
  * Repomix-inspired deterministic Context Compressor:
  * strips redundant block comments/excess whitespace while keeping signatures,
@@ -134,11 +158,11 @@ export function compressContextDeterministic(
     let body = item.content;
     if (stripComments) {
       // Strip multiline /* ... */ comments while preserving JSDoc @route / TODO annotations when compact
-      body = body.replace(/\/\*[\s\S]*?\*\//g, (m) => (/(?:TODO|FIXME|@route|@security)/i.test(m) ? m : ''));
+      body = stripMultilineCommentsLinear(body);
       // Remove blank/whitespace-only bloat (>1 empty line -> 1 line) and trim trailing spaces
       body = body
         .split(/\r?\n/)
-        .map((line) => line.replace(/[ \t]+$/g, ''))
+        .map((line) => line.trimEnd())
         .filter((line, idx, arr) => line.length > 0 || (idx > 0 && arr[idx - 1]!.length > 0))
         .join('\n');
     }

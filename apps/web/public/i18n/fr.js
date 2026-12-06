@@ -319,6 +319,8 @@
   "menuView": "Affichage",
   "menuWindow": "Fenêtre",
   "menuHelp": "Aide",
-  "btnClearSearch": "Effacer"
+  "btnClearSearch": "Effacer",
+  "lblAllChangesSaved": "Tout enregistré ✓",
+  "setTabShortcuts": "Raccourcis clavier"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

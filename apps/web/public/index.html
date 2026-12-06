@@ -136,7 +136,7 @@
         <span data-i18n="btnAiDrawer">AI Assistant</span>
         <span class="kbd-hint">Ctrl+L</span>
       </button>
-      <button id="versionPill" class="pill pill-version clickable" title="Check for updates">v3.2.2</button>
+      <button id="versionPill" class="pill pill-version clickable" title="Check for updates">v3.2.3</button>
       <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -208,35 +208,35 @@
         <nav class="nav-list sidebar-section-body" id="mainTabs">
           <button class="tab nav-item-btn active" data-tab="findings" onclick="switchTab('findings')">
             <span class="nav-item-left"><span data-i18n="tabFindings">Findings &amp; Code</span></span>
-            <span class="kbd-hint">1</span>
+            <span class="nav-item-right"><span id="tabBadge-findings" class="tab-count-badge hidden">0</span><span class="kbd-hint">1</span></span>
           </button>
           <button class="tab nav-item-btn" data-tab="graph" onclick="switchTab('graph')">
             <span class="nav-item-left"><span data-i18n="tabGraph">Blast Radius Graph</span></span>
-            <span class="kbd-hint">2</span>
+            <span class="nav-item-right"><span id="tabBadge-graph" class="tab-count-badge hidden">0</span><span class="kbd-hint">2</span></span>
           </button>
           <button class="tab nav-item-btn" data-tab="mainAudit" onclick="switchTab('mainAudit')">
             <span class="nav-item-left"><span data-i18n="tabMainAudit">Main Audit &amp; PageRank</span></span>
-            <span class="kbd-hint">3</span>
+            <span class="nav-item-right"><span id="tabBadge-mainAudit" class="tab-count-badge hidden">0</span><span class="kbd-hint">3</span></span>
           </button>
           <button class="tab nav-item-btn" data-tab="trends" onclick="switchTab('trends')">
             <span class="nav-item-left"><span data-i18n="tabTrends">Security Trends &amp; SBOM</span></span>
-            <span class="kbd-hint">4</span>
+            <span class="nav-item-right"><span id="tabBadge-trends" class="tab-count-badge hidden">0</span><span class="kbd-hint">4</span></span>
           </button>
           <button class="tab nav-item-btn" data-tab="seoGeo" onclick="switchTab('seoGeo')">
             <span class="nav-item-left"><span data-i18n="tabSeoGeo">SEO, GEO &amp; Page Vitals</span></span>
-            <span class="kbd-hint">5</span>
+            <span class="nav-item-right"><span id="tabBadge-seoGeo" class="tab-count-badge hidden">0</span><span class="kbd-hint">5</span></span>
           </button>
           <button class="tab nav-item-btn" data-tab="docs" onclick="switchTab('docs')">
             <span class="nav-item-left"><span data-i18n="tabDocs">Project Docs</span></span>
-            <span class="kbd-hint">6</span>
+            <span class="nav-item-right"><span id="tabBadge-docs" class="tab-count-badge hidden">0</span><span class="kbd-hint">6</span></span>
           </button>
           <button class="tab nav-item-btn" data-tab="rules" onclick="switchTab('rules')">
             <span class="nav-item-left"><span data-i18n="tabRules">Rules &amp; Git Hooks</span></span>
-            <span class="kbd-hint">7</span>
+            <span class="nav-item-right"><span id="tabBadge-rules" class="tab-count-badge hidden">0</span><span class="kbd-hint">7</span></span>
           </button>
           <button class="tab nav-item-btn" data-tab="bridge" onclick="switchTab('bridge')">
             <span class="nav-item-left"><span data-i18n="tabBridge">Agent Bridge (MCP)</span></span>
-            <span class="kbd-hint">8</span>
+            <span class="nav-item-right"><span id="tabBadge-bridge" class="tab-count-badge">18</span><span class="kbd-hint">8</span></span>
           </button>
         </nav>
       </div>
@@ -763,7 +763,8 @@
     <div class="settings-header">
       <div class="row-gap">
         <h3 data-i18n="settingsTitle">CodePulse Preferences</h3>
-        <span id="settingsUnsavedPill" class="pill pill-warn hidden" data-i18n="lblUnsavedChanges">Unsaved Changes</span>
+        <span id="settingsSaveStatusPill" class="pill pill-ok" data-i18n="lblAllChangesSaved">All changes saved ✓</span>
+        <span id="settingsUnsavedPill" class="pill pill-warn hidden" data-i18n="lblUnsavedChanges">Saving...</span>
       </div>
       <div class="row-gap">
         <button type="button" id="resetSettingsSectionBtn" class="btn btn-sm btn-ghost" onclick="resetCurrentSettingsSection()" data-i18n="btnResetSection">Reset Section</button>
@@ -803,6 +804,10 @@
         <button class="settings-nav-btn" data-spane="legal" onclick="showSettingsPane('legal')">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
           <span data-i18n="setTabLegal">About &amp; Legal</span>
+        </button>
+        <button class="settings-nav-btn" data-spane="shortcuts" onclick="showSettingsPane('shortcuts')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+          <span data-i18n="setTabShortcuts">Keyboard Shortcuts</span>
         </button>
         <button class="settings-nav-btn" data-spane="credits" onclick="showSettingsPane('credits')">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
@@ -891,7 +896,36 @@
               <label><span>Diff Context Lines (1–15)</span>
                 <input type="number" id="settingsDiffContextLines" min="1" max="15" value="4" oninput="markSettingsDirty(); applyAppearancePrefs(); renderSelectedJob()" />
               </label>
+              <label><span>UI Row Density</span>
+                <select id="settingsUiDensity" onchange="markSettingsDirty(); applyAppearancePrefs()">
+                  <option value="cozy" selected>Cozy (Studio Default)</option>
+                  <option value="compact">Compact (High-Density)</option>
+                </select>
+              </label>
+              <label><span>Default Export Format</span>
+                <select id="settingsDefaultExportFormat" onchange="markSettingsDirty()">
+                  <option value="html" selected>Interactive HTML (.html)</option>
+                  <option value="md">Markdown Report (.md)</option>
+                  <option value="pdf">Executive Print PDF (.pdf)</option>
+                  <option value="sarif">SARIF v2.1.0 (.sarif)</option>
+                </select>
+              </label>
             </div>
+            <label class="switch-row">
+              <span class="switch-meta">
+                <span class="switch-title">Enable Zen Focus Mode</span>
+                <span class="switch-desc">Hides sidebars &amp; extra chrome so only the active inspection panel remains visible (Ctrl+Shift+Z).</span>
+              </span>
+              <span class="switch-control"><input type="checkbox" id="settingsZenModeToggle" onchange="onSettingsZenToggleChanged(this.checked)" /><span class="switch-slider"></span></span>
+            </label>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title">Auto-switch to Findings tab when scan finishes</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsAutoSwitchFindings" onchange="markSettingsDirty()" /><span class="switch-slider"></span></span>
+            </label>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title">Confirm before clearing completed scans or results</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsConfirmClearScans" checked onchange="markSettingsDirty()" /><span class="switch-slider"></span></span>
+            </label>
             <label class="switch-row">
               <span class="switch-meta"><span class="switch-title">Reduced Motion (disable animations &amp; transitions)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsReducedMotion" onchange="markSettingsDirty(); applyAppearancePrefs()" /><span class="switch-slider"></span></span>
@@ -963,47 +997,67 @@
             </label>
           </div>
           <div class="setting-section">
-            <h4 class="setting-section-title">Local SQLite Storage &amp; Temp Clones Health</h4>
+            <h4 class="setting-section-title">Cache &amp; Data Management</h4>
             <div id="storageHealthBox" class="card muted mono">Loading SQLite health metrics...</div>
-            <div class="row-gap">
+            <div class="row-gap" style="flex-wrap:wrap">
               <button type="button" id="vacuumStorageBtn" class="btn btn-sm btn-secondary" onclick="vacuumStorageUi(this)" data-i18n="btnVacuumDb">Optimize DB (VACUUM)</button>
               <button type="button" id="pruneStorageBtn" class="btn btn-sm btn-ghost" onclick="pruneStorageUi(this)" data-i18n="btnPruneJobs">Prune Old Jobs (&gt;50)</button>
+              <button type="button" id="clearCacheStorageBtn" class="btn btn-sm btn-secondary" onclick="clearCacheStorageUi(this)">Clear Temp Git Clones &amp; Cache</button>
+              <button type="button" id="purgeHistoryStorageBtn" class="btn btn-sm btn-ghost" onclick="purgeScanHistoryUi(this)">Purge Scan History</button>
+              <button type="button" id="factoryResetStorageBtn" class="btn btn-sm btn-danger" onclick="factoryResetAppUi(this)">Clear All App Data (Factory Reset)</button>
             </div>
           </div>
           <div class="setting-section">
             <h4 class="setting-section-title" data-i18n="setSecSoundFx">Web Audio Sound FX &amp; Smart Agent Alerts</h4>
             <label class="switch-row">
               <span class="switch-meta">
-                <span class="switch-title" data-i18n="lblSoundFxEnabled">Enable zero-asset procedural Web Audio Sound FX</span>
-                <span class="switch-desc" data-i18n="descSoundFxEnabled">Plays gentle synthesized audio cues for scan start, clean pass, critical blockers, or errors (works 100% offline).</span>
+                <span class="switch-title" data-i18n="lblSoundFxEnabled">Enable zero-asset acoustic Web Audio Sound FX</span>
+                <span class="switch-desc" data-i18n="descSoundFxEnabled">Realistic physical-modeled marimba, raindrop, comedy, and horror audio cues filtered warmly through studio reverb (100% offline).</span>
               </span>
               <span class="switch-control"><input type="checkbox" id="settingsSoundFxEnabled" checked onchange="onSoundFxUiChanged()" /><span class="switch-slider"></span></span>
             </label>
             <div class="grid2" style="gap:10px">
-              <label><span data-i18n="lblSoundPreset">Audio Chime Preset</span>
-                <select id="settingsSoundFxPreset" onchange="onSoundFxUiChanged()">
-                  <option value="chime">Crisp Triangle Chime (Default)</option>
-                  <option value="glass">Crystal Glass Harp</option>
-                  <option value="sonar">Deep Ocean Sonar</option>
-                  <option value="studio">Warm Analog Studio</option>
-                  <option value="arcade">8-Bit Retro Synth</option>
+              <label><span data-i18n="lblSoundPreset">Audio Chime Preset (Auto-Auditions on Select!)</span>
+                <select id="settingsSoundFxPreset" onchange="onSoundFxPresetSelected()">
+                  <optgroup label="Studio &amp; Natural Tactile">
+                    <option value="marimba">Warm Wood Marimba (Default)</option>
+                    <option value="raindrop">Soft Raindrop Glass</option>
+                    <option value="tactile">Minimal Tactile Click</option>
+                    <option value="analog">Warm Analog Chime</option>
+                  </optgroup>
+                  <optgroup label="Comedy / Cringe">
+                    <option value="clown-wah">Clown Wah-Wah Fail</option>
+                    <option value="rubber-duck">Rubber Duck Quack</option>
+                    <option value="cringe-boom">Cringe Vine Boom &amp; Kazoo</option>
+                  </optgroup>
+                  <optgroup label="Creepy / Horror">
+                    <option value="ghost-theremin">Haunted Ghost Theremin</option>
+                    <option value="horror-sting">Horror Jumpscare Sting</option>
+                    <option value="ufo-warp">Alien UFO Glitch Warp</option>
+                  </optgroup>
                 </select>
               </label>
               <label><span data-i18n="lblSoundVolume">Master Volume (<span id="soundFxVolLabel">65%</span>)</span>
-                <input type="range" id="settingsSoundFxVolume" min="0" max="100" value="65" oninput="onSoundFxUiChanged()" />
+                <input type="range" id="settingsSoundFxVolume" min="0" max="100" value="65" oninput="onSoundFxUiChanged()" onchange="previewSoundFxUi('done')" />
               </label>
             </div>
             <label class="switch-row">
               <span class="switch-meta"><span class="switch-title" data-i18n="lblSoundFocusGuard">Only chime when CodePulse window is in background</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsSoundFxFocusGuard" onchange="onSoundFxUiChanged()" /><span class="switch-slider"></span></span>
             </label>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title">Mute interactive Spotlight Tour step clicks</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsSoundMuteTour" onchange="onSoundFxUiChanged()" /><span class="switch-slider"></span></span>
+            </label>
             <div class="row-gap">
               <label class="toggle-pill"><input type="checkbox" id="settingsSoundEvtStarted" checked onchange="onSoundFxUiChanged()" /> <span>Scan Start</span></label>
               <label class="toggle-pill"><input type="checkbox" id="settingsSoundEvtDone" checked onchange="onSoundFxUiChanged()" /> <span>Clean Pass</span></label>
               <label class="toggle-pill"><input type="checkbox" id="settingsSoundEvtIssue" checked onchange="onSoundFxUiChanged()" /> <span>Blockers Found</span></label>
               <label class="toggle-pill"><input type="checkbox" id="settingsSoundEvtError" checked onchange="onSoundFxUiChanged()" /> <span>Scan Error</span></label>
-              <button type="button" id="previewSoundDoneBtn" class="btn btn-xs btn-secondary" onclick="previewSoundFxUi('done')" data-i18n="btnPreviewChime">Preview Chime</button>
-              <button type="button" id="previewSoundIssueBtn" class="btn btn-xs btn-ghost" onclick="previewSoundFxUi('issue')" data-i18n="btnPreviewAlert">Preview Alert</button>
+              <button type="button" id="previewSoundStartBtn" class="btn btn-xs btn-ghost" onclick="previewSoundFxUi('started')">Started</button>
+              <button type="button" id="previewSoundDoneBtn" class="btn btn-xs btn-secondary" onclick="previewSoundFxUi('done')" data-i18n="btnPreviewChime">Clean Pass</button>
+              <button type="button" id="previewSoundIssueBtn" class="btn btn-xs btn-ghost" onclick="previewSoundFxUi('issue')" data-i18n="btnPreviewAlert">Blockers</button>
+              <button type="button" id="previewSoundErrorBtn" class="btn btn-xs btn-ghost" onclick="previewSoundFxUi('error')">Error</button>
             </div>
           </div>
           <div class="setting-section">
@@ -1041,7 +1095,7 @@
               <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
             </label>
-            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.2.1</div>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.2.3</div>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow">Check Now</button>
@@ -1356,7 +1410,48 @@
           <pre id="legalDocViewer" class="code-block" style="max-height:330px"></pre>
         </div>
 
-        <!-- Pane 8: Credits & Contributors (Auto-Updated Oldest -> Newest) -->
+        <!-- Pane 8: Keyboard Shortcuts -->
+        <div id="spane-shortcuts" class="settings-pane form-stack hidden">
+          <div class="setting-section">
+            <h4 class="setting-section-title">Global Controls &amp; Command Palette</h4>
+            <div class="list">
+              <div class="list-item"><div class="finding-top"><strong>Command Palette (Fuzzy Actions &amp; Jump)</strong><span class="kbd-hint">Ctrl+K / Cmd+K</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Open CodePulse Preferences</strong><span class="kbd-hint">Ctrl+, / Cmd+,</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Toggle Sidebar Navigation</strong><span class="kbd-hint">Ctrl+B</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Toggle Zen Focus Mode</strong><span class="kbd-hint">Ctrl+Shift+Z</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Toggle AI Assistant Chat Drawer</strong><span class="kbd-hint">Ctrl+L</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Toggle Safe Developer Terminal (@xterm/xterm)</strong><span class="kbd-hint">Ctrl+`</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Open Saved Report / Local Repo</strong><span class="kbd-hint">Ctrl+Shift+O / Ctrl+O</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Dismiss Active Modal / Zen Mode</strong><span class="kbd-hint">Esc</span></div></div>
+            </div>
+          </div>
+          <div class="setting-section">
+            <h4 class="setting-section-title">Workbench Tabs (`Ctrl+1 .. Ctrl+8`)</h4>
+            <div class="list">
+              <div class="list-item"><div class="finding-top"><strong>Findings &amp; Split Diff Workbench</strong><span class="kbd-hint">Ctrl+1</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Blast Radius AST Call Graph</strong><span class="kbd-hint">Ctrl+2</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Main Audit, PageRank &amp; Complexity</strong><span class="kbd-hint">Ctrl+3</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Security Trends &amp; SBOM Inventory</strong><span class="kbd-hint">Ctrl+4</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Dual SEO, GEO &amp; Core Web Vitals Studio</strong><span class="kbd-hint">Ctrl+5</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Project Docs &amp; Mermaid Architecture</strong><span class="kbd-hint">Ctrl+6</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Rules, Git Hooks &amp; Ignore Manager</strong><span class="kbd-hint">Ctrl+7</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Agent Bridge (18 MCP Tools)</strong><span class="kbd-hint">Ctrl+8</span></div></div>
+            </div>
+          </div>
+          <div class="setting-section">
+            <h4 class="setting-section-title">Findings Vim Navigation &amp; Scans</h4>
+            <div class="list">
+              <div class="list-item"><div class="finding-top"><strong>Next / Previous Finding Card</strong><span class="kbd-hint">j / k</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Toggle Split / Unified Diff on Focused Finding</strong><span class="kbd-hint">Enter / d</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Run Worktree Auto-Fix / Generate Regression Tests</strong><span class="kbd-hint">f / t</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Suppress Finding to Signed Team Baseline</strong><span class="kbd-hint">w</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Run Full Spectrum 7-Stage Audit</strong><span class="kbd-hint">Ctrl+Shift+A</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Focus Findings Filter Search</strong><span class="kbd-hint">/</span></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pane 9: Credits & Contributors (Auto-Updated Oldest -> Newest) -->
         <div id="spane-credits" class="settings-pane form-stack hidden">
           <div class="setting-section">
             <div class="card-header">
@@ -1397,7 +1492,7 @@
       <!-- Stage 0: Flagship Welcome Screen -->
       <div id="wizStep0" class="form-stack">
         <div class="wizard-hero">
-          <div class="wizard-hero-badge">v3.2.1 · Local-First AI Intelligence</div>
+          <div class="wizard-hero-badge">v3.2.3 · Local-First AI Intelligence</div>
           <h2 style="margin:6px 0 4px" data-i18n="wizHeroTitle">Ship Safer Code, Docs &amp; Visibility — Privately on Your Machine</h2>
           <p class="muted" style="margin:0" data-i18n="wizHeroSub">Zero cloud lock-in. Tree-sitter AST graphs across 36+ languages, multi-agent SAST review, and Dual SEO/GEO/Core Web Vitals in one calm cockpit.</p>
           <div class="wizard-trust-strip">

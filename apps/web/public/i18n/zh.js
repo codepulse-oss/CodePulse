@@ -319,6 +319,8 @@
   "menuView": "视图",
   "menuWindow": "窗口",
   "menuHelp": "帮助",
-  "btnClearSearch": "清除"
+  "btnClearSearch": "清除",
+  "lblAllChangesSaved": "已自动保存 ✓",
+  "setTabShortcuts": "键盘快捷键"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
