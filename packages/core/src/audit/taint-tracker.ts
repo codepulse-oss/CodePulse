@@ -37,7 +37,7 @@ const SINKS: SinkSpec[] = [
     severity: 'critical',
     category: 'security',
     cwe: 'CWE-78',
-    regex: /\b(?:execSync|exec|execFile|spawnSync)\s*\(\s*([^)]+)\)/g,
+    regex: /(?:^|[^A-Za-z0-9_$.]|\b(?:child_process|cp)\.)(?:execSync|exec|execFile|spawnSync)\s*\(\s*([^)]+)\)/g,
     recommendation: 'Avoid shell execution on user-derived values; use `execFile(bin, argsArray, { shell: false })` and strict allowlists.'
   },
   {
@@ -93,7 +93,7 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
 
   for (const rel of options.files) {
     const posix = toPosixPath(rel);
-    if (/(?:^|\/)(?:node_modules|dist|build|__tests__|tests?|e2e)\/|(?:\.test\.|\.spec\.)/i.test(posix)) continue;
+    if (/(?:^|\/)(?:node_modules|dist|build|__tests__|tests?|e2e|benchmarks?|fixtures?)\/|(?:\.test\.|\.spec\.)/i.test(posix)) continue;
     const ext = path.posix.extname(posix).toLowerCase();
     if (!['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts'].includes(ext)) continue;
     try {
@@ -223,6 +223,9 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
         sink.regex.lastIndex = 0;
         const sm = sink.regex.exec(fnSnippet);
         if (!sm || /shell\s*:\s*false/.test(sm[0] ?? '')) continue;
+        // Skip safe constant-literal arguments (e.g. `db.exec('PRAGMA ...')` inside `close()`)
+        const argExpr = (sm[1] ?? '').trim();
+        if (!argExpr || (/^['"][^$`]*['"]$/.test(argExpr))) continue;
         const sinkLine = targetNode.lineStart + lineNumberAt(fnSnippet, sm.index) - 1;
         const callPath = [
           firstSourceStep,

@@ -89,7 +89,7 @@ export async function runSastSuite(options: SastRunOptions): Promise<SastRunResu
   const optionalSarifScanners: Array<{ name: string; bin: string; args: string[] }> = [
     { name: 'trivy', bin: process.env.CODEPULSE_TRIVY_BIN ?? 'trivy', args: ['fs', '--format', 'sarif', '--quiet', '.'] },
     { name: 'checkov', bin: process.env.CODEPULSE_CHECKOV_BIN ?? 'checkov', args: ['-d', '.', '-o', 'sarif', '--quiet'] },
-    { name: 'opengrep', bin: process.env.CODEPULSE_OPENGREP_BIN ?? 'opengrep', args: ['scan', '--sarif', '--quiet', ...files.slice(0, 40)] }
+    { name: 'opengrep', bin: process.env.CODEPULSE_OPENGREP_BIN ?? 'opengrep', args: ['scan', '--sarif', '--quiet', '.'] }
   ];
   for (const scanner of optionalSarifScanners) {
     if (await commandExists(scanner.bin)) {
@@ -108,19 +108,23 @@ export async function runSastSuite(options: SastRunOptions): Promise<SastRunResu
   return { diagnostics, toolsExecuted, warnings, ...(oxlintSummary ? { oxlintSummary } : {}) };
   }
 
-  // 2. Optional Semgrep (SARIF)
+  // 2. Optional Semgrep (SARIF in bounded 80-file waves so zero files are silently skipped)
   if (await commandExists(semgrepBin)) {
     try {
-      const targetFiles = files.slice(0, 60);
-      const res = await runCommand(
-        semgrepBin,
-        ['scan', '--sarif', '--quiet', '--config', 'auto', ...targetFiles],
-        { cwd: repoPath, timeoutMs: 90_000 }
-      );
-      if (res.stdout.trim().startsWith('{')) {
-        diagnostics.push(...parseSarif(res.stdout));
-        toolsExecuted.push('semgrep');
+      let ranSemgrep = false;
+      for (let i = 0; i < files.length; i += 80) {
+        const wave = files.slice(i, i + 80);
+        const res = await runCommand(
+          semgrepBin,
+          ['scan', '--sarif', '--quiet', '--config', 'auto', ...wave],
+          { cwd: repoPath, timeoutMs: 90_000 }
+        );
+        if (res.stdout.trim().startsWith('{')) {
+          diagnostics.push(...parseSarif(res.stdout));
+          ranSemgrep = true;
+        }
       }
+      if (ranSemgrep) toolsExecuted.push('semgrep');
     } catch (err) {
       warnings.push(`semgrep skipped: ${(err as Error).message}`);
     }
@@ -165,7 +169,7 @@ export async function runSastSuite(options: SastRunOptions): Promise<SastRunResu
   const optionalSarifScanners: Array<{ name: string; bin: string; args: string[] }> = [
     { name: 'trivy', bin: process.env.CODEPULSE_TRIVY_BIN ?? 'trivy', args: ['fs', '--format', 'sarif', '--quiet', '.'] },
     { name: 'checkov', bin: process.env.CODEPULSE_CHECKOV_BIN ?? 'checkov', args: ['-d', '.', '-o', 'sarif', '--quiet'] },
-    { name: 'opengrep', bin: process.env.CODEPULSE_OPENGREP_BIN ?? 'opengrep', args: ['scan', '--sarif', '--quiet', ...files.slice(0, 40)] }
+    { name: 'opengrep', bin: process.env.CODEPULSE_OPENGREP_BIN ?? 'opengrep', args: ['scan', '--sarif', '--quiet', '.'] }
   ];
   for (const scanner of optionalSarifScanners) {
     if (await commandExists(scanner.bin)) {

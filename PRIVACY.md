@@ -1,6 +1,6 @@
 # CodePulse Privacy Policy
 
-_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.2.1` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Image, VS Code / Open VSX / JetBrains Extensions, and `CodePulsebot`)_
+_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.2.2` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Image, VS Code / Open VSX / JetBrains Extensions, and `CodePulsebot`)_
 
 CodePulse (**"CodePulse"**, **"the Software"**, **"we"**, or **"our"**) is architected from the ground up as a **100% local-first, self-hostable developer platform**. Protecting your source code, proprietary intellectual property, API credentials, and audit records is the core engineering principle of CodePulse.
 
@@ -55,7 +55,7 @@ CodePulse only initiates outbound network requests to external endpoints when yo
 - When invoked manually (`codepulse seo-geo --live-url <url>` or **Live Browser Audit** button), your local headless Playwright Chromium browser connects **only** to the exact `http://` or `https://` URL you specify (for example, `http://localhost:3000`). For non-localhost public domains (when **Strict Air-Gap Mode** is off), CodePulse also queries public Google DoH (`dns.google/resolve` for SPF/DMARC/CAA/IPv6), `rdap.org` (domain expiry alerts), and optionally the W3C Nu HTML5 validator (`validator.w3.org/nu/`) if explicitly toggled on by you.
 
 ### E. In-App Update Checks
-- Desktop auto-update checks query GitHub Releases metadata (`github.com/ymorningstar/CodePulse/releases`) to compare your installed version cleanly against published installers. Automatic checking and downloading can be disabled in **Settings → Desktop & Startup**.
+- Desktop auto-update checks query GitHub Releases metadata (`github.com/codepulse-oss/CodePulse/releases`) to compare your installed version cleanly against published installers. Automatic checking and downloading can be disabled in **Settings → Desktop & Startup**.
 
 ---
 
@@ -96,4 +96,4 @@ Because CodePulse stores data **exclusively under your control** rather than on 
 
 ## 6. Security Reporting & Privacy Contact
 
-If you discover a security vulnerability, privacy edge case, or potential secret leak, please follow responsible disclosure guidelines in [`SECURITY.md`](./SECURITY.md) or open an issue at [github.com/ymorningstar/CodePulse/issues](https://github.com/ymorningstar/CodePulse/issues).
+If you discover a security vulnerability, privacy edge case, or potential secret leak, please follow responsible disclosure guidelines in [`SECURITY.md`](./SECURITY.md) or open an issue at [github.com/codepulse-oss/CodePulse/issues](https://github.com/codepulse-oss/CodePulse/issues).

@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security Vulnerability (Private)
-    url: https://github.com/ymorningstar/CodePulse/security/advisories/new
+    url: https://github.com/codepulse-oss/CodePulse/security/advisories/new
     about: Please report security issues privately rather than in public issues.
   - name: Commercial Licensing Inquiry
-    url: https://github.com/ymorningstar/CodePulse/blob/main/COMMERCIAL-LICENSE.md
+    url: https://github.com/codepulse-oss/CodePulse/blob/main/COMMERCIAL-LICENSE.md
     about: Information about commercial & enterprise licensing.

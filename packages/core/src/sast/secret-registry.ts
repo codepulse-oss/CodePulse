@@ -26,7 +26,7 @@ export function shannonEntropy(value: string): number {
 }
 
 const EXAMPLE_ALLOWLIST_RE = /(?:example|placeholder|your[_-]|dummy|fake[_-]|sample[_-]|changeme|<[a-z_]+>|REDACTED|0{10,}|x{10,}|a{10,})/i;
-const TEST_DOC_PATH_RE = /(?:\.env\.example|\.env\.template|\.env\.sample|\.md$|__tests__|\.test\.|\.spec\.|benchmarks\/|fixtures\/)/i;
+const TEST_DOC_PATH_RE = /(?:\.env\.example|\.env\.template|\.env\.sample|\.md$|__tests__|\.test\.|\.spec\.|benchmarks\/|fixtures\/|(?:^|\/)sast\/secret-registry\.ts$)/i;
 const ASSET_DATA_URI_RE = /data:(?:image|font|audio|video|application\/font)\/[a-z0-9.+-]+;base64,/i;
 
 // 155 deterministic cloud/SaaS/cryptographic secret rules modeled on standard token formats

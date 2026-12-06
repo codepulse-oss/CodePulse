@@ -1,8 +1,8 @@
 {
   "name": "codepulse-marketplace",
   "owner": {
-    "name": "ymorningstar",
-    "url": "https://github.com/ymorningstar/CodePulse"
+    "name": "codepulse-oss",
+    "url": "https://github.com/codepulse-oss/CodePulse"
   },
   "plugins": [
     {

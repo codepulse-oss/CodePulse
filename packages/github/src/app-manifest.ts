@@ -29,7 +29,7 @@ export function buildGitHubAppManifest(options: GitHubAppManifestOptions): Recor
 
   return {
     name: options.appName ?? `CodePulse Bot (${crypto.randomBytes(2).toString('hex')})`,
-    url: 'https://github.com/ymorningstar/CodePulse',
+    url: 'https://github.com/codepulse-oss/CodePulse',
     hook_attributes: {
       url: webhookUrl,
       active: true

@@ -202,7 +202,7 @@ jobs:
         run: |
           TAG="${{ github.ref_name }}"
           VER="${TAG#v}"
-          LIST="ghcr.io/ymorningstar/codepulse:${VER},ghcr.io/ymorningstar/codepulse:latest"
+          LIST="ghcr.io/codepulse-oss/codepulse:${VER},ghcr.io/codepulse-oss/codepulse:latest"
           if [ -n "${DOCKERHUB_USERNAME:-}" ]; then
             LIST="${LIST},docker.io/${DOCKERHUB_USERNAME}/codepulse:${VER},docker.io/${DOCKERHUB_USERNAME}/codepulse:latest"
           fi
@@ -272,7 +272,7 @@ jobs:
             const files = fs.readdirSync('release-files').filter((f) => /^CodePulse-(?:Setup|Portable)-.*\.exe$/i.test(f));
             const shaLines = fs.readFileSync('release-files/SHA256SUMS.txt', 'utf8').trim().split(/\r?\n/);
             let notes = `## 🔐 Cryptographic Verification & Supply Chain Trust (${tag})\n\n`;
-            notes += `- **SLSA Build Provenance:** Verify any artifact offline via \`gh attestation verify <file> --owner ymorningstar\`.\n`;
+            notes += `- **SLSA Build Provenance:** Verify any artifact offline via \`gh attestation verify <file> --owner codepulse-oss\`.\n`;
             notes += `- **Windows SmartScreen Note:** Unsigned open-source binaries trigger Defender SmartScreen until a commercial EV / Azure Trusted Signing cert accumulates reputation. Verify the exact SHA-256 below before executing.\n\n`;
             notes += `| Installer / Artifact | SHA-256 | VirusTotal Scan |\n| --- | --- | --- |\n`;
             const shaMap = new Map();

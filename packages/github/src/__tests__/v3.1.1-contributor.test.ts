@@ -13,10 +13,10 @@ import {
 } from '../index.js';
 
 test('parsePublicRepoInput parses GitHub/GitLab/Bitbucket repo & PR URLs and blocks SSRF/flag-injection', () => {
-  const ghRepo = parsePublicRepoInput('https://github.com/ymorningstar/CodePulse');
+  const ghRepo = parsePublicRepoInput('https://github.com/codepulse-oss/CodePulse');
   assert.equal(ghRepo.provider, 'github');
   assert.equal(ghRepo.kind, 'repo');
-  assert.equal(ghRepo.cloneUrl, 'https://github.com/ymorningstar/CodePulse.git');
+  assert.equal(ghRepo.cloneUrl, 'https://github.com/codepulse-oss/CodePulse.git');
   assert.equal(ghRepo.sourceType, 'external_public');
 
   const short = parsePublicRepoInput('expressjs/express');

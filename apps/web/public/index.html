@@ -10,7 +10,7 @@
 <body>
   <button type="button" id="zenExitFloatBtn" class="btn btn-sm btn-primary zen-exit-float" onclick="toggleZenMode(false)">Exit Zen Focus (Esc)</button>
 
-  <header class="topbar">
+  <header class="topbar" id="appTopbar">
     <div class="brand">
       <button type="button" id="sidebarToggleBtn" class="btn btn-sm btn-ghost" onclick="toggleSidebar()" title="Toggle Sidebar (Ctrl+B)" aria-label="Toggle Sidebar">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
@@ -23,9 +23,107 @@
       </div>
       <div>
         <strong class="brand-title" data-i18n="appTitle">CodePulse</strong>
-        <span class="subtitle" data-i18n="appSub">AI Code Intelligence, Security & Visibility Cockpit</span>
+        <span class="subtitle" data-i18n="appSub">AI Code Intelligence, Security &amp; Visibility Cockpit</span>
       </div>
+      <nav class="menubar-row" id="appMenuBar" aria-label="Application Menu">
+        <div class="dropdown-wrap">
+          <button type="button" class="menubar-btn" onclick="toggleDropdownMenu('menuFileDrop')" data-i18n="menuFile">File</button>
+          <div id="menuFileDrop" class="dropdown-menu hidden">
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); document.getElementById('addRepoBtn')?.click()">Open Local Repository... <span class="kbd-hint">Ctrl+O</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openGitUrlModal()">Scan Public Git URL... <span class="kbd-hint">Ctrl+Shift+U</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('seoGeo'); setSeoStudioSubMode('live')">Scan Live Website URL... <span class="kbd-hint">Ctrl+Shift+L</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSavedReportUi()">Open Saved Report... <span class="kbd-hint">Ctrl+Shift+O</span></button>
+            <div class="dropdown-sep"></div>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('export-md')">Export Markdown (.md)</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('export-html')">Export Interactive (.html)</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('export-pdf')">Export Executive (.pdf)</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('export-sarif')">Export SARIF v2.1.0</button>
+            <div class="dropdown-sep"></div>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSettingsModal('privacy')">Backup / Restore Workspace...</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSettingsModal('general')">Settings / Preferences... <span class="kbd-hint">Ctrl+,</span></button>
+            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:quit')">Exit CodePulse</button>
+          </div>
+        </div>
+        <div class="dropdown-wrap">
+          <button type="button" class="menubar-btn" onclick="toggleDropdownMenu('menuEditDrop')" data-i18n="menuEdit">Edit</button>
+          <div id="menuEditDrop" class="dropdown-menu hidden">
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:undo')">Undo <span class="kbd-hint">Ctrl+Z</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:redo')">Redo <span class="kbd-hint">Ctrl+Y</span></button>
+            <div class="dropdown-sep"></div>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:cut')">Cut</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:copy')">Copy</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:paste')">Paste</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:selectAll')">Select All</button>
+            <div class="dropdown-sep"></div>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('find-in-view')">Find in View <span class="kbd-hint">Ctrl+F</span></button>
+          </div>
+        </div>
+        <div class="dropdown-wrap">
+          <button type="button" class="menubar-btn" onclick="toggleDropdownMenu('menuScanDrop')" data-i18n="menuScan">Scan</button>
+          <div id="menuScanDrop" class="dropdown-menu hidden">
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('directory', 'comprehensive')">Full Spectrum Audit (7 Stages) <span class="kbd-hint">Ctrl+Shift+A</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('main_full', 'comprehensive', null, 'exhaustive_fortress')">Exhaustive Fortress Deep Audit</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('directory', 'test-suite')">Test Suite &amp; Untested Risk Audit</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('local_uncommitted', 'debate')">Review Local Uncommitted</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('main_full', 'deep')">Scan Main Branch</button>
+            <div class="dropdown-sep"></div>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('seoGeo'); setSeoStudioSubMode('code')">Code SEO &amp; GEO Audit</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('seoGeo'); setSeoStudioSubMode('live')">Live URL SEO, GEO &amp; Vitals</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); generateDocsAction()">Generate Project Docs</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openCiMedicModal()">CI Medic: Diagnose Failed PR</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); revalidateAction()">Revalidate Fixed Findings</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('rules'); installGitHookUi()">Install pre-commit Git Hook</button>
+          </div>
+        </div>
+        <div class="dropdown-wrap">
+          <button type="button" class="menubar-btn" onclick="toggleDropdownMenu('menuViewDrop')" data-i18n="menuView">View</button>
+          <div id="menuViewDrop" class="dropdown-menu hidden">
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('findings')">Findings &amp; Code <span class="kbd-hint">Ctrl+1</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('graph')">Blast Radius Graph <span class="kbd-hint">Ctrl+2</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('mainAudit')">Main Audit &amp; PageRank <span class="kbd-hint">Ctrl+3</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('trends')">Security Trends &amp; SBOM <span class="kbd-hint">Ctrl+4</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('seoGeo')">SEO, GEO &amp; Page Vitals <span class="kbd-hint">Ctrl+5</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('docs')">Project Docs <span class="kbd-hint">Ctrl+6</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('rules')">Rules &amp; Git Hooks <span class="kbd-hint">Ctrl+7</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('bridge')">Agent Bridge (MCP) <span class="kbd-hint">Ctrl+8</span></button>
+            <div class="dropdown-sep"></div>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openCommandPalette()">Command Palette <span class="kbd-hint">Ctrl+K</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); toggleSidebar()">Toggle Sidebar <span class="kbd-hint">Ctrl+B</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); toggleZenMode()">Zen Focus Mode <span class="kbd-hint">Ctrl+Shift+Z</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); toggleAiDrawer()">AI Assistant Drawer <span class="kbd-hint">Ctrl+L</span></button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('toggle-runner')">Live Terminal Console <span class="kbd-hint">Ctrl+`</span></button>
+            <div class="dropdown-sep desktop-only-item"></div>
+            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:zoomIn')">Zoom In</button>
+            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:zoomOut')">Zoom Out</button>
+            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:resetZoom')">Reset Zoom</button>
+            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:togglefullscreen')">Toggle Fullscreen</button>
+          </div>
+        </div>
+        <div class="dropdown-wrap">
+          <button type="button" class="menubar-btn" onclick="toggleDropdownMenu('menuWindowDrop')" data-i18n="menuWindow">Window</button>
+          <div id="menuWindowDrop" class="dropdown-menu hidden">
+            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:minimize')">Minimize</button>
+            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:maximize')">Maximize / Restore</button>
+            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:hide')">Minimize to Tray</button>
+            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:reset-window')">Reset Window Size</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:reload')">Reload Cockpit</button>
+          </div>
+        </div>
+        <div class="dropdown-wrap">
+          <button type="button" class="menubar-btn" onclick="toggleDropdownMenu('menuHelpDrop')" data-i18n="menuHelp">Help</button>
+          <div id="menuHelpDrop" class="dropdown-menu hidden">
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); startSpotlightTour(0)">Interactive Button Tour</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openExternalDoc(event, 'https://github.com/codepulse-oss/CodePulse/wiki')">Documentation Wiki</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSettingsModal('updates')">Check for Updates...</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openExternalDoc(event, 'https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md')">Privacy Policy</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openExternalDoc(event, 'https://github.com/codepulse-oss/CodePulse/blob/main/TERMS.md')">Terms of Use</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openExternalDoc(event, 'https://github.com/codepulse-oss/CodePulse/issues')">Report an Issue</button>
+            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:about')">About CodePulse</button>
+          </div>
+        </div>
+      </nav>
     </div>
+    <div class="topbar-drag-spacer" aria-hidden="true"></div>
     <div class="topbar-actions">
       <select id="headerAiQuickSelect" class="header-ai-select" title="Active AI Profile (1-Click Switch)" aria-label="Active AI Profile" onchange="activateAiProfileUi(this.value)">
         <option value="">AI: Default Vault</option>
@@ -34,12 +132,11 @@
         <span data-i18n="btnCmdPalette">Search / Commands</span>
         <span class="kbd-hint">Ctrl+K</span>
       </button>
-      <button type="button" id="zenModeBtn" class="btn btn-sm btn-ghost" onclick="toggleZenMode()" data-i18n="btnZenMode" title="Ctrl+Shift+Z">Zen Focus</button>
       <button type="button" id="aiDrawerToggleBtn" class="btn btn-sm btn-secondary" onclick="toggleAiDrawer()" title="Ctrl+L">
         <span data-i18n="btnAiDrawer">AI Assistant</span>
         <span class="kbd-hint">Ctrl+L</span>
       </button>
-      <button id="versionPill" class="pill pill-version clickable" title="Check for updates">v3.2.1</button>
+      <button id="versionPill" class="pill pill-version clickable" title="Check for updates">v3.2.2</button>
       <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -47,6 +144,11 @@
         </svg>
         <span data-i18n="btnSettings">Settings</span>
       </button>
+      <div id="desktopWindowControls" class="win-controls hidden" aria-label="Window Controls">
+        <button type="button" id="winMinBtn" class="win-btn" title="Minimize" aria-label="Minimize window">&#x2013;</button>
+        <button type="button" id="winMaxBtn" class="win-btn" title="Maximize" aria-label="Maximize window">&#x25A1;</button>
+        <button type="button" id="winCloseBtn" class="win-btn win-btn-close" title="Close" aria-label="Close window">&times;</button>
+      </div>
     </div>
   </header>
 
@@ -167,10 +269,10 @@
           <span id="activeWorkspaceBadge" class="pill pill-muted">No active repo</span>
         </div>
         <div class="workspace-context-actions">
-          <button type="button" class="btn btn-sm btn-primary" onclick="runAction('directory', 'comprehensive', this)" data-i18n="btnFullAudit">Full Spectrum Audit</button>
-          <button type="button" class="btn btn-sm btn-secondary" onclick="runAction('local_uncommitted', 'debate', this)" data-i18n="btnReviewLocal">Review Local</button>
+          <button type="button" class="btn btn-sm btn-secondary" onclick="runAction('directory', 'comprehensive', this)" data-i18n="btnFullAudit">Full Spectrum Audit</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="runAction('local_uncommitted', 'debate', this)" data-i18n="btnReviewLocal">Review Local</button>
           <button type="button" class="btn btn-sm btn-ghost" onclick="switchTab('seoGeo'); setSeoStudioSubMode('live')">Scan Live URL</button>
-          <button type="button" id="scanConfigToggleBtn" class="btn btn-sm btn-ghost" onclick="toggleScanConfigDrawer()" data-i18n="btnScanOptions">+ Scan Options ▾</button>
+          <button type="button" id="scanConfigToggleBtn" class="btn btn-sm btn-primary" onclick="toggleScanConfigDrawer()" data-i18n="btnScanOptions">+ Scan Options ▾</button>
         </div>
       </div>
 
@@ -648,8 +750,8 @@
       </button>
     </div>
     <div class="status-bar-group">
-      <a class="status-item" href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy</a>
-      <a class="status-item" href="https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkTerms">Terms of Use</a>
+      <a class="status-item" href="https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy</a>
+      <a class="status-item" href="https://github.com/codepulse-oss/CodePulse/blob/main/TERMS.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkTerms">Terms of Use</a>
     </div>
   </footer>
 
@@ -670,7 +772,10 @@
     </div>
     <div class="settings-shell">
       <nav class="settings-nav" id="settingsNav">
-        <input type="search" id="settingsSearchInput" class="settings-search-box" data-i18n-placeholder="phSearchSettings" placeholder="Search settings..." oninput="filterSettingsUi(this.value)" />
+        <div class="settings-search-wrap">
+          <input type="search" id="settingsSearchInput" class="settings-search-box" data-i18n-placeholder="phSearchSettings" placeholder="Search all settings..." oninput="filterSettingsUi(this.value)" />
+          <button type="button" id="settingsSearchClearBtn" class="settings-search-clear hidden" onclick="resetSettingsSearchUi()" aria-label="Clear settings search">&times;</button>
+        </div>
         <button class="settings-nav-btn active" data-spane="general" onclick="showSettingsPane('general')">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M4.9 4.9l2.1 2.1m10 10l2.1 2.1M2 12h3m14 0h3M4.9 19.1l2.1-2.1m10-10l2.1-2.1"/></svg>
           <span data-i18n="setTabGeneral">General &amp; Appearance</span>
@@ -705,6 +810,7 @@
         </button>
       </nav>
       <div class="settings-body">
+        <div id="settingsSearchSummary" class="settings-search-summary hidden"></div>
         <!-- Pane 1: General & Appearance -->
         <div id="spane-general" class="settings-pane form-stack">
           <div class="setting-section">
@@ -1178,8 +1284,8 @@
               <span class="switch-control"><input type="checkbox" id="settingsTelemetryOptIn" /><span class="switch-slider"></span></span>
             </label>
             <div class="row-gap">
-              <a class="btn btn-sm btn-ghost" href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy (GitHub)</a>
-              <a class="btn btn-sm btn-ghost" href="https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkTerms">Terms of Use (GitHub)</a>
+              <a class="btn btn-sm btn-ghost" href="https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy (GitHub)</a>
+              <a class="btn btn-sm btn-ghost" href="https://github.com/codepulse-oss/CodePulse/blob/main/TERMS.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkTerms">Terms of Use (GitHub)</a>
             </div>
             <div id="telemetryLocalStats" class="card muted mono"></div>
           </div>
@@ -1208,17 +1314,17 @@
               <strong data-i18n="starSupportTitle">Support CodePulse ⭐</strong>
               <div class="muted" data-i18n="starSupportDesc">Enjoying free local-first AI reviews? Starring on GitHub helps fellow engineers discover CodePulse.</div>
             </div>
-            <a class="btn btn-sm btn-primary" href="https://github.com/ymorningstar/CodePulse" onclick="openExternalDoc(event, this.href); dismissStarPrompt(false)" data-i18n="btnStarGithub">Star on GitHub ⭐</a>
+            <a class="btn btn-sm btn-primary" href="https://github.com/codepulse-oss/CodePulse" onclick="openExternalDoc(event, this.href); dismissStarPrompt(false)" data-i18n="btnStarGithub">Star on GitHub ⭐</a>
           </div>
           <div class="setting-section">
             <div class="row-gap">
-              <a class="btn btn-sm btn-primary" href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy (GitHub)</a>
-              <a class="btn btn-sm btn-primary" href="https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkTerms">Terms of Use (GitHub)</a>
+              <a class="btn btn-sm btn-primary" href="https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy (GitHub)</a>
+              <a class="btn btn-sm btn-primary" href="https://github.com/codepulse-oss/CodePulse/blob/main/TERMS.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkTerms">Terms of Use (GitHub)</a>
               <button type="button" class="btn btn-sm btn-secondary" onclick="loadLegalDoc('termsMd')">TERMS.md</button>
               <button type="button" class="btn btn-sm btn-secondary" onclick="loadLegalDoc('privacyMd')">PRIVACY.md</button>
               <button type="button" class="btn btn-sm btn-secondary" onclick="loadLegalDoc('licenseTxt')">LICENSE</button>
-              <a class="btn btn-sm btn-ghost" href="https://github.com/ymorningstar/CodePulse/wiki" onclick="openExternalDoc(event, this.href)">GitHub Wiki</a>
-              <a class="btn btn-sm btn-ghost" href="https://github.com/ymorningstar/CodePulse/releases/latest" onclick="openExternalDoc(event, this.href)">Releases</a>
+              <a class="btn btn-sm btn-ghost" href="https://github.com/codepulse-oss/CodePulse/wiki" onclick="openExternalDoc(event, this.href)">GitHub Wiki</a>
+              <a class="btn btn-sm btn-ghost" href="https://github.com/codepulse-oss/CodePulse/releases/latest" onclick="openExternalDoc(event, this.href)">Releases</a>
             </div>
           </div>
           <div class="setting-section">
@@ -1243,7 +1349,7 @@
               <div class="forge-card">
                 <strong>CI/CD &amp; Docker (GH Actions / GitLab / Azure / Bitbucket)</strong>
                 <span class="muted"><code>action.yml</code> &bull; <code>templates/codepulse.yml</code> &bull; <code>ghcr.io</code></span>
-                <button type="button" class="btn btn-xs btn-ghost" onclick="copyText('docker pull ghcr.io/ymorningstar/codepulse:latest', 'Copied Docker pull')">Copy Docker</button>
+                <button type="button" class="btn btn-xs btn-ghost" onclick="copyText('docker pull ghcr.io/codepulse-oss/codepulse:latest', 'Copied Docker pull')">Copy Docker</button>
               </div>
             </div>
           </div>
@@ -1424,8 +1530,8 @@
       <div id="wizStep4" class="form-stack hidden">
         <p class="muted" data-i18n="wizTermsSummary">CodePulse runs locally on your machine. Your source code and BYOK AI keys never leave your device to any CodePulse server.</p>
         <div class="row-gap">
-          <a class="btn btn-sm btn-secondary" href="https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy (GitHub)</a>
-          <a class="btn btn-sm btn-secondary" href="https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkTerms">Terms of Use (GitHub)</a>
+          <a class="btn btn-sm btn-secondary" href="https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkPrivacy">Privacy Policy (GitHub)</a>
+          <a class="btn btn-sm btn-secondary" href="https://github.com/codepulse-oss/CodePulse/blob/main/TERMS.md" onclick="openExternalDoc(event, this.href)" data-i18n="linkTerms">Terms of Use (GitHub)</a>
         </div>
         <label class="switch-row">
           <span class="switch-meta"><span class="switch-title" data-i18n="lblAcceptTerms">I accept the CodePulse Terms of Service and Privacy Policy</span></span>
@@ -1531,7 +1637,7 @@
         </div>
       </label>
       <label><span data-i18n="lblGhOwnerOpt">GitHub Owner (Optional)</span>
-        <input type="text" id="modalGhOwner" placeholder="ymorningstar" />
+        <input type="text" id="modalGhOwner" placeholder="codepulse-oss" />
       </label>
       <label><span data-i18n="lblGhRepoOpt">GitHub Repo (Optional)</span>
         <input type="text" id="modalGhRepo" placeholder="CodePulse" />

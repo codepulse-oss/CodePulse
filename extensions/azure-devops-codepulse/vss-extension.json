@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "codepulse-review",
   "name": "CodePulse AI Code Review & SAST",
-  "version": "3.2.1",
+  "version": "3.2.2",
   "publisher": "codepulse-oss",
   "public": true,
   "targets": [
@@ -24,7 +24,7 @@
   },
   "repository": {
     "type": "git",
-    "uri": "https://github.com/ymorningstar/CodePulse"
+    "uri": "https://github.com/codepulse-oss/CodePulse"
   },
   "files": [
     {

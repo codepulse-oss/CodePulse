@@ -2,7 +2,7 @@
   "name": "codepulse-companion",
   "displayName": "CodePulse — AI Code Review, AST & SAST",
   "description": "Zero-leakage local AI code review, AST blast radius, diff coverage, inline findings diagnostics, unit test generation, and 1-click worktree autofix powered by local CodePulse Cockpit.",
-  "version": "3.2.1",
+  "version": "3.2.2",
   "publisher": "codepulse-oss",
   "license": "AGPL-3.0-only",
   "icon": "icon.png",
@@ -10,9 +10,9 @@
     "color": "#0b1020",
     "theme": "dark"
   },
-  "homepage": "https://github.com/ymorningstar/CodePulse",
+  "homepage": "https://github.com/codepulse-oss/CodePulse",
   "bugs": {
-    "url": "https://github.com/ymorningstar/CodePulse/issues"
+    "url": "https://github.com/codepulse-oss/CodePulse/issues"
   },
   "qna": "marketplace",
   "keywords": [
@@ -27,7 +27,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/ymorningstar/CodePulse.git"
+    "url": "https://github.com/codepulse-oss/CodePulse.git"
   },
   "engines": {
     "vscode": "^1.85.0"

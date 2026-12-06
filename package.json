@@ -1,15 +1,15 @@
 {
   "name": "codepulse",
-  "version": "3.2.1",
+  "version": "3.2.2",
   "private": true,
   "description": "Production-grade, self-hostable & Windows-native AI Code Intelligence, Hybrid AST+SAST Review, Full-Repo Audit, Auto-Documentation, Controlled Auto-Fix, and Closed-Loop Agent Verification Platform.",
-  "homepage": "https://github.com/ymorningstar/CodePulse",
+  "homepage": "https://github.com/codepulse-oss/CodePulse",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ymorningstar/CodePulse.git"
+    "url": "https://github.com/codepulse-oss/CodePulse.git"
   },
   "bugs": {
-    "url": "https://github.com/ymorningstar/CodePulse/issues"
+    "url": "https://github.com/codepulse-oss/CodePulse/issues"
   },
   "license": "AGPL-3.0-only",
   "type": "module",

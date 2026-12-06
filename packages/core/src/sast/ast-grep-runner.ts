@@ -173,6 +173,12 @@ export async function runAstGrepRulesOnFile(
   if (!mod) return [];
 
   const posix = toPosixPath(filePath);
+  if (
+    /(?:^|\/)(?:__tests__|tests?|benchmarks?|fixtures?|e2e)\/|(?:\.test\.|\.spec\.)/i.test(posix) ||
+    /(?:ast-grep-runner|builtin-rules|ast-queries|secret-registry|workspace-intelligence)\.ts$/i.test(posix)
+  ) {
+    return [];
+  }
   const ext = path.posix.extname(posix).toLowerCase();
   const mapped = mapExtToAstGrepLang(ext, mod);
   if (!mapped) return [];
@@ -198,6 +204,15 @@ export async function runAstGrepRulesOnFile(
         continue;
       }
       for (const match of matches) {
+        const matchText = match.text();
+        if (rule.id === 'CP-SG-002') {
+          if (/=\s*(?:['"`]\s*['"`]|['"][^$]*['"]|\s*(?:escapeHtml|DOMPurify\.sanitize|iconSvg)\s*\()/.test(matchText)) {
+            continue;
+          }
+          if (/\$\{/.test(matchText) && /(?:escapeHtml|iconSvg)\(/.test(matchText)) {
+            continue;
+          }
+        }
         const range = match.range();
         const rewrite = rule.fix ? applyMetaVarFix(rule.fix, match) : undefined;
         diagnostics.push({

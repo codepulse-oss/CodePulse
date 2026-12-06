@@ -1,6 +1,6 @@
 # CodePulse Terms of Use
 
-_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.2.1` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Container, VS Code / Open VSX / JetBrains Extensions, and `CodePulsebot`)_
+_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.2.2` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Container, VS Code / Open VSX / JetBrains Extensions, and `CodePulsebot`)_
 
 Welcome to **CodePulse**. By downloading, installing, accessing, or running any component of the CodePulse software suite (**"the Software"**), you agree to be bound by these Terms of Use (**"Terms"**). If you do not agree to these Terms, do not install or use the Software.
 
@@ -59,7 +59,7 @@ Maintainers reserve the right to block abuse patterns or revoke official `CodePu
 ## 5. Contributions, Trademarks & Community Governance
 
 1. **Contributor Agreement (`DCO`):**
-   Pull requests submitted directly to `ymorningstar/CodePulse` require Developer Certificate of Origin sign-off (`git commit -s` / `Signed-off-by: Name <email>`) and adherence to [`CONTRIBUTING.md`](./CONTRIBUTING.md) and [`CLA.md`](./CLA.md).
+   Pull requests submitted directly to `codepulse-oss/CodePulse` require Developer Certificate of Origin sign-off (`git commit -s` / `Signed-off-by: Name <email>`) and adherence to [`CONTRIBUTING.md`](./CONTRIBUTING.md) and [`CLA.md`](./CLA.md).
 2. **Trademarks:**
    `"CodePulse"`, `"CodePulsebot"`, and associated logos remain protected trademarks — please consult [`TRADEMARK.md`](./TRADEMARK.md) before redistributing binaries or using the marks commercially.
 
@@ -79,4 +79,4 @@ TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE AUTHORS
 
 ## 8. Changes to These Terms & Contact
 
-We may revise these Terms cleanly across tagged Software releases; material updates will accompany release notes and updated effective dates in this repository. For questions regarding licensing, commercial terms, privacy, or abuse reports, please open an issue at [github.com/ymorningstar/CodePulse/issues](https://github.com/ymorningstar/CodePulse/issues) or inspect [`PRIVACY.md`](./PRIVACY.md) and [`SECURITY.md`](./SECURITY.md).
+We may revise these Terms cleanly across tagged Software releases; material updates will accompany release notes and updated effective dates in this repository. For questions regarding licensing, commercial terms, privacy, or abuse reports, please open an issue at [github.com/codepulse-oss/CodePulse/issues](https://github.com/codepulse-oss/CodePulse/issues) or inspect [`PRIVACY.md`](./PRIVACY.md) and [`SECURITY.md`](./SECURITY.md).

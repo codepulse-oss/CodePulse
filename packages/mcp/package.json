@@ -1,13 +1,13 @@
 {
   "name": "@codepulse-oss/mcp",
-  "version": "3.2.1",
+  "version": "3.2.2",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ymorningstar/CodePulse.git",
+    "url": "git+https://github.com/codepulse-oss/CodePulse.git",
     "directory": "packages/mcp"
   },
-  "homepage": "https://github.com/ymorningstar/CodePulse",
+  "homepage": "https://github.com/codepulse-oss/CodePulse",
   "publishConfig": {
     "access": "public"
   },
@@ -29,7 +29,7 @@
     "test": "node --test dist/__tests__/*.test.js"
   },
   "dependencies": {
-    "@codepulse-oss/core": "^3.2.1",
+    "@codepulse-oss/core": "^3.2.2",
     "@modelcontextprotocol/sdk": "^1.12.1",
     "zod": "^4.6.7"
   }

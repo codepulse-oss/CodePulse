@@ -57,9 +57,10 @@ export async function analyzeDeadCodeAndUnusedDeps(
   repoPath: string,
   nodes: AstNodeRecord[],
   edges: AstEdgeRecord[],
-  fileLimit = 200
+  fileLimit = Number.POSITIVE_INFINITY
 ): Promise<DeadCodeReport> {
-  const repoFiles = Array.from(new Set(nodes.map((n) => toPosixPath(n.file)))).slice(0, fileLimit);
+  const allRepoFiles = Array.from(new Set(nodes.map((n) => toPosixPath(n.file))));
+  const repoFiles = Number.isFinite(fileLimit) ? allRepoFiles.slice(0, fileLimit) : allRepoFiles;
   const fileSet = new Set(repoFiles);
   const importedFiles = new Set<string>();
   const importedOrCalledNames = new Set<string>();

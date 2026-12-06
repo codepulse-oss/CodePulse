@@ -59,7 +59,7 @@ export class JobQueueManager {
   constructor(
     public readonly db: CodePulseDatabase,
     public concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4),
-    public readonly appVersion: string = '3.2.1'
+    public readonly appVersion: string = '3.2.2'
   ) {
     this.engine = new CodePulseReviewEngine(db);
     this.telemetry = new TelemetryManager(db);
@@ -385,7 +385,21 @@ export class JobQueueManager {
           onProgress: (progress, message) => {
             if (controller.signal.aborted || this.cancelledJobs.has(jobId)) return;
             const j = this.db.updateJobProgress(jobId, { progress, currentStep: message });
-            if (j) this.emitEvent({ type: 'job_updated', jobId, job: j });
+            if (j) {
+              this.emitEvent({
+                type: 'progress',
+                jobId,
+                job: j,
+                progressEvent: {
+                  timestamp: new Date().toISOString(),
+                  jobId,
+                  lane: 'main',
+                  stage: '7-stage',
+                  progress,
+                  message
+                }
+              });
+            }
           }
         });
         output = res.output;

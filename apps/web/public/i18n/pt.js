@@ -312,6 +312,13 @@
   "setSecStageRouting": "Roteamento Híbrido por Estágio (Descoberta Rápida vs Verificação Profunda)",
   "setSecMarketplaces": "Central de Distribuição & Marketplaces 100% Gratuita ($0)",
   "btnSkipSetupTop": "Pular Configuração",
-  "btnStartSpotlightTour": "Tour Interativo Botão a Botão (9 Etapas)"
+  "btnStartSpotlightTour": "Tour Interativo Botão a Botão (9 Etapas)",
+  "menuFile": "Arquivo",
+  "menuEdit": "Editar",
+  "menuScan": "Varredura",
+  "menuView": "Visualizar",
+  "menuWindow": "Janela",
+  "menuHelp": "Ajuda",
+  "btnClearSearch": "Limpar"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

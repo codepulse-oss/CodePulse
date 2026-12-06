@@ -118,7 +118,7 @@ export async function runCodePulseInit(options: InitOptions): Promise<InitResult
   const cfgPath = safeResolveInside(safeRoot, '.codepulse.yml');
   const writeCfg = async () => {
     const yamlContent = [
-      '# CodePulse Repository Configuration (https://github.com/ymorningstar/CodePulse)',
+      '# CodePulse Repository Configuration (https://github.com/codepulse-oss/CodePulse)',
       `# Auto-detected stack: ${detectedStacks.join(', ')}`,
       'privacy_firewall: true',
       '',

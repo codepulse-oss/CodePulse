@@ -90,7 +90,7 @@ export async function runSqlAndRlsAudit(options: SqlRlsAuditOptions): Promise<Re
 
   for (const rel of options.files) {
     const posix = toPosixPath(rel);
-    if (/(?:^|\/)(?:node_modules|dist|build|__tests__|tests?)\/|(?:\.test\.|\.spec\.)/i.test(posix)) continue;
+    if (/(?:^|\/)(?:node_modules|dist|build|__tests__|tests?|benchmarks?|fixtures?)\/|(?:\.test\.|\.spec\.)/i.test(posix)) continue;
     const ext = path.posix.extname(posix).toLowerCase();
     const isSql = ext === '.sql';
     const isCode = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts', '.py', '.go'].includes(ext);

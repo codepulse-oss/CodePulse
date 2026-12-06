@@ -1,16 +1,16 @@
 # Maintainer: Youssif <opensource@codepulse.dev>
 pkgname=codepulse-bin
-pkgver=3.2.1
+pkgver=3.2.2
 pkgrel=1
 pkgdesc="Local-first AI Code Intelligence, 36-language Tree-sitter AST Security & Closed-Loop Verification Cockpit"
 arch=('x86_64')
-url="https://github.com/ymorningstar/CodePulse"
+url="https://github.com/codepulse-oss/CodePulse"
 license=('AGPL-3.0-only')
 depends=('gtk3' 'nss' 'alsa-lib' 'libxss')
 optdepends=('git: local repository & worktree diffs' 'nodejs: CLI & MCP integration')
 provides=('codepulse')
 conflicts=('codepulse')
-source=("CodePulse-${pkgver}-x86_64.AppImage::https://github.com/ymorningstar/CodePulse/releases/download/v${pkgver}/CodePulse-${pkgver}.AppImage"
+source=("CodePulse-${pkgver}-x86_64.AppImage::https://github.com/codepulse-oss/CodePulse/releases/download/v${pkgver}/CodePulse-${pkgver}.AppImage"
         "io.github.ymorningstar.CodePulse.desktop"
         "io.github.ymorningstar.CodePulse.metainfo.xml")
 sha256sums=('SKIP'

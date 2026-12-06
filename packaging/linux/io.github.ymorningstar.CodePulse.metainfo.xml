@@ -8,9 +8,9 @@
   <developer id="io.github.ymorningstar">
     <name>Youssif (ymorningstar)</name>
   </developer>
-  <url type="homepage">https://github.com/ymorningstar/CodePulse</url>
-  <url type="bugtracker">https://github.com/ymorningstar/CodePulse/issues</url>
-  <url type="vcs-browser">https://github.com/ymorningstar/CodePulse</url>
+  <url type="homepage">https://github.com/codepulse-oss/CodePulse</url>
+  <url type="bugtracker">https://github.com/codepulse-oss/CodePulse/issues</url>
+  <url type="vcs-browser">https://github.com/codepulse-oss/CodePulse</url>
   <description>
     <p>CodePulse combines 36-language Tree-sitter AST call-graph &amp; taint reachability analysis, multi-language SAST, main-branch exhaustive auditing, test-suite analysis, SEO/GEO Page Vitals, and an 18-tool closed-loop MCP verification server in a zero-CDN Electron desktop workbench.</p>
   </description>
@@ -20,7 +20,7 @@
     <category>IDE</category>
   </categories>
   <releases>
-    <release version="3.2.1" date="2026-12-06">
+    <release version="3.2.2" date="2026-12-06">
       <description>
         <p>Universal Git Forges (GitHub, GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo), Smart Hybrid AI Stage Routing, Web Audio Sound FX Studio, Spotlight Tour, and Zero-Dead-Controls audit.</p>
       </description>

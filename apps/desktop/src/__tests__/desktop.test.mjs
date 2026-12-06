@@ -33,7 +33,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v3.2.1'));
+    assert.ok(res.stdout.includes('v3.2.2'));
   }
 });
 
@@ -99,7 +99,7 @@ test('DesktopUpdaterManager state machine transitions cleanly and handles offlin
     json: async () => ({
       tag_name: 'v9.9.9',
       body: 'macOS release',
-      html_url: 'https://github.com/ymorningstar/CodePulse/releases/tag/v9.9.9'
+      html_url: 'https://github.com/codepulse-oss/CodePulse/releases/tag/v9.9.9'
     })
   });
   const macMgr = new DesktopUpdaterManager('3.2.0', null, true, 'darwin', macMockFetch);
@@ -198,4 +198,100 @@ test('Desktop menu actions have 100% parity with web Cockpit UI handlers and zer
       `Desktop menu action "${act}" is missing a corresponding handler in apps/web/src/ui/main.ts`
     );
   }
+});
+
+test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portable builds, releases locks before install & configures frameless chrome', async () => {
+  const mainTs = await fs.readFile(path.join(desktopRoot, 'src', 'main.ts'), 'utf8');
+  const preloadTs = await fs.readFile(path.join(desktopRoot, 'src', 'preload.ts'), 'utf8');
+
+  assert.doesNotMatch(mainTs, /autoUpdater\.autoDownload\s*=\s*desktopPrefs/);
+  assert.match(mainTs, /releaseLocksForInstaller/);
+  assert.match(mainTs, /frame:\s*isMac\s*\?\s*true\s*:\s*false/);
+  assert.match(mainTs, /window:toggle-maximize/);
+  assert.match(mainTs, /codepulse:open-cached-installer/);
+  assert.match(mainTs, /codepulse:trigger-role-action/);
+  assert.match(preloadTs, /windowToggleMaximize:/);
+  assert.match(preloadTs, /openCachedInstaller:/);
+
+  const built = await esbuild.build({
+    entryPoints: [path.join(desktopRoot, 'src', 'updater.ts')],
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'esm'
+  });
+  const modUrl = `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`;
+  const { DesktopUpdaterManager } = await import(modUrl);
+
+  const osTmp = (await import('node:os')).default.tmpdir();
+  const stateDir = await fs.mkdtemp(path.join(osTmp, 'cp-updater-v322-'));
+  const statePath = path.join(stateDir, 'updater-state.json');
+  const fakeExe = path.join(stateDir, 'CodePulse-Setup-3.2.3.exe');
+  await fs.writeFile(fakeExe, 'MZ', 'utf8');
+
+  class LoopUpdater extends EventEmitter {
+    autoDownload = true;
+    autoInstallOnAppQuit = true;
+    downloadCount = 0;
+    installCalls = [];
+    async checkForUpdates() {
+      this.emit('update-available', { version: '3.2.3', releaseNotes: 'Patch' });
+    }
+    async downloadUpdate() {
+      this.downloadCount++;
+      this.emit('update-downloaded', { version: '3.2.3', downloadedFile: fakeExe });
+    }
+    quitAndInstall(isSilent, isForceRunAfter) {
+      this.installCalls.push({ isSilent, isForceRunAfter });
+    }
+  }
+
+  let releasedLocks = false;
+  const u1 = new LoopUpdater();
+  const m1 = new DesktopUpdaterManager('3.2.2', u1, true, 'win32', undefined, {
+    stateFilePath: statePath,
+    onBeforeInstall: () => {
+      releasedLocks = true;
+    }
+  });
+  assert.equal(u1.autoDownload, false);
+  await m1.checkForUpdates();
+  await Promise.all([m1.downloadUpdate(), m1.downloadUpdate()]);
+  assert.equal(u1.downloadCount, 1, 'Concurrent downloadUpdate calls must be idempotent');
+  assert.equal(m1.getDownloadedInstallerPath(), fakeExe);
+  m1.installAndRestart();
+  assert.equal(releasedLocks, true);
+  assert.deepEqual(u1.installCalls, [{ isSilent: false, isForceRunAfter: true }]);
+
+  // Simulate restart back into old version + second failed attempt -> loopDetected halts auto re-download
+  m1.installAndRestart();
+  const u2 = new LoopUpdater();
+  const m2 = new DesktopUpdaterManager('3.2.2', u2, true, 'win32', undefined, { stateFilePath: statePath });
+  const checked2 = await m2.checkForUpdates();
+  assert.equal(checked2.loopDetected, true);
+  assert.equal(checked2.status, 'downloaded');
+  await m2.downloadUpdate();
+  assert.equal(u2.downloadCount, 0, 'Loop guard must halt re-downloading when installer failed repeatedly');
+
+  // Windows Portable executable must set isPortable + manualDownloadOnly
+  const portableMgr = new DesktopUpdaterManager(
+    '3.2.2',
+    null,
+    true,
+    'win32',
+    async () => ({
+      ok: true,
+      json: async () => ({
+        tag_name: 'v3.2.3',
+        body: 'Release',
+        html_url: 'https://github.com/codepulse-oss/CodePulse/releases/tag/v3.2.3'
+      })
+    }),
+    { env: { PORTABLE_EXECUTABLE_DIR: 'C:\\Portable' } }
+  );
+  const portableRes = await portableMgr.checkForUpdates();
+  assert.equal(portableRes.isPortable, true);
+  assert.equal(portableRes.manualDownloadOnly, true);
+
+  await fs.rm(stateDir, { recursive: true, force: true });
 });

@@ -171,7 +171,7 @@ export async function generateProjectSbom(options: {
       dataLicense: 'CC0-1.0',
       SPDXID: 'SPDXRef-DOCUMENT',
       name: `${repoName}-sbom`,
-      documentNamespace: `https://github.com/ymorningstar/CodePulse/spdx/${crypto.randomUUID()}`,
+      documentNamespace: `https://github.com/codepulse-oss/CodePulse/spdx/${crypto.randomUUID()}`,
       creationInfo: {
         created: timestamp,
         creators: ['Tool: CodePulse-SBOM-Generator-3.2.0']

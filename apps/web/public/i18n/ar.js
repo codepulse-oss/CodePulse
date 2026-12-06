@@ -312,6 +312,13 @@
   "setSecStageRouting": "التوجيه الهجين الذكي للمراحل (السرعة للاكتشاف والدقة العالية للتحقق)",
   "setSecMarketplaces": "مركز النشر والمتاجر المجاني بالكامل ($0)",
   "btnSkipSetupTop": "تخطي الإعداد",
-  "btnStartSpotlightTour": "جولة الأزرار التفاعلية (9 خطوات)"
+  "btnStartSpotlightTour": "جولة الأزرار التفاعلية (9 خطوات)",
+  "menuFile": "ملف",
+  "menuEdit": "تحرير",
+  "menuScan": "فحص",
+  "menuView": "عرض",
+  "menuWindow": "نافذة",
+  "menuHelp": "مساعدة",
+  "btnClearSearch": "مسح"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

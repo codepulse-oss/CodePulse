@@ -1,9 +1,9 @@
 # Publishing the CodePulse GitHub Wiki
 
-Once the GitHub Wiki tab is initialized on `https://github.com/ymorningstar/CodePulse/wiki` (create the first page or click "Create the first page" in the GitHub UI):
+Once the GitHub Wiki tab is initialized on `https://github.com/codepulse-oss/CodePulse/wiki` (create the first page or click "Create the first page" in the GitHub UI):
 
 ```bash
-git clone https://github.com/ymorningstar/CodePulse.wiki.git
+git clone https://github.com/codepulse-oss/CodePulse.wiki.git
 cp docs/wiki/*.md CodePulse.wiki/
 cd CodePulse.wiki
 rm -f README.md

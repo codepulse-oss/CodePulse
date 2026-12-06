@@ -312,6 +312,13 @@
   "setSecStageRouting": "스마트 하이브리드 단계별 라우팅 (고속 탐색 vs 고정밀 검증)",
   "setSecMarketplaces": "100% 무료 ($0) 배포 및 마켓플레이스 허브",
   "btnSkipSetupTop": "설정 건너뛰기",
-  "btnStartSpotlightTour": "버튼별 대화형 투어 (9단계)"
+  "btnStartSpotlightTour": "버튼별 대화형 투어 (9단계)",
+  "menuFile": "파일",
+  "menuEdit": "편집",
+  "menuScan": "스캔",
+  "menuView": "보기",
+  "menuWindow": "창",
+  "menuHelp": "도움말",
+  "btnClearSearch": "지우기"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

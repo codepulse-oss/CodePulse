@@ -314,7 +314,7 @@ export class BitbucketForgeProvider implements GitForgeProvider {
         state,
         key: 'CODEPULSE_GATE',
         name: gateResult.context || 'CodePulse Merge Gate',
-        url: gateResult.targetUrl || 'https://github.com/ymorningstar/CodePulse',
+        url: gateResult.targetUrl || 'https://github.com/codepulse-oss/CodePulse',
         description: gateResult.description.slice(0, 140)
       }),
       signal: AbortSignal.timeout(12_000)

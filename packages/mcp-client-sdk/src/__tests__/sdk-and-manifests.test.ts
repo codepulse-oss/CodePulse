@@ -46,7 +46,7 @@ test('Licensing, action.yml, server.json, registry manifests, and packaging file
     name: string;
     packages: Array<{ identifier: string; transport: { type: string } }>;
   };
-  assert.equal(serverJson.name, 'io.github.ymorningstar/codepulse');
+  assert.equal(serverJson.name, 'io.github.codepulse-oss/codepulse');
   assert.equal(serverJson.packages[0]?.identifier, '@codepulse-oss/cli');
   assert.equal(serverJson.packages[0]?.transport.type, 'stdio');
 
@@ -71,5 +71,73 @@ test('Licensing, action.yml, server.json, registry manifests, and packaging file
   ) as { license: string; bin: string; homepage: string };
   assert.equal(scoop.license, 'AGPL-3.0-only');
   assert.equal(scoop.bin, 'codepulse-desktop.exe');
-  assert.equal(scoop.homepage, 'https://github.com/ymorningstar/CodePulse');
+  assert.equal(scoop.homepage, 'https://github.com/codepulse-oss/CodePulse');
+});
+
+test('Zero stale legacy org repository links remain anywhere in tracked files', async () => {
+  const { execSync } = await import('node:child_process');
+  const tracked = execSync('git ls-files', { cwd: ROOT_DIR, encoding: 'utf8' }).trim().split(/\r?\n/);
+  const stale: string[] = [];
+  const legacyOwner = ['ymorning', 'star'].join('');
+  const staleRe = new RegExp(
+    `${legacyOwner}\\/CodePulse|${legacyOwner}\\.github\\.io\\/CodePulse|ghcr\\.io\\/${legacyOwner}\\/codepulse|--owner ${legacyOwner}\\b|io\\.github\\.${legacyOwner}\\/codepulse`,
+    'i'
+  );
+  for (const rel of tracked) {
+    if (rel === 'packages/mcp-client-sdk/src/__tests__/sdk-and-manifests.test.ts') continue;
+    const abs = path.join(ROOT_DIR, rel);
+    const stat = await fs.stat(abs).catch(() => null);
+    if (!stat?.isFile()) continue;
+    const raw = await fs.readFile(abs, 'utf8');
+    if (staleRe.test(raw)) {
+      stale.push(rel);
+    }
+  }
+  assert.deepEqual(stale, [], `Found stale legacy repo/org references in: ${stale.join(', ')}`);
+});
+
+test('All 9 localized READMEs maintain >=2500 lines, 2 flowchart LR diagrams, sequential A.1..A.N headings, distinct v3.2.0/v3.2.1/v3.2.2 history, valid YAML & exact 36-grammar sync', async () => {
+  const { createRequire } = await import('node:module');
+  const req = createRequire(path.join(ROOT_DIR, 'packages', 'core', 'package.json'));
+  const yaml = req('yaml') as { parse: (src: string) => unknown };
+
+  const wasmFiles = (await fs.readdir(path.join(ROOT_DIR, 'node_modules', 'tree-sitter-wasms', 'out')))
+    .filter((f) => f.endsWith('.wasm'))
+    .map((f) => f.replace(/^tree-sitter-|\.wasm$/g, ''))
+    .sort();
+  assert.equal(wasmFiles.length, 36);
+
+  const readmeFiles = ['README.md', 'README.ar.md', 'README.es.md', 'README.fr.md', 'README.de.md', 'README.zh.md', 'README.ja.md', 'README.pt.md', 'README.ko.md'];
+  for (const filename of readmeFiles) {
+    const raw = await fs.readFile(path.join(ROOT_DIR, filename), 'utf8');
+    const lines = raw.split(/\r?\n/);
+    assert.ok(lines.length >= 2500, `${filename} line count ${lines.length} < 2500`);
+
+    const headings = lines.filter((l) => /^#{2,3}\s+/.test(l));
+    assert.equal(new Set(headings).size, headings.length, `${filename} has duplicate headings`);
+
+    const appNums = [...raw.matchAll(/^### A\.(\d+)\b/gm)].map((m) => Number(m[1]));
+    assert.ok(appNums.length >= 45, `${filename} expected >=45 appendix sections, got ${appNums.length}`);
+    appNums.forEach((n, idx) => assert.equal(n, idx + 1, `${filename} appendix numbering broken at index ${idx}: A.${n}`));
+
+    const mermaidGraphs = [...raw.matchAll(/```mermaid\r?\n([\s\S]*?)```/g)].map((m) => m[1] ?? '');
+    assert.equal(mermaidGraphs.length, 2, `${filename} expected 2 Mermaid diagrams, got ${mermaidGraphs.length}`);
+    for (const g of mermaidGraphs) {
+      assert.ok(/^flowchart LR\b/m.test(g), `${filename} diagram must be horizontal flowchart LR`);
+      assert.ok(!/flowchart TD\b/i.test(g), `${filename} must not contain vertical flowchart TD`);
+    }
+
+    assert.ok(raw.includes('v3.2.0') && raw.includes('v3.2.1') && raw.includes('v3.2.2'), `${filename} missing distinct v3.2.0/v3.2.1/v3.2.2 history`);
+
+    const a2Match = raw.match(/### A\.2[^\n]*\r?\n\r?\n([\s\S]*?)### A\.3/);
+    assert.ok(a2Match?.[1], `${filename} missing A.2 table`);
+    for (const g of wasmFiles) {
+      assert.ok(a2Match![1].includes(`\`${g}\``), `${filename} Table A.2 missing WASM grammar: ${g}`);
+      assert.ok(raw.includes(`\`${g}\``), `${filename} missing WASM grammar: ${g}`);
+    }
+
+    for (const yb of raw.matchAll(/```ya?ml\r?\n([\s\S]*?)```/g)) {
+      assert.doesNotThrow(() => yaml.parse(yb[1] ?? ''), `${filename} contains invalid YAML snippet`);
+    }
+  }
 });

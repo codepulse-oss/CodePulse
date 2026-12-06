@@ -1,6 +1,6 @@
 # CodePulse Release Signing, SmartScreen Verification & Supply-Chain Provenance
 
-CodePulse builds 100% deterministically inside GitHub Actions (`windows-latest`, `ubuntu-latest`, `macos-latest`) directly from signed open-source git commits in `ymorningstar/CodePulse`.
+CodePulse builds 100% deterministically inside GitHub Actions (`windows-latest`, `ubuntu-latest`, `macos-latest`) directly from signed open-source git commits in `codepulse-oss/CodePulse`.
 
 ---
 
@@ -32,7 +32,7 @@ Every GitHub Release includes:
 2. **SLSA Build Provenance Attestation (`actions/attest-build-provenance@v2`):**
    Every `.exe`, `.dmg`, `.AppImage`, `.deb`, `.rpm`, `.tar.gz`, and `SHA256SUMS.txt` is cryptographically attested by GitHub OIDC. Verify via GitHub CLI:
    ```bash
-   gh attestation verify .\CodePulse-Setup-3.2.1-x64.exe --owner ymorningstar
+   gh attestation verify .\CodePulse-Setup-3.2.1-x64.exe --owner codepulse-oss
    ```
 
 3. **Automated VirusTotal API v3 Scanner:**

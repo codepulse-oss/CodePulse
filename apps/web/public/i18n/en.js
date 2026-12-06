@@ -312,6 +312,13 @@
   "setSecStageRouting": "Smart Hybrid Stage Routing (Speed Discovery vs High-Accuracy Verification)",
   "setSecMarketplaces": "100% Free ($0) Distribution & Marketplaces Hub",
   "btnSkipSetupTop": "Skip Setup",
-  "btnStartSpotlightTour": "Interactive Button Tour (9 Steps)"
+  "btnStartSpotlightTour": "Interactive Button Tour (9 Steps)",
+  "menuFile": "File",
+  "menuEdit": "Edit",
+  "menuScan": "Scan",
+  "menuView": "View",
+  "menuWindow": "Window",
+  "menuHelp": "Help",
+  "btnClearSearch": "Clear"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

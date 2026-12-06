@@ -129,7 +129,7 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await page.click('#sidebarToggleBtn');
   await expect(page.locator('body')).not.toHaveClass(/sidebar-collapsed/);
 
-  await page.click('#zenModeBtn');
+  await page.keyboard.press('Control+Shift+Z');
   await expect(page.locator('body')).toHaveClass(/zen-mode/);
   await page.click('#zenExitFloatBtn');
   await expect(page.locator('body')).not.toHaveClass(/zen-mode/);
@@ -331,7 +331,7 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
 
   await page.click('#importGitUrlBtn');
   await expect(page.locator('#gitUrlModal')).toBeVisible();
-  await page.fill('#gitUrlInput', 'https://github.com/ymorningstar/CodePulse/pull/123');
+  await page.fill('#gitUrlInput', 'https://github.com/codepulse-oss/CodePulse/pull/123');
   await expect(page.locator('#gitUrlParsedPreview')).toContainText('Pull/Merge Request #123');
   await page.locator('#gitUrlModal button:has-text("Close")').click();
   await expect(page.locator('#gitUrlModal')).toBeHidden();

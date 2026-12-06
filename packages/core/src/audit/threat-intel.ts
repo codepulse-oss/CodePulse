@@ -87,7 +87,7 @@ export async function enrichCvesWithExploitRisk(options: {
         .map((c) => c.trim().toUpperCase())
         .filter((c) => /^CVE-\d{4}-\d{4,}$/.test(c))
     )
-  ).slice(0, 60);
+  );
 
   const out = new Map<string, CveExploitIntel>();
   if (uniqueCves.length === 0) return out;
@@ -112,24 +112,27 @@ export async function enrichCvesWithExploitRisk(options: {
     }
   }
 
-  // 2. Query FIRST.org EPSS batch (up to 60 CVEs per request, cached per sorted batch key)
-  const batchKey = `epss:v1:${uniqueCves.join(',')}`;
-  const epssRes = await fetchJsonWithCache<{
-    data?: Array<{ cve?: string; epss?: string; percentile?: string }>;
-  }>({
-    cacheKey: batchKey,
-    url: `https://api.first.org/data/v1/epss?cve=${encodeURIComponent(uniqueCves.join(','))}`,
-    db: options.db,
-    fetchImpl: options.fetchImpl,
-    airGapMode: options.airGapMode
-  });
+  // 2. Query FIRST.org EPSS in chunks of 60 CVEs per request (no silent CVE cap)
   const epssMap = new Map<string, { epss: number; percentile: number }>();
-  for (const row of epssRes?.data ?? []) {
-    if (row.cve) {
-      epssMap.set(row.cve.toUpperCase(), {
-        epss: Number(row.epss ?? 0) || 0,
-        percentile: Number(row.percentile ?? 0) || 0
-      });
+  for (let idx = 0; idx < uniqueCves.length; idx += 60) {
+    const wave = uniqueCves.slice(idx, idx + 60);
+    const batchKey = `epss:v1:${wave.join(',')}`;
+    const epssRes = await fetchJsonWithCache<{
+      data?: Array<{ cve?: string; epss?: string; percentile?: string }>;
+    }>({
+      cacheKey: batchKey,
+      url: `https://api.first.org/data/v1/epss?cve=${encodeURIComponent(wave.join(','))}`,
+      db: options.db,
+      fetchImpl: options.fetchImpl,
+      airGapMode: options.airGapMode
+    });
+    for (const row of epssRes?.data ?? []) {
+      if (row.cve) {
+        epssMap.set(row.cve.toUpperCase(), {
+          epss: Number(row.epss ?? 0) || 0,
+          percentile: Number(row.percentile ?? 0) || 0
+        });
+      }
     }
   }
 

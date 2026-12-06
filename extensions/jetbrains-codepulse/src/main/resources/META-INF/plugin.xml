@@ -1,8 +1,8 @@
 <idea-plugin>
-  <id>io.github.ymorningstar.codepulse</id>
+  <id>io.github.codepulseoss</id>
   <name>CodePulse — AI Code Review, AST &amp; SAST</name>
-  <version>3.2.1</version>
-  <vendor email="opensource@codepulse.dev" url="https://github.com/ymorningstar/CodePulse">CodePulse OSS</vendor>
+  <version>3.2.2</version>
+  <vendor email="opensource@codepulse.dev" url="https://github.com/codepulse-oss/CodePulse">CodePulse OSS</vendor>
 
   <description><![CDATA[
     <p>Connects IntelliJ IDEA, WebStorm, PyCharm, GoLand, Rider, CLion, and Android Studio directly to your local <b>CodePulse Cockpit &amp; Desktop Engine</b> (<code>http://127.0.0.1:4310</code>).</p>
@@ -14,9 +14,9 @@
   ]]></description>
 
   <change-notes><![CDATA[
-    <h3>3.2.1</h3>
+    <h3>3.2.2</h3>
     <ul>
-      <li>Initial JetBrains Marketplace companion release compatible with CodePulse v3.2.1 Cockpit Engine.</li>
+      <li>Initial JetBrains Marketplace companion release compatible with CodePulse v3.2.2 Cockpit Engine.</li>
       <li>Supports Comprehensive Workspace Audit, Test Suite &amp; Coverage Audit, and Open Cockpit Browser actions.</li>
     </ul>
   ]]></change-notes>

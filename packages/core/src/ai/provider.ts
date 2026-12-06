@@ -67,13 +67,13 @@ export interface AiProviderConfig {
 
 /**
  * Resolve safe maximum character payload per prompt batch for a given provider/model.
- * Enforces `11,500`-char ceiling for `pollinations-free` (under gateway 16k hard limit)
+ * Enforces `10,000`-char ceiling for `pollinations-free` (yielding <= 11,000 byte JSON body)
  * so 100% of files review cleanly without HTTP 413 PAYLOAD_TOO_LARGE drops.
  */
 export function getProviderMaxBatchChars(provider: AiProviderKind, _model?: string): number {
   switch (provider) {
     case 'pollinations-free':
-      return 11_500;
+      return 10_000;
     case 'groq':
     case 'cerebras':
       return 32_000;
@@ -83,6 +83,25 @@ export function getProviderMaxBatchChars(provider: AiProviderKind, _model?: stri
       return 90_000;
     default:
       return 48_000;
+  }
+}
+
+/**
+ * Maximum serialized JSON HTTP body byte size allowed before automatic pre-flight bisection.
+ */
+export function getProviderMaxPayloadBytes(provider: AiProviderKind): number {
+  switch (provider) {
+    case 'pollinations-free':
+      return 11_000;
+    case 'groq':
+    case 'cerebras':
+      return 40_000;
+    case 'gemini':
+    case 'anthropic':
+    case 'openrouter':
+      return 110_000;
+    default:
+      return 64_000;
   }
 }
 
@@ -98,6 +117,15 @@ export function resolveAiClientForStage(
   return defaultClient;
 }
 
+export interface AiDiagnosticTraceEvent {
+  outcome: 'ok' | 'bisected' | 'retried' | 'fallback' | 'skipped' | 'error';
+  provider: AiProviderKind;
+  model: string;
+  status?: number;
+  payloadBytes?: number;
+  detail?: string;
+}
+
 export interface AiCompletionRequest {
   systemPrompt: string;
   userPrompt: string;
@@ -105,6 +133,7 @@ export interface AiCompletionRequest {
   maxOutputTokens?: number;
   jsonMode?: boolean;
   useFastModel?: boolean;
+  onDiagnosticTrace?: (event: AiDiagnosticTraceEvent) => void;
 }
 
 export interface AiCompletionResponse {
@@ -514,7 +543,7 @@ export class ByokAiClient {
   }
 
   private splitPromptHalf(text: string): [string, string] | null {
-    if (text.length <= 1_800) return null;
+    if (text.length <= 700) return null;
     const mid = Math.floor(text.length / 2);
     // Prefer splitting cleanly along file header markers (`\n### `) or paragraph breaks (`\n\n`) near midpoint
     let splitIdx = text.indexOf('\n### ', mid);
@@ -580,24 +609,85 @@ export class ByokAiClient {
     };
   }
 
+  private estimateSerializedBodyBytes(cfg: AiProviderConfig, req: AiCompletionRequest, model: string): number {
+    return Buffer.byteLength(
+      JSON.stringify({
+        model,
+        temperature: req.temperature ?? 0.15,
+        max_tokens: req.maxOutputTokens ?? 8192,
+        messages: [
+          { role: 'system', content: req.systemPrompt },
+          { role: 'user', content: req.userPrompt }
+        ]
+      }),
+      'utf8'
+    );
+  }
+
   private async dispatchWith413Bisect(
     cfg: AiProviderConfig,
     req: AiCompletionRequest,
     model: string,
     depth = 0
   ): Promise<AiCompletionResponse> {
+    const payloadBytes = this.estimateSerializedBodyBytes(cfg, req, model);
+    const maxBytes = getProviderMaxPayloadBytes(cfg.provider);
+    if (payloadBytes > maxBytes && depth < 5) {
+      const halves = this.splitPromptHalf(req.userPrompt);
+      if (halves) {
+        req.onDiagnosticTrace?.({
+          outcome: 'bisected',
+          provider: cfg.provider,
+          model,
+          payloadBytes,
+          detail: `Pre-flight payload ${payloadBytes}B exceeds ${maxBytes}B ceiling; bisected cleanly (depth ${depth + 1})`
+        });
+        const leftRes = await this.dispatchWith413Bisect(cfg, { ...req, userPrompt: halves[0] }, model, depth + 1);
+        const rightRes = await this.dispatchWith413Bisect(cfg, { ...req, userPrompt: halves[1] }, model, depth + 1);
+        return this.mergeJsonOrTextResponses([leftRes, rightRes], model, cfg.provider);
+      }
+    }
+
     try {
-      return await this.withRateLimitRetry(() => this.dispatchRequest(cfg, req, model));
+      const res = await this.withRateLimitRetry(() => this.dispatchRequest(cfg, req, model));
+      req.onDiagnosticTrace?.({
+        outcome: 'ok',
+        provider: cfg.provider,
+        model,
+        status: 200,
+        payloadBytes
+      });
+      return res;
     } catch (err) {
       const status = (err as { status?: number })?.status;
-      if (status === 413 && depth < 3) {
+      const msg = (err as Error)?.message ?? '';
+      const isPayloadLimit =
+        status === 413 ||
+        /payload too large|entity too large|context[_ ]?length|maximum context|request too large|too many tokens/i.test(msg);
+      if (isPayloadLimit && depth < 5) {
         const halves = this.splitPromptHalf(req.userPrompt);
         if (halves) {
+          req.onDiagnosticTrace?.({
+            outcome: 'bisected',
+            provider: cfg.provider,
+            model,
+            status: status ?? 413,
+            payloadBytes,
+            detail: `Gateway ${status ?? 'size'} limit triggered recursive bisection (depth ${depth + 1})`
+          });
           const leftRes = await this.dispatchWith413Bisect(cfg, { ...req, userPrompt: halves[0] }, model, depth + 1);
           const rightRes = await this.dispatchWith413Bisect(cfg, { ...req, userPrompt: halves[1] }, model, depth + 1);
           return this.mergeJsonOrTextResponses([leftRes, rightRes], model, cfg.provider);
         }
       }
+      req.onDiagnosticTrace?.({
+        outcome: 'error',
+        provider: cfg.provider,
+        model,
+        ...(status ? { status } : {}),
+        payloadBytes,
+        detail: msg.slice(0, 180)
+      });
       throw err;
     }
   }

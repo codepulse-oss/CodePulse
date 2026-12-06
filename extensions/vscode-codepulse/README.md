@@ -11,7 +11,7 @@ Connects **VS Code**, **Cursor**, **Windsurf**, **VSCodium**, and **Antigravity 
 ## Install (100% Free)
 
 - **VS Code Marketplace / Open VSX:** Search `CodePulse` (`codepulse-oss.codepulse-companion`)
-- **Offline `.vsix` Sideload:** Download `codepulse-companion-3.2.1.vsix` from [GitHub Releases](https://github.com/ymorningstar/CodePulse/releases/latest) and run:
+- **Offline `.vsix` Sideload:** Download `codepulse-companion-3.2.1.vsix` from [GitHub Releases](https://github.com/codepulse-oss/CodePulse/releases/latest) and run:
   ```bash
   code --install-extension codepulse-companion-3.2.1.vsix
   ```

@@ -1,13 +1,13 @@
 {
   "name": "@codepulse-oss/web",
-  "version": "3.2.1",
+  "version": "3.2.2",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ymorningstar/CodePulse.git",
+    "url": "git+https://github.com/codepulse-oss/CodePulse.git",
     "directory": "apps/web"
   },
-  "homepage": "https://github.com/ymorningstar/CodePulse",
+  "homepage": "https://github.com/codepulse-oss/CodePulse",
   "publishConfig": {
     "access": "public"
   },
@@ -32,9 +32,9 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@codepulse-oss/core": "^3.2.1",
-    "@codepulse-oss/github": "^3.2.1",
-    "@codepulse-oss/mcp": "^3.2.1",
+    "@codepulse-oss/core": "^3.2.2",
+    "@codepulse-oss/github": "^3.2.2",
+    "@codepulse-oss/mcp": "^3.2.2",
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.0.2",

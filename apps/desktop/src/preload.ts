@@ -15,7 +15,18 @@ contextBridge.exposeInMainWorld('codepulseDesktop', {
   checkForUpdates: () => ipcRenderer.invoke('codepulse:update-check'),
   downloadUpdate: () => ipcRenderer.invoke('codepulse:update-download'),
   installUpdateAndRestart: () => ipcRenderer.invoke('codepulse:update-install'),
+  openCachedInstaller: () => ipcRenderer.invoke('codepulse:open-cached-installer') as Promise<boolean>,
   openExternal: (url: string) => ipcRenderer.invoke('codepulse:open-external', url),
+  windowMinimize: () => ipcRenderer.invoke('window:minimize') as Promise<void>,
+  windowToggleMaximize: () => ipcRenderer.invoke('window:toggle-maximize') as Promise<boolean>,
+  windowIsMaximized: () => ipcRenderer.invoke('window:is-maximized') as Promise<boolean>,
+  windowClose: () => ipcRenderer.invoke('window:close') as Promise<void>,
+  triggerRoleAction: (role: string) => ipcRenderer.invoke('codepulse:trigger-role-action', role) as Promise<void>,
+  onWindowMaximized: (cb: (maximized: boolean) => void) => {
+    const handler = (_event: unknown, maximized: boolean) => cb(Boolean(maximized));
+    ipcRenderer.on('codepulse:window-maximized', handler);
+    return () => ipcRenderer.removeListener('codepulse:window-maximized', handler);
+  },
   onUpdateStatus: (cb: (status: unknown) => void) => {
     const handler = (_event: unknown, status: unknown) => cb(status);
     ipcRenderer.on('codepulse:update-status-changed', handler);

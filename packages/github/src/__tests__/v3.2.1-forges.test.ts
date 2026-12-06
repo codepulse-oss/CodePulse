@@ -28,7 +28,7 @@ test('parsePublicRepoInput parses Azure DevOps, Codeberg/Gitea, Bitbucket, GitLa
   assert.equal(ado.prNumber, 77);
   assert.equal(ado.project, 'payments');
 
-  const gitea = parsePublicRepoInput('https://codeberg.org/ymorningstar/CodePulse/pulls/19');
+  const gitea = parsePublicRepoInput('https://codeberg.org/codepulse-oss/CodePulse/pulls/19');
   assert.equal(gitea.provider, 'gitea');
   assert.equal(gitea.prNumber, 19);
 

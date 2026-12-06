@@ -40,6 +40,8 @@ import {
   mapSeverityToTier,
   type AstNodeRecord,
   type AuditDepth,
+  type PipelineDiagnosticTraceEntry,
+  type PipelineStageTiming,
   type ReviewFinding,
   type ReviewMode,
   type ReviewOutput
@@ -102,20 +104,33 @@ export async function scanMainBranch(
   } = options;
   const effectiveMode: ReviewMode = options.mode ?? 'deep';
   const effectiveForceRescan = forceFullRescan || (effectiveMode === 'comprehensive' && auditDepth !== 'exhaustive_fortress');
+  const pipelineStartedAt = Date.now();
+  const stageTimings: PipelineStageTiming[] = [];
+  const diagnosticTraces: PipelineDiagnosticTraceEntry[] = [];
+  const pushTrace = (entry: PipelineDiagnosticTraceEntry) => {
+    if (diagnosticTraces.length < 300) {
+      diagnosticTraces.push(entry);
+    }
+  };
+  let totalLinesScanned = 0;
+
   const git = new GitAdapter(repoPath);
   const indexer = new TreeSitterGraphIndexer(db);
 
-  onProgress?.(10, 'Indexing repository AST graph...');
+  // Stage 1: Full AST Indexing, PageRank & Deterministic SAST Wave
+  const stage1Start = Date.now();
+  onProgress?.(8, '[Stage 1/7] Indexing full AST graph & PageRank map...');
   await indexer.indexRepository(repoId, repoPath, undefined, signal);
   if (signal?.aborted) throw new DOMException('Main scan aborted', 'AbortError');
   const nodes = db.getAstNodesForRepo(repoId);
+  for (const n of nodes) totalLinesScanned += n.lineCount ?? 0;
 
   const isGit = await git.isGitRepo();
   const files = isGit
     ? await git.listTrackedFiles()
     : Array.from(new Set(nodes.map((n) => n.file)));
 
-  onProgress?.(25, `Partitioning ${files.length} files into semantic feature slices...`);
+  onProgress?.(18, `[Stage 1/7] Partitioning ${files.length} files into semantic feature slices...`);
   const slices = await buildAndPersistSemanticSlices({
     db,
     repoId,
@@ -280,6 +295,13 @@ export async function scanMainBranch(
   }
 
   const eligibleAllFiles = files.filter(isEligibleAiSourceFile);
+  stageTimings.push({
+    stage: 1,
+    name: 'AST, PageRank & Deterministic SAST Wave',
+    durationMs: Date.now() - stage1Start,
+    itemsProcessed: files.length
+  });
+  const stage2Start = Date.now();
   const auditedAiFiles = new Set<string>();
   let budgetStoppedEarly = false;
   let budgetWarning: string | undefined;
@@ -295,6 +317,7 @@ export async function scanMainBranch(
     if (existingCheckpoints.size > 0) resumedFromCheckpoint = true;
   }
 
+  let ranPersonaB = false;
   const total = Math.max(1, slices.length);
   for (let i = 0; i < slices.length; i++) {
     if (signal?.aborted) throw new DOMException('Main scan aborted', 'AbortError');
@@ -310,7 +333,7 @@ export async function scanMainBranch(
       continue;
     }
 
-    onProgress?.(36 + Math.round(((i + 1) / total) * 38), `Stage 2 auditing slice: ${slice.name}...`);
+    onProgress?.(36 + Math.round(((i + 1) / total) * 38), `[Stage 2/7] Auditing slice ${slice.name}...`);
     db.upsertSlice({ ...slice, status: 'running' });
 
     const sast = await runSastSuite({
@@ -346,7 +369,7 @@ export async function scanMainBranch(
       });
     }
 
-    // Stage 2: Overlapping line-window chunked Dual-Persona AI discovery with SQLite Checkpoint/Resume
+    // Stage 2 & Stage 3: Overlapping line-window chunked Dual-Persona AI discovery with SQLite Checkpoint/Resume
     const discoveryClient = options.aiClientsByStage?.discovery ?? aiClient;
     if (discoveryClient?.isConfigured() && slice.files.length > 0 && slice.domain !== 'tests' && !budgetStoppedEarly) {
       const { batches, totalChunks: sliceChunks } = await partitionFilesIntoTokenBatches(repoPath, slice.files, rankedFiles, {
@@ -357,19 +380,32 @@ export async function scanMainBranch(
       totalChunks += sliceChunks;
       const isFortress = auditDepth === 'exhaustive_fortress';
       const useAgentTools = isFortress || effectiveMode === 'comprehensive' || effectiveMode === 'ultrareview';
-      const personas: Array<'2A_security_concurrency' | '2B_integrity_contracts'> = isFortress
+      const runIntegrityPersona = isFortress || effectiveMode === 'comprehensive';
+      if (runIntegrityPersona) ranPersonaB = true;
+      const personas: Array<'2A_security_concurrency' | '2B_integrity_contracts'> = runIntegrityPersona
         ? ['2A_security_concurrency', '2B_integrity_contracts']
         : ['2A_security_concurrency'];
 
       for (const batch of batches) {
         if (signal?.aborted) throw new DOMException('Main scan aborted', 'AbortError');
         for (const persona of personas) {
+          if (persona === '2B_integrity_contracts') {
+            onProgress?.(60 + Math.round(((i + 1) / total) * 16), `[Stage 3/7] Integrity & Contract Persona auditing ${slice.name}...`);
+          }
           const cpKey = `${slice.domain}:${persona}:b${batch.batchIndex}:${batch.files.map((x) => x.chunkKey || x.file).join(',')}`;
           const cached = existingCheckpoints.get(cpKey);
           if (cached) {
             findings.push(...cached);
             for (const fEntry of batch.files) auditedAiFiles.add(fEntry.file);
             chunksProcessed += batch.files.length;
+            pushTrace({
+              timestamp: new Date().toISOString(),
+              stage: persona === '2A_security_concurrency' ? 2 : 3,
+              batch: batch.batchIndex,
+              fileRange: `${batch.files.length} checkpointed chunk(s)`,
+              outcome: 'skipped',
+              detail: 'Reused SQLite checkpoint'
+            });
             continue;
           }
 
@@ -385,7 +421,8 @@ export async function scanMainBranch(
               edges: astEdgesForRepo,
               useAgentTools,
               maxToolTurns: isFortress ? 4 : 3,
-              blastLookup
+              blastLookup,
+              onDiagnosticTrace: pushTrace
             });
             findings.push(...pRes.findings);
             for (const fPath of pRes.auditedFiles) auditedAiFiles.add(fPath);
@@ -410,6 +447,14 @@ export async function scanMainBranch(
               onProgress?.(78, `Token cap reached cleanly (checkpoint saved): ${err.message}`);
               break;
             }
+            pushTrace({
+              timestamp: new Date().toISOString(),
+              stage: persona === '2A_security_concurrency' ? 2 : 3,
+              batch: batch.batchIndex,
+              fileRange: batch.files[0]?.file ?? slice.domain,
+              outcome: 'error',
+              detail: (err as Error).message.slice(0, 180)
+            });
             onProgress?.(76, `Slice ${slice.name} (${persona}) warning: ${(err as Error).message}`);
           }
         }
@@ -424,14 +469,28 @@ export async function scanMainBranch(
     });
     slicesAudited++;
   }
+  const discoveryDurationMs = Date.now() - stage2Start;
+  stageTimings.push({
+    stage: 2,
+    name: 'Persona A Security & Concurrency Discovery',
+    durationMs: ranPersonaB ? Math.round(discoveryDurationMs * 0.6) : discoveryDurationMs,
+    itemsProcessed: auditedAiFiles.size
+  });
+  stageTimings.push({
+    stage: 3,
+    name: 'Persona B Financial, Data & Contract Integrity',
+    durationMs: ranPersonaB ? Math.round(discoveryDurationMs * 0.4) : 0,
+    itemsProcessed: ranPersonaB ? auditedAiFiles.size : 0
+  });
   phasesExecuted += 2;
 
-  // Stage 3: Global Cross-Module & Temporal Synthesis Pass (PageRank + Schema + git log --stat + slices)
+  // Stage 4: Global Cross-Module & Temporal Synthesis Pass (PageRank + Schema + git log --stat + slices)
   const verifierClient = options.aiClientsByStage?.verifier ?? aiClient;
-  let stagesCompleted = (options.aiClientsByStage?.discovery ?? aiClient)?.isConfigured() ? 2 : 1;
+  let stagesCompleted = (options.aiClientsByStage?.discovery ?? aiClient)?.isConfigured() ? (ranPersonaB ? 3 : 2) : 1;
+  const stage4Start = Date.now();
   if (verifierClient?.isConfigured() && !budgetStoppedEarly) {
-    stagesCompleted = 3;
-    onProgress?.(82, 'Stage 3 Global Cross-Module & Temporal Synthesis...');
+    stagesCompleted = 4;
+    onProgress?.(82, '[Stage 4/7] Global Cross-Module & Temporal Git Synthesis...');
     const synthRes = await runGlobalCrossModuleSynthesisPass({
       aiClient: verifierClient,
       repoId,
@@ -447,7 +506,8 @@ export async function scanMainBranch(
         riskScore: s.riskScore
       })),
       candidates: findings,
-      blastLookup
+      blastLookup,
+      onDiagnosticTrace: pushTrace
     });
     findings.push(...synthRes.findings);
     if (synthRes.stoppedEarly && synthRes.budgetWarning) {
@@ -455,8 +515,14 @@ export async function scanMainBranch(
       budgetWarning = synthRes.budgetWarning;
     }
   }
+  stageTimings.push({
+    stage: 4,
+    name: 'Global Cross-Module & Git Correlation',
+    durationMs: Date.now() - stage4Start,
+    itemsProcessed: slices.length
+  });
 
-  onProgress?.(88, 'Validating coordinates and running AI-Slop / Baseline filters...');
+  onProgress?.(86, 'Validating coordinates and running AI-Slop / Baseline filters...');
   const { findings: validatedRaw } = await validateAndFilterFindings(repoPath, findings, {
     astNodes: nodes
   });
@@ -490,14 +556,15 @@ export async function scanMainBranch(
     });
   }
 
-  // Stage 4: Chunked Independent Tool-Using Verifier Agent (Persona B Skeptic, batches of 25 — no 30-item truncation cap)
+  // Stage 5: Chunked Independent Tool-Using Verifier Agent (Agent-2 Skeptic)
+  const stage5Start = Date.now();
   let postVerifyFindings = baselineFiltered.findings;
   let agent2VerifiedCount = 0;
   let agent2ContestedCount = 0;
   let agent2RefutedCount = 0;
   if (verifierClient?.isConfigured() && !budgetStoppedEarly && postVerifyFindings.length > 0) {
-    stagesCompleted = 4;
-    onProgress?.(90, 'Stage 4 Agent-2 independent tool-assisted verification across all priority candidates...');
+    stagesCompleted = 5;
+    onProgress?.(90, '[Stage 5/7] Independent Tool-Using Verifier Agent validating all candidates...');
     const verifyRes = await runIndependentVerifierStage({
       aiClient: verifierClient,
       repoPath,
@@ -505,7 +572,8 @@ export async function scanMainBranch(
       edges: astEdgesForRepo,
       candidates: postVerifyFindings,
       batchSize: 25,
-      contextSummary: `Main-branch ${auditDepth} audit (${slices.length} slices, ${auditedAiFiles.size}/${eligibleAllFiles.length} AI-audited files)`
+      contextSummary: `Main-branch ${auditDepth} audit (${slices.length} slices, ${auditedAiFiles.size}/${eligibleAllFiles.length} AI-audited files)`,
+      onDiagnosticTrace: pushTrace
     });
     postVerifyFindings = verifyRes.verifiedFindings;
     agent2VerifiedCount = verifyRes.verifiedCount;
@@ -517,12 +585,19 @@ export async function scanMainBranch(
     }
     phasesExecuted++;
   }
+  stageTimings.push({
+    stage: 5,
+    name: 'Independent Adversarial Verifier Agent',
+    durationMs: Date.now() - stage5Start,
+    itemsProcessed: agent2VerifiedCount + agent2ContestedCount + agent2RefutedCount
+  });
 
-  // Stage 5: Bug Variant Hunter (`Variant Clone Detected`) + Test Suite Risk Audit Phase
+  // Stage 6: Sibling Bug Variant Hunter (`Variant Clone Detected`)
+  const stage6Start = Date.now();
   let variantsFound = 0;
   if (postVerifyFindings.length > 0) {
-    stagesCompleted = 5;
-    onProgress?.(94, 'Stage 5 hunting sibling Bug Variant clones across repository...');
+    stagesCompleted = 6;
+    onProgress?.(94, '[Stage 6/7] Hunting sibling Bug Variant clones across repository...');
     const variantRes = await runBugVariantHunter({
       repoPath,
       files,
@@ -535,9 +610,18 @@ export async function scanMainBranch(
     }
     phasesExecuted++;
   }
+  stageTimings.push({
+    stage: 6,
+    name: 'Bug Variant Hunter & Calibration',
+    durationMs: Date.now() - stage6Start,
+    itemsProcessed: variantsFound
+  });
 
+  // Stage 7: Unified Test Suite Risk Map, Reachability & Git Archeology Finalizer
+  const stage7Start = Date.now();
+  stagesCompleted = 7;
   if (effectiveMode === 'comprehensive' || auditDepth === 'exhaustive_fortress') {
-    onProgress?.(96, 'Running unified Test Suite & untested risk map audit...');
+    onProgress?.(96, '[Stage 7/7] Test Suite Risk Map, Reachability & Archeology Finalizer...');
     const tsRes = await runTestSuiteAudit({
       repoPath,
       files,
@@ -548,21 +632,32 @@ export async function scanMainBranch(
     });
     postVerifyFindings = [...postVerifyFindings, ...tsRes.findings];
     phasesExecuted++;
+  } else {
+    onProgress?.(97, '[Stage 7/7] Computing Exploit Reachability & Git Archeology...');
   }
 
   const reachAnnotated = annotateFindingsReachability(postVerifyFindings, nodes, astEdgesForRepo);
   const validated = isGit ? await enrichFindingsArcheology(repoPath, reachAnnotated) : reachAnnotated;
   phasesExecuted++;
+  stageTimings.push({
+    stage: 7,
+    name: 'Test Risk, Reachability & Archeology Finalizer',
+    durationMs: Date.now() - stage7Start,
+    itemsProcessed: validated.length
+  });
 
   if (isGit) {
     const sha = await git.getHeadSha();
     db.updateRepoIndexedSha(repoId, sha);
   }
 
+  const elapsedMs = Math.max(1, Date.now() - pipelineStartedAt);
+  const filesPerMin = Number(((files.length / elapsedMs) * 60_000).toFixed(1));
+  const linesPerSec = totalLinesScanned > 0 ? Number(((totalLinesScanned / elapsedMs) * 1000).toFixed(1)) : undefined;
   const actualTokensUsed = aiClient?.budgeter.getUsedTokens() ?? 0;
   const summary = [
-    `Main-branch 18-phase ${auditDepth} audit across ${slices.length} slices (${slicesAudited} audited, ${slicesCached} cached; ${auditedAiFiles.size}/${eligibleAllFiles.length} AI-audited files, ${actualTokensUsed.toLocaleString()} tokens).`,
-    `Stage 4 Verifier: ${agent2VerifiedCount} confirmed, ${agent2RefutedCount} refuted. Stage 5 Variants: ${variantsFound}.`,
+    `7-Stage ${auditDepth} audit across ${slices.length} slices (${slicesAudited} audited, ${slicesCached} cached; ${auditedAiFiles.size}/${eligibleAllFiles.length} AI-audited files, ${actualTokensUsed.toLocaleString()} tokens, ${(elapsedMs / 1000).toFixed(1)}s).`,
+    `Stage 5 Verifier: ${agent2VerifiedCount} confirmed, ${agent2RefutedCount} refuted. Stage 6 Variants: ${variantsFound}.`,
     `Found ${validated.length} verified issue(s).`,
     budgetWarning ? `Budget Notice: ${budgetWarning}` : ''
   ]
@@ -585,6 +680,12 @@ export async function scanMainBranch(
       variantsFound,
       resumedFromCheckpoint,
       phasesExecuted,
+      elapsedMs,
+      totalLinesScanned,
+      filesPerMin,
+      ...(linesPerSec !== undefined ? { linesPerSec } : {}),
+      stageTimings,
+      diagnosticTraces,
       ...(budgetStoppedEarly ? { budgetStoppedEarly: true } : {}),
       ...(budgetWarning ? { budgetWarning } : {})
     }

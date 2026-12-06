@@ -1,4 +1,5 @@
 import { api, openExternalDoc, showToast, streamChatSse, subscribeJobSse, withButtonLoading } from './api';
+import { initCustomSelects } from './custom-select';
 import {
   exportBlastGraph,
   inspectGraphNode,
@@ -23,6 +24,8 @@ import {
 } from './diff-viewer';
 import { registerKeyboardShortcuts } from './keyboard';
 import {
+  filterCodeSeoGeoCategory,
+  hydrateSeoGeoFromJob,
   inspectSavedSeoRun,
   loadSeoGeoHistoryUi,
   renderSeoVitalsStudioShell,
@@ -54,6 +57,7 @@ import {
   previewSoundFxUi,
   pruneStorageUi,
   renderAiProfileSelectors,
+  resetSettingsSearchUi,
   restoreWorkspaceBackupUi,
   saveGeneralPreferences,
   setLanguage,
@@ -105,9 +109,12 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   const bannerActions = document.getElementById('updateBannerActions');
   if (!pill || !banner || !bannerText || !bannerActions) return;
 
-  const ver = String(u.currentVersion || '3.2.0');
+  const ver = String(u.currentVersion || '3.2.2');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
+  const loopDetected = Boolean(u.loopDetected);
+  const downloadedPath = String(u.downloadedFilePath || '');
+  const isPortable = Boolean(u.isPortable);
   const checkedAt = new Date().toLocaleTimeString();
   if (status === 'checking') {
     pill.textContent = `v${ver} ⟳`;
@@ -118,9 +125,11 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
     pill.className = 'pill pill-update-available clickable';
     pill.title = `Update v${latest} available (checked ${checkedAt})`;
     banner.classList.remove('hidden');
-    bannerText.textContent = t('updAvailableText', { version: latest });
+    bannerText.textContent = isPortable
+      ? `Portable build detected — download v${latest} manually from GitHub Releases.`
+      : t('updAvailableText', { version: latest });
     const dlBtn = u.manualDownloadOnly
-      ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(u.releaseUrl || 'https://github.com/ymorningstar/CodePulse/releases/latest')}" target="_blank" rel="noreferrer">${escapeHtml(t('updBtnDownloadDmg'))}</a>`
+      ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(String(u.releaseUrl || 'https://github.com/codepulse-oss/CodePulse/releases/latest'))}" target="_blank" rel="noreferrer">${escapeHtml(t('updBtnDownloadDmg'))}</a>`
       : `<button class="btn btn-sm btn-primary" onclick="downloadAppUpdate()">${escapeHtml(t('updBtnDownload'))}</button>`;
     bannerActions.innerHTML = `${dlBtn}<button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnSkip'))}</button>`;
   } else if (status === 'downloading') {
@@ -136,8 +145,16 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
     pill.className = 'pill pill-update-available clickable';
     pill.title = `v${latest} ready — click to restart and install`;
     banner.classList.remove('hidden');
-    bannerText.textContent = t('updDownloadedText', { version: latest });
-    bannerActions.innerHTML = `<button class="btn btn-sm btn-primary" onclick="installAppUpdate()">${escapeHtml(t('updBtnInstall'))}</button><button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnOnQuit'))}</button>`;
+    bannerText.textContent = loopDetected
+      ? `CodePulse v${latest} is cached on disk, but silent restart did not swap the binary cleanly. Launch the installer manually to update:`
+      : t('updDownloadedText', { version: latest });
+    const cachedBtn = downloadedPath
+      ? `<button class="btn btn-sm btn-primary" onclick="openCachedInstallerUi()">Run Downloaded Installer</button>`
+      : `<button class="btn btn-sm btn-primary" onclick="installAppUpdate()">${escapeHtml(t('updBtnInstall'))}</button>`;
+    const secondaryBtn = downloadedPath && !loopDetected
+      ? `<button class="btn btn-sm btn-secondary" onclick="installAppUpdate()">${escapeHtml(t('updBtnInstall'))}</button>`
+      : '';
+    bannerActions.innerHTML = `${cachedBtn}${secondaryBtn}<button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnOnQuit'))}</button>`;
   } else {
     pill.textContent = `v${ver}`;
     pill.className = 'pill pill-version clickable';
@@ -183,6 +200,71 @@ async function refreshHealth(): Promise<void> {
   }
 }
 
+let elapsedTickerHandle: ReturnType<typeof setInterval> | null = null;
+let lastHydratedJobKey = '';
+
+function formatElapsedHhMmSs(startIso?: string | null, endIso?: string | null): string {
+  if (!startIso) return '00:00:00';
+  const startMs = Date.parse(startIso);
+  if (!Number.isFinite(startMs)) return '00:00:00';
+  const endMs = endIso ? Date.parse(endIso) : Date.now();
+  const secs = Math.max(0, Math.floor(((Number.isFinite(endMs) ? endMs : Date.now()) - startMs) / 1000));
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function updateLiveElapsedDom(): void {
+  document.querySelectorAll<HTMLElement>('[data-job-elapsed]').forEach((node) => {
+    const jid = node.dataset.jobElapsed || '';
+    const job = state.jobs.find((x) => x.id === jid);
+    if (!job) return;
+    const isActive = job.status === 'running' || job.status === 'queued';
+    const startRef = job.startedAt || job.createdAt;
+    if (!startRef) return;
+    node.textContent = `⏱ Elapsed: ${formatElapsedHhMmSs(startRef, isActive ? null : job.completedAt)}`;
+  });
+}
+
+function syncActiveElapsedTicker(): void {
+  const hasRunning = state.jobs.some((j) => j.status === 'running' || j.status === 'queued');
+  if (hasRunning && !elapsedTickerHandle) {
+    elapsedTickerHandle = setInterval(updateLiveElapsedDom, 1000);
+  } else if (!hasRunning && elapsedTickerHandle) {
+    clearInterval(elapsedTickerHandle);
+    elapsedTickerHandle = null;
+  }
+}
+
+async function hydrateAllWorkbenchTabs(jobId?: string | null): Promise<void> {
+  const targetJob = jobId ? state.fullJobCache[jobId] || state.jobs.find((j) => j.id === jobId) : undefined;
+  if (!targetJob || targetJob.status !== 'completed') return;
+  const key = `${targetJob.id}:${targetJob.status}:${targetJob.completedAt || ''}`;
+  if (lastHydratedJobKey === key) return;
+  lastHydratedJobKey = key;
+
+  let fullJob = targetJob;
+  if (!fullJob.resultJson) {
+    const fetched = await api<{ job?: typeof targetJob }>(`/api/jobs/${encodeURIComponent(targetJob.id)}`).catch(() => ({ job: undefined }));
+    if (fetched.job) {
+      state.fullJobCache[targetJob.id] = fetched.job;
+      fullJob = fetched.job;
+    }
+  }
+
+  renderSeoVitalsStudioShell();
+  hydrateSeoGeoFromJob(fullJob);
+  void Promise.allSettled([
+    loadGraph(),
+    loadPulseAndSlices(),
+    loadSecurityTrends(),
+    win.selectDocSection?.(state.activeDocSection || 'architectureMd'),
+    win.loadRepoAutomationUi?.(),
+    win.loadCodePulseIgnoreUi?.()
+  ]);
+}
+
 async function refreshJobs(): Promise<void> {
   const data = await api('/api/jobs');
   state.jobs = data.jobs || [];
@@ -209,6 +291,8 @@ async function refreshJobs(): Promise<void> {
               : 'pill-accent';
         const stepText = j.currentStep || '';
         const needsDetails = stepText.length > 90;
+        const startRef = j.startedAt || j.createdAt;
+        const elapsedStr = startRef ? formatElapsedHhMmSs(startRef, canCancel ? null : j.completedAt) : '';
         return `
         <div class="list-item ${j.id === state.selectedJobId ? 'active' : ''}" onclick="selectJob('${j.id}')">
           <div class="finding-top">
@@ -216,6 +300,7 @@ async function refreshJobs(): Promise<void> {
             <span class="pill ${statusCls}">${j.status}</span>
           </div>
           <div class="muted job-step-clamp" title="${escapeHtml(stepText)}">${escapeHtml(j.target)} · ${escapeHtml(stepText)} (${j.progress}%)</div>
+          ${elapsedStr ? `<div class="muted mono" style="font-size:10.5px;margin-top:2px" data-job-elapsed="${escapeHtml(j.id)}">⏱ Elapsed: ${elapsedStr}</div>` : ''}
           <div class="progress-bar"><div class="progress-fill" style="width:${j.progress}%"></div></div>
           <div class="finding-actions" onclick="event.stopPropagation()">
             ${needsDetails ? `<button class="btn btn-xs btn-ghost" onclick="showJobDetailsModal('${j.id}')">Details</button>` : ''}
@@ -226,6 +311,7 @@ async function refreshJobs(): Promise<void> {
       })
       .join('');
   }
+  syncActiveElapsedTicker();
 
   const activeSelected = state.jobs.find((j) => j.id === state.selectedJobId && (j.status === 'running' || j.status === 'queued'));
   if (activeSelected && (!state.activeSse || state.activeSse.readyState === 2)) {
@@ -233,13 +319,15 @@ async function refreshJobs(): Promise<void> {
       if (ev.type === 'job_completed' || ev.type === 'job_failed') {
         delete state.fullJobCache[activeSelected.id];
         void refreshJobs();
+        if (ev.type === 'job_completed') void hydrateAllWorkbenchTabs(activeSelected.id);
       } else if (ev.job) {
         const idx = state.jobs.findIndex((x) => x.id === activeSelected.id);
         if (idx >= 0) {
           state.jobs[idx] = { ...state.jobs[idx]!, ...(ev.job as Partial<typeof state.jobs[number]>) };
           const banner = document.getElementById('jobHeaderBanner');
           if (banner && state.jobs[idx]!.status === 'running') {
-            banner.textContent = `Live SSE: ${state.jobs[idx]!.currentStep || ''} (${state.jobs[idx]!.progress}%)`;
+            const elapsed = formatElapsedHhMmSs(state.jobs[idx]!.startedAt || state.jobs[idx]!.createdAt, null);
+            banner.innerHTML = `<div class="finding-top"><strong>Live SSE (${state.jobs[idx]!.progress}%):</strong> <span class="pill pill-accent mono" data-job-elapsed="${escapeHtml(activeSelected.id)}">⏱ Elapsed: ${elapsed}</span></div><div class="muted" style="margin-top:4px">${escapeHtml(state.jobs[idx]!.currentStep || '')}</div>`;
           }
         }
       }
@@ -247,6 +335,10 @@ async function refreshJobs(): Promise<void> {
   }
 
   await renderSelectedJob();
+  if (state.selectedJobId) {
+    const sel = state.jobs.find((j) => j.id === state.selectedJobId);
+    if (sel?.status === 'completed') void hydrateAllWorkbenchTabs(sel.id);
+  }
 }
 
 async function loadPulseAndSlices(btnEl?: HTMLElement | null): Promise<void> {
@@ -452,7 +544,7 @@ function maybeShowFirstScanStarPrompt(): void {
   row.className = 'row-gap';
   const starLink = document.createElement('a');
   starLink.className = 'btn btn-sm btn-primary';
-  starLink.href = 'https://github.com/ymorningstar/CodePulse';
+  starLink.href = 'https://github.com/codepulse-oss/CodePulse';
   starLink.target = '_blank';
   starLink.rel = 'noreferrer';
   starLink.textContent = 'Star on GitHub ⭐';
@@ -832,6 +924,7 @@ function connectWs(): void {
           blockers: j?.resultJson?.merge_gate?.blockers_count ?? 0
         });
         if (parsed.type === 'job_completed') {
+          void hydrateAllWorkbenchTabs(parsed.jobId);
           setTimeout(() => maybeShowFirstScanStarPrompt(), 900);
         }
       }
@@ -1269,6 +1362,10 @@ if (verPill) {
 }
 win.downloadAppUpdate = async () => renderUpdateState(await api('/api/app/update-download', { method: 'POST', body: '{}' }));
 win.installAppUpdate = async () => api('/api/app/update-install', { method: 'POST', body: '{}' });
+win.openCachedInstallerUi = async () => {
+  const launched = await win.codepulseDesktop?.openCachedInstaller?.().catch(() => false);
+  if (!launched) showToast('warn', 'Cached installer file not found on disk — triggering fresh download.');
+};
 if (win.codepulseDesktop?.onUpdateStatus) {
   win.codepulseDesktop.onUpdateStatus((st: Record<string, unknown>) => renderUpdateState(st));
 }
@@ -1333,6 +1430,20 @@ win.markSettingsDirty = markSettingsDirty;
 win.clearSettingsDirty = clearSettingsDirty;
 win.applyAppearancePrefs = applyAppearancePrefs;
 win.filterSettingsUi = filterSettingsUi;
+win.resetSettingsSearchUi = resetSettingsSearchUi;
+win.filterCodeSeoGeoCategory = filterCodeSeoGeoCategory;
+win.openSeoGeoFromJob = async (focus: 'seo' | 'geo') => {
+  win.switchTab('seoGeo');
+  setSeoStudioSubMode('code');
+  const job = state.selectedJobId ? state.fullJobCache[state.selectedJobId] || state.jobs.find((x) => x.id === state.selectedJobId) : undefined;
+  if (job) {
+    if (!job.resultJson && job.status === 'completed') {
+      const fullRes = await api<{ job?: typeof job }>(`/api/jobs/${encodeURIComponent(job.id)}`).catch(() => ({ job: undefined }));
+      if (fullRes.job) state.fullJobCache[job.id] = fullRes.job;
+    }
+    hydrateSeoGeoFromJob(state.fullJobCache[job.id] || job, focus);
+  }
+};
 win.onSelectAiProfileInSettings = onSelectAiProfileInSettings;
 win.vacuumStorageUi = vacuumStorageUi;
 win.pruneStorageUi = pruneStorageUi;
@@ -3379,8 +3490,74 @@ win.testForgeConnectionUi = testForgeConnectionUi;
 win.startSpotlightTour = startSpotlightTour;
 win.stopSpotlightTour = stopSpotlightTour;
 
+win.runMenuRoleOrAction = async (action: string) => {
+  if (action.startsWith('role:')) {
+    const role = action.slice(5);
+    if (role === 'open-saved-report') return void win.openSavedReportUi();
+    if (win.codepulseDesktop?.triggerRoleAction) {
+      await win.codepulseDesktop.triggerRoleAction(role);
+      return;
+    }
+    if (role === 'reload') location.reload();
+    return;
+  }
+  switch (action) {
+    case 'export-md':
+      if (!state.selectedJobId) showToast('warn', 'Run or select a scan first.');
+      else void win.exportJobMd(state.selectedJobId, null);
+      break;
+    case 'export-html':
+      void win.exportJobHtml(null, null);
+      break;
+    case 'export-pdf':
+      if (!state.selectedJobId) showToast('warn', 'Run or select a scan first.');
+      else void win.exportJobPdf(state.selectedJobId, null);
+      break;
+    case 'export-sarif':
+      if (!state.selectedJobId) showToast('warn', 'Run or select a scan first.');
+      else void downloadSarif(state.selectedJobId);
+      break;
+    case 'toggle-runner':
+      toggleRunnerDrawer();
+      break;
+    case 'find-in-view': {
+      const graphActive = document.getElementById('tab-graph')?.classList.contains('active');
+      const targetSearch = document.getElementById(graphActive ? 'graphSearchInput' : 'findingsSearchInput') as HTMLInputElement | null;
+      if (targetSearch && targetSearch.offsetParent !== null) {
+        targetSearch.focus();
+        targetSearch.select();
+      } else {
+        win.openCommandPalette();
+      }
+      break;
+    }
+  }
+};
+
+if (win.codepulseDesktop?.isDesktop) {
+  document.body.classList.add('desktop-frameless');
+  const winCtrls = document.getElementById('desktopWindowControls');
+  winCtrls?.classList.remove('hidden');
+  document.getElementById('winMinBtn')?.addEventListener('click', () => void win.codepulseDesktop.windowMinimize?.());
+  const maxBtn = document.getElementById('winMaxBtn');
+  const syncMaxGlyph = (isMax: boolean) => {
+    if (maxBtn) {
+      maxBtn.innerHTML = isMax ? '&#x2750;' : '&#x25A1;';
+      maxBtn.title = isMax ? 'Restore Down' : 'Maximize';
+    }
+  };
+  maxBtn?.addEventListener('click', async () => {
+    const nextMax = await win.codepulseDesktop.windowToggleMaximize?.();
+    syncMaxGlyph(Boolean(nextMax));
+  });
+  document.getElementById('winCloseBtn')?.addEventListener('click', () => void win.codepulseDesktop.windowClose?.());
+  win.codepulseDesktop.windowIsMaximized?.().then((m: boolean) => syncMaxGlyph(Boolean(m))).catch(() => undefined);
+  win.codepulseDesktop.onWindowMaximized?.((m: boolean) => syncMaxGlyph(Boolean(m)));
+}
+
 applyTheme(state.theme);
 applyLang(renderUpdateState);
+initCustomSelects();
 bindTerminalPromptKeys();
 
 // Nielsen Heuristics: dismiss any open modal ONLY on true backdrop clicks outside the modal box

@@ -604,8 +604,8 @@ export function registerSettingsVaultRoutes(
       return fallback;
     };
     const [termsMd, privacyMd, licenseTxt] = await Promise.all([
-      readDoc('TERMS.md', '# Terms of Service\nAGPL-3.0-only core / MIT SDK & templates. Visit https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md'),
-      readDoc('PRIVACY.md', '# Privacy Policy\nLocal-first BYOK execution. Telemetry is opt-in only and never collects code or keys. Visit https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md'),
+      readDoc('TERMS.md', '# Terms of Service\nAGPL-3.0-only core / MIT SDK & templates. Visit https://github.com/codepulse-oss/CodePulse/blob/main/TERMS.md'),
+      readDoc('PRIVACY.md', '# Privacy Policy\nLocal-first BYOK execution. Telemetry is opt-in only and never collects code or keys. Visit https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md'),
       readDoc('LICENSE', 'GNU AFFERO GENERAL PUBLIC LICENSE Version 3 (AGPL-3.0-only)')
     ]);
     return { termsMd, privacyMd, licenseTxt };

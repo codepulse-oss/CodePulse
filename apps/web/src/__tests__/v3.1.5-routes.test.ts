@@ -65,7 +65,7 @@ test('v3.1.5 routes: Dual SEO/GEO/Vitals, SSRF guard, Export HTML, Explain Simpl
                 id: 901,
                 name: 'CodePulse CI',
                 conclusion: 'failure',
-                html_url: 'https://github.com/ymorningstar/CodePulse/actions/runs/901',
+                html_url: 'https://github.com/codepulse-oss/CodePulse/actions/runs/901',
                 output: { summary: 'AssertionError in test suite' }
               }
             ]

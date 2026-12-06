@@ -405,7 +405,7 @@ export class TreeSitterGraphIndexer {
         try {
           const absFile = safeResolveInside(safeRoot, relFile);
           const stat = await fs.stat(absFile);
-          if (!stat.isFile() || stat.size > 1_000_000) continue;
+          if (!stat.isFile() || stat.size > 4_000_000) continue;
           content = await fs.readFile(absFile, 'utf8');
         } catch {
           if (cache.has(relFile)) {

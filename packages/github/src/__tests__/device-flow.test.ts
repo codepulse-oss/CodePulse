@@ -64,19 +64,19 @@ test('Repo Picker and Open PR Browser parse Octokit responses cleanly', async ()
         data: [
           {
             id: 101,
-            full_name: 'ymorningstar/CodePulse',
-            owner: { login: 'ymorningstar' },
+            full_name: 'codepulse-oss/CodePulse',
+            owner: { login: 'codepulse-oss' },
             name: 'CodePulse',
             private: false,
             default_branch: 'main',
             description: 'AI Review',
             updated_at: '2026-12-05T00:00:00Z',
-            html_url: 'https://github.com/ymorningstar/CodePulse'
+            html_url: 'https://github.com/codepulse-oss/CodePulse'
           },
           {
             id: 102,
             full_name: 'ymorningstar/private-billing',
-            owner: { login: 'ymorningstar' },
+            owner: { login: 'codepulse-oss' },
             name: 'private-billing',
             private: true,
             default_branch: 'main',
@@ -97,7 +97,7 @@ test('Repo Picker and Open PR Browser parse Octokit responses cleanly', async ()
             head: { ref: 'fix/rounding', sha: 'sha21' },
             base: { ref: 'main' },
             updated_at: '2026-12-05T01:00:00Z',
-            html_url: 'https://github.com/ymorningstar/CodePulse/pull/21'
+            html_url: 'https://github.com/codepulse-oss/CodePulse/pull/21'
           }
         ]
       })

@@ -31,7 +31,7 @@ export const DEFAULT_CODEPULSE_REPO_CONFIG: CodePulseRepoConfig = {
   attribution: {
     enabled: true,
     showTokenSavings: true,
-    repoUrl: 'https://github.com/ymorningstar/CodePulse'
+    repoUrl: 'https://github.com/codepulse-oss/CodePulse'
   },
   architecture: {
     forbidCircular: true,

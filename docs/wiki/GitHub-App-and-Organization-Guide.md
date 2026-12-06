@@ -10,6 +10,6 @@ CodePulse supports four authentication modes seamlessly inside **Settings → Gi
 > If `Load GitHub Repos` returns `0` repositories after Device Flow login, click **Install CodePulsebot on Your Repos** (`https://github.com/apps/codepulsebot/installations/new`) to grant access to the desired public or private repositories.
 
 ## 2. Transferring `CodePulse` to a Dedicated GitHub Organization
-Transferring the repository from a personal namespace (`ymorningstar/CodePulse`) into a dedicated Organization (e.g. `codepulse-dev/CodePulse`) automatically redirects Git URLs, stars, issues, pull requests, and release links on GitHub.
+Transferring the repository from a personal namespace (`codepulse-oss/CodePulse`) into a dedicated Organization (e.g. `codepulse-dev/CodePulse`) automatically redirects Git URLs, stars, issues, pull requests, and release links on GitHub.
 
-After transferring, update any explicit references (`ymorningstar/CodePulse` → `neworg/CodePulse` in `electron-builder.yml`, `server.json`, packaging manifests, and workflow badges).
+After transferring, update any explicit references (`codepulse-oss/CodePulse` → `neworg/CodePulse` in `electron-builder.yml`, `server.json`, packaging manifests, and workflow badges).

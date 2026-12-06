@@ -312,6 +312,13 @@
   "setSecStageRouting": "スマートハイブリッド段階ルーティング（高速探索 vs 高精度検証）",
   "setSecMarketplaces": "100% 無料 ($0) 配布・マーケットプレイスハブ",
   "btnSkipSetupTop": "設定をスキップ",
-  "btnStartSpotlightTour": "ボタン別インタラクティブツアー (9ステップ)"
+  "btnStartSpotlightTour": "ボタン別インタラクティブツアー (9ステップ)",
+  "menuFile": "ファイル",
+  "menuEdit": "編集",
+  "menuScan": "スキャン",
+  "menuView": "表示",
+  "menuWindow": "ウィンドウ",
+  "menuHelp": "ヘルプ",
+  "btnClearSearch": "クリア"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -1,10 +1,10 @@
 name: CodePulse AI Code Review
-image: ghcr.io/ymorningstar/codepulse:latest
+image: ghcr.io/codepulse-oss/codepulse:latest
 description: Hybrid AST blast-radius + SAST + multi-agent AI code review & SARIF gate for Bitbucket Pipelines.
-repository: https://github.com/ymorningstar/CodePulse
+repository: https://github.com/codepulse-oss/CodePulse
 maintainer:
-  name: Youssif (ymorningstar)
-  url: https://github.com/ymorningstar/CodePulse
+  name: CodePulse OSS
+  url: https://github.com/codepulse-oss/CodePulse
 tags:
   - code-review
   - security

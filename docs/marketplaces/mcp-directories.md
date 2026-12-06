@@ -7,8 +7,8 @@ CodePulse exposes **18 MCP tools** over both `stdio` and Streamable HTTP (`POST 
 | Directory | Manifest File | Submission URL |
 | --- | --- | --- |
 | **Official MCP Registry** | [`server.json`](../../server.json) | https://registry.modelcontextprotocol.io (publish via `mcp-publisher`) |
-| **Smithery.ai** | [`smithery.yaml`](../../smithery.yaml) | https://smithery.ai/new (`ymorningstar/CodePulse`) |
-| **Glama.ai** | [`glama.json`](../../glama.json) | https://glama.ai/mcp/servers/add (`ymorningstar/CodePulse`) |
+| **Smithery.ai** | [`smithery.yaml`](../../smithery.yaml) | https://smithery.ai/new (`codepulse-oss/CodePulse`) |
+| **Glama.ai** | [`glama.json`](../../glama.json) | https://glama.ai/mcp/servers/add (`codepulse-oss/CodePulse`) |
 | **PulseMCP & mcp.so** | [`server.json`](../../server.json) | https://www.pulsemcp.com/servers / https://mcp.so/submit |
 | **Awesome MCP Servers** | [`README.md`](../../README.md) | PR to `punkpeye/awesome-mcp-servers` & `appcypher/awesome-mcp-servers` |
 

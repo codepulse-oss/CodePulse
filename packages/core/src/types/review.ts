@@ -146,8 +146,30 @@ export const MergeGateSchema = z.object({
 export const AuditDepthSchema = z.enum(['standard', 'exhaustive_fortress']);
 export type AuditDepth = z.infer<typeof AuditDepthSchema>;
 
+export const PipelineStageTimingSchema = z.object({
+  stage: z.number().int().min(1).max(7),
+  name: z.string(),
+  durationMs: z.number().int().min(0),
+  itemsProcessed: z.number().int().min(0).optional()
+});
+export type PipelineStageTiming = z.infer<typeof PipelineStageTimingSchema>;
+
+export const PipelineDiagnosticTraceSchema = z.object({
+  timestamp: z.string(),
+  stage: z.number().int().min(1).max(7),
+  batch: z.number().int().min(0).optional(),
+  fileRange: z.string().optional(),
+  provider: z.string().optional(),
+  model: z.string().optional(),
+  status: z.number().int().optional(),
+  payloadBytes: z.number().int().min(0).optional(),
+  outcome: z.enum(['ok', 'bisected', 'retried', 'fallback', 'skipped', 'error']),
+  detail: z.string().optional()
+});
+export type PipelineDiagnosticTraceEntry = z.infer<typeof PipelineDiagnosticTraceSchema>;
+
 export const PipelineMetricsSchema = z.object({
-  stagesCompleted: z.number().int().min(1).max(6),
+  stagesCompleted: z.number().int().min(1).max(7),
   filesAuditedByAi: z.number().int().min(0),
   totalEligibleFiles: z.number().int().min(0),
   actualTokensUsed: z.number().int().min(0),
@@ -161,7 +183,13 @@ export const PipelineMetricsSchema = z.object({
   resumedFromCheckpoint: z.boolean().optional(),
   phasesExecuted: z.number().int().min(0).optional(),
   budgetStoppedEarly: z.boolean().optional(),
-  budgetWarning: z.string().optional()
+  budgetWarning: z.string().optional(),
+  elapsedMs: z.number().int().min(0).optional(),
+  totalLinesScanned: z.number().int().min(0).optional(),
+  filesPerMin: z.number().min(0).optional(),
+  linesPerSec: z.number().min(0).optional(),
+  stageTimings: z.array(PipelineStageTimingSchema).optional(),
+  diagnosticTraces: z.array(PipelineDiagnosticTraceSchema).optional()
 });
 export type PipelineMetrics = z.infer<typeof PipelineMetricsSchema>;
 

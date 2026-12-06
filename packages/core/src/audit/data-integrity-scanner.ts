@@ -84,7 +84,7 @@ export async function runDataIntegrityScanner(options: DataIntegrityScanOptions)
 
   for (const rel of options.files) {
     const posix = toPosixPath(rel);
-    if (/(?:^|\/)(?:node_modules|dist|build|__tests__|tests?|e2e)\/|(?:\.test\.|\.spec\.)/i.test(posix)) continue;
+    if (/(?:^|\/)(?:node_modules|dist|build|__tests__|tests?|e2e|benchmarks?|fixtures?)\/|(?:\.test\.|\.spec\.)/i.test(posix)) continue;
     const ext = path.posix.extname(posix).toLowerCase();
     if (!['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts'].includes(ext)) continue;
 

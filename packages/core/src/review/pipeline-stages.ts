@@ -18,6 +18,7 @@ import {
   type BlastRadiusQueryResult,
   type FindingCategory,
   type FindingSeverity,
+  type PipelineDiagnosticTraceEntry,
   type ReviewFinding,
   type ReviewMode
 } from '../types/review.js';
@@ -368,8 +369,9 @@ export async function runGlobalCrossModuleSynthesisPass(options: {
   sliceSummaries: SliceSummaryDigest[];
   candidates: ReviewFinding[];
   blastLookup: (file: string) => BlastRadiusQueryResult | undefined;
+  onDiagnosticTrace?: (entry: PipelineDiagnosticTraceEntry) => void;
 }): Promise<{ findings: ReviewFinding[]; budgetWarning?: string; stoppedEarly?: boolean }> {
-  const { aiClient, repoPath, repoName, nodes, edges, sliceSummaries, candidates, blastLookup } = options;
+  const { aiClient, repoPath, repoName, nodes, edges, sliceSummaries, candidates, blastLookup, onDiagnosticTrace } = options;
   if (!aiClient.isConfigured() || sliceSummaries.length === 0) {
     return { findings: [] };
   }
@@ -407,7 +409,21 @@ Only report real, concrete file coordinates from the repository map. Avoid dupli
 Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low", "confidence": 0.0-1.0, "category": "security|auth|logic|finance|concurrency|migration-drift|architecture|reliability", "title": "...", "body": "...", "file": "exact/path", "line_start": 1, "line_end": 1, "recommendation": "..." } ] }`,
       userPrompt: `SUMMARY:\n${JSON.stringify(digestPayload, null, 2)}\n\nPAGERANK MAP:\n${pageRankMap.mapText}\n\nRECENT GIT CHURN:\n${gitHistText}`,
       jsonMode: true,
-      temperature: 0.1
+      temperature: 0.1,
+      onDiagnosticTrace: onDiagnosticTrace
+        ? (ev) =>
+            onDiagnosticTrace({
+              timestamp: new Date().toISOString(),
+              stage: 4,
+              fileRange: `${sliceSummaries.length} slices`,
+              provider: ev.provider,
+              model: ev.model,
+              status: ev.status,
+              payloadBytes: ev.payloadBytes,
+              outcome: ev.outcome,
+              detail: ev.detail
+            })
+        : undefined
     });
 
     const parsed = extractJsonObjectSafe<{ findings?: Array<Partial<ReviewFinding>> }>(res.text);
@@ -466,6 +482,7 @@ export async function runPersonaDiscoveryBatch(options: {
   useAgentTools: boolean;
   maxToolTurns?: number;
   blastLookup: (file: string) => BlastRadiusQueryResult | undefined;
+  onDiagnosticTrace?: (entry: PipelineDiagnosticTraceEntry) => void;
 }): Promise<{ findings: ReviewFinding[]; auditedFiles: string[] }> {
   const {
     aiClient,
@@ -478,7 +495,8 @@ export async function runPersonaDiscoveryBatch(options: {
     edges,
     useAgentTools,
     maxToolTurns = 4,
-    blastLookup
+    blastLookup,
+    onDiagnosticTrace
   } = options;
 
   const batchBody = batch.files.map((x) => x.snippet).join('\n\n');
@@ -500,11 +518,29 @@ ${focusDirective}
 ${useAgentTools ? `Inspect cross-file callers, symbol definitions, DB schemas, or git history first via {"tool_calls":[{"tool":"find_callers"|"get_symbol_definition"|"read_file_lines"|"inspect_db_schema"|"get_git_history",...}],"findings":[]} before returning final JSON.` : ''}
 Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low", "confidence": 0.0-1.0, "category": "security|auth|logic|finance|concurrency|migration-drift|architecture|reliability|llm-security", "title": "...", "body": "...", "file": "exact/path", "line_start": 1, "line_end": 1, "symbol": "optionalSymbol", "recommendation": "...", "evidence": "exact code snippet" } ] }`;
 
+    const firstFile = batch.files[0]?.file ?? sliceDomain;
+    const lastFile = batch.files[batch.files.length - 1]?.file ?? firstFile;
+    const fileRange = firstFile === lastFile ? firstFile : `${firstFile} .. ${lastFile} (${batch.files.length})`;
     const aiRes = await aiClient.complete({
       systemPrompt: sysPrompt,
       userPrompt: transcript.length > 0 ? `${batchBody}\n\nTOOL_RESULTS:\n${transcript.join('\n')}` : batchBody,
       jsonMode: true,
-      temperature: 0.1
+      temperature: 0.1,
+      onDiagnosticTrace: onDiagnosticTrace
+        ? (ev) =>
+            onDiagnosticTrace({
+              timestamp: new Date().toISOString(),
+              stage: persona === '2A_security_concurrency' ? 2 : 3,
+              batch: batch.batchIndex,
+              fileRange,
+              provider: ev.provider,
+              model: ev.model,
+              status: ev.status,
+              payloadBytes: ev.payloadBytes,
+              outcome: ev.outcome,
+              detail: ev.detail
+            })
+        : undefined
     });
 
     const parsedTurn = extractJsonObjectSafe<{
@@ -568,6 +604,7 @@ export async function runIndependentVerifierStage(options: {
   candidates: ReviewFinding[];
   contextSummary?: string;
   batchSize?: number;
+  onDiagnosticTrace?: (entry: PipelineDiagnosticTraceEntry) => void;
 }): Promise<{
   verifiedFindings: ReviewFinding[];
   verifiedCount: number;
@@ -576,7 +613,7 @@ export async function runIndependentVerifierStage(options: {
   budgetWarning?: string;
   stoppedEarly?: boolean;
 }> {
-  const { aiClient, repoPath, nodes, edges, candidates, contextSummary = '', batchSize = 25 } = options;
+  const { aiClient, repoPath, nodes, edges, candidates, contextSummary = '', batchSize = 25, onDiagnosticTrace } = options;
   if (!aiClient.isConfigured() || candidates.length === 0) {
     return {
       verifiedFindings: candidates,
@@ -655,7 +692,22 @@ You have up to 3 read-only tool turns:
           systemPrompt: `${verifierSystem}\n(Agent-2 Turn ${turn + 1}/3)`,
           userPrompt,
           temperature: 0.1,
-          jsonMode: true
+          jsonMode: true,
+          onDiagnosticTrace: onDiagnosticTrace
+            ? (ev) =>
+                onDiagnosticTrace({
+                  timestamp: new Date().toISOString(),
+                  stage: 5,
+                  batch: Math.floor(offset / effectiveBatchSize) + 1,
+                  fileRange: `${chunk.length} candidate(s)`,
+                  provider: ev.provider,
+                  model: ev.model,
+                  status: ev.status,
+                  payloadBytes: ev.payloadBytes,
+                  outcome: ev.outcome,
+                  detail: ev.detail
+                })
+            : undefined
         });
 
         const parsed = extractJsonObjectSafe<{

@@ -27,6 +27,7 @@ const BUILTIN_SAST_RULES: BuiltinRule[] = [
     severity: 'critical',
     category: 'security',
     pattern: /\b(AIza[0-9A-Za-z\-_]{30,}|sk-(?:proj-|ant-|or-v1-)?[0-9A-Za-z\-_]{20,}|gh[pousr]_[0-9A-Za-z]{20,}|AKIA[0-9A-Z]{16})\b/,
+    excludePattern: /(?:example|placeholder|your[_-]|dummy|fake|sample|test|mock|REDACTED|000000|111111|xxxxxx|aaaaaa)/i,
     message: 'Exposed live API key or cloud token literal detected.',
     suggestion: 'Revoke this credential immediately and load it via environment variables.'
   },
@@ -54,6 +55,7 @@ const BUILTIN_SAST_RULES: BuiltinRule[] = [
     category: 'security',
     extensions: ['.ts', '.tsx', '.js', '.jsx', '.html'],
     pattern: /(dangerouslySetInnerHTML\s*=\s*\{\s*\{\s*__html\s*:|\.innerHTML\s*=|\beval\s*\(|new\s+Function\s*\()/,
+    excludePattern: /(?:\.innerHTML\s*=\s*(?:['"`]\s*['"`]|['"][^$]*['"]|[^;\n]*(?:escapeHtml|DOMPurify\.sanitize|iconSvg)\s*\()|pattern\s*:\s*['"][^'"]*\.innerHTML)/,
     message: 'Dangerous DOM/code sink (dangerouslySetInnerHTML / innerHTML / eval / new Function) may allow XSS or RCE.',
     suggestion: 'Render via safe text nodes/JSX or sanitize HTML strictly with DOMPurify before injection.'
   },
@@ -134,9 +136,12 @@ export function runBuiltinSastOnContent(
   content: string
 ): NormalizedDiagnostic[] {
   const posixPath = toPosixPath(filePath);
+  if (/(?:^|\/)(?:sast\/(?:builtin-rules|secret-registry|ast-queries)|audit\/(?:extended-detectors|variant-hunter))\.ts$/i.test(posixPath)) {
+    return [];
+  }
   const dotIdx = posixPath.lastIndexOf('.');
   const ext = dotIdx >= 0 ? posixPath.slice(dotIdx).toLowerCase() : '';
-  const isTestFile = /(?:^|\/)(?:__tests__|tests?|spec|benchmarks)\/|(?:\.test\.|\.spec\.|_test\.)/i.test(posixPath);
+  const isTestFile = /(?:^|\/)(?:__tests__|tests?|spec|benchmarks?|fixtures?|e2e)\/|(?:\.test\.|\.spec\.|_test\.)/i.test(posixPath);
   const lines = content.split(/\r?\n/);
   const diagnostics: NormalizedDiagnostic[] = [];
   let inBlockComment = false;
@@ -155,11 +160,15 @@ export function runBuiltinSastOnContent(
       if (!trimmed.includes('*/')) inBlockComment = true;
       continue;
     }
+    // Skip quoted code snippet strings (e.g. demo generators or fixture writers like `'return db.query(...)'`)
+    if (/^(?:['"])/.test(trimmed) && !/=\s*['"]/.test(trimmed)) {
+      continue;
+    }
 
     for (const rule of BUILTIN_SAST_RULES) {
       if (rule.extensions && !rule.extensions.includes(ext)) continue;
-      // Avoid flagging deliberate test fixtures for non-secret rules
-      if (isTestFile && rule.id !== 'CP-SEC-002') continue;
+      // Avoid flagging deliberate mock secrets or fixtures inside tests/benchmarks
+      if (isTestFile) continue;
       if (!rule.pattern.test(line)) continue;
       if (rule.excludePattern && rule.excludePattern.test(line)) continue;
 

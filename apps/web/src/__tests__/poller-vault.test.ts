@@ -123,7 +123,7 @@ test('In-App Key Vault persists secrets to .env only, masks GET /api/settings, a
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name: 'ymorningstar/CodePulse',
+        name: 'codepulse-oss/CodePulse',
         localPath: repoDir,
         githubOwner: 'ymorningstar',
         githubRepo: 'CodePulse'

@@ -90,6 +90,23 @@ export interface ReviewOutputPayload {
     resumedFromCheckpoint?: boolean;
     budgetStoppedEarly?: boolean;
     budgetWarning?: string;
+    elapsedMs?: number;
+    totalLinesScanned?: number;
+    filesPerMin?: number;
+    linesPerSec?: number;
+    stageTimings?: Array<{ stage: number; name: string; durationMs: number; itemsProcessed?: number }>;
+    diagnosticTraces?: Array<{
+      timestamp: string;
+      stage: number;
+      batch?: number;
+      fileRange?: string;
+      provider?: string;
+      model?: string;
+      status?: number;
+      payloadBytes?: number;
+      outcome: string;
+      detail?: string;
+    }>;
   };
 }
 
@@ -102,6 +119,9 @@ export interface JobItem {
   status: string;
   progress: number;
   currentStep?: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  createdAt?: string | null;
   prNumber?: number | null;
   verdict?: string | null;
   mergeGatePassed?: boolean | null;

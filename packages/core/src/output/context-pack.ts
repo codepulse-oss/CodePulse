@@ -193,7 +193,7 @@ export async function generateSmartContextPack(options: {
   maxFiles?: number;
   compress?: boolean;
 }): Promise<{ content: string; fileCount: number; estimatedTokens: number; compressionRatio: number }> {
-  const { db, repoId, repoPath, repoName, format = 'markdown', maxFiles = 60, compress = true } = options;
+  const { db, repoId, repoPath, repoName, format = 'markdown', maxFiles = 2000, compress = true } = options;
   const indexer = new TreeSitterGraphIndexer(db);
   await indexer.indexRepository(repoId, repoPath);
 

@@ -58,7 +58,7 @@ export async function runOxlintOnFiles(options: {
   files: string[];
 }): Promise<{ diagnostics: NormalizedDiagnostic[]; executed: boolean; durationMs: number; scannedFiles: number; warning?: string }> {
   const startedAt = Date.now();
-  const jsTsFiles = options.files.filter((f) => /\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$/i.test(f)).slice(0, 60);
+  const jsTsFiles = options.files.filter((f) => /\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$/i.test(f));
   if (jsTsFiles.length === 0) return { diagnostics: [], executed: false, durationMs: 0, scannedFiles: 0 };
 
   const binScript = resolveOxlintScript(options.repoPath);
@@ -73,51 +73,52 @@ export async function runOxlintOnFiles(options: {
   }
 
   try {
-    const res = await runCommand(
-      process.execPath,
-      [binScript, '--format', 'json', '--quiet', ...jsTsFiles],
-      {
-        cwd: options.repoPath,
-        timeoutMs: 15_000,
-        ...(process.versions.electron ? { env: { ELECTRON_RUN_AS_NODE: '1' } } : {})
-      }
-    );
-    const jsonText = res.stdout.trim();
-    const firstBrace = jsonText.indexOf('{');
-    if (firstBrace < 0) {
-      return { diagnostics: [], executed: true, durationMs: Date.now() - startedAt, scannedFiles: jsTsFiles.length };
-    }
-
-    const parsed = JSON.parse(jsonText.slice(firstBrace)) as {
-      diagnostics?: Array<{
-        message?: string;
-        code?: string;
-        severity?: string;
-        help?: string;
-        filename?: string;
-        labels?: Array<{ span?: { line?: number; column?: number } }>;
-      }>;
-    };
-
     const diagnostics: NormalizedDiagnostic[] = [];
-    for (const d of parsed.diagnostics ?? []) {
-      if (!d.filename || !d.message) continue;
-      const rel = path.isAbsolute(d.filename)
-        ? toPosixPath(path.relative(options.repoPath, d.filename))
-        : toPosixPath(d.filename);
-      if (rel.startsWith('..')) continue;
-      const lineStart = Math.max(1, d.labels?.[0]?.span?.line ?? 1);
-      diagnostics.push({
-        ruleId: d.code ? `CP-OXLINT:${d.code}` : 'CP-OXLINT',
-        tool: 'oxlint',
-        severity: mapOxlintSeverity(d.severity),
-        category: inferOxlintCategory(d.code),
-        file: rel,
-        lineStart,
-        lineEnd: lineStart,
-        message: maskSecrets(d.message),
-        ...(d.help ? { suggestion: maskSecrets(d.help) } : {})
-      });
+    for (let idx = 0; idx < jsTsFiles.length; idx += 100) {
+      const wave = jsTsFiles.slice(idx, idx + 100);
+      const res = await runCommand(
+        process.execPath,
+        [binScript, '--format', 'json', '--quiet', ...wave],
+        {
+          cwd: options.repoPath,
+          timeoutMs: 25_000,
+          ...(process.versions.electron ? { env: { ELECTRON_RUN_AS_NODE: '1' } } : {})
+        }
+      );
+      const jsonText = res.stdout.trim();
+      const firstBrace = jsonText.indexOf('{');
+      if (firstBrace < 0) continue;
+
+      const parsed = JSON.parse(jsonText.slice(firstBrace)) as {
+        diagnostics?: Array<{
+          message?: string;
+          code?: string;
+          severity?: string;
+          help?: string;
+          filename?: string;
+          labels?: Array<{ span?: { line?: number; column?: number } }>;
+        }>;
+      };
+
+      for (const d of parsed.diagnostics ?? []) {
+        if (!d.filename || !d.message) continue;
+        const rel = path.isAbsolute(d.filename)
+          ? toPosixPath(path.relative(options.repoPath, d.filename))
+          : toPosixPath(d.filename);
+        if (rel.startsWith('..')) continue;
+        const lineStart = Math.max(1, d.labels?.[0]?.span?.line ?? 1);
+        diagnostics.push({
+          ruleId: d.code ? `CP-OXLINT:${d.code}` : 'CP-OXLINT',
+          tool: 'oxlint',
+          severity: mapOxlintSeverity(d.severity),
+          category: inferOxlintCategory(d.code),
+          file: rel,
+          lineStart,
+          lineEnd: lineStart,
+          message: maskSecrets(d.message),
+          ...(d.help ? { suggestion: maskSecrets(d.help) } : {})
+        });
+      }
     }
 
     return {

@@ -1,18 +1,18 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
-  "name": "io.github.ymorningstar/codepulse",
+  "name": "io.github.codepulse-oss/codepulse",
   "description": "Closed-loop AI code review, 36-language Tree-sitter AST blast-radius graph, multi-language SAST, 18 MCP tools, main-branch & test-suite audit, and ephemeral worktree verification server.",
   "status": "active",
   "repository": {
-    "url": "https://github.com/ymorningstar/CodePulse",
+    "url": "https://github.com/codepulse-oss/CodePulse",
     "source": "github"
   },
-  "version": "3.2.1",
+  "version": "3.2.2",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@codepulse-oss/cli",
-      "version": "3.2.1",
+      "version": "3.2.2",
       "transport": {
         "type": "stdio"
       },

@@ -226,21 +226,55 @@ export async function renderSelectedJob(): Promise<void> {
 
   const seoGeoHtml =
     out.seoScore !== undefined || out.geoScore !== undefined
-      ? `<span class="pill pill-accent">SEO: ${out.seoScore ?? 100}/100</span> <span class="pill pill-ok">GEO AI: ${out.geoScore ?? 100}/100</span>`
+      ? `<button type="button" class="pill pill-accent pill-btn" onclick="openSeoGeoFromJob('seo')" title="Open SEO checks in SEO, GEO & Page Vitals">SEO: ${out.seoScore ?? 100}/100 ↗</button> <button type="button" class="pill pill-ok pill-btn" onclick="openSeoGeoFromJob('geo')" title="Open GEO AI citability checks in SEO, GEO & Page Vitals">GEO AI: ${out.geoScore ?? 100}/100 ↗</button>`
       : '';
   const covHtml =
     out.patchCoveragePercent !== undefined
       ? `<span class="pill ${out.patchCoveragePercent >= 60 ? 'pill-ok' : 'pill-warn'}">Patch Cov: ${out.patchCoveragePercent}%</span>`
       : '';
   const pm = out.pipelineMetrics;
+  const elapsedBannerText = pm?.elapsedMs
+    ? `${(pm.elapsedMs / 1000).toFixed(1)}s`
+    : job.startedAt && job.completedAt
+      ? `${(Math.max(100, new Date(job.completedAt).getTime() - new Date(job.startedAt).getTime()) / 1000).toFixed(1)}s`
+      : '';
+  const traces = pm?.diagnosticTraces || [];
+  const timings = pm?.stageTimings || [];
+  const traceDetailsHtml =
+    timings.length > 0 || traces.length > 0
+      ? `<details class="pipeline-trace-drawer" style="margin-top:6px">
+          <summary class="clickable muted mono" style="font-size:11px">Pipeline Telemetry &amp; Call Trace (${timings.length} stages · ${traces.length} traces)</summary>
+          ${
+            timings.length > 0
+              ? `<div class="row-gap" style="margin:6px 0">${timings
+                  .map((st) => `<span class="pill pill-muted mono">S${st.stage}: ${escapeHtml(st.name.split(' ')[0] || '')} ${st.durationMs}ms</span>`)
+                  .join('')}</div>`
+              : ''
+          }
+          ${
+            traces.length > 0
+              ? `<div class="md-table-wrap" style="max-height:180px;overflow:auto"><table class="mini-table">
+                  <thead><tr><th>Stage</th><th>Batch</th><th>Scope</th><th>Provider</th><th>Status</th><th>Bytes</th><th>Outcome</th></tr></thead>
+                  <tbody>${traces
+                    .slice(-60)
+                    .map(
+                      (tr) => `<tr><td class="mono">S${tr.stage}</td><td class="mono">${tr.batch ?? '-'}</td><td class="mono">${escapeHtml(tr.fileRange || '-')}</td><td class="mono">${escapeHtml(tr.provider ? `${tr.provider}/${tr.model || ''}` : '-')}</td><td class="mono">${tr.status ?? '-'}</td><td class="mono">${tr.payloadBytes ?? '-'}</td><td><span class="pill ${tr.outcome === 'ok' || tr.outcome === 'skipped' ? 'pill-ok' : tr.outcome === 'bisected' ? 'pill-accent' : 'pill-warn'}">${escapeHtml(tr.outcome)}</span></td></tr>`
+                    )
+                    .join('')}</tbody></table></div>`
+              : ''
+          }
+        </details>`
+      : '';
   const pipelineHtml = pm
     ? `<div class="row-gap" style="margin-top:6px;font-size:11.5px">
-        <span class="pill pill-accent">Stages: ${pm.stagesCompleted}/4</span>
+        <span class="pill pill-accent">Stages: ${pm.stagesCompleted}/7</span>
         <span class="pill pill-muted mono">AI Files: ${pm.filesAuditedByAi}/${pm.totalEligibleFiles}</span>
         <span class="pill pill-muted mono">Tokens: ${Number(pm.actualTokensUsed || 0).toLocaleString()}</span>
+        ${elapsedBannerText ? `<span class="pill pill-muted mono">Duration: ${elapsedBannerText}</span>` : ''}
+        ${pm.filesPerMin ? `<span class="pill pill-muted mono">${pm.filesPerMin} files/min</span>` : ''}
         <span class="pill pill-ok">Agent-2 Verified: ${pm.agent2VerifiedCount} · Refuted: ${pm.agent2RefutedCount}</span>
         ${pm.budgetStoppedEarly ? `<span class="pill pill-warn" title="${escapeHtml(pm.budgetWarning || '')}">Budget Cap Reached Early</span>` : ''}
-      </div>`
+      </div>${traceDetailsHtml}`
     : '';
 
   const prMetrics = (job as { prMetrics?: { reviewEffortScore?: number; estimatedMinutes?: number; changeTypes?: string[] } }).prMetrics;

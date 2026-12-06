@@ -153,13 +153,65 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
     let content: string;
     try {
       const stat = await fs.stat(absFile);
-      if (!stat.isFile() || stat.size > 1_000_000) continue;
+      if (!stat.isFile() || stat.size > 4_000_000) continue;
       content = await fs.readFile(absFile, 'utf8');
     } catch {
       continue;
     }
 
     const lines = content.split(/\r?\n/);
+
+    // Tracked secret / environment / private key files committed in repo tree (CP-SEC-TRACKED-ENV-001)
+    if (
+      !isTest &&
+      /(?:^|\/)(?:\.env(?:\.(?!example$|sample$|template$)[a-z0-9_-]+)?|id_rsa|id_ed25519|.+\.(?:pem|p12|pfx|key))$/i.test(relFile) &&
+      !/node_modules|fixtures?|certs\/public/i.test(relFile)
+    ) {
+      diagnostics.push(
+        makeDiag(
+          'CP-SEC-TRACKED-ENV-001',
+          'critical',
+          'env-config',
+          relFile,
+          1,
+          `Tracked sensitive environment or private key artifact \`${relFile}\` found in repository tree.`,
+          'Remove secret/key files from Git history/tree, ignore via `.gitignore`, and rotate exposed credentials.'
+        )
+      );
+      continue;
+    }
+
+    // package.json lifecycle script supply-chain audit (CP-SUPPLY-HOOK-001)
+    if (baseName === 'package.json' && !isTest) {
+      try {
+        const pkg = JSON.parse(content) as { scripts?: Record<string, string> };
+        const scripts = pkg.scripts ?? {};
+        for (const hookName of ['preinstall', 'install', 'postinstall', 'prepare', 'preuninstall']) {
+          const cmd = scripts[hookName];
+          if (
+            typeof cmd === 'string' &&
+            /(?:curl\s+|wget\s+|powershell|iwr\b|bash\s+-c|sh\s+-c|node\s+-e|eval\s*\(|atob\(|fromCharCode)/i.test(cmd)
+          ) {
+            const hookLineIdx = Math.max(0, lines.findIndex((l) => l.includes(`"${hookName}"`)));
+            diagnostics.push(
+              makeDiag(
+                'CP-SUPPLY-HOOK-001',
+                'high',
+                'security',
+                relFile,
+                hookLineIdx + 1,
+                `Package lifecycle hook \`${hookName}\` executes shell/network download or inline script evaluation.`,
+                'Replace remote shell lifecycle hooks with static build steps or pinned, checksummed binaries.',
+                cmd
+              )
+            );
+          }
+        }
+      } catch {
+        // Ignore malformed package.json
+      }
+      continue;
+    }
 
     // --- 7. IaC, Docker & GitHub Actions ---
     if (/^Dockerfile(?:\..+)?$/i.test(baseName)) {
@@ -734,6 +786,9 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
       break;
     }
 
+    // Skip IaC / non-code files for script rules below
+    if (isTest || /extended-detectors\.ts$|builtin-rules\.ts$|variant-hunter\.ts$/i.test(relFile)) continue;
+
     // Resource leak: createReadStream / createWriteStream / setInterval opened without close/clearInterval/finally
     if (/\b(?:createReadStream|createWriteStream|new\s+DatabaseSync)\s*\(/.test(content) && !/\.(?:close|destroy|end)\s*\(|using\s+|\bfinally\b/.test(content)) {
       const leakIdx = content.search(/\b(?:createReadStream|createWriteStream|new\s+DatabaseSync)\s*\(/);
@@ -749,6 +804,152 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
           lines[lineNumberAt(content, Math.max(0, leakIdx)) - 1]
         )
       );
+    }
+
+    // Unbounded timer / event listener leak (CP-PERF-LEAK-002)
+    if (isCode && /\bsetInterval\s*\(/.test(content) && !/\bclearInterval\s*\(/.test(content)) {
+      const idxHit = content.search(/\bsetInterval\s*\(/);
+      diagnostics.push(
+        makeDiag(
+          'CP-PERF-LEAK-002',
+          'medium',
+          'performance',
+          relFile,
+          lineNumberAt(content, Math.max(0, idxHit)),
+          '`setInterval(...)` timer created without any matching `clearInterval(...)` teardown.',
+          'Store the timer handle and clear it cleanly on unmount/shutdown/cleanup to avoid timer & heap leaks.',
+          lines[lineNumberAt(content, Math.max(0, idxHit)) - 1]
+        )
+      );
+    }
+
+    // WebSocket missing origin / auth guard (CP-SEC-WS-001)
+    if (
+      isCode &&
+      /(?:new\s+WebSocketServer\b|\bwss?\.on\s*\(\s*['"]connection['"]|websocket:\s*true)/i.test(content) &&
+      !/(?:verifyClient|origin|allowedOrigins|authenticate|verifyToken|session|req\.headers\.cookie)/i.test(content)
+    ) {
+      const wsIdx = content.search(/(?:new\s+WebSocketServer\b|\bwss?\.on\s*\(\s*['"]connection['"]|websocket:\s*true)/i);
+      diagnostics.push(
+        makeDiag(
+          'CP-SEC-WS-001',
+          'high',
+          'security',
+          relFile,
+          lineNumberAt(content, Math.max(0, wsIdx)),
+          'WebSocket endpoint/server appears to accept connections without Origin validation or authentication checks.',
+          'Validate the HTTP `Origin` allowlist and authenticate the upgrade request/token before emitting data over WebSockets.',
+          lines[lineNumberAt(content, Math.max(0, wsIdx)) - 1]
+        )
+      );
+    }
+
+    // GraphQL missing depth/complexity guard or unconditional introspection (CP-SEC-GQL-001)
+    if (
+      isCode &&
+      /\b(?:ApolloServer|createYoga|graphqlHTTP|makeExecutableSchema)\b/.test(content) &&
+      (/introspection\s*:\s*true/.test(content) || !/(?:depthLimit|complexityLimit|queryComplexity|validationRules|disableIntrospection)/i.test(content))
+    ) {
+      const gqlIdx = content.search(/\b(?:ApolloServer|createYoga|graphqlHTTP|makeExecutableSchema)\b/);
+      diagnostics.push(
+        makeDiag(
+          'CP-SEC-GQL-001',
+          'high',
+          'security',
+          relFile,
+          lineNumberAt(content, Math.max(0, gqlIdx)),
+          'GraphQL server lacks visible query depth/complexity limits or exposes introspection unconditionally.',
+          'Enforce query depth & complexity validation rules and restrict GraphQL introspection in production environments.',
+          lines[lineNumberAt(content, Math.max(0, gqlIdx)) - 1]
+        )
+      );
+    }
+
+    // SSRF multi-hop redirect follow on dynamic/request URL (CP-SEC-SSRF-REDIRECT-001)
+    if (isCode) {
+      const ssrfRedirectMatch =
+        /\bfetch\s*\(\s*(?:req\.(?:query|body|params)\.[A-Za-z0-9_.]+|targetUrl|remoteUrl|webhookUrl)[^)]*redirect\s*:\s*['"]follow['"]/is.exec(
+          content
+        );
+      if (ssrfRedirectMatch) {
+        diagnostics.push(
+          makeDiag(
+            'CP-SEC-SSRF-REDIRECT-001',
+            'high',
+            'security',
+            relFile,
+            lineNumberAt(content, ssrfRedirectMatch.index),
+            'Outbound `fetch()` on external/user-supplied URL allows automatic `redirect: "follow"` (SSRF redirect bypass risk).',
+            'Use `redirect: "manual"` or `redirect: "error"` and re-validate every redirect Location host against private IP blocklists.',
+            ssrfRedirectMatch[0].split('\n')[0]
+          )
+        );
+      }
+
+      // Open Redirect sink (CP-SEC-OPEN-REDIRECT-001)
+      const openRedirMatch =
+        /\b(?:res|reply|NextResponse)\.redirect\s*\([^)]*(?:req\.(?:query|body|params)|request\.(?:query|body)|searchParams\.get)\b/i.exec(
+          content
+        );
+      if (
+        openRedirMatch &&
+        !/(?:allowedHosts|allowlist|isSafeRedirect|startsWith\s*\(\s*['"]\/['"]\s*\)|new\s+URL)/i.test(
+          content.slice(Math.max(0, openRedirMatch.index - 220), openRedirMatch.index + 240)
+        )
+      ) {
+        diagnostics.push(
+          makeDiag(
+            'CP-SEC-OPEN-REDIRECT-001',
+            'high',
+            'security',
+            relFile,
+            lineNumberAt(content, openRedirMatch.index),
+            'HTTP redirect target comes directly from untrusted request input without hostname or relative-path allowlist validation.',
+            'Validate redirect URLs against an explicit host allowlist or restrict to safe single-slash local paths.',
+            openRedirMatch[0].split('\n')[0]
+          )
+        );
+      }
+
+      // Prototype Pollution recursive/loop key assignment (CP-SEC-PROTO-001)
+      const protoMatch =
+        /\bfor\s*\(\s*(?:const|let|var)\s+([A-Za-z0-9_$]+)\s+(?:in\s+|of\s+Object\.(?:keys|entries)\()[\s\S]{0,220}?\b[A-Za-z0-9_$]+\[\s*\1\s*\]\s*=/m.exec(
+          content
+        );
+      if (protoMatch && !/__proto__|constructor|Object\.hasOwn|hasOwnProperty/i.test(protoMatch[0])) {
+        diagnostics.push(
+          makeDiag(
+            'CP-SEC-PROTO-001',
+            'high',
+            'security',
+            relFile,
+            lineNumberAt(content, protoMatch.index),
+            'Dynamic property merge assigns arbitrary keys (`target[key] = ...`) without filtering `__proto__`, `constructor`, or `prototype`.',
+            'Skip unsafe keys (`__proto__`, `constructor`, `prototype`) or use `Object.hasOwn` / `Map` for arbitrary key dictionaries.',
+            protoMatch[0].split('\n')[0]
+          )
+        );
+      }
+
+      // Synchronous blocking I/O inside HTTP route/controller handler (CP-PERF-SYNC-001)
+      const syncRouteMatch =
+        /\b(?:app|router)\.(?:get|post|put|patch|delete)\s*\([^)]*(?:async\s*)?\([^)]*\)\s*=>\s*\{[\s\S]{0,600}?\b(?:readFileSync|writeFileSync|execSync|pbkdf2Sync|scryptSync)\s*\(/m.exec(
+          content
+        );
+      if (syncRouteMatch) {
+        diagnostics.push(
+          makeDiag(
+            'CP-PERF-SYNC-001',
+            'medium',
+            'performance',
+            relFile,
+            lineNumberAt(content, syncRouteMatch.index),
+            'Synchronous blocking I/O or crypto call (`*Sync`) executed inside HTTP request handler blocks the Node.js event loop.',
+            'Replace blocking `*Sync` calls in request paths with `fs/promises` async I/O or worker threads.',
+            syncRouteMatch[0].split('\n')[0]
+          )
+        );
+      }
     }
   }
 

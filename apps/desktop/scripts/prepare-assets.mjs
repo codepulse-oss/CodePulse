@@ -220,7 +220,7 @@ async function main() {
         name: 'codepulse',
         version: pkg.version,
         author: pkg.author || 'ymorningstar <ymorningstar@users.noreply.github.com>',
-        homepage: pkg.homepage || 'https://github.com/ymorningstar/CodePulse',
+        homepage: pkg.homepage || 'https://github.com/codepulse-oss/CodePulse',
         license: pkg.license || 'AGPL-3.0-only',
         description: pkg.description,
         main: './dist/main.cjs'

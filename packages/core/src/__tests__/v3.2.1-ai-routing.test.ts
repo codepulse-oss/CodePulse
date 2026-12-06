@@ -12,8 +12,8 @@ import {
   scanMainBranch
 } from '../index.js';
 
-test('pollinations-free enforces 11,500-char prompt batch ceiling and covers 100% of files cleanly', async () => {
-  assert.equal(getProviderMaxBatchChars('pollinations-free'), 11_500);
+test('pollinations-free enforces 10,000-char prompt batch ceiling and covers 100% of files cleanly', async () => {
+  assert.equal(getProviderMaxBatchChars('pollinations-free'), 10_000);
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cp-poll-cap-'));
   try {
     await fs.mkdir(path.join(tmpDir, 'src'), { recursive: true });

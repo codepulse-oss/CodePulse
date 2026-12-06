@@ -312,6 +312,13 @@
   "setSecStageRouting": "Intelligentes Hybrid-Stufen-Routing (Schnelle Erkennung vs. tiefe Verifikation)",
   "setSecMarketplaces": "100% Kostenloser ($0) Distributions- & Marketplace-Hub",
   "btnSkipSetupTop": "Setup überspringen",
-  "btnStartSpotlightTour": "Interaktive Schaltflächen-Tour (9 Schritte)"
+  "btnStartSpotlightTour": "Interaktive Schaltflächen-Tour (9 Schritte)",
+  "menuFile": "Datei",
+  "menuEdit": "Bearbeiten",
+  "menuScan": "Scan",
+  "menuView": "Ansicht",
+  "menuWindow": "Fenster",
+  "menuHelp": "Hilfe",
+  "btnClearSearch": "Leeren"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -306,7 +306,7 @@ export async function scanSeoAndGeo(options: SeoGeoScanOptions): Promise<SeoGeoS
     }
     return f.includes('src/pages/') || ((f.startsWith('app/') || f.includes('/app/')) && f.includes('page.'));
   });
-  const inspectedList = (pageLikeFiles.length > 0 ? pageLikeFiles : webFiles).slice(0, 60);
+  const inspectedList = pageLikeFiles.length > 0 ? pageLikeFiles : webFiles;
 
   let foundAnyJsonLd = false;
   let isLocalizedRepo = allFiles.some((f) => /(?:i18n|locales?|lang|translations)/i.test(f));

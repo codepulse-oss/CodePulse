@@ -265,7 +265,8 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
           gitLabBaseUrl: gitLabBaseUrl || undefined,
           token: cloneToken,
           prNumber: parsed.prNumber,
-          baseRef: prMetadata?.baseRef ?? defaultBranch
+          baseRef: prMetadata?.baseRef ?? defaultBranch,
+          shallow: parsed.kind === 'repo'
         });
       } catch (err) {
         return reply.code(502).send({ error: maskSecrets((err as Error).message) });

@@ -434,23 +434,91 @@ export function onSelectAiProfileInSettings(profileId: string): void {
   togglePollinationsNoticeUi(p.provider);
 }
 
+const PANE_LABELS: Record<string, string> = {
+  general: 'General & Appearance',
+  desktop: 'Engine & Desktop',
+  updates: 'Updates',
+  ai: 'AI Providers',
+  github: 'Forges & Policies',
+  privacy: 'Privacy & Backup',
+  legal: 'About & Legal',
+  credits: 'Credits'
+};
+
 export function filterSettingsUi(rawQuery: string): void {
   const q = rawQuery.trim().toLowerCase();
+  const clearBtn = document.getElementById('settingsSearchClearBtn');
+  const summaryEl = document.getElementById('settingsSearchSummary');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !q);
+
   const sections = document.querySelectorAll<HTMLElement>('.settings-pane .setting-section');
-  let firstMatchPane: string | null = null;
+  const paneHits = new Map<string, number>();
+  let totalHits = 0;
+
   sections.forEach((sec) => {
     const text = (sec.textContent || '').toLowerCase();
     const hit = !q || text.includes(q);
     sec.classList.toggle('search-hidden', !hit);
     sec.classList.toggle('search-hit', Boolean(q && hit));
-    if (q && hit && !firstMatchPane) {
-      const pane = sec.closest<HTMLElement>('.settings-pane');
-      if (pane?.id.startsWith('spane-')) firstMatchPane = pane.id.slice(6);
+    const pane = sec.closest<HTMLElement>('.settings-pane');
+    if (q && hit && pane?.id.startsWith('spane-')) {
+      const pid = pane.id.slice(6);
+      paneHits.set(pid, (paneHits.get(pid) ?? 0) + 1);
+      totalHits++;
     }
   });
-  if (firstMatchPane) {
-    (window as unknown as { showSettingsPane?: (p: string) => void }).showSettingsPane?.(firstMatchPane);
+
+  document.querySelectorAll<HTMLElement>('#settingsNav .settings-nav-btn').forEach((btn) => {
+    const pid = btn.dataset.spane || '';
+    const count = paneHits.get(pid) ?? 0;
+    let badge = btn.querySelector<HTMLElement>('.settings-nav-hit-badge');
+    if (q && count > 0) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'settings-nav-hit-badge';
+        btn.appendChild(badge);
+      }
+      badge.textContent = String(count);
+    } else if (badge) {
+      badge.remove();
+    }
+  });
+
+  if (summaryEl) {
+    if (!q) {
+      summaryEl.classList.add('hidden');
+      summaryEl.innerHTML = '';
+    } else {
+      summaryEl.classList.remove('hidden');
+      if (totalHits === 0) {
+        summaryEl.innerHTML = `<span>No matching settings found for "<strong>${escapeHtml(rawQuery)}</strong>" across any pane.</span> <button type="button" class="btn btn-xs btn-ghost" onclick="resetSettingsSearchUi()">Reset Search</button>`;
+      } else {
+        const chips = Array.from(paneHits.entries())
+          .map(
+            ([pid, cnt]) =>
+              `<button type="button" class="btn btn-xs btn-secondary" onclick="showSettingsPane('${escapeHtml(pid)}')">${escapeHtml(PANE_LABELS[pid] || pid)} (${cnt})</button>`
+          )
+          .join('');
+        summaryEl.innerHTML = `<span class="muted">${totalHits} section(s) matched:</span> <div class="row-gap">${chips}</div>`;
+      }
+    }
   }
+
+  if (q) {
+    const firstMatchPane = Array.from(paneHits.keys())[0];
+    if (firstMatchPane) {
+      (window as unknown as { showSettingsPane?: (p: string) => void }).showSettingsPane?.(firstMatchPane);
+    }
+  }
+}
+
+export function resetSettingsSearchUi(): void {
+  const inp = document.getElementById('settingsSearchInput') as HTMLInputElement | null;
+  if (inp) {
+    inp.value = '';
+    inp.focus();
+  }
+  filterSettingsUi('');
 }
 
 export async function loadStorageHealthUi(): Promise<void> {

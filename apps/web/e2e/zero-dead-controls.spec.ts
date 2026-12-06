@@ -64,10 +64,42 @@ test.beforeAll(async () => {
       blast_radius: { risk_score: 10, direct_callers: [], affected_tests: [], impacted_files: [] },
       recommendation: 'Clean style.',
       status: 'open' as const
+    },
+    {
+      id: 'zdc-seo',
+      severity: 'medium' as const,
+      confidence: 0.9,
+      category: 'seo' as const,
+      title: 'SEO missing canonical tag on sample page',
+      body: 'SEO detail.',
+      file: 'src/app.ts',
+      line_start: 1,
+      line_end: 1,
+      rule_id: 'CP-SEO-CANON',
+      source: 'sast' as const,
+      blast_radius: { risk_score: 20, direct_callers: [], affected_tests: [], impacted_files: [] },
+      recommendation: 'Add canonical link.',
+      status: 'open' as const
+    },
+    {
+      id: 'zdc-geo',
+      severity: 'low' as const,
+      confidence: 0.85,
+      category: 'geo' as const,
+      title: 'GEO AI llms.txt enhancement suggestion',
+      body: 'GEO detail.',
+      file: 'src/app.ts',
+      line_start: 1,
+      line_end: 1,
+      rule_id: 'CP-GEO-LLMS',
+      source: 'sast' as const,
+      blast_radius: { risk_score: 15, direct_callers: [], affected_tests: [], impacted_files: [] },
+      recommendation: 'Publish /llms.txt.',
+      status: 'open' as const
     }
   ];
 
-  const completed = srv.db.createJob({ repoId, target: 'directory', mode: 'security' });
+  const completed = srv.db.createJob({ repoId, target: 'directory', mode: 'comprehensive' });
   srv.db.saveFindings(completed.id, repoId, findings);
   srv.db.recordPulseScore({ repoId, jobId: completed.id, findings });
   srv.db.updateJobProgress(completed.id, {
@@ -81,6 +113,20 @@ test.beforeAll(async () => {
       summary: 'Seeded findings for zero-dead-controls verification.',
       merge_gate: { passed: false, blockers_count: 1, high_count: 1, reason: 'Blockers present' },
       findings,
+      seoScore: 92,
+      geoScore: 88,
+      pipelineMetrics: {
+        stagesCompleted: 7,
+        filesAuditedByAi: 1,
+        totalEligibleFiles: 1,
+        actualTokensUsed: 420,
+        agent2VerifiedCount: 1,
+        agent2RefutedCount: 0,
+        elapsedMs: 1250,
+        filesPerMin: 48,
+        stageTimings: [{ stage: 1, name: 'AST & SAST', durationMs: 320, itemsProcessed: 1 }],
+        diagnosticTraces: [{ timestamp: new Date().toISOString(), stage: 2, batch: 1, fileRange: 'src/app.ts', provider: 'pollinations-free', model: 'openai-fast', status: 200, payloadBytes: 2400, outcome: 'ok' }]
+      },
       next_steps: []
     }
   });
@@ -167,7 +213,7 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   // Verify autoExpandHigh & collapseLow applied in Findings DOM
   await page.click('#settingsModal button:has-text("Close")');
   await expect(page.locator('details.finding-acc.sev-high')).toHaveAttribute('open', '');
-  await expect(page.locator('details.finding-acc.sev-low')).toHaveClass(/low-finding-muted/);
+  await expect(page.locator('details.finding-acc[data-fid="zdc-low"]')).toHaveClass(/low-finding-muted/);
 
   // 5. Sound FX Studio, Multi-Forge Vault & Free Marketplaces Hub visible in Settings
   await page.click('#settingsBtn');
@@ -182,6 +228,29 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
 
   await page.click('.settings-nav-btn[data-spane="legal"]');
   await expect(page.locator('#spane-legal')).toContainText('WinGet');
+
+  // 6. v3.2.2 Unified Topbar Menubar, Custom Frosted Selects, Cross-Pane Search, Clickable SEO/GEO Pills & 7-Stage Trace
+  await expect(page.locator('#settingsSearchInput')).toBeVisible();
+  await page.fill('#settingsSearchInput', 'Pollinations');
+  await expect(page.locator('#settingsSearchSummary')).toBeVisible();
+  await expect(page.locator('#settingsSearchSummary')).toContainText('AI Providers');
+  await page.click('#settingsSearchClearBtn');
+  await expect(page.locator('#settingsSearchSummary')).toBeHidden();
+  await page.click('#settingsModal button:has-text("Close")');
+
+  await expect(page.locator('#zenModeBtn')).toHaveCount(0);
+  await expect(page.locator('#scanConfigToggleBtn')).toHaveClass(/btn-primary/);
+  await expect(page.locator('.topbar-actions .cp-select-wrap')).toBeVisible();
+  await expect(page.locator('#jobHeaderBanner')).toContainText('Stages: 7/7');
+  await expect(page.locator('.pipeline-trace-drawer')).toBeVisible();
+  await expect(page.locator('#appMenuBar')).toBeVisible();
+
+  // Interactive SEO & GEO pills jump to SEO/GEO tab and filter cleanly
+  await page.click('button:has-text("SEO: 92/100")');
+  await expect(page.locator('#tab-seoGeo')).toHaveClass(/active/);
+  await expect(page.locator('#seoCodeOutput')).toContainText('SEO missing canonical tag');
+  await page.click('button:has-text("All (2)")');
+  await expect(page.locator('#seoCodeOutput')).toContainText('GEO AI llms.txt enhancement');
 
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);

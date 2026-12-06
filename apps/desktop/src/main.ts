@@ -252,12 +252,12 @@ function buildApplicationMenu(): void {
       label: 'Help',
       submenu: [
         { label: 'Interactive Button Tour', click: () => dispatchMenuAction('help:spotlight-tour') },
-        { label: 'Documentation Wiki', click: () => void shell.openExternal('https://github.com/ymorningstar/CodePulse/wiki') },
+        { label: 'Documentation Wiki', click: () => void shell.openExternal('https://github.com/codepulse-oss/CodePulse/wiki') },
         { label: 'Check for Updates...', click: () => dispatchMenuAction('check-updates') },
-        { label: 'Privacy Policy', click: () => void shell.openExternal('https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md') },
-        { label: 'Terms of Use', click: () => void shell.openExternal('https://github.com/ymorningstar/CodePulse/blob/main/TERMS.md') },
-        { label: 'Report an Issue', click: () => void shell.openExternal('https://github.com/ymorningstar/CodePulse/issues') },
-        { label: 'Star CodePulse on GitHub ★', click: () => void shell.openExternal('https://github.com/ymorningstar/CodePulse') },
+        { label: 'Privacy Policy', click: () => void shell.openExternal('https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md') },
+        { label: 'Terms of Use', click: () => void shell.openExternal('https://github.com/codepulse-oss/CodePulse/blob/main/TERMS.md') },
+        { label: 'Report an Issue', click: () => void shell.openExternal('https://github.com/codepulse-oss/CodePulse/issues') },
+        { label: 'Star CodePulse on GitHub ★', click: () => void shell.openExternal('https://github.com/codepulse-oss/CodePulse') },
         { type: 'separator' },
         {
           label: `About CodePulse v${app.getVersion()}`,
@@ -480,10 +480,37 @@ function resolveResourcesRoot(): string {
   return path.resolve(__dirname, '../resources');
 }
 
+function releaseLocksForInstaller(): void {
+  isQuitting = true;
+  try {
+    workerProc?.postMessage({ type: 'shutdown' });
+    workerProc?.kill();
+  } catch {
+    // Ignore worker release warning
+  }
+  workerProc = null;
+  try {
+    tray?.destroy();
+  } catch {
+    // Ignore tray destroy warning
+  }
+  tray = null;
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.removeAllListeners('close');
+      mainWindow.destroy();
+    }
+  } catch {
+    // Ignore window destroy warning
+  }
+  mainWindow = null;
+}
+
 function createWindow(url: string): BrowserWindow {
   const resourcesRoot = resolveResourcesRoot();
   const iconPath = path.join(resourcesRoot, 'icon.png');
   const preloadPath = path.join(__dirname, 'preload.cjs');
+  const isMac = process.platform === 'darwin';
 
   const win = new BrowserWindow({
     width: 1400,
@@ -491,6 +518,8 @@ function createWindow(url: string): BrowserWindow {
     minWidth: 1200,
     minHeight: 780,
     show: false,
+    frame: isMac ? true : false,
+    ...(isMac ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 14, y: 12 } } : {}),
     title: `CodePulse v${app.getVersion()} — AI Code Intelligence, Security & Visibility Cockpit`,
     backgroundColor: '#0c0e12',
     ...(fs.existsSync(iconPath) ? { icon: iconPath } : {}),
@@ -500,6 +529,15 @@ function createWindow(url: string): BrowserWindow {
       contextIsolation: true,
       sandbox: true
     }
+  });
+  if (!isMac) {
+    win.setMenuBarVisibility(false);
+  }
+  win.on('maximize', () => {
+    if (!win.isDestroyed()) win.webContents.send('codepulse:window-maximized', true);
+  });
+  win.on('unmaximize', () => {
+    if (!win.isDestroyed()) win.webContents.send('codepulse:window-maximized', false);
   });
 
   win.once('ready-to-show', () => {
@@ -684,14 +722,37 @@ async function boot(): Promise<void> {
   const publicDir = path.join(resourcesRoot, 'public');
   const wasmDir = path.join(resourcesRoot, 'wasm');
 
-  updaterManager = new DesktopUpdaterManager(app.getVersion(), autoUpdater, app.isPackaged);
-  autoUpdater.autoDownload = desktopPrefs.autoDownloadUpdates;
+  updaterManager = new DesktopUpdaterManager(
+    app.getVersion(),
+    autoUpdater,
+    app.isPackaged,
+    process.platform,
+    undefined,
+    {
+      stateFilePath: path.join(userData, 'updater-state.json'),
+      onBeforeInstall: releaseLocksForInstaller,
+      onOpenPath: async (filePath) => {
+        const errStr = await shell.openPath(filePath);
+        if (!errStr) app.quit();
+        return errStr;
+      }
+    }
+  );
 
   updaterManager.subscribe((status) => {
     rebuildTrayMenu();
     workerProc?.postMessage({ type: 'update_status', status });
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('codepulse:update-status-changed', status);
+    }
+    if (
+      desktopPrefs.autoDownloadUpdates &&
+      status.status === 'available' &&
+      !status.manualDownloadOnly &&
+      !status.loopDetected &&
+      !status.isPortable
+    ) {
+      void updaterManager?.downloadUpdate();
     }
   });
 
@@ -713,6 +774,82 @@ async function boot(): Promise<void> {
   ipcMain.handle('codepulse:update-install', () => {
     isQuitting = true;
     updaterManager!.installAndRestart();
+  });
+  ipcMain.handle('codepulse:open-cached-installer', () => updaterManager!.openCachedInstaller());
+  ipcMain.handle('window:minimize', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
+  });
+  ipcMain.handle('window:toggle-maximize', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    if (mainWindow.isMaximized()) {
+      mainWindow.unmaximize();
+    } else {
+      mainWindow.maximize();
+    }
+    return mainWindow.isMaximized();
+  });
+  ipcMain.handle('window:is-maximized', () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()));
+  ipcMain.handle('window:close', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+  });
+  ipcMain.handle('codepulse:trigger-role-action', async (_ev, role: string) => {
+    const win = mainWindow;
+    if (!win || win.isDestroyed()) return;
+    switch (role) {
+      case 'undo': win.webContents.undo(); break;
+      case 'redo': win.webContents.redo(); break;
+      case 'cut': win.webContents.cut(); break;
+      case 'copy': win.webContents.copy(); break;
+      case 'paste': win.webContents.paste(); break;
+      case 'selectAll': win.webContents.selectAll(); break;
+      case 'zoomIn': {
+        const z = win.webContents.getZoomFactor();
+        win.webContents.setZoomFactor(Math.min(1.5, z + 0.1));
+        break;
+      }
+      case 'zoomOut': {
+        const z = win.webContents.getZoomFactor();
+        win.webContents.setZoomFactor(Math.max(0.75, z - 0.1));
+        break;
+      }
+      case 'resetZoom': win.webContents.setZoomFactor(1); break;
+      case 'togglefullscreen': win.setFullScreen(!win.isFullScreen()); break;
+      case 'toggleDevTools':
+        if (!app.isPackaged) win.webContents.toggleDevTools();
+        break;
+      case 'minimize': win.minimize(); break;
+      case 'maximize':
+        if (win.isMaximized()) win.unmaximize();
+        else win.maximize();
+        break;
+      case 'hide': win.hide(); break;
+      case 'reset-window':
+        win.setSize(1400, 900);
+        win.center();
+        break;
+      case 'reload': win.webContents.reload(); break;
+      case 'quit':
+        isQuitting = true;
+        app.quit();
+        break;
+      case 'about':
+        await dialog.showMessageBox(win, {
+          type: 'info',
+          title: 'About CodePulse',
+          message: `CodePulse v${app.getVersion()}`,
+          detail: 'Local-first AI Code Intelligence, Security, AST & SEO/GEO/Vitals Cockpit (AGPL-3.0-only).'
+        });
+        break;
+      case 'open-saved-report': {
+        const payload = await openSavedReportDialog().catch(() => null);
+        if (payload && !win.isDestroyed()) {
+          win.show();
+          win.focus();
+          win.webContents.send('codepulse:open-report-file', payload);
+        }
+        break;
+      }
+    }
   });
   ipcMain.handle('codepulse:open-external', async (_ev, targetUrl: string) => {
     if (typeof targetUrl === 'string' && /^https?:\/\//i.test(targetUrl)) {
@@ -908,7 +1045,6 @@ async function boot(): Promise<void> {
                     : desktopPrefs.muteNotifications,
                 hwAccel: patch.hwAccel !== undefined ? Boolean(patch.hwAccel) : desktopPrefs.hwAccel
               };
-              autoUpdater.autoDownload = desktopPrefs.autoDownloadUpdates;
               if (patch.openAtLogin !== undefined) {
                 app.setLoginItemSettings({ openAtLogin: desktopPrefs.openAtLogin });
               }

@@ -5,7 +5,7 @@ import { parseArgs, resolveCliTargetContext } from '../index.js';
 test('CLI parseArgs and resolveCliTargetContext support remote Repo & PR URLs without cloning in preview mode', async () => {
   const { command, rest, flags } = parseArgs([
     'scan',
-    'https://github.com/ymorningstar/CodePulse',
+    'https://github.com/codepulse-oss/CodePulse',
     '--mode',
     'fast',
     '--format',
@@ -18,7 +18,7 @@ test('CLI parseArgs and resolveCliTargetContext support remote Repo & PR URLs wi
   assert.equal(flags.format, 'sarif');
 
   const ctxRepo = await resolveCliTargetContext(rest, flags, { cloneRemote: false });
-  assert.equal(ctxRepo.repoName, 'ymorningstar/CodePulse');
+  assert.equal(ctxRepo.repoName, 'codepulse-oss/CodePulse');
   assert.equal(ctxRepo.parsedRemote?.provider, 'github');
   assert.equal(ctxRepo.parsedRemote?.kind, 'repo');
 

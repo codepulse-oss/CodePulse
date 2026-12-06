@@ -1,7 +1,7 @@
 appId: dev.codepulse.desktop
 productName: CodePulse
 electronVersion: 45.6.1
-copyright: Copyright © 2026 ymorningstar (AGPL-3.0-only)
+copyright: Copyright © 2026 CodePulse OSS (AGPL-3.0-only)
 compression: normal
 asar: true
 directories:
@@ -16,7 +16,7 @@ files:
   - "!**/*.map"
 publish:
   - provider: github
-    owner: ymorningstar
+    owner: codepulse-oss
     repo: CodePulse
     releaseType: release
 extraResources:
@@ -38,7 +38,7 @@ win:
   requestedExecutionLevel: asInvoker
   signtoolOptions:
     publisherName:
-      - "ymorningstar (CodePulse Open-Source)"
+      - "CodePulse OSS"
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
@@ -79,7 +79,7 @@ linux:
       arch:
         - x64
   category: Development
-  maintainer: "ymorningstar <ymorningstar@users.noreply.github.com>"
+  maintainer: "CodePulse OSS <opensource@codepulse-oss.dev>"
   artifactName: CodePulse-${version}-${arch}.${ext}
 rpm:
   compression: xz

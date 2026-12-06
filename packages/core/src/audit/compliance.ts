@@ -89,7 +89,11 @@ export async function runCompliancePackChecks(
   const packSet = new Set<CompliancePackId>(selectedPacks);
   const findings: ReviewFinding[] = [];
 
-  for (const rel of files.slice(0, 150)) {
+  for (let idx = 0; idx < files.length; idx++) {
+    const rel = files[idx]!;
+    if (idx > 0 && idx % 100 === 0) {
+      await new Promise<void>((r) => setImmediate(r));
+    }
     if (!/\.(ts|tsx|js|jsx|py|go|env|yml|yaml)$/i.test(rel)) continue;
     if (/(?:^|\/)(?:__tests__|tests?|spec|benchmarks)\/|(?:\.test\.|\.spec\.)/i.test(rel)) continue;
     let raw = '';

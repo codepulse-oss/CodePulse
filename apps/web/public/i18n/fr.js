@@ -312,6 +312,13 @@
   "setSecStageRouting": "Routage Hybride Intelligent par Étape (Vitesse Découverte vs Vérification Précise)",
   "setSecMarketplaces": "Hub Distribution & Marketplaces 100% Gratuit ($0)",
   "btnSkipSetupTop": "Ignorer Configuration",
-  "btnStartSpotlightTour": "Visite Interactive Bouton par Bouton (9 Étapes)"
+  "btnStartSpotlightTour": "Visite Interactive Bouton par Bouton (9 Étapes)",
+  "menuFile": "Fichier",
+  "menuEdit": "Édition",
+  "menuScan": "Analyse",
+  "menuView": "Affichage",
+  "menuWindow": "Fenêtre",
+  "menuHelp": "Aide",
+  "btnClearSearch": "Effacer"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

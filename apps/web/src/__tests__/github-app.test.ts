@@ -69,7 +69,7 @@ test('GitHub App 1-Click Manifest flow, .env persistence, and timing-safe webhoo
     const payload = JSON.stringify({
       action: 'opened',
       pull_request: { number: 12, head: { sha: 'abc123', ref: 'feat/test' }, base: { ref: 'main' } },
-      repository: { name: 'CodePulse', owner: { login: 'ymorningstar' }, default_branch: 'main' }
+      repository: { name: 'CodePulse', owner: { login: 'codepulse-oss' }, default_branch: 'main' }
     });
 
     const badSigRes = await fetch(`${srv.url}/api/webhooks/github`, {

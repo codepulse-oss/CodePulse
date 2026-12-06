@@ -312,6 +312,13 @@
   "setSecStageRouting": "智能混合分阶段路由（快速发现 vs 高精度验证）",
   "setSecMarketplaces": "100% 免费 ($0) 分发与应用市场中心",
   "btnSkipSetupTop": "跳过向导",
-  "btnStartSpotlightTour": "逐按钮交互式引导 (9 步)"
+  "btnStartSpotlightTour": "逐按钮交互式引导 (9 步)",
+  "menuFile": "文件",
+  "menuEdit": "编辑",
+  "menuScan": "扫描",
+  "menuView": "视图",
+  "menuWindow": "窗口",
+  "menuHelp": "帮助",
+  "btnClearSearch": "清除"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

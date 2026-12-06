@@ -4,7 +4,7 @@
   "name": "CodePulseReview",
   "friendlyName": "CodePulse AI Code Review & SAST",
   "description": "Run local/BYOK AST+SAST+AI review and publish PR feedback & SARIF reports in Azure Pipelines.",
-  "helpMarkDown": "[More Information](https://github.com/ymorningstar/CodePulse)",
+  "helpMarkDown": "[More Information](https://github.com/codepulse-oss/CodePulse)",
   "category": "Utility",
   "author": "CodePulse OSS",
   "version": {

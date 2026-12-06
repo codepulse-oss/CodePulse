@@ -485,3 +485,74 @@ export async function inspectSavedSeoRun(runId: string): Promise<void> {
   setSeoStudioSubMode('live');
   renderLiveAuditResult({ ...res.run.resultJson, runId });
 }
+
+interface CodeSeoGeoSnapshot {
+  seoScore: number;
+  geoScore: number;
+  checkedFiles: number;
+  findings: Array<{ severity: string; category: string; file: string; line_start: number; title: string; body: string; recommendation: string }>;
+}
+
+let lastCodeSeoSnapshot: CodeSeoGeoSnapshot | null = null;
+let codeSeoFilterCategory: 'all' | 'seo' | 'geo' = 'all';
+
+export function filterCodeSeoGeoCategory(cat: 'all' | 'seo' | 'geo'): void {
+  codeSeoFilterCategory = cat;
+  if (lastCodeSeoSnapshot) renderCodeSeoSnapshot(lastCodeSeoSnapshot);
+}
+
+function renderCodeSeoSnapshot(snap: CodeSeoGeoSnapshot): void {
+  lastCodeSeoSnapshot = snap;
+  const outEl = document.getElementById('seoCodeOutput');
+  if (!outEl) return;
+  const visible = snap.findings.filter((f) => codeSeoFilterCategory === 'all' || f.category === codeSeoFilterCategory);
+  outEl.innerHTML = `
+    <div class="trends-kpis">
+      <div class="card"><div class="muted">Code SEO Score</div><div class="pulse-score-big">${snap.seoScore}/100</div></div>
+      <div class="card"><div class="muted">Code GEO AI Score</div><div class="pulse-score-big" style="color:var(--accent)">${snap.geoScore}/100</div></div>
+      <div class="card"><div class="muted">SEO/GEO Issues</div><div class="pulse-score-big" style="color:var(--green)">${snap.findings.length}</div></div>
+    </div>
+    <div class="card form-stack">
+      <div class="card-header">
+        <strong>Source-Level SEO &amp; GEO Findings (${visible.length}/${snap.findings.length})</strong>
+        <div class="row-gap">
+          <button type="button" class="btn btn-xs ${codeSeoFilterCategory === 'all' ? 'btn-primary' : 'btn-ghost'}" onclick="filterCodeSeoGeoCategory('all')">All (${snap.findings.length})</button>
+          <button type="button" class="btn btn-xs ${codeSeoFilterCategory === 'seo' ? 'btn-primary' : 'btn-ghost'}" onclick="filterCodeSeoGeoCategory('seo')">SEO (${snap.findings.filter((x) => x.category === 'seo').length})</button>
+          <button type="button" class="btn btn-xs ${codeSeoFilterCategory === 'geo' ? 'btn-primary' : 'btn-ghost'}" onclick="filterCodeSeoGeoCategory('geo')">GEO AI (${snap.findings.filter((x) => x.category === 'geo').length})</button>
+        </div>
+      </div>
+      ${
+        visible.length === 0
+          ? '<div class="muted" style="color:var(--green)">Zero source-level issues in this filter!</div>'
+          : visible
+              .map(
+                (f) => `<div class="list-item"><div class="finding-top"><strong>${escapeHtml(f.title)}</strong><span class="pill ${f.severity === 'critical' || f.severity === 'high' ? 'pill-danger' : 'pill-warn'}">${escapeHtml(f.severity)}</span></div><div class="muted mono">${escapeHtml(f.file)}:${f.line_start}</div><div class="muted">${escapeHtml(f.recommendation)}</div></div>`
+              )
+              .join('')
+      }
+    </div>`;
+}
+
+export function hydrateSeoGeoFromJob(
+  job?: {
+    resultJson?: {
+      seoScore?: number;
+      geoScore?: number;
+      pipelineMetrics?: { totalEligibleFiles?: number };
+      findings?: Array<{ severity: string; category: string; file: string; line_start: number; title: string; body: string; recommendation: string }>;
+    } | null;
+  } | null,
+  focusCategory?: 'seo' | 'geo'
+): void {
+  const out = job?.resultJson;
+  if (!out) return;
+  const seoGeoFindings = (out.findings || []).filter((f) => f.category === 'seo' || f.category === 'geo');
+  if (out.seoScore === undefined && out.geoScore === undefined && seoGeoFindings.length === 0) return;
+  codeSeoFilterCategory = focusCategory || 'all';
+  renderCodeSeoSnapshot({
+    seoScore: out.seoScore ?? 100,
+    geoScore: out.geoScore ?? 100,
+    checkedFiles: out.pipelineMetrics?.totalEligibleFiles ?? 0,
+    findings: seoGeoFindings
+  });
+}

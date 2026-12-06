@@ -1,13 +1,13 @@
 {
   "name": "@codepulse-oss/mcp-client-sdk",
-  "version": "3.2.1",
+  "version": "3.2.2",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ymorningstar/CodePulse.git",
+    "url": "git+https://github.com/codepulse-oss/CodePulse.git",
     "directory": "packages/mcp-client-sdk"
   },
-  "homepage": "https://github.com/ymorningstar/CodePulse",
+  "homepage": "https://github.com/codepulse-oss/CodePulse",
   "publishConfig": {
     "access": "public"
   },

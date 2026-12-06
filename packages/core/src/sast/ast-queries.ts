@@ -105,7 +105,23 @@ const JS_TS_RULES: ScmRule[] = [
     `,
     predicate: (_m, node) => {
       const rhs = node.childForFieldName('right');
-      return Boolean(rhs && rhs.type !== 'string' && !/^['"`]\s*['"`]$/.test(rhs.text));
+      if (!rhs || rhs.type === 'string' || /^['"`]\s*['"`]$/.test(rhs.text)) return false;
+      const rhsText = rhs.text;
+      // If template/expr contains no interpolations or all interpolations are HTML-escaped / numeric, do not flag false XSS
+      const exprSlots = Array.from(rhsText.matchAll(/\$\{([^}]+)\}/g)).map((x) => x[1] ?? '');
+      if (rhs.type === 'template_string' && exprSlots.length === 0) return false;
+      if (
+        exprSlots.length > 0 &&
+        exprSlots.every((slot) =>
+          /\bescapeHtml\b|\bDOMPurify\.sanitize\b|\brenderMarkdown|\biconSvg\(|\bNumber\(|\bMath\.|\.toFixed\(|\b(?:len|length|count|score|percent|width|height|top|left)\b/i.test(
+            slot
+          )
+        )
+      ) {
+        return false;
+      }
+      if (/^(?:DOMPurify\.sanitize|escapeHtml|iconSvg)\s*\(/.test(rhsText.trim())) return false;
+      return true;
     },
     message: 'Dynamic HTML assigned to `.innerHTML`/`.outerHTML` sink (DOM XSS risk).',
     suggestion: 'Use `.textContent`, DOMPurify sanitization, or structured DOM `createElement`/`appendChild` APIs.'
@@ -177,16 +193,13 @@ const JS_TS_RULES: ScmRule[] = [
       const arg = captureNode(m, 'cmd');
       if (!arg) return false;
       const fnNode = node.childForFieldName('function');
-      const fnExpr = fnNode?.text ?? '';
-      const objNode = fnNode?.childForFieldName('object');
-      // Avoid flagging safe RegExp.prototype.exec or SQLite db.exec()
-      if (
-        objNode?.type === 'regex' ||
-        fnExpr.startsWith('/') ||
-        /(?:^|\.)(?:re|reRev|reg|regex|pattern|matcher)\.exec$/i.test(fnExpr) ||
-        /(?:^|\.)db\.exec$/i.test(fnExpr)
-      ) {
-        return false;
+      if (!fnNode) return false;
+      // Member calls like regex.exec(str) or db.exec(sql) are NEVER OS shell invocations unless object is child_process/cp
+      if (fnNode.type === 'member_expression') {
+        const objText = fnNode.childForFieldName('object')?.text ?? '';
+        if (!/^(?:child_process|cp|shell|proc|subproc)$/i.test(objText)) {
+          return false;
+        }
       }
       return (
         arg.type === 'template_string' && arg.text.includes('${')
@@ -243,14 +256,23 @@ const JS_TS_RULES: ScmRule[] = [
         (call_expression
           function: (member_expression property: (property_identifier) @method)
         ) @call
+        (#match? @method "^(save|update|delete|create|insert|transfer|charge|commit)$")
       )
-      (#match? @method "^(save|update|delete|create|insert|transfer|charge|commit)$")
     `,
     predicate: (_m, node, file) => {
       if (/\.test\.|\.spec\.|__tests__/i.test(file)) return false;
       const fnExpr = node.childForFieldName('function')?.text ?? '';
-      // Synchronous Map/Set mutations (.delete / .set / in-memory collections) are not unawaited promises
-      if (/\.(?:set|pending\w+|seen\w+|cache|map|ids)\.delete$/i.test(fnExpr)) return false;
+      const method = fnExpr.split('.').pop() ?? '';
+      if (!/^(?:save|update|delete|create|insert|transfer|charge|commit)$/.test(method)) return false;
+      // Synchronous Map/Set/Tree-sitter mutations or in-memory state patchers are not unawaited promises
+      if (
+        /\.delete$/i.test(fnExpr) ||
+        /^this\.update$/i.test(fnExpr) ||
+        /\.(?:updateState|setState)$/i.test(fnExpr) ||
+        /\.(?:tree|parser|query|set|map|cache)\./i.test(fnExpr)
+      ) {
+        return false;
+      }
       return isInsideAsyncFunction(node) && !hasAwaitOrThenParent(node);
     },
     message: 'Async DB/state mutation called inside `async` function without `await` or `.catch()`.',
@@ -670,6 +692,14 @@ function rulesForLanguage(lang: string): ScmRule[] {
  * ignoring comments, docstrings, and inert literals.
  */
 export async function runAstQueryRules(file: string, content: string): Promise<NormalizedDiagnostic[]> {
+  const posix = file.replace(/\\/g, '/');
+  // Never flag test suites, benchmark fixtures, or CodePulse's own SAST/detector rule tables
+  if (
+    /(?:^|\/)(?:__tests__|tests?|e2e|benchmarks?|fixtures?)\/|(?:\.test\.|\.spec\.|_test\.)/i.test(posix) ||
+    /(?:^|\/)(?:sast\/(?:ast-queries|builtin-rules|secret-registry)|audit\/(?:extended-detectors|variant-hunter))\.ts$/i.test(posix)
+  ) {
+    return [];
+  }
   const ext = path.extname(file).toLowerCase();
   const loaded = await TreeSitterGraphIndexer.loadLanguageForExt(ext);
   if (!loaded) return [];

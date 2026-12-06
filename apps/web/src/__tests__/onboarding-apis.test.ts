@@ -61,14 +61,14 @@ test('Onboarding APIs: curated models, AI connection test, Device Flow auth + ma
         data: [
           {
             id: 1,
-            full_name: 'ymorningstar/CodePulse',
-            owner: { login: 'ymorningstar' },
+            full_name: 'codepulse-oss/CodePulse',
+            owner: { login: 'codepulse-oss' },
             name: 'CodePulse',
             private: false,
             default_branch: 'main',
             description: 'CodePulse',
             updated_at: '2026-12-05T00:00:00Z',
-            html_url: 'https://github.com/ymorningstar/CodePulse'
+            html_url: 'https://github.com/codepulse-oss/CodePulse'
           }
         ]
       })
@@ -83,7 +83,7 @@ test('Onboarding APIs: curated models, AI connection test, Device Flow auth + ma
             head: { ref: 'feat/device-flow', sha: 'sha44' },
             base: { ref: 'main' },
             updated_at: '2026-12-05T01:00:00Z',
-            html_url: 'https://github.com/ymorningstar/CodePulse/pull/44'
+            html_url: 'https://github.com/codepulse-oss/CodePulse/pull/44'
           }
         ]
       })
@@ -150,9 +150,9 @@ test('Onboarding APIs: curated models, AI connection test, Device Flow auth + ma
     // 3. Repo Picker & Open PRs API
     const reposRes = await fetch(`${srv.url}/api/github/repos`);
     const reposJson = (await reposRes.json()) as { repos: Array<{ fullName: string }> };
-    assert.equal(reposJson.repos[0]?.fullName, 'ymorningstar/CodePulse');
+    assert.equal(reposJson.repos[0]?.fullName, 'codepulse-oss/CodePulse');
 
-    const pullsRes = await fetch(`${srv.url}/api/github/repos/ymorningstar/CodePulse/pulls`);
+    const pullsRes = await fetch(`${srv.url}/api/github/repos/codepulse-oss/CodePulse/pulls`);
     const pullsJson = (await pullsRes.json()) as { pulls: Array<{ number: number; title: string }> };
     assert.equal(pullsJson.pulls[0]?.number, 44);
 

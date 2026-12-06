@@ -312,6 +312,13 @@
   "setSecStageRouting": "Enrutamiento Híbrido por Etapa (Velocidad en Descubrimiento vs Verificación Profunda)",
   "setSecMarketplaces": "Centro de Distribución y Marketplaces 100% Gratuito ($0)",
   "btnSkipSetupTop": "Omitir Configuración",
-  "btnStartSpotlightTour": "Tour Interactivo Botón por Botón (9 Pasos)"
+  "btnStartSpotlightTour": "Tour Interactivo Botón por Botón (9 Pasos)",
+  "menuFile": "Archivo",
+  "menuEdit": "Editar",
+  "menuScan": "Escaneo",
+  "menuView": "Ver",
+  "menuWindow": "Ventana",
+  "menuHelp": "Ayuda",
+  "btnClearSearch": "Limpiar"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -239,7 +239,7 @@ export class CodePulseReviewEngine {
       this.emit(req, 'audit', 'extended_detectors', 48, 'Running extended detectors (A11y, Perf/N+1, Reliability, Env, CI)...');
       const allTrackedOrChanged =
         req.mode === 'comprehensive' && isGit
-          ? Array.from(new Set([...changedPaths, ...(await git.listTrackedFiles()).filter(isEligibleAiSourceFile).slice(0, 1500)]))
+          ? Array.from(new Set([...changedPaths, ...(await git.listTrackedFiles()).filter(isEligibleAiSourceFile)]))
           : changedPaths;
       const extDiags = await runExtendedDetectors({
         repoPath: req.repoPath,
@@ -486,13 +486,16 @@ export class CodePulseReviewEngine {
     const files: DiffFile[] = [];
     const tracked = isGit && !req.directoryPath ? await git.listTrackedFiles() : await this.walkFiles(root, req.repoPath);
     const eligiblePaths = tracked.filter((rel) => req.mode !== 'comprehensive' || isEligibleAiSourceFile(rel));
-    const pathsToLoad = req.mode === 'comprehensive' ? eligiblePaths : eligiblePaths.slice(0, 400);
+    const pathsToLoad =
+      req.mode === 'comprehensive' || req.auditDepth === 'exhaustive_fortress'
+        ? eligiblePaths
+        : eligiblePaths.slice(0, 800);
 
     for (const rel of pathsToLoad) {
       try {
         const abs = path.join(req.repoPath, rel);
         const stat = await fs.stat(abs);
-        if (!stat.isFile() || stat.size > 300_000) continue;
+        if (!stat.isFile() || stat.size > 2_000_000) continue;
         const content = await fs.readFile(abs, 'utf8');
         if (content.includes('\0')) continue;
         const lines = content.split(/\r?\n/);

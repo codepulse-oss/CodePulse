@@ -14,6 +14,7 @@ export interface ManagedRepoSyncOptions {
   token?: string;
   prNumber?: number;
   baseRef?: string;
+  shallow?: boolean;
 }
 
 export interface PublicPrMetadata {
@@ -95,10 +96,11 @@ export async function ensureManagedRepoClone(options: ManagedRepoSyncOptions): P
 
   if (!hasGit) {
     await fs.mkdir(path.dirname(targetDir), { recursive: true });
+    const cloneDepth = options.shallow ? '1' : '50';
     const cloneRes = await runCommand(
       'git',
-      [...authArgs, 'clone', '--depth', '50', remoteUrl, targetDir],
-      { timeoutMs: 120_000 }
+      [...authArgs, 'clone', '--depth', cloneDepth, remoteUrl, targetDir],
+      { timeoutMs: 480_000 }
     );
     if (cloneRes.exitCode !== 0) {
       throw new Error(maskSecrets(`Failed to clone ${owner}/${repo}: ${cloneRes.stderr || cloneRes.stdout}`));
@@ -106,7 +108,7 @@ export async function ensureManagedRepoClone(options: ManagedRepoSyncOptions): P
   } else {
     await runCommand('git', [...authArgs, 'fetch', 'origin', '--prune'], {
       cwd: targetDir,
-      timeoutMs: 60_000
+      timeoutMs: 120_000
     });
   }
 

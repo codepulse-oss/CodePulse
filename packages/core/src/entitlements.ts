@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { ReviewOutput } from './types/review.js';
 
 export type CoreCapability =
@@ -81,7 +82,9 @@ export class LocalTokenAuthAdapter implements AuthAdapter {
       return { subject: 'local-user', roles: ['admin'] };
     }
     const token = (authHeader ?? '').replace(/^Bearer\s+/i, '').trim();
-    if (token !== this.expectedToken) return null;
+    const expectedHash = crypto.createHash('sha256').update(this.expectedToken).digest();
+    const tokenHash = crypto.createHash('sha256').update(token).digest();
+    if (!crypto.timingSafeEqual(tokenHash, expectedHash)) return null;
     return { subject: 'api-token-user', roles: ['admin'] };
   }
 }

@@ -38,6 +38,9 @@ export interface UpdateStatusPayload {
   isDesktop?: boolean;
   manualDownloadOnly?: boolean;
   releaseUrl?: string;
+  downloadedFilePath?: string;
+  loopDetected?: boolean;
+  isPortable?: boolean;
 }
 
 export interface DesktopPreferences {
