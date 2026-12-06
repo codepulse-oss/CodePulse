@@ -257,6 +257,11 @@ Or return ONLY the complete updated file "${targetFileRel}" if multiple disjoint
       throw new Error('Could not synthesize a deterministic or AI patch for this finding.');
     }
 
+    const fixReview = verifyProposedPatchDiff(originalContent, patchedContent, targetFileRel);
+    if (!fixReview.ok) {
+      throw new Error(`Patch rejected by fix-review verifier: ${fixReview.reasons.join('; ')}`);
+    }
+
     await writeFileAtomic(targetFileAbs, patchedContent);
 
     // Run validation checks inside the isolated worktree
@@ -345,4 +350,47 @@ async function runWorktreeValidation(
     passed,
     output: maskSecrets(outputs.join('\n').trim().slice(0, 8000)) || 'No test runner configured; syntax untouched.'
   };
+}
+
+export interface FixReviewVerdict {
+  ok: boolean;
+  reasons: string[];
+  lineDelta: number;
+}
+
+/**
+ * Deterministic `fix-review` safety gate run BEFORE persisting or shipping any Auto-Fix diff:
+ * blocks no-op patches, massive destructive deletions (>55% of non-trivial file),
+ * introduced bracket/brace syntax imbalance, and leaked hardcoded credentials.
+ */
+export function verifyProposedPatchDiff(
+  originalContent: string,
+  patchedContent: string,
+  filePath: string
+): FixReviewVerdict {
+  const reasons: string[] = [];
+  if (originalContent === patchedContent) {
+    reasons.push('no-op patch produces zero diff');
+  }
+  const origLines = originalContent.split(/\r?\n/);
+  const nextLines = patchedContent.split(/\r?\n/);
+  const lineDelta = nextLines.length - origLines.length;
+
+  if (origLines.length >= 20 && nextLines.length < Math.floor(origLines.length * 0.45)) {
+    reasons.push(`patch truncates >55% of ${filePath} (${origLines.length} -> ${nextLines.length} lines)`);
+  }
+  if (/(?:AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|sk-[A-Za-z0-9]{32,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/.test(patchedContent) &&
+      !/(?:AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|sk-[A-Za-z0-9]{32,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/.test(originalContent)) {
+    reasons.push('patch introduces literal credential/private key material');
+  }
+
+  const ext = path.extname(filePath).toLowerCase();
+  if (['.ts', '.tsx', '.js', '.jsx', '.json'].includes(ext)) {
+    const diffBrace = (s: string) => (s.match(/\{/g)?.length ?? 0) - (s.match(/\}/g)?.length ?? 0);
+    if (diffBrace(patchedContent) !== diffBrace(originalContent) && diffBrace(patchedContent) !== 0) {
+      reasons.push(`unbalanced curly braces introduced in ${filePath}`);
+    }
+  }
+
+  return { ok: reasons.length === 0, reasons, lineDelta };
 }

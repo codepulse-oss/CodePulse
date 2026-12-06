@@ -1,10 +1,11 @@
-# Reproducible Benchmarks, 39-Item Audit & Permissive OSS Stack (`v3.1.4`)
+# Reproducible Benchmarks, 39-Item Audit & Permissive OSS Stack (`v3.2.0`)
 
-## 1. 28-Case Public CVE & OWASP Juice Shop Multi-Mode Benchmark
-Run both benchmarks locally after `npm run build`:
+## 1. Reproducible Benchmarks (`Real-World Corpus` + `Public CVEs` + `AACR`)
+Run all benchmark suites locally after `npm run build`:
 ```bash
 npm run benchmark          # 18-case AACR Evaluation
 npm run benchmark:public   # 28-case Public CVEs + OWASP Juice Shop patterns across 3 modes
+npm run benchmark:real     # Honest multi-engine real-world corpus (SQL/RLS, Taint, LLM, Race/IDOR, ReDoS, Integrity)
 npm run benchmark:report   # Regenerate docs/BENCHMARK_REPORT.md artifact
 ```
 
@@ -12,10 +13,11 @@ Latest verified report ([`docs/BENCHMARK_REPORT.md`](../BENCHMARK_REPORT.md)):
 
 | Mode / Suite | Precision | Recall | F1 Score | Wall-Clock | Token Cost |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `Fast` (28-case Public CVE + Juice Shop, 0-token) | 100.0% | 100.0% | 100.0% | 6,662 ms | 0 (86% AST savings: `968` vs `6,900`) |
-| `Full Spectrum Audit` (28-case Public CVE + Juice Shop) | 100.0% | 100.0% | 100.0% | 8,867 ms | 0 deterministic base |
-| `Ultrareview` (agentic loop base) | 100.0% | 100.0% | 100.0% | 11,757 ms | 2 avg/turn |
-| `AACR Benchmark` (`npm run benchmark`, 18 cases) | 91.7% | 100.0% | 95.7% | 6,000 ms | 94% AST savings (`556` vs `9,563`) |
+| `Real-World Multi-Engine Corpus` (`npm run benchmark:real`, 10 scenarios) | **85.7%** | **85.7%** | **85.7%** | 5,241 ms | 0 deterministic base |
+| `Fast` (28-case Public CVE + Juice Shop, 0-token) | 100.0% | 100.0% | 100.0% | 7,981 ms | 0 (86% AST savings: `968` vs `6,900`) |
+| `Full Spectrum Audit` (28-case Public CVE + Juice Shop) | 100.0% | 100.0% | 100.0% | 9,656 ms | 0 deterministic base |
+| `Ultrareview` (agentic loop base) | 100.0% | 100.0% | 100.0% | 6,655 ms | 2 avg/turn |
+| `AACR Benchmark` (`npm run benchmark`, 18 cases) | 91.7% | 100.0% | 95.7% | 6,393 ms | 94% AST savings (`556` vs `9,563`) |
 
 *Dataset covers CWE-22, CWE-78, CWE-79, CWE-89, CWE-95, CWE-208, CWE-347, CWE-502, CWE-601, CWE-682, CWE-798, CWE-918, CWE-1321 + hardened negative controls.*
 
@@ -36,7 +38,7 @@ CodePulse (`AGPL-3.0-only` + `MIT` SDK/Templates) strictly embeds ONLY **MIT**, 
 | --- | --- | --- | --- |
 | 1 | `web-tree-sitter` & 36 `.wasm` grammars | MIT (Bundled) | 36 languages + SQL AST indexing + Cyclomatic & Cognitive `[High Complexity]` hotspot ranking in **Main Audit** & `find_hotspots` MCP tool |
 | 2 | `Octokit` (`@octokit/rest`) | MIT (Bundled) | GitHub App `codepulsebot`, inline PR reviews, PR effort (`1-5` + time + change types), thread auto-resolve after `/revalidate`, Contributor Fork PR |
-| 3 | `@modelcontextprotocol/sdk` | MIT (Bundled) | **17 MCP Tools**, **3 MCP Resources** (`findings`, `pagerank`, `sbom`), **3 MCP Prompts** (`review-pr`, `security-audit`, `explain-blast-radius`), Stdio + `/mcp` HTTP |
+| 3 | `@modelcontextprotocol/sdk` | MIT (Bundled) | **18 MCP Tools** (+`verify_runtime_and_tests`), **3 MCP Resources** (`findings`, `pagerank`, `sbom`), **3 MCP Prompts** (`review-pr`, `security-audit`, `explain-blast-radius`), Stdio + `/mcp` HTTP |
 | 4 | `Fastify` + WebSocket + SSE | MIT (Bundled) | Live `terminal_output`, `trends_updated`, `queue_update` WS broadcasts + SSE scan & chat streaming + auth token guard |
 | 5 | `Mermaid` | MIT (Bundled) | Interactive **Project Docs** (`ARCHITECTURE`, `SEQUENCE_FLOW`, `API_CATALOG`, `DATABASE_ERD`, `RBAC_MATRIX`), click-to-filter nodes, `+`/`-`/`Reset`, Lightbox modal, `SVG`/`PNG`/`.mmd` |
 | 6 | `Electron` (`electron-updater`) | MIT (Bundled) | Offline bundle (zero CDN), `safeStorage` DPAPI/Keychain, `codepulse://` deep links, Tray, `webUtils.getPathForFile` **Drag-and-Drop folder connect**, native `nsDialogs` uninstaller |

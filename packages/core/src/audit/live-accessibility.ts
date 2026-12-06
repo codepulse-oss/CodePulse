@@ -11,6 +11,7 @@ import {
 } from '../types/review.js';
 import { maskSecrets } from '../utils/platform.js';
 import { auditLiveDomainIntel, type LiveDomainIntelResult } from './web-intel.js';
+import { runPassiveDastAndClientLibAudit, type PassiveDastResult } from './passive-dast.js';
 
 export type VitalRating = 'good' | 'needs-improvement' | 'poor';
 
@@ -114,6 +115,7 @@ export interface LiveAccessibilityResult {
   a11yScore: number;
   liveSeoScore: number;
   domainIntel?: LiveDomainIntelResult;
+  passiveDast?: PassiveDastResult;
 }
 
 interface PlaywrightPageMinimal {
@@ -436,6 +438,7 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
   timeoutMs?: number;
   crawlSitemap?: boolean;
   runW3cValidator?: boolean;
+  passiveDast?: boolean;
   db?: CodePulseDatabase;
   airGapMode?: boolean;
 }): Promise<LiveAccessibilityResult> {
@@ -460,6 +463,7 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
   let httpStatus = 200;
   let rawHtml = '';
   let headerMap: Record<string, string> = {};
+  let setCookies: string[] = [];
   let rawTtfbMs: number | null = null;
   let reachable = false;
   try {
@@ -479,6 +483,7 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
     res.headers.forEach((v, k) => {
       headerMap[k.toLowerCase()] = v;
     });
+    setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
     rawHtml = await res.text();
   } catch (err) {
     networkErrors.push((err as Error).message);
@@ -1054,6 +1059,21 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
     airGapMode: options.airGapMode
   }).catch(() => undefined);
 
+  const passiveDast =
+    options.passiveDast !== false && reachable
+      ? await runPassiveDastAndClientLibAudit({
+          url: parsedUrl,
+          headers: headerMap,
+          setCookies,
+          rawHtml,
+          airGapMode: options.airGapMode
+        }).catch(() => undefined)
+      : undefined;
+  if (passiveDast?.checked) {
+    findings.push(...passiveDast.findings);
+    diagnostics.push(...passiveDast.diagnostics);
+  }
+
   if (domainIntel && !domainIntel.skippedReason) {
     pushCheck(Boolean(domainIntel.rdap?.expiringSoon), {
       ruleId: 'CP-DOMAIN-EXPIRY',
@@ -1195,6 +1215,7 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
     diagnostics,
     a11yScore: reachable ? Math.max(0, 100 - a11yPenalty) : 0,
     liveSeoScore: reachable ? Math.max(0, 100 - seoPenalty) : 0,
-    domainIntel
+    domainIntel,
+    ...(passiveDast ? { passiveDast } : {})
   };
 }

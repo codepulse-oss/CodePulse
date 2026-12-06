@@ -77,6 +77,15 @@ interface LiveSeoGeoResponse {
     w3c?: { checked: boolean; errorCount: number; warningCount: number };
   };
   findings: Array<{ severity: string; category: string; rule_id?: string; title: string; body: string; recommendation: string }>;
+  passiveDast?: {
+    checked: boolean;
+    securityHeadersMissing: string[];
+    cookieIssues: string[];
+    exposedEndpoints: string[];
+    corsMisconfigured: boolean;
+    vulnerableClientLibs: Array<{ library: string; detectedVersion: string; minSafeVersion: string; advisory: string }>;
+    skippedReason?: string;
+  };
   error?: string;
 }
 
@@ -136,6 +145,7 @@ export function renderSeoVitalsStudioShell(): void {
           <input type="url" id="seoLiveUrlInput" placeholder="https://example.com or http://localhost:3000 (works with ZERO repo!)" style="flex:1;min-width:240px" />
           <label class="toggle-pill"><input type="checkbox" id="seoCrawlSitemapChk" /> <span>Crawl Sitemap (Top 5 Pages)</span></label>
           <label class="toggle-pill"><input type="checkbox" id="seoW3cValidatorChk" /> <span>W3C HTML5 Check</span></label>
+          <label class="toggle-pill"><input type="checkbox" id="seoPassiveDastChk" checked /> <span>Passive DAST &amp; JS Libs</span></label>
           <button type="button" id="runLiveSeoBtn" class="btn btn-sm btn-primary" onclick="runLiveSeoVitalsStudioUi(this)">Scan URL &amp; Desktop/Mobile Vitals</button>
           <button type="button" id="exportSeoHtmlBtn" class="btn btn-sm btn-secondary hidden" onclick="exportLastSeoHtmlReport()">Export Interactive HTML</button>
         </div>
@@ -246,6 +256,33 @@ function renderLiveAuditResult(res: LiveSeoGeoResponse): void {
         </div>`
     : '';
 
+  const dastHtml = res.passiveDast
+    ? res.passiveDast.skippedReason
+      ? `<div class="card muted mono">Passive DAST: ${escapeHtml(res.passiveDast.skippedReason)}</div>`
+      : `<div class="card form-stack">
+          <div class="card-header">
+            <strong>Passive DAST &amp; Client JS Library Hygiene (Read-Only GET/HEAD)</strong>
+            <span class="pill ${res.passiveDast.exposedEndpoints.length || res.passiveDast.corsMisconfigured || res.passiveDast.vulnerableClientLibs.length ? 'pill-warn' : 'pill-ok'}">${res.passiveDast.securityHeadersMissing.length === 0 && !res.passiveDast.corsMisconfigured && res.passiveDast.vulnerableClientLibs.length === 0 ? 'Hardened' : 'Review Recommended'}</span>
+          </div>
+          <div class="row-gap">
+            <span class="pill ${res.passiveDast.corsMisconfigured ? 'pill-danger' : 'pill-ok'}">CORS: ${res.passiveDast.corsMisconfigured ? 'Wildcard + Creds!' : 'Safe'}</span>
+            <span class="pill ${res.passiveDast.cookieIssues.length ? 'pill-warn' : 'pill-ok'}">Cookies: ${res.passiveDast.cookieIssues.length ? `${res.passiveDast.cookieIssues.length} flag(s)` : 'Hardened'}</span>
+            <span class="pill ${res.passiveDast.exposedEndpoints.length ? 'pill-danger' : 'pill-ok'}">Sensitive Files: ${res.passiveDast.exposedEndpoints.length ? escapeHtml(res.passiveDast.exposedEndpoints.join(', ')) : 'Protected'}</span>
+            <span class="pill ${res.passiveDast.vulnerableClientLibs.length ? 'pill-warn' : 'pill-ok'}">Outdated JS Libs: ${res.passiveDast.vulnerableClientLibs.length}</span>
+          </div>
+          ${
+            res.passiveDast.securityHeadersMissing.length > 0
+              ? `<div class="muted mono" style="font-size:11px">Missing Headers: ${escapeHtml(res.passiveDast.securityHeadersMissing.join(', '))}</div>`
+              : ''
+          }
+          ${
+            res.passiveDast.vulnerableClientLibs.length > 0
+              ? `<div class="muted mono" style="font-size:11px">${res.passiveDast.vulnerableClientLibs.map((l) => `${escapeHtml(l.library)} v${escapeHtml(l.detectedVersion)} (< ${escapeHtml(l.minSafeVersion)})`).join(' · ')}</div>`
+              : ''
+          }
+        </div>`
+    : '';
+
   outEl.innerHTML = `
     <div class="trends-kpis">
       <div class="card"><div class="muted">Technical SEO</div><div class="pulse-score-big">${res.liveSeoScore}/100</div><div class="muted mono">HTTP ${res.httpStatus ?? 200} · Canonical ${escapeHtml(res.canonicalStatus || 'n/a')}</div></div>
@@ -260,6 +297,7 @@ function renderLiveAuditResult(res: LiveSeoGeoResponse): void {
     </div>
 
     ${domainIntelHtml}
+    ${dastHtml}
 
     <div class="graph-split">
       <div class="card form-stack">
@@ -320,12 +358,13 @@ export async function runLiveSeoVitalsStudioUi(btnEl?: HTMLElement | null): Prom
   const url = (document.getElementById('seoLiveUrlInput') as HTMLInputElement | null)?.value.trim() || '';
   const crawlSitemap = Boolean((document.getElementById('seoCrawlSitemapChk') as HTMLInputElement | null)?.checked);
   const runW3cValidator = Boolean((document.getElementById('seoW3cValidatorChk') as HTMLInputElement | null)?.checked);
+  const passiveDast = (document.getElementById('seoPassiveDastChk') as HTMLInputElement | null)?.checked !== false;
   if (!url) return void showToast('err', 'Enter a full http:// or https:// website URL first.');
 
   await withButtonLoading(btnEl, async () => {
     const res = await api<LiveSeoGeoResponse>('/api/seo-geo/live', {
       method: 'POST',
-      body: JSON.stringify({ url, repoId: state.selectedRepoId || undefined, crawlSitemap, runW3cValidator, saveRun: true })
+      body: JSON.stringify({ url, repoId: state.selectedRepoId || undefined, crawlSitemap, runW3cValidator, passiveDast, saveRun: true })
     });
     if (res.error) {
       const outEl = document.getElementById('seoLiveOutput');

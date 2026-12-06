@@ -1303,7 +1303,7 @@ export class CodePulseDatabase {
       Record<string, unknown>
     >;
     return {
-      schemaVersion: '3.1.7',
+      schemaVersion: '3.2.0',
       exportedAt: new Date().toISOString(),
       repos: this.listRepos(),
       settings: cleanSettings,
@@ -1442,8 +1442,22 @@ export class CodePulseDatabase {
         dbSizeBytes = 0;
       }
     }
-    const countOf = (table: string): number => {
-      const r = this.db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get() as { c?: number } | undefined;
+    const countOf = (table: 'jobs' | 'findings' | 'repos' | 'api_cache'): number => {
+      let r: { c?: number } | undefined;
+      switch (table) {
+        case 'jobs':
+          r = this.db.prepare('SELECT COUNT(*) AS c FROM jobs').get() as { c?: number } | undefined;
+          break;
+        case 'findings':
+          r = this.db.prepare('SELECT COUNT(*) AS c FROM findings').get() as { c?: number } | undefined;
+          break;
+        case 'repos':
+          r = this.db.prepare('SELECT COUNT(*) AS c FROM repos').get() as { c?: number } | undefined;
+          break;
+        case 'api_cache':
+          r = this.db.prepare('SELECT COUNT(*) AS c FROM api_cache').get() as { c?: number } | undefined;
+          break;
+      }
       return Number(r?.c ?? 0);
     };
     return {
@@ -1459,7 +1473,7 @@ export class CodePulseDatabase {
   optimizeDatabase(): { beforeBytes: number; afterBytes: number } {
     const beforeBytes = this.getStorageHealth().dbSizeBytes;
     try {
-      this.db.exec('DELETE FROM api_cache WHERE expires_at <= ' + Date.now() + ';');
+      this.db.prepare('DELETE FROM api_cache WHERE expires_at <= ?').run(Date.now());
       if (this.dbPath !== ':memory:') {
         this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
         this.db.exec('VACUUM;');
@@ -1492,6 +1506,108 @@ export class CodePulseDatabase {
     }
     return deleted;
   }
+
+  getCompletedCheckpoints(repoId: string, mode: string, auditDepth: string): ScanCheckpointRecord[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, repo_id, job_id, mode, audit_depth, chunk_key, file_path, start_line, end_line, status, findings_json, tokens_used, updated_at
+         FROM scan_checkpoints
+         WHERE repo_id = ? AND mode = ? AND audit_depth = ? AND status = 'completed'
+         ORDER BY updated_at ASC`
+      )
+      .all(repoId, mode, auditDepth) as Array<Record<string, unknown>>;
+    return rows.map((r) => {
+      let findings: ReviewFinding[] = [];
+      try {
+        findings = JSON.parse(String(r.findings_json || '[]')) as ReviewFinding[];
+      } catch {
+        findings = [];
+      }
+      return {
+        id: String(r.id),
+        repoId: String(r.repo_id),
+        jobId: r.job_id ? String(r.job_id) : null,
+        mode: String(r.mode),
+        auditDepth: String(r.audit_depth),
+        chunkKey: String(r.chunk_key),
+        filePath: String(r.file_path),
+        startLine: Number(r.start_line ?? 1),
+        endLine: Number(r.end_line ?? 1),
+        status: String(r.status),
+        findings,
+        tokensUsed: Number(r.tokens_used ?? 0),
+        updatedAt: String(r.updated_at)
+      };
+    });
+  }
+
+  upsertScanCheckpoint(cp: {
+    repoId: string;
+    jobId?: string | null;
+    mode: string;
+    auditDepth: string;
+    chunkKey: string;
+    filePath: string;
+    startLine: number;
+    endLine: number;
+    findings: ReviewFinding[];
+    tokensUsed?: number;
+  }): void {
+    const now = new Date().toISOString();
+    const id = `cp-${crypto.createHash('sha1').update(`${cp.repoId}:${cp.mode}:${cp.auditDepth}:${cp.chunkKey}`).digest('hex').slice(0, 14)}`;
+    this.db
+      .prepare(
+        `INSERT INTO scan_checkpoints (id, repo_id, job_id, mode, audit_depth, chunk_key, file_path, start_line, end_line, status, findings_json, tokens_used, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?)
+         ON CONFLICT(repo_id, mode, audit_depth, chunk_key) DO UPDATE SET
+           job_id = excluded.job_id,
+           findings_json = excluded.findings_json,
+           tokens_used = excluded.tokens_used,
+           status = 'completed',
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        id,
+        cp.repoId,
+        cp.jobId ?? null,
+        cp.mode,
+        cp.auditDepth,
+        cp.chunkKey,
+        cp.filePath,
+        Math.max(1, cp.startLine),
+        Math.max(1, cp.endLine),
+        JSON.stringify(cp.findings),
+        Math.max(0, Math.round(cp.tokensUsed ?? 0)),
+        now
+      );
+  }
+
+  clearScanCheckpoints(repoId: string, mode?: string, auditDepth?: string): number {
+    if (mode && auditDepth) {
+      const info = this.db
+        .prepare('DELETE FROM scan_checkpoints WHERE repo_id = ? AND mode = ? AND audit_depth = ?')
+        .run(repoId, mode, auditDepth);
+      return Number(info.changes ?? 0);
+    }
+    const info = this.db.prepare('DELETE FROM scan_checkpoints WHERE repo_id = ?').run(repoId);
+    return Number(info.changes ?? 0);
+  }
+}
+
+export interface ScanCheckpointRecord {
+  id: string;
+  repoId: string;
+  jobId: string | null;
+  mode: string;
+  auditDepth: string;
+  chunkKey: string;
+  filePath: string;
+  startLine: number;
+  endLine: number;
+  status: string;
+  findings: ReviewFinding[];
+  tokensUsed: number;
+  updatedAt: string;
 }
 
 export interface SeoGeoRunSummary {

@@ -16,7 +16,15 @@ import { detectAiSlopAndHallucinations } from '../audit/slop-detector.js';
 import { filterFindingsByBaseline } from '../audit/baseline.js';
 import { enrichFindingsArcheology } from '../audit/archeology.js';
 import { scanSeoAndGeo } from '../audit/seo-geo-scanner.js';
+import { runSqlAndRlsAudit } from '../audit/sql-rls-auditor.js';
+import { runDataIntegrityScanner } from '../audit/data-integrity-scanner.js';
+import { runCrossFileTaintTracker } from '../audit/taint-tracker.js';
+import { runLlmSecurityScanner } from '../audit/llm-security-scanner.js';
+import { runLogicRaceIdorScanner } from '../audit/logic-race-idor-scanner.js';
+import { runBugVariantHunter } from '../audit/variant-hunter.js';
+import { runArchitectureAndI18nAudit } from '../audit/architecture-i18n-auditor.js';
 import { analyzeDiffCoverage } from '../testing/coverage-analyzer.js';
+import { runTestSuiteAudit } from '../testing/test-suite-runner.js';
 import { filterFindingsByMemory } from './memory.js';
 import {
   alignBudgetForScanMode,
@@ -31,6 +39,7 @@ import {
   mapSeverityToTier,
   type AstEdgeRecord,
   type AstNodeRecord,
+  type AuditDepth,
   type BlastRadiusQueryResult,
   type FindingCategory,
   type FindingSeverity,
@@ -58,6 +67,8 @@ export interface ReviewRunRequest {
   repoPath: string;
   target: ReviewTarget;
   mode: ReviewMode;
+  auditDepth?: AuditDepth;
+  executeTests?: boolean;
   baseRef?: string;
   headRef?: string;
   directoryPath?: string;
@@ -131,6 +142,27 @@ export class CodePulseReviewEngine {
    * Execute the full Hybrid Deterministic + AST Blast-Radius + Multi-Pass AI + Position-Drift Review pipeline.
    */
   async runReview(req: ReviewRunRequest): Promise<ReviewOutput> {
+    if (req.mode === 'test-suite') {
+      const git = new GitAdapter(req.repoPath);
+      const isGit = await git.isGitRepo();
+      this.emit(req, 'testing', 'index_graph', 10, 'Indexing AST graph for Test Suite risk analysis...');
+      await this.indexer.indexRepository(req.repoId, req.repoPath, undefined, req.signal);
+      const nodes = this.db.getAstNodesForRepo(req.repoId);
+      const edges = this.db.getAstEdgesForRepo(req.repoId);
+      const files = isGit ? await git.listTrackedFiles() : Array.from(new Set(nodes.map((n) => n.file)));
+      const res = await runTestSuiteAudit({
+        repoPath: req.repoPath,
+        files,
+        nodes,
+        edges,
+        executeTests: req.executeTests ?? true,
+        generateTopScaffolds: true,
+        aiClient: req.aiClient,
+        onProgress: (p, msg) => this.emit(req, 'testing', 'test_suite', p, msg)
+      });
+      return res.outputSummary;
+    }
+
     if (req.mode === 'seo-geo') {
       this.emit(req, 'seo-geo', 'seo_geo_scan', 15, 'Running Technical SEO & GEO AI Search Visibility audit...');
       const seoRes = await scanSeoAndGeo({
@@ -227,6 +259,16 @@ export class CodePulseReviewEngine {
     if (req.mode === 'deep' || req.mode === 'security' || req.mode === 'comprehensive' || req.target === 'directory') {
       const radarFindings = await runCrossLayerDriftRadar(req.repoPath, nodes);
       candidates.push(...radarFindings);
+      const blastFn = (f: string) => blastByFile.get(toPosixPath(f)) ?? this.indexer.queryBlastRadius(req.repoId, [toPosixPath(f)]);
+      const [sqlFindings, diFindings, taintFindings, llmFindings, raceFindings, archI18n] = await Promise.all([
+        runSqlAndRlsAudit({ repoPath: req.repoPath, files: changedPaths, astNodes: nodes, blastLookup: blastFn }),
+        runDataIntegrityScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
+        runCrossFileTaintTracker({ repoPath: req.repoPath, files: changedPaths, nodes, edges, blastLookup: blastFn }),
+        runLlmSecurityScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
+        runLogicRaceIdorScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
+        runArchitectureAndI18nAudit({ repoPath: req.repoPath, files: changedPaths, nodes, edges })
+      ]);
+      candidates.push(...sqlFindings, ...diFindings, ...taintFindings, ...llmFindings, ...raceFindings, ...archI18n.findings);
     }
 
     // 2d. AI Hallucination & Slop Detector (`CP-SLOP-*`)
@@ -267,6 +309,7 @@ export class CodePulseReviewEngine {
     const eligibleDiffFiles = changedPaths.filter(isEligibleAiSourceFile);
     alignBudgetForScanMode(req.aiClient, {
       mode: req.mode,
+      auditDepth: req.auditDepth,
       filesCount: Math.max(1, eligibleDiffFiles.length),
       explicitUserCap: req.explicitUserCap
     });

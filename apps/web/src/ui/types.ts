@@ -51,6 +51,13 @@ export interface FindingItem {
     skeptic_argument?: string;
     resolution_note?: string;
   };
+  architectureSplitPlan?: {
+    reason: string;
+    instabilityScore: number;
+    ca: number;
+    ce: number;
+    suggestedModules: Array<{ targetFile: string; symbols: string[]; rationale: string }>;
+  };
   status: string;
 }
 
@@ -76,6 +83,11 @@ export interface ReviewOutputPayload {
     agent2VerifiedCount: number;
     agent2RefutedCount: number;
     agent2ContestedCount?: number;
+    auditDepth?: string;
+    chunksProcessed?: number;
+    totalChunks?: number;
+    variantsFound?: number;
+    resumedFromCheckpoint?: boolean;
     budgetStoppedEarly?: boolean;
     budgetWarning?: string;
   };

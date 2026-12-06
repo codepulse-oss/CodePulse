@@ -424,7 +424,8 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
       break;
     }
 
-    if ((ext === '.tsx' || ext === '.jsx') && /useEffect\s*\(/.test(content)) {
+      // React useEffect cleanup check
+      if ((ext === '.tsx' || ext === '.jsx') && /useEffect\s*\(/.test(content)) {
       for (const eff of content.matchAll(/useEffect\s*\(\s*\(\)\s*=>\s*\{([\s\S]{0,700}?)\}\s*,/g)) {
         const body = eff[1] ?? '';
         const registers = /\baddEventListener\s*\(|\bsetInterval\s*\(/.test(body);
@@ -672,6 +673,82 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
           );
         }
       }
+    }
+
+    // Whole-file checks (run once per file — NEVER inside per-line loop!)
+    if (!/extended-detectors\.ts$/.test(relFile)) {
+      // ReDoS nested quantifier regex patterns (e.g. (\w+)+, (.*)*, ([a-z]+)+)
+      const redosRe = /(?:^|[\s=(:,!])(\/(?![/*])[^/\n]*\([^)\n]*[+*][^)\n]*\)[+*][^/\n]*\/[gimsuy]*)/gm;
+      for (const redosMatch of content.matchAll(redosRe)) {
+        const pat = redosMatch[1] ?? redosMatch[0];
+        if (/https?:\/\/|^\/*\*$/.test(pat)) continue;
+        diagnostics.push(
+          makeDiag(
+            'CP-SEC-REDOS-001',
+            'high',
+            'security',
+            relFile,
+            lineNumberAt(content, redosMatch.index ?? 0),
+            'Regular expression contains nested quantifiers vulnerable to catastrophic backtracking (ReDoS).',
+            'Rewrite as a non-ambiguous linear regex or limit input length cleanly before matching.',
+            pat
+          )
+        );
+        break;
+      }
+    }
+
+    // Sequential await query inside `for` / `while` loop (N+1)
+    const loopAwaitRe = /\bfor\s*(?:\([^)]+\)|await\s*\([^)]+\))\s*\{[\s\S]{0,280}?\bawait\s+(?:fetch|db\.|prisma\.|supabase\.|\w+\.(?:query|execute|findMany|findUnique|findOne|select))\s*\(/g;
+    for (const loopMatch of content.matchAll(loopAwaitRe)) {
+      diagnostics.push(
+        makeDiag(
+          'CP-PERF-001B',
+          'high',
+          'performance',
+          relFile,
+          lineNumberAt(content, loopMatch.index ?? 0),
+          'Sequential awaited I/O or database query inside loop triggers N+1 latency.',
+          'Hoist queries out of loops using batch `IN (...)` lookups or parallel bounded batches.',
+          loopMatch[0].split('\n')[0]
+        )
+      );
+      break;
+    }
+
+    // Sharp-Edges: Insecure Math.random() for tokens/secrets/IDs
+    const randSecRe = /\b(?:token|secret|session|nonce|otp|resetCode|apiKey|password)\w*\s*[:=][^\n;]*\bMath\.random\s*\(/gi;
+    for (const randMatch of content.matchAll(randSecRe)) {
+      diagnostics.push(
+        makeDiag(
+          'CP-SHARP-RAND-001',
+          'high',
+          'security',
+          relFile,
+          lineNumberAt(content, randMatch.index ?? 0),
+          'Predictable `Math.random()` used to construct security token/secret/OTP.',
+          'Use `crypto.randomBytes()` or `crypto.randomUUID()` from CSPRNG instead of `Math.random()`.',
+          randMatch[0]
+        )
+      );
+      break;
+    }
+
+    // Resource leak: createReadStream / createWriteStream / setInterval opened without close/clearInterval/finally
+    if (/\b(?:createReadStream|createWriteStream|new\s+DatabaseSync)\s*\(/.test(content) && !/\.(?:close|destroy|end)\s*\(|using\s+|\bfinally\b/.test(content)) {
+      const leakIdx = content.search(/\b(?:createReadStream|createWriteStream|new\s+DatabaseSync)\s*\(/);
+      diagnostics.push(
+        makeDiag(
+          'CP-PERF-LEAK-001',
+          'medium',
+          'reliability',
+          relFile,
+          lineNumberAt(content, Math.max(0, leakIdx)),
+          'Opened stream or SQLite handle has no visible `.close()` / `.destroy()` / `finally` cleanup.',
+          'Close streams and DB handles deterministically in a `try ... finally` block.',
+          lines[lineNumberAt(content, Math.max(0, leakIdx)) - 1]
+        )
+      );
     }
   }
 

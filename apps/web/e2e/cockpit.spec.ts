@@ -252,13 +252,15 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await expect(page.locator('#echartsVelocityBox svg')).toBeVisible();
   await expect(page.locator('#exportSpdxSbomBtn')).toBeVisible();
 
-  // 6-seo. Dual-Engine SEO, GEO & Page Vitals Studio Tab (Ctrl+5): Live URL Desktop + Mobile Vitals + Code Audit + Saved History
+  // 6-seo. Dual-Engine SEO, GEO & Page Vitals Studio Tab (Ctrl+5): Live URL Desktop + Mobile Vitals + Passive DAST + Code Audit + Saved History
   await page.click('button[data-tab="seoGeo"]');
+  await expect(page.locator('#seoPassiveDastChk')).toBeChecked();
   await page.fill('#seoLiveUrlInput', serverUrl);
   await page.click('#runLiveSeoBtn');
   await expect(page.locator('#seoLiveOutput')).toContainText('Desktop Core Web Vitals (1440×900)', { timeout: 20000 });
   await expect(page.locator('#seoLiveOutput')).toContainText('Mobile Core Web Vitals (390×844)');
   await expect(page.locator('#seoLiveOutput')).toContainText('Live AI Crawler Matrix');
+  await expect(page.locator('#seoLiveOutput')).toContainText('Passive DAST');
   await page.click('.seo-sub-btn[data-seomode="code"]');
   await page.click('#runCodeSeoBtn');
   await expect(page.locator('#seoCodeOutput')).toContainText('Copy robots.txt');
@@ -339,6 +341,57 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await page.click('#settingsBtn');
   const cols = await page.locator('.settings-shell').evaluate((el) => getComputedStyle(el).gridTemplateColumns);
   expect(cols.split(' ').length).toBe(1);
+
+  expect(consoleErrors).toEqual([]);
+});
+
+test('v3.2.0 Controls: Test Suite Mode, Exhaustive Fortress Depth, Interactive Terminal, #authModal Close, 9 Languages & Credits Registry', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (err) => {
+    consoleErrors.push(err.message);
+    console.error('[E2E pageerror]', err.message);
+  });
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(serverUrl, { waitUntil: 'networkidle' });
+  await expect(page.locator('#findingsList')).toContainText('Interpolated SQL query');
+
+  await expect(page.locator('#launchMode option[value="test-suite"]')).toHaveCount(1);
+  await expect(page.locator('#launchDepth option[value="exhaustive_fortress"]')).toHaveCount(1);
+  await page.click('#scanConfigToggleBtn');
+  await expect(page.locator('#scanConfigDrawer')).toBeVisible();
+  await page.selectOption('#launchMode', 'test-suite');
+  await page.selectOption('#launchDepth', 'exhaustive_fortress');
+  await page.selectOption('#launchMode', 'debate');
+  await page.click('#scanConfigToggleBtn');
+
+  if (!(await page.locator('#runnerDrawer').isVisible())) {
+    await page.click('#runnerConsoleToggleBtn');
+  }
+  await expect(page.locator('#runnerDrawer')).toBeVisible();
+  await expect(page.locator('#terminalCmdInput')).toBeVisible();
+  await page.click('#runnerDrawer button:has-text("git status")');
+  await expect(page.locator('#xtermContainer')).toHaveAttribute('data-runner-log', /\$ git status -s/, { timeout: 10000 });
+  await page.click('#runnerConsoleToggleBtn');
+
+  await page.evaluate(() => (document.getElementById('authModal') as HTMLDialogElement | null)?.showModal());
+  await expect(page.locator('#authModal')).toBeVisible();
+  await page.locator('#authModal button[data-i18n="btnCancel"]').click();
+  await expect(page.locator('#authModal')).toBeHidden();
+
+  await page.click('#settingsBtn');
+  await page.click('button[data-spane="credits"]');
+  await expect(page.locator('#spane-credits')).toBeVisible();
+  await expect(page.locator('#creditsContributorsList')).toContainText('ymorningstar', { timeout: 10000 });
+  await expect(page.locator('#creditsEcosystemsList')).toContainText('web-tree-sitter');
+
+  await page.click('button[data-spane="general"]');
+  for (const loc of ['ar', 'es', 'fr', 'de', 'zh', 'ja', 'pt', 'ko', 'en']) {
+    await page.selectOption('#settingsLangSelect', loc);
+    await expect(page.locator('html')).toHaveAttribute('dir', loc === 'ar' ? 'rtl' : 'ltr');
+    await expect(page.locator('html')).toHaveAttribute('lang', loc);
+  }
+  await page.locator('#settingsModal button[data-i18n="btnClose"]').first().click();
 
   expect(consoleErrors).toEqual([]);
 });

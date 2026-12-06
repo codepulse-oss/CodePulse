@@ -8,14 +8,15 @@ RUN npm install && npm run build
 
 FROM node:22-alpine
 WORKDIR /app
-RUN apk add --no-cache git
+RUN apk add --no-cache git && mkdir -p /data /reports /workspace && chown -R node:node /app /data /reports /workspace
 ENV NODE_ENV=production
 ENV CODEPULSE_HOST=0.0.0.0
 ENV CODEPULSE_PORT=4310
 ENV CODEPULSE_DATA_DIR=/data
 ENV CODEPULSE_DB_PATH=/data/codepulse.db
 ENV CODEPULSE_EXPORT_ROOT=/reports
-COPY --from=builder /app ./
+COPY --from=builder --chown=node:node /app ./
+USER node
 VOLUME ["/data", "/reports", "/workspace"]
 EXPOSE 4310
 CMD ["node", "packages/cli/dist/index.js", "ui", "--host", "0.0.0.0", "--port", "4310"]

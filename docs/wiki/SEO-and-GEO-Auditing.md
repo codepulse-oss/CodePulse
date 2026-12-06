@@ -1,6 +1,10 @@
-# SEO, GEO & Page Vitals Studio (`v3.1.5`)
+# SEO, GEO, Page Vitals & Passive DAST Studio (`v3.2.0`)
 
-CodePulse `v3.1.5` elevates SEO/GEO auditing into a dedicated **Dual-Engine `SEO, GEO & Page Vitals Studio` (`Ctrl+5`)** combining **Source Code Static Auditing** (`HTML`, `Next.js`, `React`, `Astro`, `Svelte`, `Vue`) with **Standalone Live Website URL & Top-5 Sitemap Auditing** (no repository needed!) + **Mandatory Desktop (`1440×900`) & Mobile (`390×844`) Core Web Vitals**.
+CodePulse `v3.2.0` upgrades **Dual-Engine `SEO, GEO & Page Vitals Studio` (`Ctrl+5`)** with **Read-Only Passive DAST & Client JS Library Hygiene** alongside **Source Code Static Auditing** (`HTML`, `Next.js`, `React`, `Astro`, `Svelte`, `Vue`), **Standalone Live Website URL & Top-5 Sitemap Auditing**, and **Mandatory Desktop (`1440×900`) & Mobile (`390×844`) Core Web Vitals**.
+
+## Passive DAST & Client JS Libraries (`passive-dast.ts`)
+- Strictly read-only `GET`/`HEAD` checks respecting **SSRF guards** & **Strict Air-Gap Mode**.
+- Verifies security headers (`CSP`, `HSTS`, `X-Content-Type-Options`, `X-Frame-Options`), `CORS` wildcard+credentials reflection, Cookie security flags (`HttpOnly`, `Secure`, `SameSite`), exposed config/backup artifacts (`.env`, `.git/HEAD`, sourcemaps), and outdated vulnerable client JS bundles (`jQuery`, `Lodash`, `Bootstrap`, `React` `minSafeVersion` checks).
 
 ## How to Run
 - **Desktop / Web Cockpit (`Ctrl+5` or `Ctrl+Shift+L`):** Open **SEO, GEO & Page Vitals Studio** (works in **Live URL**, **Codebase**, and **Saved History** sub-modes), or click **`+ Connect ▾ → Scan Any Live Website URL...`**.

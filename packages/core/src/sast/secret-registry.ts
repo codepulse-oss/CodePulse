@@ -25,8 +25,9 @@ export function shannonEntropy(value: string): number {
   return h;
 }
 
-const EXAMPLE_ALLOWLIST_RE = /(?:example|placeholder|your[_-]|dummy|fake[_-]|sample[_-]|changeme|<[a-z_]+>|REDACTED)/i;
-const TEST_DOC_PATH_RE = /(?:\.env\.example|\.env\.template|\.env\.sample|\.md$|__tests__|\.test\.|\.spec\.|benchmarks\/)/i;
+const EXAMPLE_ALLOWLIST_RE = /(?:example|placeholder|your[_-]|dummy|fake[_-]|sample[_-]|changeme|<[a-z_]+>|REDACTED|0{10,}|x{10,}|a{10,})/i;
+const TEST_DOC_PATH_RE = /(?:\.env\.example|\.env\.template|\.env\.sample|\.md$|__tests__|\.test\.|\.spec\.|benchmarks\/|fixtures\/)/i;
+const ASSET_DATA_URI_RE = /data:(?:image|font|audio|video|application\/font)\/[a-z0-9.+-]+;base64,/i;
 
 // 155 deterministic cloud/SaaS/cryptographic secret rules modeled on standard token formats
 const PROVIDER_DEFS: Array<[string, string, string, number?]> = [
@@ -220,12 +221,13 @@ export function scanSecretsWithRegistry(filePath: string, content: string): Norm
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (!line.trim() || EXAMPLE_ALLOWLIST_RE.test(line)) continue;
+    if (!line.trim() || EXAMPLE_ALLOWLIST_RE.test(line) || ASSET_DATA_URI_RE.test(line)) continue;
     for (const rule of SECRET_SIGNATURE_RULES) {
       const m = rule.pattern.exec(line);
       if (!m) continue;
       const secretSample = m[1] ?? m[0];
       if (EXAMPLE_ALLOWLIST_RE.test(secretSample)) continue;
+      if (new Set(secretSample).size < 6) continue;
       if (rule.minEntropy !== undefined && shannonEntropy(secretSample) < rule.minEntropy) continue;
 
       diagnostics.push({

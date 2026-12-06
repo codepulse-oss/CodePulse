@@ -23,6 +23,7 @@ import {
   runControlledAutoFix,
   runSastSuite,
   saveMarkdownReport,
+  verifyRuntimeAndTests,
   type FindingSeverity
 } from '@codepulse-oss/core';
 import type { JobQueueManager } from './queue.js';
@@ -34,7 +35,7 @@ export interface McpServerDeps {
 }
 
 /**
- * Create the CodePulse Closed-Loop MCP Server exposing all 16 tools for
+ * Create the CodePulse Closed-Loop MCP Server exposing all 18 tools for
  * AI coding agents (Antigravity, Claude Code, Codex, Cursor, Windsurf, OpenCode, Gemini CLI).
  */
 export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
@@ -42,7 +43,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
 
   const server = new McpServer({
     name: 'codepulse',
-    version: '3.1.7'
+    version: '3.2.0'
   });
 
   const resolveRepo = (repoPath?: string) => {
@@ -56,7 +57,8 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     'Start an asynchronous CodePulse review/audit job and return its jobId.',
     {
       target: z.enum(['local_uncommitted', 'branch_diff', 'pr', 'main_full', 'directory']).default('local_uncommitted'),
-      mode: z.enum(['comprehensive', 'ultrareview', 'fast', 'deep', 'debate', 'adversarial', 'security', 'docs', 'seo-geo']).default('debate'),
+      mode: z.enum(['comprehensive', 'ultrareview', 'fast', 'deep', 'debate', 'adversarial', 'security', 'docs', 'seo-geo', 'test-suite']).default('debate'),
+      auditDepth: z.enum(['standard', 'exhaustive_fortress']).optional(),
       repoPath: z.string().optional(),
       baseRef: z.string().optional(),
       headRef: z.string().optional(),
@@ -69,6 +71,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
         repoPath: repo.localPath ?? defaultRepoPath,
         target: args.target,
         mode: args.mode,
+        auditDepth: args.auditDepth,
         baseRef: args.baseRef,
         headRef: args.headRef,
         directoryPath: args.directoryPath
@@ -538,6 +541,36 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
             text: JSON.stringify({ astHotspots, churnHotspots }, null, 2)
           }
         ]
+      };
+    }
+  );
+
+  // 18. verify_runtime_and_tests
+  server.tool(
+    'verify_runtime_and_tests',
+    'Run Ephemeral Runtime Verification Loop: optionally start dev server cleanly, audit Passive DAST + live URL, run Diff-Aware Selective Retest, and tear down cleanly.',
+    {
+      repoPath: z.string().optional(),
+      targetUrl: z.string().url().optional(),
+      passiveDast: z.boolean().default(true),
+      changedFiles: z.array(z.string()).optional()
+    },
+    async ({ repoPath, targetUrl, passiveDast, changedFiles }) => {
+      const repo = resolveRepo(repoPath);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      if (db.getAstNodesForRepo(repo.id).length === 0) {
+        await new TreeSitterGraphIndexer(db).indexRepository(repo.id, absRepo);
+      }
+      const res = await verifyRuntimeAndTests({
+        repoPath: absRepo,
+        nodes: db.getAstNodesForRepo(repo.id),
+        edges: db.getAstEdgesForRepo(repo.id),
+        targetUrl,
+        passiveDast,
+        changedFiles
+      });
+      return {
+        content: [{ type: 'text', text: JSON.stringify(res, null, 2) }]
       };
     }
   );

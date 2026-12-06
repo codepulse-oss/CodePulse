@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional release tag name (e.g. v3.1.7)"
+        description: "Optional release tag name (e.g. v3.2.0)"
         required: false
-        default: "v3.1.7"
+        default: "v3.2.0"
 
 permissions:
   contents: write
@@ -254,7 +254,7 @@ jobs:
           const crypto = require('node:crypto');
           (async () => {
             const vtKey = process.env.VT_KEY || '';
-            const tag = process.env.TAG || 'v3.1.7';
+            const tag = process.env.TAG || 'v3.2.0';
             const files = fs.readdirSync('release-files').filter((f) => /^CodePulse-(?:Setup|Portable)-.*\.exe$/i.test(f));
             const shaLines = fs.readFileSync('release-files/SHA256SUMS.txt', 'utf8').trim().split(/\r?\n/);
             let notes = `## 🔐 Cryptographic Verification & Supply Chain Trust (${tag})\n\n`;

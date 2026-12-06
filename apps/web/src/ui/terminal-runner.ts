@@ -1,10 +1,14 @@
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { api, showToast } from './api';
+import { state } from './types';
 
 let termInstance: Terminal | null = null;
 let fitAddon: FitAddon | null = null;
 let termOpened = false;
 const runnerLogLines: string[] = [];
+const cmdHistory: string[] = [];
+let historyCursor = -1;
 let lastRunnerRerunFn: (() => Promise<void> | void) | null = null;
 
 export function ensureRunnerTerminal(): void {
@@ -88,20 +92,72 @@ export function logToRunnerTerminal(heading: string, output: string, isError = f
   ensureRunnerTerminal();
   const stamp = new Date().toISOString().slice(11, 19);
   runnerLogLines.push(`[${stamp}] ${heading}`);
-  if (!termInstance) {
-    for (const line of String(output || '').split(/\r?\n/)) runnerLogLines.push(line);
-    return;
+  for (const line of String(output || '').split(/\r?\n/)) {
+    runnerLogLines.push(line);
   }
+  if (runnerLogLines.length > 600) runnerLogLines.splice(0, runnerLogLines.length - 600);
+  const hostEl = document.getElementById('xtermContainer');
+  if (hostEl) hostEl.dataset.runnerLog = runnerLogLines.slice(-20).join('\n');
+  if (!termInstance) return;
   const color = isError ? '\x1b[31m' : '\x1b[32m';
   termInstance.writeln(`\r\n${color}[${stamp}] ${heading}\x1b[0m`);
   for (const line of String(output || '').split(/\r?\n/)) {
-    runnerLogLines.push(line);
     termInstance.writeln(line);
   }
-  if (runnerLogLines.length > 600) runnerLogLines.splice(0, runnerLogLines.length - 600);
 }
 
 export function clearRunnerTerminal(): void {
   runnerLogLines.length = 0;
   termInstance?.clear();
+  termInstance?.writeln('\x1b[36m[CodePulse Safe Interactive Terminal]\x1b[0m Cleared. Run allowlisted dev commands below.');
+}
+
+export async function runTerminalCommand(rawCommand: string): Promise<void> {
+  const command = rawCommand.trim();
+  if (!command) return;
+  if (cmdHistory[cmdHistory.length - 1] !== command) cmdHistory.push(command);
+  historyCursor = cmdHistory.length;
+
+  toggleRunnerDrawer(true);
+  setLastRunnerCommand(() => runTerminalCommand(command));
+  logToRunnerTerminal(`$ ${command}`, 'Running inside locked workspace CWD...', false);
+
+  const res = await api<{
+    ok?: boolean;
+    exitCode?: number;
+    durationMs?: number;
+    output?: string;
+    error?: string;
+  }>('/api/terminal/run', {
+    method: 'POST',
+    body: JSON.stringify({ repoId: state.selectedRepoId || undefined, command })
+  });
+
+  if (res.error) {
+    logToRunnerTerminal(`Command Blocked / Failed: ${command}`, res.error, true);
+    showToast('err', res.error);
+    return;
+  }
+  logToRunnerTerminal(
+    `$ ${command} (${res.ok ? 'PASS' : `exit ${res.exitCode}`} · ${res.durationMs ?? 0}ms)`,
+    res.output || '(no output)',
+    !res.ok
+  );
+}
+
+export function bindTerminalPromptKeys(): void {
+  const input = document.getElementById('terminalCmdInput') as HTMLInputElement | null;
+  if (!input || input.dataset.boundHistory) return;
+  input.dataset.boundHistory = '1';
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowUp' && cmdHistory.length > 0) {
+      e.preventDefault();
+      historyCursor = Math.max(0, historyCursor - 1);
+      input.value = cmdHistory[historyCursor] || '';
+    } else if (e.key === 'ArrowDown' && cmdHistory.length > 0) {
+      e.preventDefault();
+      historyCursor = Math.min(cmdHistory.length, historyCursor + 1);
+      input.value = cmdHistory[historyCursor] || '';
+    }
+  });
 }

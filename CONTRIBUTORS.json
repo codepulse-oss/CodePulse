@@ -1,0 +1,78 @@
+{
+  "generatedAt": "2026-12-06T00:33:52.980Z",
+  "sortOrder": "oldest_to_newest",
+  "creator": "ymorningstar",
+  "contributors": [
+    {
+      "canonicalHandle": "ymorningstar",
+      "displayName": "Youssif Abdo (@ymorningstar)",
+      "role": "Creator & Lead Architect",
+      "firstCommitAt": "2026-12-05T03:19:39+02:00",
+      "lastCommitAt": "2026-12-06T01:37:23+02:00",
+      "commitCount": 30,
+      "profileUrl": "https://github.com/ymorningstar"
+    }
+  ],
+  "ecosystems": [
+    {
+      "name": "web-tree-sitter",
+      "license": "MIT",
+      "purpose": "Multi-language 36-grammar WASM AST indexing & call graphs",
+      "url": "https://github.com/tree-sitter/tree-sitter"
+    },
+    {
+      "name": "@octokit/rest",
+      "license": "MIT",
+      "purpose": "GitHub PR reviews, Device Flow OAuth & fork/PR contributor workflow",
+      "url": "https://github.com/octokit/rest.js"
+    },
+    {
+      "name": "@modelcontextprotocol/sdk",
+      "license": "MIT",
+      "purpose": "Closed-loop stdio & Streamable HTTP MCP server/client",
+      "url": "https://github.com/modelcontextprotocol/typescript-sdk"
+    },
+    {
+      "name": "Fastify",
+      "license": "MIT",
+      "purpose": "Local Cockpit HTTP + SSE backend engine",
+      "url": "https://github.com/fastify/fastify"
+    },
+    {
+      "name": "Electron",
+      "license": "MIT",
+      "purpose": "100% offline cross-platform desktop application shell",
+      "url": "https://github.com/electron/electron"
+    },
+    {
+      "name": "@pierre/diffs & Monaco & Shiki",
+      "license": "MIT",
+      "purpose": "Syntax-highlighted split/unified diffs & IDE code viewer",
+      "url": "https://shiki.style"
+    },
+    {
+      "name": "@xyflow/react & Apache ECharts & Mermaid",
+      "license": "MIT / Apache-2.0",
+      "purpose": "Interactive dependency graphs, blast radius charts & diagrams",
+      "url": "https://echarts.apache.org"
+    },
+    {
+      "name": "@xterm/xterm & Lucide & cmdk & TanStack Virtual",
+      "license": "MIT / ISC",
+      "purpose": "Interactive terminal, icons, command palette & virtualized tables",
+      "url": "https://xtermjs.org"
+    },
+    {
+      "name": "Playwright & axe-core",
+      "license": "Apache-2.0 / MPL-2.0",
+      "purpose": "Live headless browser Core Web Vitals, accessibility & E2E suites",
+      "url": "https://playwright.dev"
+    },
+    {
+      "name": "OSV.dev / CISA KEV / FIRST EPSS",
+      "license": "Apache-2.0 / Public Domain",
+      "purpose": "Zero-key live dependency vulnerability, exploit & EPSS prioritization",
+      "url": "https://osv.dev"
+    }
+  ]
+}

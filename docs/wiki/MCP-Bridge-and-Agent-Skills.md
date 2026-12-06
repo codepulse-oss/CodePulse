@@ -1,19 +1,26 @@
-# MCP Bridge & Modular Agent Skills
+# MCP Bridge & Modular Agent Skills (`v3.2.0`)
 
-CodePulse pairs bi-directionally with Antigravity, Claude Code, Codex, Cursor, Windsurf, OpenCode, and Gemini CLI so coding agents wait cleanly for scan results, inspect Blast Radius callers, fix issues, and verify patches until `merge_gate.passed === true`.
+CodePulse pairs bi-directionally with Antigravity, Claude Code, Codex, Cursor, Windsurf, OpenCode, and Gemini CLI so coding agents wait cleanly for scan results, inspect Blast Radius callers, verify tests/runtime, fix issues, and revalidate patches until `merge_gate.passed === true`.
 
-## 11 MCP Tools Exposed
-- `start_scan` (supports `local_uncommitted`, `branch_diff`, `pr`, `main_full`, `directory` and all 9 modes including `comprehensive` and `ultrareview`)
-- `wait_for_scan` (event-driven blocker — zero polling!)
-- `get_scan_result` (returns verified findings with `file:line`, `blast_radius`, `reachability`, `call_path`, `compliance_tags`, and `patch_suggestion`)
-- `revalidate_findings` (promotes fixes from `open`/`still_open` -> `verified_fixed`)
-- `scan_main_branch`
-- `generate_docs`
-- `get_blast_radius`
-- `run_sast`
-- `propose_autofix` (opt-in isolated git worktree fix)
-- `export_markdown`
-- `generate_unit_tests` (Vitest, Jest, Node `node:test`, Pytest, Go `testing` scaffold + optional write to disk)
+## All 18 MCP Tools Exposed
+1. `start_scan` (supports `local_uncommitted`, `branch_diff`, `pr`, `main_full`, `directory`, modes incl. `comprehensive`, `test-suite`, `ultrareview`, and `auditDepth: "standard" | "exhaustive_fortress"`)
+2. `wait_for_scan` (event-driven blocker — zero polling!)
+3. `get_scan_result` (returns verified findings with `file:line`, `blast_radius`, `reachability`, `call_path`, `compliance_tags`, `architectureSplitPlan`, and `patch_suggestion`)
+4. `revalidate_findings` (promotes fixes from `open`/`still_open` -> `verified_fixed`)
+5. `scan_main_branch` (resumable SHA + SQLite `scan_checkpoints` full-repo audit)
+6. `generate_docs`
+7. `get_blast_radius`
+8. `run_sast`
+9. `propose_autofix` (opt-in isolated git worktree fix + patch fix-review guard)
+10. `export_markdown`
+11. `generate_unit_tests` (Vitest, Jest, Node `node:test`, Pytest, Go `testing` scaffold + optional write to disk)
+12. `find_circular_deps`
+13. `detect_layer_violations`
+14. `get_symbol_call_hierarchy`
+15. `generate_sbom` (CycloneDX v1.5 / SPDX JSON)
+16. `get_repo_pagerank_map`
+17. `find_hotspots` (Cyclomatic & Cognitive AST hotspots)
+18. `verify_runtime_and_tests` (**`v3.2.0`:** Ephemeral Runtime Verification Loop, Diff-Aware Selective Retest, & PR Guarantee Receipt!)
 
 ## Local Desktop (`--stdio`) vs Docker/Cloud (`/mcp`)
 - **Local Workstation (`npx -y @codepulse-oss/cli install`):**

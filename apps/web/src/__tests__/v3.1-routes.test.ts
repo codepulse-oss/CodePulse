@@ -89,7 +89,7 @@ test('v3.1 API routes: PageRank, Architecture Guard, Hierarchy, SBOM, Snapshot U
     const mcpHealthRes = await srv.app.inject({ method: 'POST', url: '/api/mcp/health', payload: {} });
     assert.equal(mcpHealthRes.statusCode, 200);
     const mcpHealth = mcpHealthRes.json() as { toolsCount: number };
-    assert.equal(mcpHealth.toolsCount, 16);
+    assert.equal(mcpHealth.toolsCount, 18);
 
     const liveAudit = await srv.app.inject({
       method: 'POST',

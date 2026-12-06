@@ -179,8 +179,15 @@ const JS_TS_RULES: ScmRule[] = [
       const fnNode = node.childForFieldName('function');
       const fnExpr = fnNode?.text ?? '';
       const objNode = fnNode?.childForFieldName('object');
-      // Avoid flagging safe RegExp.prototype.exec
-      if (objNode?.type === 'regex' || fnExpr.startsWith('/') || /regex|pattern|re\./i.test(fnExpr)) return false;
+      // Avoid flagging safe RegExp.prototype.exec or SQLite db.exec()
+      if (
+        objNode?.type === 'regex' ||
+        fnExpr.startsWith('/') ||
+        /(?:^|\.)(?:re|reRev|reg|regex|pattern|matcher)\.exec$/i.test(fnExpr) ||
+        /(?:^|\.)db\.exec$/i.test(fnExpr)
+      ) {
+        return false;
+      }
       return (
         arg.type === 'template_string' && arg.text.includes('${')
       ) || arg.type === 'binary_expression' || arg.type === 'identifier';

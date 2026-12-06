@@ -12,6 +12,8 @@ export function getFindingDomainKey(f: FindingItem): string {
   const rid = String(f.rule_id || '');
   if (rid.startsWith('OSV-') || rid.includes('CVE-')) return 'cves';
   if (rid.startsWith('CP-SLOP-')) return 'slop';
+  if (f.category === 'llm-security') return 'llm-security';
+  if (f.category === 'testing') return 'testing';
   if (f.category === 'security' || f.category === 'auth') return 'security-auth';
   if (f.category === 'migration-drift' || f.category === 'architecture') return 'drift';
   if (f.category === 'performance' || f.category === 'concurrency') return 'perf';
@@ -25,6 +27,8 @@ export function getFindingDomainKey(f: FindingItem): string {
 export function getCategoryMeta(groupKey: string): { tag: string; label: string } {
   const map: Record<string, { tag: string; label: string }> = {
     'security-auth': { tag: 'SEC', label: 'Security & Auth' },
+    'llm-security': { tag: 'LLM', label: 'OWASP LLM Top 10 (2025)' },
+    testing: { tag: 'TEST', label: 'Test Suite & Risk Coverage' },
     cves: { tag: 'CVE', label: 'Dependency CVEs' },
     slop: { tag: 'SLOP', label: 'AI Hallucination & Slop' },
     drift: { tag: 'API', label: 'Cross-Layer Drift' },
@@ -258,6 +262,7 @@ export async function renderSelectedJob(): Promise<void> {
         <button class="btn btn-sm btn-secondary" onclick="downloadSarif('${job.id}', this)">SARIF v2.1</button>
         <button class="btn btn-sm btn-secondary" onclick="exportJobMd('${job.id}', this)">Save .md</button>
         <button class="btn btn-sm btn-secondary" onclick="exportJobPdf('${job.id}', this)">Export PDF</button>
+        <button class="btn btn-sm btn-secondary" onclick="openPrReceiptModal('${job.id}', this)">PR Receipt</button>
         <button class="btn btn-sm btn-primary" onclick="copyAgentPrompt('${job.id}', this)">Copy Prompt for AI Agent</button>
       </div>
     </div>
@@ -417,6 +422,16 @@ export async function renderSelectedJob(): Promise<void> {
             ${compPills ? ` <span class="row-gap">${compPills}</span>` : ''}
           </div>
           <div>${escapeHtml(f.body)}</div>
+          ${
+            f.call_path?.length
+              ? `<div class="taint-path-strip" style="margin-top:6px;padding:6px 8px;border-radius:6px;background:var(--surface-2);font-size:11px"><strong>Taint Trace:</strong> ${f.call_path.map((hop) => `<code class="pill pill-muted">${escapeHtml(hop)}</code>`).join(' &rarr; ')}</div>`
+              : ''
+          }
+          ${
+            f.architectureSplitPlan
+              ? `<details class="debate-proof" style="margin-top:6px"><summary>Architecture Auto-Split Plan (Instability I=${f.architectureSplitPlan.instabilityScore} · Ca=${f.architectureSplitPlan.ca} · Ce=${f.architectureSplitPlan.ce})</summary><div class="form-stack" style="margin-top:6px">${f.architectureSplitPlan.suggestedModules.map((m) => `<div class="list-item"><strong class="mono">${escapeHtml(m.targetFile)}</strong> <span class="muted">(${escapeHtml(m.symbols.join(', '))})</span><div class="muted">${escapeHtml(m.rationale)}</div></div>`).join('')}</div></details>`
+              : ''
+          }
           <div style="font-size:12px;margin-top:6px;color:var(--accent)"><b>Fix Recommendation:</b> ${escapeHtml(f.recommendation)}</div>
           ${f.patch_suggestion ? renderInlinePatchPreview(f.patch_suggestion, diffMode) : ''}
           ${debateHtml}

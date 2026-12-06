@@ -249,6 +249,25 @@ CREATE TABLE IF NOT EXISTS repo_schedules (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS scan_checkpoints (
+  id TEXT PRIMARY KEY,
+  repo_id TEXT NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  job_id TEXT REFERENCES jobs(id) ON DELETE SET NULL,
+  mode TEXT NOT NULL,
+  audit_depth TEXT NOT NULL DEFAULT 'standard',
+  chunk_key TEXT NOT NULL,
+  file_path TEXT NOT NULL,
+  start_line INTEGER NOT NULL DEFAULT 1,
+  end_line INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'completed',
+  findings_json TEXT NOT NULL,
+  tokens_used INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  UNIQUE (repo_id, mode, audit_depth, chunk_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_scan_checkpoints_lookup ON scan_checkpoints(repo_id, mode, audit_depth);
+
 CREATE TABLE IF NOT EXISTS api_cache (
   cache_key TEXT PRIMARY KEY,
   payload_json TEXT NOT NULL,

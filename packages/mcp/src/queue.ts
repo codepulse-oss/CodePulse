@@ -10,6 +10,7 @@ import {
   saveMarkdownReport,
   scanMainBranch,
   writeLocalCrashLog,
+  type AuditDepth,
   type JobRow,
   type ReviewMode,
   type ReviewOutput,
@@ -22,6 +23,9 @@ export interface EnqueueScanInput {
   repoPath: string;
   target: ReviewTarget;
   mode: ReviewMode;
+  auditDepth?: AuditDepth;
+  resumeCheckpoint?: boolean;
+  executeTests?: boolean;
   baseRef?: string;
   headRef?: string;
   prNumber?: number;
@@ -55,7 +59,7 @@ export class JobQueueManager {
   constructor(
     public readonly db: CodePulseDatabase,
     public concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4),
-    public readonly appVersion: string = '3.1.7'
+    public readonly appVersion: string = '3.2.0'
   ) {
     this.engine = new CodePulseReviewEngine(db);
     this.telemetry = new TelemetryManager(db);
@@ -303,6 +307,9 @@ export class JobQueueManager {
           repoPath: input.repoPath,
           jobId,
           mode: input.mode,
+          auditDepth: input.auditDepth,
+          resumeCheckpoint: input.resumeCheckpoint,
+          executeTests: input.executeTests,
           enableExternalSast: input.enableExternalSast,
           enableOsv,
           enableRadar,
@@ -323,6 +330,8 @@ export class JobQueueManager {
           repoPath: input.repoPath,
           target: input.target,
           mode: input.mode,
+          auditDepth: input.auditDepth,
+          executeTests: input.executeTests,
           baseRef: input.baseRef,
           headRef: input.headRef,
           directoryPath: input.directoryPath,

@@ -7,7 +7,7 @@ branding:
 
 inputs:
   mode:
-    description: "Review mode: fast | deep | debate | adversarial | security"
+    description: "Review mode: fast | deep | debate | adversarial | security | seo-geo | ultrareview | test-suite | comprehensive"
     required: false
     default: "debate"
   target:

@@ -40,6 +40,7 @@ export const FindingCategorySchema = z.enum([
   'reliability',
   'i18n',
   'iac-docker',
+  'llm-security',
   'style'
 ]);
 export type FindingCategory = z.infer<typeof FindingCategorySchema>;
@@ -120,6 +121,17 @@ export const ReviewFindingSchema = z.object({
     summary: z.string()
   }).optional(),
   debate: DebatePositionSchema.optional(),
+  architectureSplitPlan: z.object({
+    reason: z.string(),
+    instabilityScore: z.number().min(0).max(1),
+    ca: z.number().int().min(0),
+    ce: z.number().int().min(0),
+    suggestedModules: z.array(z.object({
+      targetFile: z.string(),
+      symbols: z.array(z.string()),
+      rationale: z.string()
+    }))
+  }).optional(),
   status: FindingStatusSchema.default('open')
 });
 export type ReviewFinding = z.infer<typeof ReviewFindingSchema>;
@@ -131,14 +143,23 @@ export const MergeGateSchema = z.object({
   reason: z.string()
 });
 
+export const AuditDepthSchema = z.enum(['standard', 'exhaustive_fortress']);
+export type AuditDepth = z.infer<typeof AuditDepthSchema>;
+
 export const PipelineMetricsSchema = z.object({
-  stagesCompleted: z.number().int().min(1).max(4),
+  stagesCompleted: z.number().int().min(1).max(6),
   filesAuditedByAi: z.number().int().min(0),
   totalEligibleFiles: z.number().int().min(0),
   actualTokensUsed: z.number().int().min(0),
   agent2VerifiedCount: z.number().int().min(0),
   agent2RefutedCount: z.number().int().min(0),
   agent2ContestedCount: z.number().int().min(0).optional(),
+  auditDepth: AuditDepthSchema.optional(),
+  chunksProcessed: z.number().int().min(0).optional(),
+  totalChunks: z.number().int().min(0).optional(),
+  variantsFound: z.number().int().min(0).optional(),
+  resumedFromCheckpoint: z.boolean().optional(),
+  phasesExecuted: z.number().int().min(0).optional(),
   budgetStoppedEarly: z.boolean().optional(),
   budgetWarning: z.string().optional()
 });
@@ -176,7 +197,8 @@ export const ReviewModeSchema = z.enum([
   'adversarial',
   'security',
   'docs',
-  'seo-geo'
+  'seo-geo',
+  'test-suite'
 ]);
 export type ReviewMode = z.infer<typeof ReviewModeSchema>;
 
@@ -308,6 +330,13 @@ export const REVIEW_OUTPUT_JSON_SCHEMA = {
               'documentation',
               'seo',
               'geo',
+              'accessibility',
+              'dead-code',
+              'env-config',
+              'reliability',
+              'i18n',
+              'iac-docker',
+              'llm-security',
               'style'
             ]
           },

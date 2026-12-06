@@ -41,6 +41,7 @@ import {
   exportWorkspaceBackupUi,
   filterSettingsUi,
   getSelectedModelValue,
+  loadCreditsRegistryUi,
   loadLegalDoc,
   loadSettings,
   loadTelemetryPreview,
@@ -62,6 +63,7 @@ import {
   vacuumStorageUi
 } from './settings';
 import {
+  bindTerminalPromptKeys,
   clearRunnerTerminal,
   copyRunnerTerminalLog,
   logToRunnerTerminal,
@@ -69,6 +71,13 @@ import {
   setLastRunnerCommand,
   toggleRunnerDrawer
 } from './terminal-runner';
+import {
+  openPrReceiptModal,
+  runSelectiveRetestUi,
+  runTerminalCommandChip,
+  runVerifyRuntimeUi,
+  submitTerminalPrompt
+} from './v320-controllers';
 import {
   exportSbomFromTrendsUi,
   exportTrendsChartPng,
@@ -90,7 +99,7 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   const bannerActions = document.getElementById('updateBannerActions');
   if (!pill || !banner || !bannerText || !bannerActions) return;
 
-  const ver = String(u.currentVersion || '3.1.7');
+  const ver = String(u.currentVersion || '3.2.0');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
   const checkedAt = new Date().toLocaleTimeString();
@@ -1083,6 +1092,7 @@ win.openSettingsModal = async (paneName = 'general') => {
   await loadSettings();
   if (paneName === 'privacy') await loadTelemetryPreview();
   if (paneName === 'legal') await loadLegalDoc('termsMd');
+  if (paneName === 'credits') await loadCreditsRegistryUi();
 };
 
 win.showSettingsPane = (paneName: string) => {
@@ -1094,6 +1104,7 @@ win.showSettingsPane = (paneName: string) => {
   });
   if (paneName === 'privacy') void loadTelemetryPreview();
   if (paneName === 'legal') void loadLegalDoc('termsMd');
+  if (paneName === 'credits') void loadCreditsRegistryUi();
 };
 
 win.checkForUpdatesFromSettings = async (btnEl: HTMLElement | null) => {
@@ -1102,7 +1113,7 @@ win.checkForUpdatesFromSettings = async (btnEl: HTMLElement | null) => {
     renderUpdateState(st);
     const box = document.getElementById('settingsUpdateStatus');
     if (box) {
-      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.1.6'})`;
+      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.2.0'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -1808,6 +1819,7 @@ win.launchConfiguredScan = async (btnEl: HTMLElement | null) => {
   if (target === 'docs') return win.generateDocsAction(btnEl);
   await withButtonLoading(btnEl, async () => {
     const mode = (document.getElementById('launchMode') as HTMLSelectElement).value;
+    const auditDepth = (document.getElementById('launchDepth') as HTMLSelectElement | null)?.value || 'standard';
     const prSel = document.getElementById('launchPrSelect') as HTMLSelectElement;
     const selectedOpt = prSel.options[prSel.selectedIndex];
     const prNumber = target === 'pr' && prSel.value ? Number(prSel.value) : undefined;
@@ -1819,6 +1831,7 @@ win.launchConfiguredScan = async (btnEl: HTMLElement | null) => {
         repoId: state.selectedRepoId,
         target,
         mode,
+        auditDepth,
         prNumber,
         baseRef: selectedOpt?.dataset?.base,
         headRef: selectedOpt?.dataset?.head,
@@ -2153,18 +2166,24 @@ win.dismissFindingToMemory = async (findingId: string, btnEl: HTMLElement | null
   });
 };
 
-win.runAction = async (target: string, defaultMode: string, btnEl?: HTMLElement | null) => {
+win.runAction = async (target: string, defaultMode: string, btnEl?: HTMLElement | null, auditDepth?: 'standard' | 'exhaustive_fortress') => {
   if (!state.selectedRepoId) return win.openOnboardingWizard(3);
   await withButtonLoading(btnEl, async () => {
     let mode = defaultMode;
-    if (defaultMode !== 'seo-geo' && defaultMode !== 'comprehensive') {
+    if (defaultMode !== 'seo-geo' && defaultMode !== 'comprehensive' && defaultMode !== 'test-suite') {
       if ((document.getElementById('toggleAdversarial') as HTMLInputElement).checked) mode = 'adversarial';
       else if ((document.getElementById('toggleDebate') as HTMLInputElement).checked && defaultMode === 'debate') mode = 'debate';
     }
     state.findingsViewCleared = false;
     const res = await api('/api/jobs', {
       method: 'POST',
-      body: JSON.stringify({ repoId: state.selectedRepoId, target, mode, saveMarkdownOnce: (document.getElementById('toggleSaveOnce') as HTMLInputElement).checked })
+      body: JSON.stringify({
+        repoId: state.selectedRepoId,
+        target,
+        mode,
+        ...(auditDepth ? { auditDepth } : {}),
+        saveMarkdownOnce: (document.getElementById('toggleSaveOnce') as HTMLInputElement).checked
+      })
     });
     if (res.error) return showToast('err', res.error);
     if (res.job) { state.selectedJobId = res.job.id; showToast('ok', `Started ${mode} scan.`); await refreshJobs(); }
@@ -3134,6 +3153,12 @@ if (win.codepulseDesktop?.onMenuAction) {
       case 'scan-full':
         void win.runAction('directory', 'comprehensive');
         break;
+      case 'scan-exhaustive':
+        void win.runAction('main_full', 'comprehensive', null, 'exhaustive_fortress');
+        break;
+      case 'scan-test-suite':
+        void win.runAction('directory', 'test-suite');
+        break;
       case 'scan-local':
       case 'new-scan':
         void win.runAction('local_uncommitted', 'debate');
@@ -3210,8 +3235,15 @@ registerKeyboardShortcuts({
   closeAllDropdowns: () => win.closeAllDropdowns()
 });
 
+win.runSelectiveRetestUi = runSelectiveRetestUi;
+win.runVerifyRuntimeUi = runVerifyRuntimeUi;
+win.openPrReceiptModal = openPrReceiptModal;
+win.submitTerminalPrompt = submitTerminalPrompt;
+win.runTerminalCommandChip = runTerminalCommandChip;
+
 applyTheme(state.theme);
 applyLang(renderUpdateState);
+bindTerminalPromptKeys();
 
 // Nielsen Heuristics: dismiss any open modal ONLY on true backdrop clicks outside the modal box
 document.querySelectorAll<HTMLDialogElement>('dialog.modal').forEach((dlg) => {

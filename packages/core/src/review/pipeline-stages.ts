@@ -12,6 +12,7 @@ import {
   mapSeverityToTier,
   type AstEdgeRecord,
   type AstNodeRecord,
+  type AuditDepth,
   type BlastRadiusQueryResult,
   type FindingCategory,
   type FindingSeverity,
@@ -40,8 +41,56 @@ export interface SliceSummaryDigest {
 
 export interface SubBatchChunk {
   batchIndex: number;
-  files: Array<{ file: string; snippet: string; tokens: number }>;
+  files: Array<{ file: string; snippet: string; tokens: number; chunkKey?: string; startLine?: number; endLine?: number }>;
   totalTokens: number;
+}
+
+export interface FileLineChunk {
+  chunkKey: string;
+  file: string;
+  startLine: number;
+  endLine: number;
+  snippet: string;
+  tokens: number;
+}
+
+/**
+ * Split a full file cleanly into overlapping line windows (e.g., 250 lines with 20-line overlap)
+ * and explicit `[Lnnnn]` prefixes so no code past char 10,000 is ever truncated.
+ */
+export function chunkFileWithLineWindows(
+  relPath: string,
+  rawContent: string,
+  options: { windowLines?: number; overlapLines?: number } = {}
+): FileLineChunk[] {
+  const posix = toPosixPath(relPath);
+  const windowLines = Math.max(40, options.windowLines ?? 250);
+  const overlapLines = Math.max(0, Math.min(windowLines - 10, options.overlapLines ?? 20));
+  const step = Math.max(20, windowLines - overlapLines);
+  const allLines = rawContent.split(/\r?\n/);
+
+  if (allLines.length === 0) return [];
+  const chunks: FileLineChunk[] = [];
+  for (let startIdx = 0; startIdx < allLines.length; startIdx += step) {
+    const endIdx = Math.min(allLines.length, startIdx + windowLines);
+    const startLine = startIdx + 1;
+    const endLine = Math.max(startLine, endIdx);
+    const numbered = allLines
+      .slice(startIdx, endIdx)
+      .map((line, i) => `[L${String(startLine + i).padStart(4, '0')}] ${maskSecrets(line)}`)
+      .join('\n');
+    const snippet = `### ${posix} (lines ${startLine}-${endLine}/${allLines.length})\n${numbered}`;
+    chunks.push({
+      chunkKey: `${posix}:${startLine}-${endLine}`,
+      file: posix,
+      startLine,
+      endLine,
+      snippet,
+      tokens: Math.max(80, TokenBudgeter.estimateTokens(snippet))
+    });
+    if (endIdx >= allLines.length) break;
+  }
+  return chunks;
 }
 
 const SKIP_AI_FILE_RE =
@@ -78,39 +127,56 @@ export function alignBudgetForScanMode(
   options: {
     mode: ReviewMode;
     filesCount: number;
+    auditDepth?: AuditDepth;
     explicitUserCap?: number;
   }
 ): void {
   if (!aiClient) return;
+  const auditDepth = options.auditDepth ?? 'standard';
   const est = estimateScanBudget({
     filesCount: Math.max(1, options.filesCount),
-    totalBytes: Math.max(4096, options.filesCount * 4200),
+    totalBytes: Math.max(4096, options.filesCount * (auditDepth === 'exhaustive_fortress' ? 6800 : 4200)),
     mode: options.mode,
     provider: aiClient.config.provider,
     model: aiClient.config.model,
-    fastModel: aiClient.config.fastModel
+    fastModel: aiClient.config.fastModel,
+    auditDepth
   });
   const isDeepMode =
-    options.mode === 'comprehensive' || options.mode === 'ultrareview' || options.mode === 'deep';
-  const dynamicFloor = isDeepMode
-    ? Math.max(250_000, Math.round(est.estimatedTotalTokens * 1.25))
-    : Math.max(120_000, Math.round(est.estimatedTotalTokens * 1.15));
+    auditDepth === 'exhaustive_fortress' ||
+    options.mode === 'comprehensive' ||
+    options.mode === 'ultrareview' ||
+    options.mode === 'deep';
+  const dynamicFloor =
+    auditDepth === 'exhaustive_fortress'
+      ? Math.max(1_000_000, Math.round(est.estimatedTotalTokens * 1.6))
+      : isDeepMode
+        ? Math.max(350_000, Math.round(est.estimatedTotalTokens * 1.35))
+        : Math.max(120_000, Math.round(est.estimatedTotalTokens * 1.15));
   aiClient.budgeter.adjustDynamicJobBudget(dynamicFloor, options.explicitUserCap);
 }
 
 /**
- * Partition all eligible files in a slice cleanly into token-budgeted AI sub-batches (~6-10 files, ~11k tokens per batch),
- * ordered by weighted PageRank centrality so ZERO eligible files are silently dropped by fixed index slicing.
+ * Partition all eligible files cleanly into token-budgeted AI sub-batches using full-file
+ * overlapping line-window chunking (`[Lnnn]`), eliminating fixed character cutoffs.
  */
 export async function partitionFilesIntoTokenBatches(
   repoPath: string,
   files: string[],
   rankedEntries: RankedFileEntry[],
-  options: { targetBatchTokens?: number; maxFilesPerBatch?: number; maxCharsPerFile?: number } = {}
-): Promise<{ batches: SubBatchChunk[]; eligibleFilesCount: number }> {
-  const targetBatchTokens = options.targetBatchTokens ?? 11_500;
-  const maxFilesPerBatch = options.maxFilesPerBatch ?? 9;
-  const maxCharsPerFile = options.maxCharsPerFile ?? 10_000;
+  options: {
+    targetBatchTokens?: number;
+    maxFilesPerBatch?: number;
+    auditDepth?: AuditDepth;
+    windowLines?: number;
+    overlapLines?: number;
+  } = {}
+): Promise<{ batches: SubBatchChunk[]; eligibleFilesCount: number; totalChunks: number }> {
+  const auditDepth = options.auditDepth ?? 'standard';
+  const targetBatchTokens = options.targetBatchTokens ?? (auditDepth === 'exhaustive_fortress' ? 9_500 : 11_500);
+  const maxFilesPerBatch = options.maxFilesPerBatch ?? (auditDepth === 'exhaustive_fortress' ? 4 : 9);
+  const windowLines = options.windowLines ?? (auditDepth === 'exhaustive_fortress' ? 250 : 320);
+  const overlapLines = options.overlapLines ?? 20;
 
   const rankScore = new Map(rankedEntries.map((r) => [toPosixPath(r.file), r.normalizedScore]));
   const eligible = Array.from(new Set(files.map(toPosixPath)))
@@ -118,8 +184,16 @@ export async function partitionFilesIntoTokenBatches(
     .sort((a, b) => (rankScore.get(b) ?? 0) - (rankScore.get(a) ?? 0) || a.localeCompare(b));
 
   const batches: SubBatchChunk[] = [];
-  let currentFiles: Array<{ file: string; snippet: string; tokens: number }> = [];
+  let currentFiles: Array<{
+    file: string;
+    snippet: string;
+    tokens: number;
+    chunkKey?: string;
+    startLine?: number;
+    endLine?: number;
+  }> = [];
   let currentTokens = 0;
+  let totalChunks = 0;
 
   const safeRoot = resolveSafeDirectory(repoPath);
   for (const rel of eligible) {
@@ -127,30 +201,38 @@ export async function partitionFilesIntoTokenBatches(
     try {
       const abs = safeResolveInside(safeRoot, rel);
       const st = await fs.stat(abs);
-      if (!st.isFile() || st.size > 350_000) continue;
+      if (!st.isFile() || st.size > 850_000) continue;
       raw = await fs.readFile(abs, 'utf8');
       if (raw.includes('\0')) continue;
     } catch {
       continue;
     }
-    const content = maskSecrets(raw.slice(0, maxCharsPerFile));
-    const snippet = `### ${rel}\n${content}`;
-    const tokens = Math.max(80, TokenBudgeter.estimateTokens(snippet));
 
-    if (
-      currentFiles.length > 0 &&
-      (currentFiles.length >= maxFilesPerBatch || currentTokens + tokens > targetBatchTokens)
-    ) {
-      batches.push({
-        batchIndex: batches.length + 1,
-        files: currentFiles,
-        totalTokens: currentTokens
+    const fileChunks = chunkFileWithLineWindows(rel, raw, { windowLines, overlapLines });
+    for (const chunk of fileChunks) {
+      totalChunks++;
+      if (
+        currentFiles.length > 0 &&
+        (currentFiles.length >= maxFilesPerBatch || currentTokens + chunk.tokens > targetBatchTokens)
+      ) {
+        batches.push({
+          batchIndex: batches.length + 1,
+          files: currentFiles,
+          totalTokens: currentTokens
+        });
+        currentFiles = [];
+        currentTokens = 0;
+      }
+      currentFiles.push({
+        file: chunk.file,
+        snippet: chunk.snippet,
+        tokens: chunk.tokens,
+        chunkKey: chunk.chunkKey,
+        startLine: chunk.startLine,
+        endLine: chunk.endLine
       });
-      currentFiles = [];
-      currentTokens = 0;
+      currentTokens += chunk.tokens;
     }
-    currentFiles.push({ file: rel, snippet, tokens });
-    currentTokens += tokens;
   }
 
   if (currentFiles.length > 0) {
@@ -161,7 +243,7 @@ export async function partitionFilesIntoTokenBatches(
     });
   }
 
-  return { batches, eligibleFilesCount: eligible.length };
+  return { batches, eligibleFilesCount: eligible.length, totalChunks };
 }
 
 /**
@@ -258,14 +340,14 @@ export async function runGlobalCrossModuleSynthesisPass(options: {
 
   const digestPayload = {
     repository: repoName,
-    slices: sliceSummaries.slice(0, 24).map((s) => ({
+    slices: sliceSummaries.map((s) => ({
       domain: s.domain,
       fileCount: s.fileCount,
       riskScore: s.riskScore,
-      sampleFiles: s.files.slice(0, 6)
+      sampleFiles: s.files.slice(0, 8)
     })),
     sqlTables,
-    existingFindingsDigest: candidates.slice(0, 30).map((f) => ({
+    existingFindingsDigest: candidates.slice(0, 120).map((f) => ({
       severity: f.severity,
       category: f.category,
       file: f.file,
@@ -322,9 +404,118 @@ Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low"
   }
 }
 
+export type DiscoveryPersona = '2A_security_concurrency' | '2B_integrity_contracts';
+
+/**
+ * Execute a Dual-Persona Stage-2 AI discovery pass (`2A` Security/SQL/Race/Taint or
+ * `2B` Data-Integrity/Cache/Swallowed-Error/Business-Logic) over a token-budgeted chunk batch
+ * with up to 4 read-only AST/SQL/git tool turns.
+ */
+export async function runPersonaDiscoveryBatch(options: {
+  aiClient: ByokAiClient;
+  persona: DiscoveryPersona;
+  sliceDomain: string;
+  batch: SubBatchChunk;
+  totalBatches: number;
+  repoPath: string;
+  nodes: AstNodeRecord[];
+  edges: AstEdgeRecord[];
+  useAgentTools: boolean;
+  maxToolTurns?: number;
+  blastLookup: (file: string) => BlastRadiusQueryResult | undefined;
+}): Promise<{ findings: ReviewFinding[]; auditedFiles: string[] }> {
+  const {
+    aiClient,
+    persona,
+    sliceDomain,
+    batch,
+    totalBatches,
+    repoPath,
+    nodes,
+    edges,
+    useAgentTools,
+    maxToolTurns = 4,
+    blastLookup
+  } = options;
+
+  const batchBody = batch.files.map((x) => x.snippet).join('\n\n');
+  const transcript: string[] = [];
+  const effectiveTurns = useAgentTools ? Math.max(2, Math.min(5, maxToolTurns)) : 1;
+
+  const focusDirective =
+    persona === '2A_security_concurrency'
+      ? 'Hunt ruthlessly for: SECURITY DEFINER RPC/SQL authorization gaps, cross-tenant RLS bypass, race conditions/TOCTOU, IDOR/BOLA, SQL/command/prompt injection, fail-open auth guards, SSRF, and cross-file tainted data flows.'
+      : 'Hunt ruthlessly for: swallowed `{ error }` SDK returns, empty Zod `z.object({})` request schemas, cache poisoning with partial/truncated lists, `.limit(N)` aggregation truncation, non-atomic multi-table writes, currency/negative-quantity precision errors, and migration drift.';
+
+  const findings: ReviewFinding[] = [];
+  const auditedFiles = new Set<string>();
+
+  for (let turn = 0; turn < effectiveTurns; turn++) {
+    const sysPrompt = `You are Stage 2 Discovery Agent (${persona}) auditing the "${sliceDomain}" slice (batch ${batch.batchIndex}/${totalBatches}).
+Line numbers are marked explicitly with [Lnnnn] prefixes on every line — use exact line numbers.
+${focusDirective}
+${useAgentTools ? `Inspect cross-file callers, symbol definitions, DB schemas, or git history first via {"tool_calls":[{"tool":"find_callers"|"get_symbol_definition"|"read_file_lines"|"inspect_db_schema"|"get_git_history",...}],"findings":[]} before returning final JSON.` : ''}
+Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low", "confidence": 0.0-1.0, "category": "security|auth|logic|finance|concurrency|migration-drift|architecture|reliability|llm-security", "title": "...", "body": "...", "file": "exact/path", "line_start": 1, "line_end": 1, "symbol": "optionalSymbol", "recommendation": "...", "evidence": "exact code snippet" } ] }`;
+
+    const aiRes = await aiClient.complete({
+      systemPrompt: sysPrompt,
+      userPrompt: transcript.length > 0 ? `${batchBody}\n\nTOOL_RESULTS:\n${transcript.join('\n')}` : batchBody,
+      jsonMode: true,
+      temperature: 0.1
+    });
+
+    const parsedTurn = extractJsonObjectSafe<{
+      tool_calls?: AgentToolCall[];
+      findings?: Array<Partial<ReviewFinding>>;
+    }>(aiRes.text);
+
+    if (useAgentTools && parsedTurn?.tool_calls && parsedTurn.tool_calls.length > 0 && turn < effectiveTurns - 1) {
+      for (const tc of parsedTurn.tool_calls.slice(0, 4)) {
+        const out = await executeAgentReadOnlyTool(repoPath, nodes, edges, tc);
+        transcript.push(`TOOL(${tc.tool} ${tc.file || tc.symbol || ''}):\n${out.slice(0, 3200)}`);
+      }
+      continue;
+    }
+
+    for (const f of parsedTurn?.findings ?? []) {
+      if (!f.file || !f.title) continue;
+      const file = toPosixPath(f.file);
+      const blast = blastLookup(file);
+      findings.push({
+        id: `main-ai-${crypto.createHash('sha1').update(`${persona}:${file}:${f.line_start}:${f.title}`).digest('hex').slice(0, 10)}`,
+        severity: (f.severity as FindingSeverity) ?? 'medium',
+        tier: mapSeverityToTier((f.severity as FindingSeverity) ?? 'medium'),
+        confidence: Number(f.confidence ?? 0.8),
+        category: (f.category as FindingCategory) ?? 'logic',
+        title: f.title,
+        body: f.body ?? f.title,
+        file,
+        line_start: Math.max(1, Number(f.line_start ?? 1)),
+        line_end: Math.max(1, Number(f.line_end ?? f.line_start ?? 1)),
+        symbol: f.symbol,
+        source: 'ai',
+        blast_radius: {
+          risk_score: blast?.riskScore ?? 45,
+          direct_callers: blast?.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`) ?? [],
+          affected_tests: blast?.affectedTests ?? [],
+          impacted_files: blast?.dependents ?? []
+        },
+        recommendation: f.recommendation ?? 'Review and fix.',
+        evidence: f.evidence,
+        status: 'open'
+      });
+    }
+    for (const fEntry of batch.files) auditedFiles.add(fEntry.file);
+    break;
+  }
+
+  return { findings, auditedFiles: Array.from(auditedFiles) };
+}
+
 /**
  * Stage 4: Independent Tool-Using Verifier Agent (Persona B Skeptic).
- * Uses real read-only AST & git tools (up to 3 turns) to verify candidate findings before finalizing.
+ * Verifies ALL priority candidate findings in chunked batches of 25 (no 30-item truncation cap!),
+ * using real read-only AST, DB schema, and git tools.
  */
 export async function runIndependentVerifierStage(options: {
   aiClient: ByokAiClient;
@@ -333,6 +524,7 @@ export async function runIndependentVerifierStage(options: {
   edges: AstEdgeRecord[];
   candidates: ReviewFinding[];
   contextSummary?: string;
+  batchSize?: number;
 }): Promise<{
   verifiedFindings: ReviewFinding[];
   verifiedCount: number;
@@ -341,7 +533,7 @@ export async function runIndependentVerifierStage(options: {
   budgetWarning?: string;
   stoppedEarly?: boolean;
 }> {
-  const { aiClient, repoPath, nodes, edges, candidates, contextSummary = '' } = options;
+  const { aiClient, repoPath, nodes, edges, candidates, contextSummary = '', batchSize = 25 } = options;
   if (!aiClient.isConfigured() || candidates.length === 0) {
     return {
       verifiedFindings: candidates,
@@ -351,7 +543,6 @@ export async function runIndependentVerifierStage(options: {
     };
   }
 
-  // Review AI / synthesis / high-severity findings thoroughly (cap batch payload cleanly at top 30 priority candidates)
   const sortedForVerify = [...candidates].sort((a, b) => {
     const aiDiff = (b.source === 'ai' || b.source === 'debate' || b.source === 'ultrareview' ? 1 : 0) -
       (a.source === 'ai' || a.source === 'debate' || a.source === 'ultrareview' ? 1 : 0);
@@ -359,8 +550,6 @@ export async function runIndependentVerifierStage(options: {
     const rank: Record<FindingSeverity, number> = { critical: 4, high: 3, medium: 2, low: 1 };
     return rank[b.severity] - rank[a.severity];
   });
-  const toVerify = sortedForVerify.slice(0, 30);
-  const untouchedTail = sortedForVerify.slice(30);
 
   const verifierSystem = `You are Stage 4 Independent Verifier Agent (Persona B Skeptic).
 Your mission is to independently verify every candidate finding against real source code, AST callers, SQL schemas, and git history.
@@ -374,189 +563,187 @@ You have up to 3 read-only tool turns:
   "refuted_count": 0
 }`;
 
-  const compactCandidates = toVerify.map((f) => ({
-    id: f.id,
-    severity: f.severity,
-    confidence: f.confidence,
-    category: f.category,
-    source: f.source,
-    file: f.file,
-    line_start: f.line_start,
-    line_end: f.line_end,
-    symbol: f.symbol,
-    title: f.title,
-    body: f.body.slice(0, 500),
-    recommendation: f.recommendation,
-    evidence: f.evidence?.slice(0, 300)
-  }));
-
-  const transcript: string[] = [];
-  let verdictObj: {
-    agreed?: Array<Partial<ReviewFinding> & { id?: string; reviewer_argument?: string; skeptic_argument?: string; resolution_note?: string }>;
-    contested?: Array<Partial<ReviewFinding> & { id?: string; reviewer_argument?: string; skeptic_argument?: string; resolution_note?: string }>;
-    refuted_ids?: string[];
-    refuted_count?: number;
-  } | null = null;
-
-  try {
-    for (let turn = 0; turn < 3; turn++) {
-      const userPrompt = [
-        `CANDIDATE FINDINGS TO VERIFY (${compactCandidates.length}):`,
-        JSON.stringify(compactCandidates, null, 2),
-        contextSummary ? `\nCONTEXT DIGEST:\n${contextSummary.slice(0, 6000)}` : '',
-        transcript.length > 0 ? `\nVERIFIER TOOL OBSERVATIONS:\n${transcript.join('\n\n')}` : ''
-      ]
-        .filter(Boolean)
-        .join('\n');
-
-      const res = await aiClient.complete({
-        systemPrompt: `${verifierSystem}\n(Agent-2 Turn ${turn + 1}/3)`,
-        userPrompt,
-        temperature: 0.1,
-        jsonMode: true
-      });
-
-      const parsed = extractJsonObjectSafe<{
-        tool_calls?: AgentToolCall[];
-        agreed?: Array<Partial<ReviewFinding> & { id?: string; reviewer_argument?: string; skeptic_argument?: string; resolution_note?: string }>;
-        contested?: Array<Partial<ReviewFinding> & { id?: string; reviewer_argument?: string; skeptic_argument?: string; resolution_note?: string }>;
-        refuted_ids?: string[];
-        refuted_count?: number;
-      }>(res.text);
-
-      if (parsed?.tool_calls && parsed.tool_calls.length > 0 && turn < 2) {
-        for (const tc of parsed.tool_calls.slice(0, 4)) {
-          const out = await executeAgentReadOnlyTool(repoPath, nodes, edges, tc);
-          transcript.push(`TOOL(${tc.tool} ${tc.file || tc.symbol || ''}):\n${out.slice(0, 3200)}`);
-        }
-        continue;
-      }
-      verdictObj = parsed;
-      break;
-    }
-  } catch (err) {
-    if (err instanceof TokenBudgetExceededError) {
-      return {
-        verifiedFindings: candidates,
-        verifiedCount: 0,
-        contestedCount: 0,
-        refutedCount: 0,
-        budgetWarning: err.message,
-        stoppedEarly: true
-      };
-    }
-    return {
-      verifiedFindings: candidates,
-      verifiedCount: 0,
-      contestedCount: 0,
-      refutedCount: 0
-    };
-  }
-
-  if (!verdictObj) {
-    return {
-      verifiedFindings: candidates,
-      verifiedCount: 0,
-      contestedCount: 0,
-      refutedCount: 0
-    };
-  }
-
-  const byId = new Map(toVerify.map((f) => [f.id, f]));
-  const refutedSet = new Set(verdictObj.refuted_ids ?? []);
-  const handledIds = new Set<string>(refutedSet);
-  const reconciled: ReviewFinding[] = [];
+  const effectiveBatchSize = Math.max(5, Math.min(40, batchSize));
+  const reconciledAll: ReviewFinding[] = [];
   let verifiedCount = 0;
   let contestedCount = 0;
+  let refutedCount = 0;
+  let budgetWarning: string | undefined;
+  let stoppedEarly = false;
 
-  const matchExisting = (item: Partial<ReviewFinding> & { id?: string }): ReviewFinding | undefined => {
-    if (item.id && byId.has(item.id)) return byId.get(item.id);
-    if (item.file && item.title) {
-      const fNorm = toPosixPath(item.file);
-      return toVerify.find((x) => x.file === fNorm && x.title === item.title);
-    }
-    return undefined;
-  };
+  for (let offset = 0; offset < sortedForVerify.length; offset += effectiveBatchSize) {
+    const chunk = sortedForVerify.slice(offset, offset + effectiveBatchSize);
+    const compactCandidates = chunk.map((f) => ({
+      id: f.id,
+      severity: f.severity,
+      confidence: f.confidence,
+      category: f.category,
+      source: f.source,
+      file: f.file,
+      line_start: f.line_start,
+      line_end: f.line_end,
+      symbol: f.symbol,
+      title: f.title,
+      body: f.body.slice(0, 500),
+      recommendation: f.recommendation,
+      evidence: f.evidence?.slice(0, 300)
+    }));
 
-  for (const item of verdictObj.agreed ?? []) {
-    const base = matchExisting(item);
-    if (base) handledIds.add(base.id);
-    verifiedCount++;
-    const file = toPosixPath(item.file ?? base?.file ?? 'unknown');
-    reconciled.push({
-      ...(base ?? {
-        id: `v2-${crypto.createHash('sha1').update(`${file}:${item.line_start ?? 1}:${item.title ?? ''}`).digest('hex').slice(0, 10)}`,
-        severity: (item.severity as FindingSeverity) ?? 'medium',
-        tier: mapSeverityToTier((item.severity as FindingSeverity) ?? 'medium'),
-        confidence: Number(item.confidence ?? 0.88),
-        category: (item.category as FindingCategory) ?? 'logic',
-        title: String(item.title ?? 'Verified finding'),
-        body: String(item.body ?? item.title ?? 'Verified by Agent-2'),
-        file,
-        line_start: Math.max(1, Number(item.line_start ?? 1)),
-        line_end: Math.max(1, Number(item.line_end ?? item.line_start ?? 1)),
-        source: 'debate',
-        blast_radius: { risk_score: 40, direct_callers: [], affected_tests: [], impacted_files: [] },
-        recommendation: String(item.recommendation ?? 'Fix verified issue.'),
-        status: 'open' as const
-      }),
-      debate: {
-        status: 'agreed',
-        reviewer_argument: item.reviewer_argument ?? 'Flagged during Stage 2/3 deep discovery.',
-        skeptic_argument: item.skeptic_argument ?? 'Independently checked referenced code and callers.',
-        resolution_note: `✓ Verified by Agent-2: ${item.resolution_note ?? 'Confirmed grounded in repository code.'}`
+    const transcript: string[] = [];
+    let verdictObj: {
+      agreed?: Array<Partial<ReviewFinding> & { id?: string; reviewer_argument?: string; skeptic_argument?: string; resolution_note?: string }>;
+      contested?: Array<Partial<ReviewFinding> & { id?: string; reviewer_argument?: string; skeptic_argument?: string; resolution_note?: string }>;
+      refuted_ids?: string[];
+      refuted_count?: number;
+    } | null = null;
+
+    try {
+      for (let turn = 0; turn < 3; turn++) {
+        const userPrompt = [
+          `CANDIDATE FINDINGS TO VERIFY (Batch ${Math.floor(offset / effectiveBatchSize) + 1}/${Math.ceil(sortedForVerify.length / effectiveBatchSize)}, ${compactCandidates.length} items):`,
+          JSON.stringify(compactCandidates, null, 2),
+          contextSummary ? `\nCONTEXT DIGEST:\n${contextSummary.slice(0, 6000)}` : '',
+          transcript.length > 0 ? `\nVERIFIER TOOL OBSERVATIONS:\n${transcript.join('\n\n')}` : ''
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        const res = await aiClient.complete({
+          systemPrompt: `${verifierSystem}\n(Agent-2 Turn ${turn + 1}/3)`,
+          userPrompt,
+          temperature: 0.1,
+          jsonMode: true
+        });
+
+        const parsed = extractJsonObjectSafe<{
+          tool_calls?: AgentToolCall[];
+          agreed?: Array<Partial<ReviewFinding> & { id?: string; reviewer_argument?: string; skeptic_argument?: string; resolution_note?: string }>;
+          contested?: Array<Partial<ReviewFinding> & { id?: string; reviewer_argument?: string; skeptic_argument?: string; resolution_note?: string }>;
+          refuted_ids?: string[];
+          refuted_count?: number;
+        }>(res.text);
+
+        if (parsed?.tool_calls && parsed.tool_calls.length > 0 && turn < 2) {
+          for (const tc of parsed.tool_calls.slice(0, 4)) {
+            const out = await executeAgentReadOnlyTool(repoPath, nodes, edges, tc);
+            transcript.push(`TOOL(${tc.tool} ${tc.file || tc.symbol || ''}):\n${out.slice(0, 3200)}`);
+          }
+          continue;
+        }
+        verdictObj = parsed;
+        break;
       }
-    });
-  }
-
-  for (const item of verdictObj.contested ?? []) {
-    const base = matchExisting(item);
-    if (base) handledIds.add(base.id);
-    contestedCount++;
-    const file = toPosixPath(item.file ?? base?.file ?? 'unknown');
-    reconciled.push({
-      ...(base ?? {
-        id: `c2-${crypto.createHash('sha1').update(`${file}:${item.line_start ?? 1}:${item.title ?? ''}`).digest('hex').slice(0, 10)}`,
-        severity: (item.severity as FindingSeverity) ?? 'medium',
-        tier: mapSeverityToTier((item.severity as FindingSeverity) ?? 'medium'),
-        confidence: Number(item.confidence ?? 0.65),
-        category: (item.category as FindingCategory) ?? 'logic',
-        title: String(item.title ?? 'Contested finding'),
-        body: String(item.body ?? item.title ?? 'Contested by Agent-2'),
-        file,
-        line_start: Math.max(1, Number(item.line_start ?? 1)),
-        line_end: Math.max(1, Number(item.line_end ?? item.line_start ?? 1)),
-        source: 'debate',
-        blast_radius: { risk_score: 30, direct_callers: [], affected_tests: [], impacted_files: [] },
-        recommendation: String(item.recommendation ?? 'Inspect runtime conditions.'),
-        status: 'open' as const
-      }),
-      debate: {
-        status: 'contested',
-        reviewer_argument: item.reviewer_argument ?? 'Candidate risk detected.',
-        skeptic_argument: item.skeptic_argument ?? 'Mitigation or precondition may exist upstream.',
-        resolution_note: item.resolution_note ?? 'Requires human confirmation.'
+    } catch (err) {
+      if (err instanceof TokenBudgetExceededError) {
+        budgetWarning = err.message;
+        stoppedEarly = true;
+        reconciledAll.push(...sortedForVerify.slice(offset));
+        break;
       }
-    });
-  }
-
-  // Deterministic SAST/AST/OSV findings NOT explicitly refuted remain protected
-  for (const f of toVerify) {
-    if (handledIds.has(f.id)) continue;
-    if (f.source === 'sast' || f.source === 'ast') {
-      reconciled.push(f);
+      reconciledAll.push(...chunk);
+      continue;
     }
-  }
 
-  const droppedUnmentionedAi = toVerify.filter(
-    (f) => !handledIds.has(f.id) && f.source !== 'sast' && f.source !== 'ast'
-  ).length;
-  const refutedCount = Math.max(Number(verdictObj.refuted_count ?? 0), refutedSet.size + droppedUnmentionedAi);
+    if (!verdictObj) {
+      reconciledAll.push(...chunk);
+      continue;
+    }
+
+    const byId = new Map(chunk.map((f) => [f.id, f]));
+    const refutedSet = new Set(verdictObj.refuted_ids ?? []);
+    const handledIds = new Set<string>(refutedSet);
+
+    const matchExisting = (item: Partial<ReviewFinding> & { id?: string }): ReviewFinding | undefined => {
+      if (item.id && byId.has(item.id)) return byId.get(item.id);
+      if (item.file && item.title) {
+        const fNorm = toPosixPath(item.file);
+        return chunk.find((x) => x.file === fNorm && x.title === item.title);
+      }
+      return undefined;
+    };
+
+    for (const item of verdictObj.agreed ?? []) {
+      const base = matchExisting(item);
+      if (base) handledIds.add(base.id);
+      verifiedCount++;
+      const file = toPosixPath(item.file ?? base?.file ?? 'unknown');
+      reconciledAll.push({
+        ...(base ?? {
+          id: `v2-${crypto.createHash('sha1').update(`${file}:${item.line_start ?? 1}:${item.title ?? ''}`).digest('hex').slice(0, 10)}`,
+          severity: (item.severity as FindingSeverity) ?? 'medium',
+          tier: mapSeverityToTier((item.severity as FindingSeverity) ?? 'medium'),
+          confidence: Number(item.confidence ?? 0.88),
+          category: (item.category as FindingCategory) ?? 'logic',
+          title: String(item.title ?? 'Verified finding'),
+          body: String(item.body ?? item.title ?? 'Verified by Agent-2'),
+          file,
+          line_start: Math.max(1, Number(item.line_start ?? 1)),
+          line_end: Math.max(1, Number(item.line_end ?? item.line_start ?? 1)),
+          source: 'debate',
+          blast_radius: { risk_score: 40, direct_callers: [], affected_tests: [], impacted_files: [] },
+          recommendation: String(item.recommendation ?? 'Fix verified issue.'),
+          status: 'open' as const
+        }),
+        debate: {
+          status: 'agreed',
+          reviewer_argument: item.reviewer_argument ?? 'Flagged during Stage 2/3 deep discovery.',
+          skeptic_argument: item.skeptic_argument ?? 'Independently checked referenced code and callers.',
+          resolution_note: `✓ Verified by Agent-2: ${item.resolution_note ?? 'Confirmed grounded in repository code.'}`
+        }
+      });
+    }
+
+    for (const item of verdictObj.contested ?? []) {
+      const base = matchExisting(item);
+      if (base) handledIds.add(base.id);
+      contestedCount++;
+      const file = toPosixPath(item.file ?? base?.file ?? 'unknown');
+      reconciledAll.push({
+        ...(base ?? {
+          id: `c2-${crypto.createHash('sha1').update(`${file}:${item.line_start ?? 1}:${item.title ?? ''}`).digest('hex').slice(0, 10)}`,
+          severity: (item.severity as FindingSeverity) ?? 'medium',
+          tier: mapSeverityToTier((item.severity as FindingSeverity) ?? 'medium'),
+          confidence: Number(item.confidence ?? 0.65),
+          category: (item.category as FindingCategory) ?? 'logic',
+          title: String(item.title ?? 'Contested finding'),
+          body: String(item.body ?? item.title ?? 'Contested by Agent-2'),
+          file,
+          line_start: Math.max(1, Number(item.line_start ?? 1)),
+          line_end: Math.max(1, Number(item.line_end ?? item.line_start ?? 1)),
+          source: 'debate',
+          blast_radius: { risk_score: 30, direct_callers: [], affected_tests: [], impacted_files: [] },
+          recommendation: String(item.recommendation ?? 'Inspect runtime conditions.'),
+          status: 'open' as const
+        }),
+        debate: {
+          status: 'contested',
+          reviewer_argument: item.reviewer_argument ?? 'Candidate risk detected.',
+          skeptic_argument: item.skeptic_argument ?? 'Mitigation or precondition may exist upstream.',
+          resolution_note: item.resolution_note ?? 'Requires human confirmation.'
+        }
+      });
+    }
+
+    // Deterministic SAST/AST/OSV findings NOT explicitly refuted remain protected
+    for (const f of chunk) {
+      if (handledIds.has(f.id)) continue;
+      if (f.source === 'sast' || f.source === 'ast') {
+        reconciledAll.push(f);
+      }
+    }
+
+    const droppedUnmentionedAi = chunk.filter(
+      (f) => !handledIds.has(f.id) && f.source !== 'sast' && f.source !== 'ast'
+    ).length;
+    refutedCount += Math.max(Number(verdictObj.refuted_count ?? 0), refutedSet.size + droppedUnmentionedAi);
+  }
 
   return {
-    verifiedFindings: [...reconciled, ...untouchedTail],
+    verifiedFindings: reconciledAll,
     verifiedCount,
     contestedCount,
-    refutedCount
+    refutedCount,
+    ...(budgetWarning ? { budgetWarning } : {}),
+    ...(stoppedEarly ? { stoppedEarly } : {})
   };
 }

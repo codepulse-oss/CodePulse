@@ -9,6 +9,7 @@ import {
   GitAdapter,
   commandExists,
   estimateScanBudget,
+  generatePrGuaranteeReceipt,
   generateProjectDocs,
   generateProjectSbom,
   renderReviewMarkdown,
@@ -17,13 +18,17 @@ import {
   resolveTelemetryEndpoint,
   revalidateFindings,
   runControlledAutoFix,
+  runDiffAwareSelectiveRetest,
   runLiveRuntimeAccessibilityAndSeoAudit,
   saveMarkdownReport,
   scanGitHistoryForSecrets,
   scanMainBranch,
   testTelemetryHealth,
+  TreeSitterGraphIndexer,
   upsertBaselineSuppression,
+  verifyRuntimeAndTests,
   verifyTeamBaseline,
+  type AuditDepth,
   type ReviewMode,
   type ReviewOutput,
   type ReviewTarget
@@ -128,7 +133,7 @@ async function cmdDoctor(flags: Record<string, string | boolean>) {
   ]);
 
   const report = {
-    version: '3.1.7',
+    version: '3.2.0',
     node: process.version,
     platform: process.platform,
     repoPath,
@@ -246,6 +251,7 @@ async function cmdReview(rest: string[], flags: Record<string, string | boolean>
             ? 'directory'
             : 'local_uncommitted';
     const mode = (typeof flags.mode === 'string' ? flags.mode : 'debate') as ReviewMode;
+    const auditDepth: AuditDepth = flags.depth === 'exhaustive_fortress' ? 'exhaustive_fortress' : 'standard';
     const aiCfg = resolveAiConfigFromEnv();
     if (flags.estimate) {
       const git = new GitAdapter(repoPath);
@@ -255,6 +261,7 @@ async function cmdReview(rest: string[], flags: Record<string, string | boolean>
         filesCount: Math.max(1, files.length),
         totalBytes: Math.max(4096, files.length * 3200),
         mode,
+        auditDepth,
         provider: aiCfg.provider,
         model: aiCfg.model,
         fastModel: aiCfg.fastModel
@@ -271,6 +278,8 @@ async function cmdReview(rest: string[], flags: Record<string, string | boolean>
       repoPath,
       target,
       mode,
+      auditDepth,
+      executeTests: flags['no-run'] ? false : undefined,
       baseRef: typeof flags.from === 'string' ? flags.from : ctx.baseRef,
       headRef: typeof flags.to === 'string' ? flags.to : ctx.headRef,
       directoryPath: typeof flags.dir === 'string' ? flags.dir : undefined,
@@ -332,7 +341,8 @@ async function cmdScanMain(rest: string[], flags: Record<string, string | boolea
     });
     const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
     const requestedMode = typeof flags.mode === 'string' ? (flags.mode as ReviewMode) : undefined;
-    if (flags['seo-geo'] || ctx.prNumber || (requestedMode && requestedMode !== 'deep')) {
+    const auditDepth: AuditDepth = flags.depth === 'exhaustive_fortress' ? 'exhaustive_fortress' : 'standard';
+    if (flags['seo-geo'] || ctx.prNumber || (requestedMode && requestedMode !== 'deep' && requestedMode !== 'comprehensive')) {
       const mode: ReviewMode = flags['seo-geo'] ? 'seo-geo' : requestedMode ?? 'debate';
       const target: ReviewTarget = ctx.prNumber ? 'pr' : 'directory';
       const engine = new CodePulseReviewEngine(db);
@@ -341,6 +351,7 @@ async function cmdScanMain(rest: string[], flags: Record<string, string | boolea
         repoPath,
         target,
         mode,
+        auditDepth,
         baseRef: ctx.baseRef,
         headRef: ctx.headRef,
         aiClient
@@ -360,7 +371,10 @@ async function cmdScanMain(rest: string[], flags: Record<string, string | boolea
     const res = await scanMainBranch(db, {
       repoId: repo.id,
       repoPath,
+      mode: requestedMode ?? 'comprehensive',
+      auditDepth,
       forceFullRescan: Boolean(flags.force),
+      executeTests: Boolean(flags['run-tests']),
       aiClient
     });
     const format = typeof flags.format === 'string' ? flags.format.toLowerCase() : flags.json ? 'json' : 'markdown';
@@ -530,7 +544,7 @@ async function renderOutputByFormat(
   context: { repoName: string; mode: ReviewMode; target: ReviewTarget }
 ): Promise<string> {
   if (format === 'sarif') {
-    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.1.7' }), null, 2);
+    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.2.0' }), null, 2);
   }
   if (format === 'json') {
     return JSON.stringify(output, null, 2);
@@ -659,9 +673,86 @@ async function cmdSeoGeo(flags: Record<string, string | boolean>) {
   await cmdScanMain([], { ...flags, 'seo-geo': true });
 }
 
+async function cmdRetest(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const db = new CodePulseDatabase(getDbPath(repoPath));
+  try {
+    const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+    const indexer = new TreeSitterGraphIndexer(db);
+    await indexer.indexRepository(repo.id, repoPath);
+    const res = await runDiffAwareSelectiveRetest({
+      repoPath,
+      nodes: db.getAstNodesForRepo(repo.id),
+      edges: db.getAstEdgesForRepo(repo.id),
+      baseRef: typeof flags.from === 'string' ? flags.from : undefined,
+      execute: !flags['dry-run']
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`Changed: ${res.changedFiles.length} | Impacted: ${res.impactedFiles.length} | Affected tests: ${res.affectedTests.length}`);
+      if (res.output) console.log(res.output);
+    }
+    if (res.executed && !res.passed) process.exitCode = 1;
+  } finally {
+    db.close();
+  }
+}
+
+async function cmdVerifyRuntime(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const db = new CodePulseDatabase(getDbPath(repoPath));
+  try {
+    const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+    const indexer = new TreeSitterGraphIndexer(db);
+    await indexer.indexRepository(repo.id, repoPath);
+    const res = await verifyRuntimeAndTests({
+      repoPath,
+      nodes: db.getAstNodesForRepo(repo.id),
+      edges: db.getAstEdgesForRepo(repo.id),
+      targetUrl: typeof flags.url === 'string' ? flags.url : undefined,
+      passiveDast: flags['no-dast'] ? false : true
+    });
+    console.log(flags.json ? JSON.stringify(res, null, 2) : res.summary);
+    if (!res.passed) process.exitCode = 1;
+  } finally {
+    db.close();
+  }
+}
+
+async function cmdReceipt(flags: Record<string, string | boolean>) {
+  const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const db = new CodePulseDatabase(getDbPath(repoPath));
+  try {
+    const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+    const latest = db.listJobs(25).find((j) => j.repoId === repo.id && j.resultJson);
+    if (!latest?.resultJson) {
+      throw new Error('No completed scan job found to issue PR Guarantee Receipt.');
+    }
+    const receipt = generatePrGuaranteeReceipt({
+      repoName: repo.name,
+      headRef: typeof flags.head === 'string' ? flags.head : repo.defaultBranch,
+      baseRef: typeof flags.base === 'string' ? flags.base : undefined,
+      output: latest.resultJson
+    });
+    console.log(flags.json ? JSON.stringify(receipt, null, 2) : receipt.markdown);
+  } finally {
+    db.close();
+  }
+}
+
 async function main() {
   const { command, rest, flags } = parseArgs(process.argv.slice(2));
   switch (command) {
+    case 'retest':
+      await cmdRetest(flags);
+      break;
+    case 'verify-runtime':
+      await cmdVerifyRuntime(flags);
+      break;
+    case 'receipt':
+      await cmdReceipt(flags);
+      break;
     case 'sbom':
       await cmdSbom(flags);
       break;
@@ -717,10 +808,13 @@ async function main() {
       await cmdGithubApp(rest, flags);
       break;
     default:
-      console.log(`CodePulse CLI v3.1.7
+      console.log(`CodePulse CLI v3.2.0
 Usage:
-  codepulse scan [<https://github.com/owner/repo>] [--mode fast|comprehensive|security|debate] [--format sarif] [--out file]
-  codepulse review [<url>] [--local|--from main] [--mode ...] [--format markdown|json|sarif] [--out file] [--estimate] [--wait]
+  codepulse scan [<https://github.com/owner/repo>] [--mode fast|comprehensive|security|debate|test-suite] [--depth standard|exhaustive_fortress] [--format sarif] [--out file]
+  codepulse review [<url>] [--local|--from main] [--mode ...|test-suite] [--depth standard|exhaustive_fortress] [--format markdown|json|sarif] [--out file] [--estimate] [--wait]
+  codepulse retest [--from main] [--dry-run]  Diff-aware selective AST retest for impacted test files only
+  codepulse verify-runtime [--url <url>]      Ephemeral runtime loop (live Passive DAST + selective tests)
+  codepulse receipt [--head main]             Generate verifiable PR Guarantee Receipt (Markdown/JSON)
   codepulse init [--no-workflow] [--no-hooks] Zero-friction setup (.codepulse.yml, SARIF workflow, baseline, hooks)
   codepulse sbom [--format cyclonedx|spdx]    Generate CycloneDX v1.5 / SPDX SBOM from lockfiles
   codepulse secrets --history [--max 30]    Secret Time-Machine scanning past git commits

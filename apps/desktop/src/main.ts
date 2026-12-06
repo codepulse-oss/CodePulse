@@ -161,7 +161,9 @@ function buildApplicationMenu(): void {
     {
       label: 'Scan',
       submenu: [
-        { label: 'Full Spectrum Audit (All Engines)', accelerator: 'CmdOrCtrl+Shift+A', click: () => dispatchMenuAction('scan-full') },
+        { label: 'Full Spectrum Audit (18 Phases)', accelerator: 'CmdOrCtrl+Shift+A', click: () => dispatchMenuAction('scan-full') },
+        { label: 'Exhaustive Fortress Deep Audit', click: () => dispatchMenuAction('scan-exhaustive') },
+        { label: 'Test Suite & Untested Risk Audit', click: () => dispatchMenuAction('scan-test-suite') },
         { label: 'Review Local Uncommitted (Debate)', click: () => dispatchMenuAction('scan-local') },
         { label: 'Scan Main Branch', click: () => dispatchMenuAction('scan-main') },
         { label: 'Code SEO & GEO Audit', click: () => dispatchMenuAction('scan-seo-code') },
@@ -203,8 +205,13 @@ function buildApplicationMenu(): void {
           submenu: [
             { label: 'English', click: () => dispatchMenuAction('switch-lang:en') },
             { label: 'العربية (Arabic RTL)', click: () => dispatchMenuAction('switch-lang:ar') },
-            { label: 'Español', click: () => dispatchMenuAction('switch-lang:es') },
-            { label: 'Français', click: () => dispatchMenuAction('switch-lang:fr') }
+            { label: 'Español (Spanish)', click: () => dispatchMenuAction('switch-lang:es') },
+            { label: 'Français (French)', click: () => dispatchMenuAction('switch-lang:fr') },
+            { label: 'Deutsch (German)', click: () => dispatchMenuAction('switch-lang:de') },
+            { label: '简体中文 (Chinese)', click: () => dispatchMenuAction('switch-lang:zh') },
+            { label: '日本語 (Japanese)', click: () => dispatchMenuAction('switch-lang:ja') },
+            { label: 'Português (Portuguese)', click: () => dispatchMenuAction('switch-lang:pt') },
+            { label: '한국어 (Korean)', click: () => dispatchMenuAction('switch-lang:ko') }
           ]
         },
         { type: 'separator' },

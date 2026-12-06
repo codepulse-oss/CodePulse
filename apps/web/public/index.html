@@ -36,7 +36,7 @@
         <span data-i18n="btnAiDrawer">AI Assistant</span>
         <span class="kbd-hint">Ctrl+L</span>
       </button>
-      <button id="versionPill" class="pill pill-version clickable" title="Check for updates">v3.1.7</button>
+      <button id="versionPill" class="pill pill-version clickable" title="Check for updates">v3.2.0</button>
       <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -199,7 +199,14 @@
               <option value="security" data-i18n="optModeSecurity">Security SAST &amp; CVEs</option>
               <option value="seo-geo" data-i18n="optModeSeoGeo">SEO &amp; GEO (Search &amp; AI Visibility)</option>
               <option value="deep" data-i18n="optModeDeep">Deep Multi-Pass</option>
+              <option value="test-suite" data-i18n="optModeTestSuite">Test Suite &amp; Risk Audit</option>
               <option value="fast" data-i18n="optModeFast">Fast (SAST Only - 0 Tokens)</option>
+            </select>
+          </label>
+          <label><span data-i18n="lblAuditDepth">Audit Depth</span>
+            <select id="launchDepth" onchange="refreshPreFlightEstimate()">
+              <option value="standard" data-i18n="optDepthStandard">Standard</option>
+              <option value="exhaustive_fortress" data-i18n="optDepthFortress">Exhaustive Fortress (Deep Multi-Pass)</option>
             </select>
           </label>
         </div>
@@ -210,6 +217,9 @@
             <label class="toggle-pill"><input type="checkbox" id="launchSaveMd" /> <span data-i18n="lblSaveMdReport">Save .md Report</span></label>
             <button type="button" class="btn btn-xs btn-ghost" onclick="runAction('branch_diff', 'adversarial', this)" data-i18n="btnAdversarial">Adversarial</button>
             <button type="button" class="btn btn-xs btn-ghost" onclick="runAction('main_full', 'deep', this)" data-i18n="btnScanMain">Scan Main</button>
+            <button type="button" class="btn btn-xs btn-ghost" onclick="runAction('directory', 'test-suite', this)" data-i18n="optModeTestSuite">Test Suite</button>
+            <button type="button" class="btn btn-xs btn-ghost" onclick="runSelectiveRetestUi(this)" data-i18n="btnSelectiveRetest">Selective Retest</button>
+            <button type="button" class="btn btn-xs btn-ghost" onclick="runVerifyRuntimeUi(this)" data-i18n="btnVerifyRuntime">Verify Runtime Loop</button>
             <button type="button" class="btn btn-xs btn-ghost" onclick="generateDocsAction(this)" data-i18n="btnDocs">Gen Docs</button>
             <button type="button" class="btn btn-xs btn-ghost" onclick="revalidateAction(undefined, this)" data-i18n="btnRevalidate">Revalidate Fixes</button>
           </div>
@@ -246,6 +256,7 @@
           <div class="dropdown-wrap">
             <button type="button" id="moreActionsBtn" class="btn btn-sm btn-ghost" onclick="toggleDropdownMenu('moreActionsMenu')" data-i18n="btnMoreActions">More Actions ▾</button>
             <div id="moreActionsMenu" class="dropdown-menu hidden">
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openPrReceiptModal()" data-i18n="btnPrReceipt">PR Guarantee Receipt</button>
               <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); toggleWalkthroughMode()">30-Sec Walkthrough</button>
               <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openCiMedicModal()" data-i18n="btnCiMedic">CI Medic (GitHub Actions)</button>
               <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); exportContextPack('markdown', this)" data-i18n="btnContextPack">Context Pack (.md)</button>
@@ -576,10 +587,17 @@
     </aside>
   </main>
 
-  <!-- Live Runner Console Drawer (@xterm/xterm) -->
+  <!-- Live Safe Interactive Developer Terminal (@xterm/xterm) -->
   <section id="runnerDrawer" class="runner-drawer hidden">
     <div class="runner-drawer-hdr">
-      <strong class="mono">Live Execution Console (Tests · Auto-Fix · Playwright A11y/SEO)</strong>
+      <div class="row-gap">
+        <strong class="mono">Interactive Developer Terminal (Safe Allowlist · Locked CWD)</strong>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="runTerminalCommandChip('git status -s')">git status</button>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="runTerminalCommandChip('git log --oneline -n 8')">git log</button>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="runTerminalCommandChip('npm test')">npm test</button>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="runTerminalCommandChip('npx tsc --noEmit')">tsc</button>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="runTerminalCommandChip('codepulse doctor')">doctor</button>
+      </div>
       <div class="row-gap">
         <button type="button" class="btn btn-xs btn-ghost" onclick="rerunLastRunnerCommand(this)">Re-run Last</button>
         <button type="button" class="btn btn-xs btn-ghost" onclick="copyRunnerTerminalLog()">Copy Log</button>
@@ -588,6 +606,11 @@
       </div>
     </div>
     <div id="xtermContainer" class="xterm-host"></div>
+    <form id="terminalRunForm" class="terminal-prompt-bar row-gap" onsubmit="submitTerminalPrompt(event)" style="padding:6px 10px;border-top:1px solid var(--border);background:var(--surface)">
+      <span class="mono muted">$</span>
+      <input type="text" id="terminalCmdInput" class="mono" style="flex:1" data-i18n-placeholder="termPromptPh" placeholder="Type safe dev command (git status -s, npm test, tsc --noEmit)..." autocomplete="off" />
+      <button type="submit" id="terminalRunBtn" class="btn btn-xs btn-primary" data-i18n="termRunBtn">Run</button>
+    </form>
   </section>
 
   <!-- Quiet Minimal Status Footer Strip -->
@@ -662,6 +685,10 @@
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
           <span data-i18n="setTabLegal">About &amp; Legal</span>
         </button>
+        <button class="settings-nav-btn" data-spane="credits" onclick="showSettingsPane('credits')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+          <span data-i18n="setTabCredits">Credits &amp; Contributors</span>
+        </button>
       </nav>
       <div class="settings-body">
         <!-- Pane 1: General & Appearance -->
@@ -671,9 +698,14 @@
             <label><span data-i18n="lblLanguage">Language</span>
               <select id="settingsLangSelect" onchange="setLanguage(this.value)">
                 <option value="en">English (Default)</option>
+                <option value="ar">العربية (Arabic RTL)</option>
                 <option value="es">Español (Spanish)</option>
-                <option value="ar">العربية (Arabic)</option>
                 <option value="fr">Français (French)</option>
+                <option value="de">Deutsch (German)</option>
+                <option value="zh">简体中文 (Chinese)</option>
+                <option value="ja">日本語 (Japanese)</option>
+                <option value="pt">Português (Portuguese)</option>
+                <option value="ko">한국어 (Korean)</option>
               </select>
             </label>
             <label><span data-i18n="lblTheme">Workbench Theme</span>
@@ -853,7 +885,7 @@
               <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
             </label>
-            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.1.7</div>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.2.0</div>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow">Check Now</button>
@@ -1087,6 +1119,22 @@
           </div>
           <pre id="legalDocViewer" class="code-block" style="max-height:330px"></pre>
         </div>
+
+        <!-- Pane 8: Credits & Contributors (Auto-Updated Oldest -> Newest) -->
+        <div id="spane-credits" class="settings-pane form-stack hidden">
+          <div class="setting-section">
+            <div class="card-header">
+              <h4 class="setting-section-title" data-i18n="creditsTitle">Open-Source Credits &amp; Contributors</h4>
+              <span class="pill pill-accent" data-i18n="creditsOrderBadge">Chronological Order: Oldest -&gt; Newest</span>
+            </div>
+            <p class="muted" style="margin:4px 0 8px" data-i18n="creditsSubtitle">Deduplicated contributor registry ordered chronologically Oldest -&gt; Newest alongside permissive open-source foundations.</p>
+            <div id="creditsContributorsList" class="list"></div>
+          </div>
+          <div class="setting-section">
+            <h4 class="setting-section-title" data-i18n="creditsEcosystemsTitle">Permissive Open-Source Ecosystems (MIT / Apache-2.0 / ISC / BSD)</h4>
+            <div id="creditsEcosystemsList" class="list"></div>
+          </div>
+        </div>
       </div>
     </div>
   </dialog>
@@ -1113,7 +1161,7 @@
       <!-- Stage 0: Flagship Welcome Screen -->
       <div id="wizStep0" class="form-stack">
         <div class="wizard-hero">
-          <div class="wizard-hero-badge">v3.1.7 · Local-First AI Intelligence</div>
+          <div class="wizard-hero-badge">v3.2.0 · Local-First AI Intelligence</div>
           <h2 style="margin:6px 0 4px" data-i18n="wizHeroTitle">Ship Safer Code, Docs &amp; Visibility — Privately on Your Machine</h2>
           <p class="muted" style="margin:0" data-i18n="wizHeroSub">Zero cloud lock-in. Tree-sitter AST graphs across 36+ languages, multi-agent SAST review, and Dual SEO/GEO/Core Web Vitals in one calm cockpit.</p>
           <div class="wizard-trust-strip">
@@ -1129,6 +1177,11 @@
               <option value="ar">العربية (Arabic RTL)</option>
               <option value="es">Español</option>
               <option value="fr">Français</option>
+              <option value="de">Deutsch</option>
+              <option value="zh">简体中文</option>
+              <option value="ja">日本語</option>
+              <option value="pt">Português</option>
+              <option value="ko">한국어</option>
             </select>
           </label>
           <div>
@@ -1376,10 +1429,15 @@
   <!-- Docker / Remote Access Token Modal -->
   <dialog id="authModal" class="modal">
     <form id="authModalForm" class="form-stack">
-      <h3 data-i18n="authModalTitle">Access Token Required</h3>
+      <div class="card-header">
+        <h3 data-i18n="authModalTitle">Access Token Required</h3>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('authModal').close()" data-i18n="btnClose">Close</button>
+      </div>
       <p class="muted" data-i18n="authModalDesc">This CodePulse server requires CODEPULSE_AUTH_TOKEN. Enter your bearer token to authenticate API, MCP, and live WebSocket streams.</p>
       <input type="password" id="authTokenInput" data-i18n-placeholder="phAuthToken" placeholder="CODEPULSE_AUTH_TOKEN" />
+      <p class="muted" style="font-size:11px;margin:0" data-i18n="authCloseHint">Not using a server bearer token? Close this dialog safely.</p>
       <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('authModal').close()" data-i18n="btnCancel">Cancel</button>
         <button type="submit" class="btn btn-primary" data-i18n="btnUnlock">Unlock Workbench</button>
       </div>
     </form>
@@ -1423,6 +1481,7 @@
             <option value="comprehensive">Full Spectrum Audit (All Engines)</option>
             <option value="deep">Main Audit (Deep Semantic Slices)</option>
             <option value="security">Security SAST &amp; CVEs</option>
+            <option value="test-suite">Test Suite &amp; Risk Audit</option>
             <option value="debate">Debate Review (Best PR Accuracy)</option>
             <option value="ultrareview">Ultrareview (Agentic Multi-Turn)</option>
             <option value="seo-geo">SEO &amp; GEO (Search &amp; AI Visibility)</option>
@@ -1552,6 +1611,15 @@
   </dialog>
 
   <script src="/vendor/mermaid.min.js"></script>
+  <script src="/i18n/en.js"></script>
+  <script src="/i18n/ar.js"></script>
+  <script src="/i18n/es.js"></script>
+  <script src="/i18n/fr.js"></script>
+  <script src="/i18n/de.js"></script>
+  <script src="/i18n/zh.js"></script>
+  <script src="/i18n/ja.js"></script>
+  <script src="/i18n/pt.js"></script>
+  <script src="/i18n/ko.js"></script>
   <script src="/i18n.js"></script>
   <script src="/dist/app.bundle.js"></script>
 </body>

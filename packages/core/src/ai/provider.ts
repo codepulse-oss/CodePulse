@@ -1,6 +1,6 @@
 import { maskSecrets } from '../utils/platform.js';
 import { PrivacyFirewall } from './privacy-firewall.js';
-import type { ReviewMode } from '../types/review.js';
+import type { AuditDepth, ReviewMode } from '../types/review.js';
 
 export type AiProviderKind =
   | 'pollinations-free'
@@ -50,6 +50,7 @@ export interface AiProviderConfig {
   proxyUrl?: string;
   maxRetries?: number;
   maxTokensPerJob?: number;
+  paceIntervalMs?: number;
   privacyFirewall?: boolean;
   fallbackProvider?: Omit<AiProviderConfig, 'fallbackProvider'>;
   fetchImpl?: typeof fetch;
@@ -210,24 +211,31 @@ export function estimateScanBudget(params: {
   provider: AiProviderKind;
   model: string;
   fastModel?: string;
+  auditDepth?: AuditDepth;
 }): ScanBudgetEstimate {
-  const { filesCount, totalBytes, mode, provider, model, fastModel } = params;
-  const effectiveBytes = Math.min(totalBytes, Math.max(1024, filesCount * 4200));
-  const sliceSize = mode === 'comprehensive' || mode === 'ultrareview' ? 4 : 6;
+  const { filesCount, totalBytes, mode, provider, model, fastModel, auditDepth = 'standard' } = params;
+  const effectiveBytes =
+    auditDepth === 'exhaustive_fortress'
+      ? Math.max(totalBytes, filesCount * 6800)
+      : Math.min(totalBytes, Math.max(1024, filesCount * 4200));
+  const sliceSize = auditDepth === 'exhaustive_fortress' ? 2 : mode === 'comprehensive' || mode === 'ultrareview' ? 4 : 6;
   const estimatedSliceCount = Math.max(1, Math.ceil(Math.max(1, filesCount) / sliceSize));
 
+  const depthBoost = auditDepth === 'exhaustive_fortress' ? 2.6 : 1.0;
   const modeMultiplier =
-    mode === 'fast'
+    (mode === 'fast'
       ? 0.45
       : mode === 'security' || mode === 'seo-geo'
         ? 0.75
-        : mode === 'debate'
-          ? 1.25
-          : mode === 'adversarial' || mode === 'ultrareview'
-            ? 1.75
-            : mode === 'comprehensive'
-              ? 2.1
-              : 1.0;
+        : mode === 'test-suite'
+          ? 0.9
+          : mode === 'debate'
+            ? 1.25
+            : mode === 'adversarial' || mode === 'ultrareview'
+              ? 1.75
+              : mode === 'comprehensive'
+                ? 2.1
+                : 1.0) * depthBoost;
 
   const baseTokens = Math.ceil(effectiveBytes / 3.8);
   const estimatedInputTokens = Math.round(baseTokens * modeMultiplier + estimatedSliceCount * 650);
@@ -278,6 +286,10 @@ export class TokenBudgeter {
   constructor(public maxTokensPerJob: number = 120_000) {}
 
   adjustDynamicJobBudget(dynamicMinBudget: number, explicitUserCap?: number): void {
+    if (explicitUserCap === 0 || this.maxTokensPerJob === 0) {
+      this.maxTokensPerJob = 0;
+      return;
+    }
     if (explicitUserCap && explicitUserCap > 0) {
       this.maxTokensPerJob = explicitUserCap;
       return;
@@ -295,10 +307,12 @@ export class TokenBudgeter {
   }
 
   getRemainingTokens(): number {
+    if (this.maxTokensPerJob === 0) return Number.MAX_SAFE_INTEGER;
     return Math.max(0, this.maxTokensPerJob - this.usedTokens);
   }
 
   canAfford(estimatedTokens: number): boolean {
+    if (this.maxTokensPerJob === 0) return true;
     return this.usedTokens + estimatedTokens <= this.maxTokensPerJob;
   }
 
@@ -468,6 +482,10 @@ export class ByokAiClient {
     const estimatedInput = TokenBudgeter.estimateTokens(safeSystem + safeUser);
     this.budgeter.assertCanAfford(estimatedInput);
 
+    if (this.config.paceIntervalMs && this.config.paceIntervalMs > 0) {
+      await new Promise((r) => setTimeout(r, this.config.paceIntervalMs));
+    }
+
     const model = req.useFastModel && this.config.fastModel ? this.config.fastModel : this.config.model;
     const sanitizedReq = {
       ...req,
@@ -509,6 +527,10 @@ export class ByokAiClient {
     const { system: safeSystem, user: safeUser, redactedCount } = this.sanitizePrompts(req);
     const estimatedInput = TokenBudgeter.estimateTokens(safeSystem + safeUser);
     this.budgeter.assertCanAfford(estimatedInput);
+
+    if (this.config.paceIntervalMs && this.config.paceIntervalMs > 0) {
+      await new Promise((r) => setTimeout(r, this.config.paceIntervalMs));
+    }
     const model = req.useFastModel && this.config.fastModel ? this.config.fastModel : this.config.model;
     const sanitizedReq = {
       ...req,

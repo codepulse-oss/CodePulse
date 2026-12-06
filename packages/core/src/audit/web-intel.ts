@@ -149,7 +149,7 @@ export async function auditLiveDomainIntel(options: {
   if (options.runW3cValidator) {
     try {
       const w3Res = await fn(`https://validator.w3.org/nu/?doc=${encodeURIComponent(parsed.href)}&out=json`, {
-        headers: { 'User-Agent': 'CodePulse-LiveAudit/3.1.7', Accept: 'application/json' },
+        headers: { 'User-Agent': 'CodePulse-LiveAudit/3.2.0', Accept: 'application/json' },
         signal: AbortSignal.timeout(API_TIMEOUT_MS + 2000)
       });
       if (w3Res.ok) {

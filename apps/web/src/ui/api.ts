@@ -103,11 +103,12 @@ export async function api<T = any>(url: string, opts: RequestInit = {}): Promise
     headers.Authorization = `Bearer ${state.authToken}`;
   }
   const res = await fetch(url, { ...opts, headers });
-  if (res.status === 401 && url !== '/api/webhooks/github') {
+  const json = (await res.json().catch(() => ({}))) as T & { errorCode?: string; error?: string };
+  if (res.status === 401 && json?.errorCode === 'CODEPULSE_AUTH_REQUIRED') {
     const dlg = document.getElementById('authModal') as HTMLDialogElement | null;
     if (dlg && !dlg.open) dlg.showModal();
   }
-  return res.json() as Promise<T>;
+  return json;
 }
 
 export function openExternalDoc(ev: Event, url: string): void {

@@ -21,7 +21,7 @@ Every GitHub Release includes:
 
    **PowerShell (Windows):**
    ```powershell
-   Get-FileHash .\CodePulse-Setup-3.1.7-x64.exe -Algorithm SHA256
+   Get-FileHash .\CodePulse-Setup-3.2.0-x64.exe -Algorithm SHA256
    ```
 
    **macOS / Linux:**
@@ -32,7 +32,7 @@ Every GitHub Release includes:
 2. **SLSA Build Provenance Attestation (`actions/attest-build-provenance@v2`):**
    Every `.exe`, `.dmg`, `.AppImage`, `.deb`, `.rpm`, `.tar.gz`, and `SHA256SUMS.txt` is cryptographically attested by GitHub OIDC. Verify via GitHub CLI:
    ```bash
-   gh attestation verify .\CodePulse-Setup-3.1.7-x64.exe --owner ymorningstar
+   gh attestation verify .\CodePulse-Setup-3.2.0-x64.exe --owner ymorningstar
    ```
 
 3. **Automated VirusTotal API v3 Scanner:**

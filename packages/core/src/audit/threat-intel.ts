@@ -60,7 +60,7 @@ async function fetchJsonWithCache<T>(options: {
   try {
     const res = await fn(options.url, {
       method: 'GET',
-      headers: { Accept: 'application/json', 'User-Agent': 'CodePulse-ThreatIntel/3.1.7' },
+      headers: { Accept: 'application/json', 'User-Agent': 'CodePulse-ThreatIntel/3.2.0' },
       signal: AbortSignal.timeout(API_TIMEOUT_MS)
     });
     if (!res.ok) return null;

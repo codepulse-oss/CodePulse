@@ -73,6 +73,8 @@ export function applyLang(onRenderUpdate?: (u: Record<string, unknown>) => void)
 
   const settingsSel = document.getElementById('settingsLangSelect') as HTMLSelectElement | null;
   if (settingsSel) settingsSel.value = state.lang;
+  const wizSel = document.getElementById('wizLangSelect') as HTMLSelectElement | null;
+  if (wizSel) wizSel.value = state.lang;
 
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
@@ -595,5 +597,65 @@ export async function restoreWorkspaceBackupUi(inputEl?: HTMLInputElement | null
     showToast('err', `Invalid backup JSON: ${(err as Error).message}`);
   } finally {
     el.value = '';
+  }
+}
+
+export async function loadCreditsRegistryUi(): Promise<void> {
+  const contribsEl = document.getElementById('creditsContributorsList');
+  const ecoEl = document.getElementById('creditsEcosystemsList');
+  if (!contribsEl || !ecoEl) return;
+
+  contribsEl.innerHTML = '<div class="muted">Loading contributors...</div>';
+  try {
+    const res = await api<{
+      contributors: Array<{
+        canonicalHandle: string;
+        displayName: string;
+        role: string;
+        firstCommitAt: string;
+        commitCount: number;
+        profileUrl?: string;
+      }>;
+      ecosystems: Array<{ name: string; license: string; purpose: string; url: string }>;
+    }>('/api/credits');
+
+    const contribs = res.contributors || [];
+    contribsEl.innerHTML =
+      contribs.length === 0
+        ? '<div class="muted">No contributor history found.</div>'
+        : contribs
+            .map(
+              (c, idx) => `
+          <div class="list-item">
+            <div class="finding-top">
+              <strong>#${idx + 1} · ${escapeHtml(c.displayName)}</strong>
+              <span class="row-gap">
+                <span class="pill pill-accent">${escapeHtml(c.role)}</span>
+                <span class="pill pill-muted mono">${c.commitCount} commit(s)</span>
+              </span>
+            </div>
+            <div class="muted mono" style="font-size:11px">
+              @${escapeHtml(c.canonicalHandle)} · Since ${escapeHtml(c.firstCommitAt.slice(0, 10))}
+              ${c.profileUrl ? ` · <a href="${escapeHtml(c.profileUrl)}" target="_blank" rel="noopener">GitHub Profile</a>` : ''}
+            </div>
+          </div>`
+            )
+            .join('');
+
+    const ecosystems = res.ecosystems || [];
+    ecoEl.innerHTML = ecosystems
+      .map(
+        (e) => `
+      <div class="list-item">
+        <div class="finding-top">
+          <strong>${escapeHtml(e.name)}</strong>
+          <span class="pill pill-ok mono">${escapeHtml(e.license)}</span>
+        </div>
+        <div class="muted" style="font-size:11.5px">${escapeHtml(e.purpose)}</div>
+      </div>`
+      )
+      .join('');
+  } catch (err) {
+    contribsEl.innerHTML = `<div class="muted" style="color:var(--red)">${escapeHtml((err as Error).message)}</div>`;
   }
 }

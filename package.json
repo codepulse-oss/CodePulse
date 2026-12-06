@@ -1,6 +1,6 @@
 {
   "name": "codepulse",
-  "version": "3.1.7",
+  "version": "3.2.0",
   "private": true,
   "description": "Production-grade, self-hostable & Windows-native AI Code Intelligence, Hybrid AST+SAST Review, Full-Repo Audit, Auto-Documentation, Controlled Auto-Fix, and Closed-Loop Agent Verification Platform.",
   "homepage": "https://github.com/ymorningstar/CodePulse",
@@ -27,7 +27,10 @@
     "test:e2e": "npm run test:e2e --workspace=apps/web",
     "benchmark": "node benchmarks/run-eval.ts",
     "benchmark:public": "node benchmarks/run-public-cves.ts",
+    "benchmark:real": "node benchmarks/run-real-world-bench.ts",
     "benchmark:report": "node benchmarks/generate-report.ts",
+    "sync:contributors": "node scripts/sync-contributors.mjs",
+    "record:demo": "node scripts/record-real-demo.mjs",
     "dev": "npm run dev --workspace=apps/web",
     "codepulse": "node packages/cli/dist/index.js"
   },
