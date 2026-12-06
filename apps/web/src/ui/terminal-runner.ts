@@ -102,9 +102,10 @@ export function toggleRunnerMinimize(): void {
 export function toggleRunnerDrawer(forceOpen?: boolean): void {
   const drawer = document.getElementById('runnerDrawer');
   if (!drawer) return;
-  const open = forceOpen !== undefined ? forceOpen : drawer.classList.contains('hidden');
-  drawer.classList.toggle('hidden', !open);
-  drawer.classList.remove('is-minimized');
+  const open = forceOpen !== undefined ? forceOpen : !drawer.classList.contains('is-open');
+  drawer.classList.remove('hidden', 'is-minimized');
+  drawer.classList.toggle('is-open', open);
+  drawer.setAttribute('aria-hidden', String(!open));
   termOpened = open;
   if (open) {
     ensureRunnerTerminal();
@@ -116,7 +117,14 @@ export function toggleRunnerDrawer(forceOpen?: boolean): void {
       } catch {
         // ignore
       }
-    }, 40);
+    }, 60);
+    setTimeout(() => {
+      try {
+        fitAddon?.fit();
+      } catch {
+        // ignore
+      }
+    }, 240);
   }
 }
 

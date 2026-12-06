@@ -78,7 +78,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       : path.join(path.dirname(path.resolve(dbPath)), 'repos');
   const authToken = options.authToken ?? (process.env.CODEPULSE_AUTH_TOKEN || undefined);
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
-  const appVer = options.appVersion ?? '3.2.6';
+  const appVer = options.appVersion ?? '3.2.7';
 
   const db = new CodePulseDatabase(dbPath);
   const queue = new JobQueueManager(db, options.concurrency, appVer);
@@ -186,7 +186,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
 
   async function handlePrEventTrigger(trigger: PrEventTrigger, opts: { source?: 'poll' | 'webhook' | 'manual' } = {}): Promise<void> {
     const key = `${trigger.owner}/${trigger.repo}#${trigger.prNumber}`;
-    if (opts.source === 'poll' && trigger.type === 'pull_request' && !trigger.command && db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', false) !== true) {
+    if (opts.source === 'poll' && trigger.type === 'pull_request' && !trigger.command && db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', true) !== true) {
       pendingPrNotices.set(key, { key, owner: trigger.owner, repo: trigger.repo, prNumber: trigger.prNumber, headSha: trigger.headSha, baseRef: trigger.baseRef, headRef: trigger.headRef, title: trigger.prTitle, installationId: trigger.installationId, detectedAt: new Date().toISOString() });
       broadcastWsPayload({ type: 'pr_updates_detected', pendingPrs: Array.from(pendingPrNotices.values()) });
       return;

@@ -299,11 +299,11 @@ export async function testAstGrepPatternOnRepo(
       const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
       const out: string[] = [];
       for (const ent of entries) {
-        if (/^(?:node_modules|dist|build|\.git|\.codepulse|coverage)$/i.test(ent.name)) continue;
+        if (/^(?:node_modules|dist|build|\.git|\.codepulse|\.agents|\.next|coverage|\.venv|venv|target)$/i.test(ent.name)) continue;
         const rel = relBase ? `${relBase}/${ent.name}` : ent.name;
         if (ent.isDirectory()) out.push(...(await walk(path.join(dir, ent.name), rel, depth + 1)));
         else if (/\.(?:ts|tsx|js|jsx|mjs|cjs|html|css)$/i.test(ent.name)) out.push(rel);
-        if (out.length >= 100) break;
+        if (out.length >= 5000) break;
       }
       return out;
     };
@@ -314,7 +314,7 @@ export async function testAstGrepPatternOnRepo(
   const matches: AstGrepPlaygroundMatch[] = [];
   let scannedFiles = 0;
 
-  for (const rel of candidates.slice(0, 100)) {
+  for (const rel of candidates) {
     const ext = path.posix.extname(toPosixPath(rel)).toLowerCase();
     const mapped = mapExtToAstGrepLang(ext, mod);
     if (!mapped) continue;

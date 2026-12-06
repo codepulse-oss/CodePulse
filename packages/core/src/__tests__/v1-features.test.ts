@@ -8,6 +8,8 @@ import {
   TreeSitterGraphIndexer,
   addIgnoredPattern,
   computePulseScore,
+  discoverEligibleProjectFiles,
+  estimateScanBudget,
   estimateScanPreFlight,
   filterFindingsByMemory,
   generateSmartContextPack,
@@ -231,6 +233,56 @@ test('Pre-Flight estimator, Smart Context Pack, and Pulse History scoring work e
     });
     assert.equal(rec.pulseScore, 78);
     assert.equal(db.listPulseHistory(repo.id).length, 1);
+
+    // Zero 200-file truncation + .gitignore / .codepulseignore / .agents / node_modules exclusions
+    const largeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'codepulse-large-'));
+    try {
+      await fs.mkdir(path.join(largeDir, 'src'), { recursive: true });
+      await fs.mkdir(path.join(largeDir, 'node_modules', 'pkg'), { recursive: true });
+      await fs.mkdir(path.join(largeDir, '.agents', 'skills'), { recursive: true });
+      await fs.writeFile(path.join(largeDir, '.codepulseignore'), 'ignored_dir/\n', 'utf8');
+      await fs.mkdir(path.join(largeDir, 'ignored_dir'), { recursive: true });
+      await fs.writeFile(path.join(largeDir, 'node_modules', 'pkg', 'index.js'), 'module.exports = 1;\n', 'utf8');
+      await fs.writeFile(path.join(largeDir, '.agents', 'skills', 'skill.ts'), 'export const s = 1;\n', 'utf8');
+      await fs.writeFile(path.join(largeDir, 'ignored_dir', 'skip.ts'), 'export const skip = 1;\n', 'utf8');
+      for (let i = 0; i < 240; i++) {
+        await fs.writeFile(
+          path.join(largeDir, 'src', `mod_${i}.ts`),
+          `export function fn${i}(x: number): number { return x + ${i}; }\n`,
+          'utf8'
+        );
+      }
+      const discovered = await discoverEligibleProjectFiles(largeDir);
+      assert.equal(discovered.length, 240);
+      const largeEst = await estimateScanPreFlight({
+        db,
+        repoId: repo.id,
+        repoPath: largeDir,
+        target: 'main_full'
+      });
+      assert.equal(largeEst.fileCount, 240);
+      assert.ok(largeEst.rawBytes > 240 * 30);
+      const stdBudget = estimateScanBudget({
+        filesCount: largeEst.fileCount,
+        totalBytes: largeEst.rawBytes,
+        mode: 'comprehensive',
+        auditDepth: 'standard',
+        provider: 'gemini',
+        model: 'gemini-2.5-pro'
+      });
+      const fortressBudget = estimateScanBudget({
+        filesCount: largeEst.fileCount,
+        totalBytes: largeEst.rawBytes,
+        mode: 'comprehensive',
+        auditDepth: 'exhaustive_fortress',
+        provider: 'gemini',
+        model: 'gemini-2.5-pro'
+      });
+      assert.equal(stdBudget.estimatedSliceCount, 60);
+      assert.equal(fortressBudget.estimatedSliceCount, 120);
+    } finally {
+      await fs.rm(largeDir, { recursive: true, force: true, maxRetries: 5 });
+    }
   } finally {
     db.close();
     await fs.rm(tmpRepo, { recursive: true, force: true, maxRetries: 5 });

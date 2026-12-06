@@ -1,6 +1,6 @@
 # CodePulse Privacy Policy
 
-_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.2.6` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Image, VS Code / Open VSX / JetBrains Extensions, and `CodePulsebot`)_
+_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.2.7` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Image, VS Code / Open VSX / JetBrains Extensions, and `CodePulsebot`)_
 
 CodePulse (**"CodePulse"**, **"the Software"**, **"we"**, or **"our"**) is architected from the ground up as a **100% local-first, self-hostable developer platform**. Protecting your source code, proprietary intellectual property, API credentials, and audit records is the core engineering principle of CodePulse.
 

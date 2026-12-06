@@ -47,6 +47,7 @@ import {
   type ReviewOutput
 } from '../types/review.js';
 import { toPosixPath } from '../utils/platform.js';
+import { discoverEligibleProjectFiles } from '../output/context-pack.js';
 import { buildAndPersistSemanticSlices } from './semantic-slices.js';
 
 export interface MainScanOptions {
@@ -126,9 +127,7 @@ export async function scanMainBranch(
   for (const n of nodes) totalLinesScanned += n.lineCount ?? 0;
 
   const isGit = await git.isGitRepo();
-  const files = isGit
-    ? await git.listTrackedFiles()
-    : Array.from(new Set(nodes.map((n) => n.file)));
+  const files = await discoverEligibleProjectFiles(repoPath, git);
 
   onProgress?.(18, `[Stage 1/7] Partitioning ${files.length} files into semantic feature slices...`);
   const slices = await buildAndPersistSemanticSlices({

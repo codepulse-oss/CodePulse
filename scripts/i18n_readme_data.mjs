@@ -1,4 +1,4 @@
-// Localized section headers, Hero text, and encyclopedic descriptions for all 9 CodePulse v3.2.6 READMEs.
+// Localized section headers, Hero text, and encyclopedic descriptions for all 9 CodePulse v3.2.7 READMEs.
 export const LOCALES = {
   en: {
     langName: 'English',
@@ -8,9 +8,9 @@ export const LOCALES = {
     subTagline:
       'Line-Anchored Overlapping Chunks (Zero 10k/30-Cap Cutoffs) · Two-Pass AI Discovery + Parallel Multi-Model Compare · Independent Verifier · Unified Test Suite + Ephemeral Runtime Loop + PR Guarantee Receipt · 36 Tree-sitter WASM Grammars · 20 Designer Themes · SLSA + VirusTotal Releases',
     heroQuickLinks: ['Download Desktop App', 'Sample Audit Report', 'Documentation Wiki', 'GitHub App', 'Privacy Policy', 'Terms of Use', 'Star on GitHub'],
-    whatsNewTitle: "What's New in CodePulse `v3.2.6` — Studio Polish & Full MCP Parity",
+    whatsNewTitle: "What's New in CodePulse `v3.2.7` — Studio Polish & Full MCP Parity",
     whatsNewLead:
-      '**CodePulse `v3.2.6`** elevates desktop craft, update reliability, parallel multi-model workflows, and full 44-tool REST parity across a local-first DevSecOps workbench in 9 complete languages:',
+      '**CodePulse `v3.2.7`** elevates desktop craft, update reliability, parallel multi-model workflows, and full 44-tool REST parity across a local-first DevSecOps workbench in 9 complete languages:',
     whatsNewItems: [
       ['Full-Repo Deep Analysis Without Context Cutoffs', 'Removes legacy `10,000`-character and `30`-candidate limits. Streams full files via overlapping `250`-line (`20` overlap) line-anchored chunks, runs Two-Pass Discovery with AST tool lookups, cross-module synthesis, batched independent verification (`25/batch`), pattern-variant sweeps, and resumable SQLite checkpoints (`0` / unlimited budget).'],
       ['SQL/RLS Parity, Cross-File Taint & 7 Specialized Scanners', 'Built-in analyzers for SQL/Supabase RLS/RPC security & data integrity, Cross-File Taint Tracking, OWASP LLM Top 10 (2025), Logic/Race/IDOR (`CP-RACE-*`, `CP-IDOR-*`), Coupling Instability `I = Ce / (Ca + Ce)` with automated `Auto-Split Plans`, ReDoS/N+1/Leak detectors, and Read-Only Passive DAST + Client JS hygiene.'],
@@ -42,10 +42,10 @@ export const LOCALES = {
     ],
     sec1Title: '1. Why CodePulse? & 60-Second Quickstart',
     sec1Body:
-      'Most AI reviewers silently slice only the first 8–10 files or truncate large files at `10,000` characters, upload raw source code to cloud relays, lack AST call-graph awareness, and collapse critical DB migrations, RLS policies, LLM prompt injections, or race conditions into generic prose.\n\n**CodePulse `v3.2.6`** runs locally on your machine or self-hosted server, builds a deterministic **Tree-sitter WASM + SQL + PageRank dependency graph**, protects every outgoing prompt behind a **Zero-Leak Privacy Firewall**, proves findings across an **independent verifier & variant sweep**, tests impacted code directly, and prints cryptographic **PR Guarantee Receipts** — starting with zero mandatory cloud accounts.',
+      'Most AI reviewers silently slice only the first 8–10 files or truncate large files at `10,000` characters, upload raw source code to cloud relays, lack AST call-graph awareness, and collapse critical DB migrations, RLS policies, LLM prompt injections, or race conditions into generic prose.\n\n**CodePulse `v3.2.7`** runs locally on your machine or self-hosted server, builds a deterministic **Tree-sitter WASM + SQL + PageRank dependency graph**, protects every outgoing prompt behind a **Zero-Leak Privacy Firewall**, proves findings across an **independent verifier & variant sweep**, tests impacted code directly, and prints cryptographic **PR Guarantee Receipts** — starting with zero mandatory cloud accounts.',
     sec2Title: '2. Multi-Pass Deep Pipeline & Anti-Truncation Guarantees',
     sec2Body:
-      'Every deep scan in CodePulse `v3.2.6` follows an auditable multi-stage engineering pipeline with incremental SQLite checkpoints so large repositories never stall or silently drop context:',
+      'Every deep scan in CodePulse `v3.2.7` follows an auditable multi-stage engineering pipeline with incremental SQLite checkpoints so large repositories never stall or silently drop context:',
     sec3Title: '3. Multi-Dimensional Capability Matrix',
     sec4Title: '4. Installation & Cross-Platform Deployment',
     sec5Title: '5. Obsidian Studio Cockpit, 20 Themes & 9 Languages',
@@ -74,9 +74,9 @@ export const LOCALES = {
     subTagline:
       'تقطيع كامل للملفات بنوافذ سطور متداخلة (بلا حد 10k أو 30 نتيجة) · اكتشاف ثنائي + مقارنة متوازية لعدة نماذج · وكيل تحقق مستقل · وضع test-suite الموحد + حلقة التحقق التشغيلية + إيصال ضمان PR · 36 محلل Tree-sitter WASM · 20 ثيم مصمم · إصدارات SLSA + VirusTotal',
     heroQuickLinks: ['تنزيل تطبيق سطح المكتب', 'نموذج تقرير تفاعلي', 'موسوعة الويكي', 'تطبيق GitHub', 'سياسة الخصوصية', 'شروط الاستخدام', 'نجمة على GitHub'],
-    whatsNewTitle: 'ما الجديد في CodePulse `v3.2.6` — صقل الاستوديو وتكافؤ MCP الكامل',
+    whatsNewTitle: 'ما الجديد في CodePulse `v3.2.7` — صقل الاستوديو وتكافؤ MCP الكامل',
     whatsNewLead:
-      'يرتقي إصدار **`CodePulse v3.2.6`** بتجربة سطح المكتب المخصصة، موثوقية التحديثات وإعادة التشغيل، المقارنة المتوازية للنماذج، و44 أداة MCP كاملة التكافؤ مع 9 لغات عالمية:',
+      'يرتقي إصدار **`CodePulse v3.2.7`** بتجربة سطح المكتب المخصصة، موثوقية التحديثات وإعادة التشغيل، المقارنة المتوازية للنماذج، و44 أداة MCP كاملة التكافؤ مع 9 لغات عالمية:',
     whatsNewItems: [
       ['محرك الفحص العميق `Exhaustive Fortress` بلا اقتطاع', 'إزالة الحد القديم `10,000` حرف لكل ملف وحد `30` مرشحاً في المرحلة الرابعة. تقطيع متداخل بنوافذ `250` سطراً وتداخل `20` سطراً بوسوم `[Lnnn]`، واكتشاف ثنائي الشخصيات `2A/2B` حتى `4` دورات أدوات AST، وتخليق المرحلة الثالثة، وتحقق مجمع بالدفعات (`25/دفعة`)، وصائد النسخ المشابهة المرحلة الخامسة، ونقاط حفظ SQLite `scan_checkpoints` للاستئناف الفوري، وميزانيات مفتوحة (`0` أو `1M+`).'],
       ['مدققو SQL/RLS و7 محركات لسد النقاط العمياء', 'محللات مخصصة لسياسات SQL/Supabase RLS/RPC وسلامة البيانات، وتتبع التدفق عبر الملفات (Taint)، وأمن النماذج اللغوية OWASP LLM Top 10 (2025)، والمنطق والسباقات وIDOR (`CP-RACE-*`, `CP-IDOR-*`)، ومقياس الاقتران `I = Ce / (Ca + Ce)` مع خطة التقسيم التلقائي `Auto-Split Plan`، وكواشف ReDoS/N+1/تسرب الموارد، وفحص Passive DAST للقراءة فقط ومكتبات JS العميل.'],
@@ -108,9 +108,9 @@ export const LOCALES = {
     ],
     sec1Title: '1. لماذا CodePulse؟ والبداية السريعة في 60 ثانية',
     sec1Body:
-      'تقتطع معظم أدوات المراجعة الذكية أول 8–10 ملفات فقط أو تقص الملفات الكبيرة عند `10,000` حرف، وترسل شيفرتك المصدرية إلى خوادم سحابية وسيطة دون فهم رسم التبعيات (AST Graph). على النقيض تماماً، يعمل **CodePulse `v3.2.6`** محلياً بالكامل على جهازك أو خادمك الخاص، ويبني رسماً حتمياً عبر **Tree-sitter WASM + SQL + PageRank**، ويحجب الأسرار خلف **جدار الخصوصية المحلي**، ويتحقق من كل ثغرة عبر وكيل مستقل وفحص المتغيرات، ويصدر **إيصالات ضمان PR** مشفرة.',
+      'تقتطع معظم أدوات المراجعة الذكية أول 8–10 ملفات فقط أو تقص الملفات الكبيرة عند `10,000` حرف، وترسل شيفرتك المصدرية إلى خوادم سحابية وسيطة دون فهم رسم التبعيات (AST Graph). على النقيض تماماً، يعمل **CodePulse `v3.2.7`** محلياً بالكامل على جهازك أو خادمك الخاص، ويبني رسماً حتمياً عبر **Tree-sitter WASM + SQL + PageRank**، ويحجب الأسرار خلف **جدار الخصوصية المحلي**، ويتحقق من كل ثغرة عبر وكيل مستقل وفحص المتغيرات، ويصدر **إيصالات ضمان PR** مشفرة.',
     sec2Title: '2. معمارية خط الأنابيب العميق وضمانات عدم الاقتطاع',
-    sec2Body: 'يمر كل فحص عميق في `v3.2.6` بخط أنابيب متعدد المراحل مع حفظ تقدم SQLite (`scan_checkpoints`) لاستئناف المستودعات الضخمة دون فقدان السياق:',
+    sec2Body: 'يمر كل فحص عميق في `v3.2.7` بخط أنابيب متعدد المراحل مع حفظ تقدم SQLite (`scan_checkpoints`) لاستئناف المستودعات الضخمة دون فقدان السياق:',
     sec3Title: '3. مصفوفة المقارنة والقدرات متعددة الأبعاد',
     sec4Title: '4. التثبيت والنشر عبر الأنظمة (Windows / macOS / Linux / Docker)',
     sec5Title: '5. استوديو Obsidian، 20 ثيم مصمم، و9 لغات كاملة',
@@ -139,9 +139,9 @@ export const LOCALES = {
     subTagline:
       'Fragmentación Completa Sin Cortes 10k/30 · Descubrimiento en Dos Pasos + Comparación Paralela · Verificador Independiente · Modo test-suite + Bucle Runtime + Recibo Garantía PR · 36 Gramáticas Tree-sitter WASM · 20 Temas · SLSA + VirusTotal',
     heroQuickLinks: ['Descargar App de Escritorio', 'Informe de Muestra Interactivo', 'Wiki de Documentación', 'App de GitHub', 'Política de Privacidad', 'Términos de Uso', 'Estrella en GitHub'],
-    whatsNewTitle: 'Novedades en CodePulse `v3.2.6` — Studio Polish y Paridad MCP Completa',
+    whatsNewTitle: 'Novedades en CodePulse `v3.2.7` — Studio Polish y Paridad MCP Completa',
     whatsNewLead:
-      '**CodePulse `v3.2.6`** perfecciona la app de escritorio sin marco, fiabilidad de actualizaciones, comparación paralela de modelos y 44 herramientas MCP de paridad completa en 9 idiomas:',
+      '**CodePulse `v3.2.7`** perfecciona la app de escritorio sin marco, fiabilidad de actualizaciones, comparación paralela de modelos y 44 herramientas MCP de paridad completa en 9 idiomas:',
     whatsNewItems: [
       ['Motor Profundo `Exhaustive Fortress` sin Truncamiento', 'Elimina el límite `10,000` caracteres por archivo y el tope de `30` candidatos en Etapa 4. Usa ventanas solapadas de `250` líneas (`20` solapamiento, anclas `[Lnnn]`), descubrimiento `2A/2B` con hasta `4` turnos AST, verificación por lotes (`25/lote`), Cazador de Variantes Etapa 5 y puntos de control SQLite `scan_checkpoints` con presupuesto `0` (ilimitado) o `1M+`.'],
       ['Paridad SQL/RLS y 7 Motores para Puntos Ciegos', 'Analizadores dedicados para SQL/Supabase RLS/RPC e integridad de datos, rastreo Taint entre archivos, OWASP LLM Top 10 (2025), Lógica/Carreras/IDOR (`CP-RACE-*`, `CP-IDOR-*`), Inestabilidad de Acoplamiento `I = Ce / (Ca + Ce)` con `Auto-Split Plan`, detectores ReDoS/N+1/Fugas y `Passive DAST` de solo lectura + librerías JS cliente.'],
@@ -173,9 +173,9 @@ export const LOCALES = {
     ],
     sec1Title: '1. ¿Por qué CodePulse? e Inicio Rápido en 60s',
     sec1Body:
-      'La mayoría de revisores IA truncan los archivos a `10,000` caracteres, inspeccionan solo unos pocos archivos por lote, suben código fuente a servidores externos y carecen de grafos de llamadas AST.\n\n**CodePulse `v3.2.6`** se ejecuta localmente en tu máquina o servidor propio, indexa todo tu repositorio con **Tree-sitter WASM + SQL + PageRank**, enmascara secretos antes de cualquier llamada IA mediante **Privacy Firewall**, demuestra vulnerabilidades reales con verificadores independientes y emite **Recibos de Garantía PR** verificables.',
+      'La mayoría de revisores IA truncan los archivos a `10,000` caracteres, inspeccionan solo unos pocos archivos por lote, suben código fuente a servidores externos y carecen de grafos de llamadas AST.\n\n**CodePulse `v3.2.7`** se ejecuta localmente en tu máquina o servidor propio, indexa todo tu repositorio con **Tree-sitter WASM + SQL + PageRank**, enmascara secretos antes de cualquier llamada IA mediante **Privacy Firewall**, demuestra vulnerabilidades reales con verificadores independientes y emite **Recibos de Garantía PR** verificables.',
     sec2Title: '2. Arquitectura Multi-Paso y Cero Truncamiento',
-    sec2Body: 'Cada auditoría profunda en `v3.2.6` ejecuta una canalización determinista e IA de múltiples etapas respaldada por checkpoints SQLite (`scan_checkpoints`):',
+    sec2Body: 'Cada auditoría profunda en `v3.2.7` ejecuta una canalización determinista e IA de múltiples etapas respaldada por checkpoints SQLite (`scan_checkpoints`):',
     sec3Title: '3. Matriz Competitiva Multidimensional',
     sec4Title: '4. Instalación y Despliegue Multiplataforma',
     sec5Title: '5. Cockpit Obsidian Studio, 20 Temas y 9 Idiomas',
@@ -204,9 +204,9 @@ export const LOCALES = {
     subTagline:
       'Découpage Complet Sans Limite 10k/30 · Découverte Deux Passes + Comparaison Parallèle · Vérificateur Indépendant · Mode test-suite + Boucle Runtime + Reçu de Garantie PR · 36 Grammaires Tree-sitter WASM · 20 Thèmes · SLSA + VirusTotal',
     heroQuickLinks: ['Télécharger l’App Desktop', 'Rapport Exemple Interactif', 'Wiki Documentation', 'App GitHub', 'Politique de Confidentialité', 'Conditions d’Utilisation', 'Étoile sur GitHub'],
-    whatsNewTitle: 'Nouveautés de CodePulse `v3.2.6` — Studio Polish & Parité MCP Complète',
+    whatsNewTitle: 'Nouveautés de CodePulse `v3.2.7` — Studio Polish & Parité MCP Complète',
     whatsNewLead:
-      '**CodePulse `v3.2.6`** perfectionne l’interface bureau sans bordure, les mises à jour automatiques fiables, la comparaison multi-modèles en parallèle et 44 outils MCP à parité complète en 9 langues :',
+      '**CodePulse `v3.2.7`** perfectionne l’interface bureau sans bordure, les mises à jour automatiques fiables, la comparaison multi-modèles en parallèle et 44 outils MCP à parité complète en 9 langues :',
     whatsNewItems: [
       ['Moteur Profond `Exhaustive Fortress` Sans Troncature', 'Supprime le plafond `10,000` caractères par fichier et la limite de `30` candidats à l’étape 4. Fenêtres de lignes chevauchantes (`250` lignes, `20` de recouvrement, ancres `[Lnnn]`), découverte `2A/2B` jusqu’à `4` tours d’outils AST, vérificateur par lots (`25/lot`), Chasseur de Variantes Phase 5 et reprise SQLite `scan_checkpoints` avec budget illimité (`0` ou `1M+`).'],
       ['Parité SQL/RLS & 7 Moteurs pour Angles Morts', 'Analyseurs dédiés pour SQL/Supabase RLS/RPC et intégrité des données, suivi Taint inter-fichiers, OWASP LLM Top 10 (2025), Logique/Concurrence/IDOR (`CP-RACE-*`, `CP-IDOR-*`), Instabilité de couplage `I = Ce / (Ca + Ce)` avec `Auto-Split Plan`, détecteurs ReDoS/N+1/Fuites et `Passive DAST` en lecture seule + librairies JS clientes.'],
@@ -238,9 +238,9 @@ export const LOCALES = {
     ],
     sec1Title: '1. Pourquoi CodePulse ? & Démarrage en 60s',
     sec1Body:
-      'La plupart des analyseurs IA coupent les gros fichiers à `10,000` caractères, envoient le code vers des relais cloud opaques et ignorent les graphes d’appels AST.\n\n**CodePulse `v3.2.6`** s’exécute localement sur votre poste ou serveur privé, indexe votre code avec **Tree-sitter WASM + SQL + PageRank**, protège chaque invite via le **Privacy Firewall Zéro-Fuite**, prouve chaque alerte avec des vérificateurs indépendants et génère des **Reçus de Garantie PR** vérifiables.',
+      'La plupart des analyseurs IA coupent les gros fichiers à `10,000` caractères, envoient le code vers des relais cloud opaques et ignorent les graphes d’appels AST.\n\n**CodePulse `v3.2.7`** s’exécute localement sur votre poste ou serveur privé, indexe votre code avec **Tree-sitter WASM + SQL + PageRank**, protège chaque invite via le **Privacy Firewall Zéro-Fuite**, prouve chaque alerte avec des vérificateurs indépendants et génère des **Reçus de Garantie PR** vérifiables.',
     sec2Title: '2. Pipeline Multi-Passes & Zéro Troncature',
-    sec2Body: 'Chaque audit approfondi `v3.2.6` suit un pipeline multi-étapes reproductible avec points de reprise SQLite (`scan_checkpoints`) :',
+    sec2Body: 'Chaque audit approfondi `v3.2.7` suit un pipeline multi-étapes reproductible avec points de reprise SQLite (`scan_checkpoints`) :',
     sec3Title: '3. Matrice Comparative Multidimensionnelle',
     sec4Title: '4. Installation & Déploiement Multi-OS',
     sec5Title: '5. Cockpit Obsidian Studio, 20 Thèmes & 9 Langues',
@@ -269,9 +269,9 @@ export const LOCALES = {
     subTagline:
       'Überlappendes Full-File-Chunking (Kein 10k/30-Limit) · Two-Pass Discovery + Paralleler Modellvergleich · Unabhängiger Verifier · Test-Suite-Modus + Runtime Loop + PR-Garantiebeleg · 36 Tree-sitter WASM-Grammatiken · 20 Themes · SLSA + VirusTotal',
     heroQuickLinks: ['Desktop-App Herunterladen', 'Interaktiver Beispielbericht', 'Dokumentations-Wiki', 'GitHub-App', 'Datenschutz', 'Nutzungsbedingungen', 'Stern auf GitHub'],
-    whatsNewTitle: 'Neu in CodePulse `v3.2.6` — Studio Polish & Volle MCP-Parität',
+    whatsNewTitle: 'Neu in CodePulse `v3.2.7` — Studio Polish & Volle MCP-Parität',
     whatsNewLead:
-      '**CodePulse `v3.2.6`** hebt Desktop-Design, zuverlässigen Auto-Restart-Updater, parallele Modellvergleiche und 44 volle MCP-Tools in 9 Sprachen auf das nächste Level:',
+      '**CodePulse `v3.2.7`** hebt Desktop-Design, zuverlässigen Auto-Restart-Updater, parallele Modellvergleiche und 44 volle MCP-Tools in 9 Sprachen auf das nächste Level:',
     whatsNewItems: [
       ['`Exhaustive Fortress` Deep Engine ohne Kürzungen', 'Entfernt das `10.000`-Zeichen-Limit und das Stage-4-Limit von `30` Kandidaten. Nutzt überlappende Zeilenfenster (`250` Zeilen, `20` Überlappung, exakte `[Lnnn]`-Marken), Dual-Persona `2A/2B` mit bis zu `4` AST-Tool-Runden, gestaffelten Stage-4-Verifier (`25/Batch`), Stage-5 Bug Variant Hunter und SQLite `scan_checkpoints` mit unbegrenztem (`0`) / `1M+`-Budget.'],
       ['SQL/RLS-Parität & 7 Blind-Spot-Engines', 'Spezialisierte Scanner für SQL/Supabase RLS/RPC & Datenintegrität, dateiübergreifendes Taint Tracking, OWASP LLM Top 10 (2025), Logik/Race/IDOR (`CP-RACE-*`, `CP-IDOR-*`), Kopplungs-Instabilität `I = Ce / (Ca + Ce)` mit `Auto-Split Plan`, ReDoS/N+1/Leak-Detektoren und Read-Only `Passive DAST` + Client-JS-Audit.'],
@@ -303,9 +303,9 @@ export const LOCALES = {
     ],
     sec1Title: '1. Warum CodePulse? & 60-Sekunden-Schnellstart',
     sec1Body:
-      'Viele KI-Code-Reviewer kürzen große Dateien still bei `10.000` Zeichen, laden Quellcode auf externe Cloud-Relays hoch und ignorieren AST-Aufrufgraphen.\n\n**CodePulse `v3.2.6`** läuft vollständig lokal oder selbst gehostet, erstellt einen deterministischen **Tree-sitter WASM + SQL + PageRank**-Abhängigkeitsgraphen, schützt jeden Prompt durch die **Zero-Leak Privacy Firewall**, verifiziert Treffer mehrstufig und druckt kryptografische **PR-Garantiebelege**.',
+      'Viele KI-Code-Reviewer kürzen große Dateien still bei `10.000` Zeichen, laden Quellcode auf externe Cloud-Relays hoch und ignorieren AST-Aufrufgraphen.\n\n**CodePulse `v3.2.7`** läuft vollständig lokal oder selbst gehostet, erstellt einen deterministischen **Tree-sitter WASM + SQL + PageRank**-Abhängigkeitsgraphen, schützt jeden Prompt durch die **Zero-Leak Privacy Firewall**, verifiziert Treffer mehrstufig und druckt kryptografische **PR-Garantiebelege**.',
     sec2Title: '2. Mehrstufige Pipeline & Anti-Truncation',
-    sec2Body: 'Jeder Tiefenscan in `v3.2.6` durchläuft eine überprüfbare Mehrstufen-Pipeline mit SQLite-Checkpoints (`scan_checkpoints`):',
+    sec2Body: 'Jeder Tiefenscan in `v3.2.7` durchläuft eine überprüfbare Mehrstufen-Pipeline mit SQLite-Checkpoints (`scan_checkpoints`):',
     sec3Title: '3. Mehrdimensionale Vergleichsmatrix',
     sec4Title: '4. Installation & Plattform-Deployment',
     sec5Title: '5. Obsidian Studio Cockpit, 20 Themes & 9 Sprachen',
@@ -334,9 +334,9 @@ export const LOCALES = {
     subTagline:
       '滑窗全文分片（彻底消除 10k/30 截断）· 双轮发现 + 多模型并行对比 · 独立核验 · 统一 test-suite 模式 + 运行时闭环验证 + PR 保障凭据 · 36 种 Tree-sitter WASM 语法 · 20 款主题 · SLSA + VirusTotal 认证发行',
     heroQuickLinks: ['下载桌面端应用', '交互式审计报告样例', '官方文档 Wiki', 'GitHub 应用', '隐私政策', '使用条款', 'GitHub 点赞'],
-    whatsNewTitle: 'CodePulse `v3.2.6` 全新亮点 — 桌面精致化与全能 MCP 集成',
+    whatsNewTitle: 'CodePulse `v3.2.7` 全新亮点 — 桌面精致化与全能 MCP 集成',
     whatsNewLead:
-      '**CodePulse `v3.2.6`** 升级了无边框桌面视觉、可靠的自动重启更新器、多模型并行队列对比以及 9 种语言与 44 个全功能 MCP 工具：',
+      '**CodePulse `v3.2.7`** 升级了无边框桌面视觉、可靠的自动重启更新器、多模型并行队列对比以及 9 种语言与 44 个全功能 MCP 工具：',
     whatsNewItems: [
       ['零截断 `Exhaustive Fortress` 深度引擎', '移除 `10,000` 字符与第 4 阶段 `30` 候选上限。采用 `250` 行重叠滑窗分片（`20` 行重叠、`[Lnnn]` 精确行号）、双人格 `2A/2B`（最多 4 轮 AST 工具调用）、第 4 阶段分组核验（`25/批`）、第 5 阶段同源漏洞变体追踪以及 SQLite `scan_checkpoints` 断点续扫（支持 `0` 无限制 / `1M+` 预算）。'],
       ['SQL/RLS 与 7 大盲区安全引擎', '内置 SQL/Supabase RLS/RPC 权限与数据一致性审计、跨文件污点追踪 (Cross-File Taint)、OWASP LLM Top 10 (2025)、逻辑/竞态/越权 IDOR (`CP-RACE-*`, `CP-IDOR-*`)、模块耦合不稳定性 `I = Ce / (Ca + Ce)` 与自动拆分方案 `Auto-Split Plan`、ReDoS/N+1/资源泄漏检测，以及只读被动 DAST 与客户端 JS 库审计。'],
@@ -368,9 +368,9 @@ export const LOCALES = {
     ],
     sec1Title: '1. 为什么选择 CodePulse？与 60 秒快速上手',
     sec1Body:
-      '大多数 AI 代码审查工具会在 `10,000` 字符处静默截断代码，把源码上传至第三方云中转，并且缺乏 AST 调用链与影响半径感知。\n\n**CodePulse `v3.2.6`** 完全运行在本地设备或自建服务器中：借助 **Tree-sitter WASM + SQL + PageRank** 构建精确依赖图，由 **Zero-Leak 隐私防火墙**实时脱敏，经独立核验与同源变体清扫，直接运行受影响测试并生成可核验的 **PR 保障凭据**。',
+      '大多数 AI 代码审查工具会在 `10,000` 字符处静默截断代码，把源码上传至第三方云中转，并且缺乏 AST 调用链与影响半径感知。\n\n**CodePulse `v3.2.7`** 完全运行在本地设备或自建服务器中：借助 **Tree-sitter WASM + SQL + PageRank** 构建精确依赖图，由 **Zero-Leak 隐私防火墙**实时脱敏，经独立核验与同源变体清扫，直接运行受影响测试并生成可核验的 **PR 保障凭据**。',
     sec2Title: '2. 多阶段深度流水线与零截断保障',
-    sec2Body: '`v3.2.6` 的每一次深度审计均执行多阶段可恢复流水线，并通过 SQLite `scan_checkpoints` 记录分片状态：',
+    sec2Body: '`v3.2.7` 的每一次深度审计均执行多阶段可恢复流水线，并通过 SQLite `scan_checkpoints` 记录分片状态：',
     sec3Title: '3. 多维度能力对比矩阵',
     sec4Title: '4. 多平台安装与部署指南',
     sec5Title: '5. Obsidian 工作室、20 款主题与 9 种语言',
@@ -399,9 +399,9 @@ export const LOCALES = {
     subTagline:
       '重複行ウィンドウ分割（10k/30件上限撤廃）· 2段階探索 + マルチモデル並列比較 · 独立検証エージェント · 統合 test-suite モード + ランタイム検証ループ + PR保証レシート · 36 Tree-sitter WASM · 20テーマ · SLSA + VirusTotal',
     heroQuickLinks: ['デスクトップ版ダウンロード', 'サンプル監査レポート', 'ドキュメントWiki', 'GitHub App', 'プライバシーポリシー', '利用規約', 'GitHubでスター'],
-    whatsNewTitle: 'CodePulse `v3.2.6` の新機能 — スタジオ刷新と44 MCP完全対応',
+    whatsNewTitle: 'CodePulse `v3.2.7` の新機能 — スタジオ刷新と44 MCP完全対応',
     whatsNewLead:
-      '**CodePulse `v3.2.6`** はフレームレスデスクトップUI、確実な自動再起動アップデータ、マルチモデル並列比較、そして44のMCPツールを9言語で統合しました：',
+      '**CodePulse `v3.2.7`** はフレームレスデスクトップUI、確実な自動再起動アップデータ、マルチモデル並列比較、そして44のMCPツールを9言語で統合しました：',
     whatsNewItems: [
       ['切り捨てゼロの `Exhaustive Fortress` 深層エンジン', 'ファイル単位の `10,000` 文字制限および Stage-4 の `30` 件制限を撤廃。`250` 行オーバーラップ（`20` 行重複、`[Lnnn]` 正確行ラベル）、最大 `4` ターンの AST ツール連携を伴う `2A/2B` 探索、チャンク検証（`25件/バッチ`）、Stage-5 類似バグハンター、SQLite `scan_checkpoints` 再開、無制限（`0` / `1M+`）予算を実装。'],
       ['SQL/RLS・7つの盲点専用セキュリティエンジン', 'SQL/Supabase RLS/RPC とデータ整合性、ファイル横断テイント追跡、OWASP LLM Top 10 (2025)、ロジック/競合/IDOR (`CP-RACE-*`, `CP-IDOR-*`)、結合不安定度 `I = Ce / (Ca + Ce)` と自動分割計画 (`Auto-Split Plan`)、ReDoS/N+1/リーク検知、読み取り専用 Passive DAST とクライアント JS ライブラリ検査を搭載。'],
@@ -433,9 +433,9 @@ export const LOCALES = {
     ],
     sec1Title: '1. なぜ CodePulse か？ & 60秒クイックスタート',
     sec1Body:
-      '多くの AI コードレビューツールは `10,000` 文字でファイルを静かに切り捨て、ソースコードを外部クラウドに送信し、AST コールグラフを持ちません。\n\n**CodePulse `v3.2.6`** はローカル環境またはセルフホストサーバーで完結し、**Tree-sitter WASM + SQL + PageRank** 依存グラフを構築し、**Zero-Leak Privacy Firewall** で秘匿情報を保護しながら、独立検証・差分テスト・SHA-256 **PR 保証レシート**まで一気通貫で提供します。',
+      '多くの AI コードレビューツールは `10,000` 文字でファイルを静かに切り捨て、ソースコードを外部クラウドに送信し、AST コールグラフを持ちません。\n\n**CodePulse `v3.2.7`** はローカル環境またはセルフホストサーバーで完結し、**Tree-sitter WASM + SQL + PageRank** 依存グラフを構築し、**Zero-Leak Privacy Firewall** で秘匿情報を保護しながら、独立検証・差分テスト・SHA-256 **PR 保証レシート**まで一気通貫で提供します。',
     sec2Title: '2. 多段階ディープパイプラインと非切り捨て保証',
-    sec2Body: '`v3.2.6` のディープスキャンは SQLite チェックポイント（`scan_checkpoints`）対応の多段階検証パイプラインで動作します：',
+    sec2Body: '`v3.2.7` のディープスキャンは SQLite チェックポイント（`scan_checkpoints`）対応の多段階検証パイプラインで動作します：',
     sec3Title: '3. 多次元機能比較マトリクス',
     sec4Title: '4. インストール・マルチプラットフォーム展開',
     sec5Title: '5. Obsidian Studio Cockpit・20テーマ・9言語',
@@ -464,9 +464,9 @@ export const LOCALES = {
     subTagline:
       'Fatiamento Completo Sem Limites 10k/30 · Descoberta em Duas Fases + Comparação Paralela · Verificador Independente · Modo test-suite + Loop Runtime + Recibo de Garantia PR · 36 Gramáticas Tree-sitter WASM · 20 Temas · SLSA + VirusTotal',
     heroQuickLinks: ['Baixar App Desktop', 'Relatório Exemplo Interativo', 'Wiki de Documentação', 'App GitHub', 'Privacidade', 'Termos de Uso', 'Estrela no GitHub'],
-    whatsNewTitle: 'Novidades no CodePulse `v3.2.6` — Studio Polish & Paridade MCP Total',
+    whatsNewTitle: 'Novidades no CodePulse `v3.2.7` — Studio Polish & Paridade MCP Total',
     whatsNewLead:
-      '**CodePulse `v3.2.6`** aprimora o app desktop sem bordas, o atualizador com reinício confiável, comparação paralela de modelos e 44 ferramentas MCP de paridade total em 9 idiomas:',
+      '**CodePulse `v3.2.7`** aprimora o app desktop sem bordas, o atualizador com reinício confiável, comparação paralela de modelos e 44 ferramentas MCP de paridade total em 9 idiomas:',
     whatsNewItems: [
       ['Motor Profundo `Exhaustive Fortress` Sem Truncamento', 'Remove o limite de `10.000` caracteres e o corte de `30` candidatos na Etapa 4. Usa janelas sobrepostas (`250` linhas, `20` de sobreposição, âncoras `[Lnnn]`), descoberta `2A/2B` com até `4` turnos AST, verificador em lotes (`25/lote`), Caçador de Variantes Etapa 5 e checkpoints SQLite `scan_checkpoints` com orçamento ilimitado (`0` ou `1M+`).'],
       ['Paridade SQL/RLS & 7 Motores de Pontos Cegos', 'Analisadores dedicados para SQL/Supabase RLS/RPC e integridade de dados, Taint entre arquivos, OWASP LLM Top 10 (2025), Lógica/Concorrência/IDOR (`CP-RACE-*`, `CP-IDOR-*`), Instabilidade `I = Ce / (Ca + Ce)` com `Auto-Split Plan`, detectores ReDoS/N+1/Vazamentos e `Passive DAST` somente leitura + bibliotecas JS cliente.'],
@@ -498,9 +498,9 @@ export const LOCALES = {
     ],
     sec1Title: '1. Por que CodePulse? & Início Rápido em 60s',
     sec1Body:
-      'A maioria dos revisores com IA corta arquivos grandes em `10.000` caracteres, envia código para servidores intermediários e não possui grafo de chamadas AST.\n\nO **CodePulse `v3.2.6`** roda localmente no seu computador ou servidor privado, constrói um grafo determinístico **Tree-sitter WASM + SQL + PageRank**, mascara segredos via **Privacy Firewall**, valida vulnerabilidades com verificador independente e gera **Recibos de Garantia PR** verificáveis.',
+      'A maioria dos revisores com IA corta arquivos grandes em `10.000` caracteres, envia código para servidores intermediários e não possui grafo de chamadas AST.\n\nO **CodePulse `v3.2.7`** roda localmente no seu computador ou servidor privado, constrói um grafo determinístico **Tree-sitter WASM + SQL + PageRank**, mascara segredos via **Privacy Firewall**, valida vulnerabilidades com verificador independente e gera **Recibos de Garantia PR** verificáveis.',
     sec2Title: '2. Arquitetura Multi-Fases & Zero Truncamento',
-    sec2Body: 'Cada auditoria profunda na `v3.2.6` executa um pipeline resiliente com checkpoints SQLite (`scan_checkpoints`):',
+    sec2Body: 'Cada auditoria profunda na `v3.2.7` executa um pipeline resiliente com checkpoints SQLite (`scan_checkpoints`):',
     sec3Title: '3. Matriz Comparativa Multidimensional',
     sec4Title: '4. Instalação & Implantação Multiplataforma',
     sec5Title: '5. Cockpit Obsidian Studio, 20 Temas & 9 Idiomas',
@@ -529,9 +529,9 @@ export const LOCALES = {
     subTagline:
       '10k/30 제한 없는 중첩 윈도우 청킹 · 2단계 탐색 + 다중 모델 병렬 비교 · 독립 검증 에이전트 · 통합 test-suite 모드 + 런타임 검증 루프 + PR 보증 영수증 · 36 Tree-sitter WASM · 20 테마 · SLSA + VirusTotal',
     heroQuickLinks: ['데스크톱 앱 다운로드', '대화형 샘플 감사 보고서', '문서 위키', 'GitHub 앱', '개인정보 처리방침', '이용약관', 'GitHub 스타'],
-    whatsNewTitle: 'CodePulse `v3.2.6` 새로운 기능 — 스튜디오 완성도와 전체 MCP 패리티',
+    whatsNewTitle: 'CodePulse `v3.2.7` 새로운 기능 — 스튜디오 완성도와 전체 MCP 패리티',
     whatsNewLead:
-      '**CodePulse `v3.2.6`**은 프레임리스 데스크톱 크롬, 안정적인 자동 재시작 업데이터, 병렬 멀티 모델 비교 및 9개 언어로 구성된 44개 MCP 도구를 제공합니다:',
+      '**CodePulse `v3.2.7`**은 프레임리스 데스크톱 크롬, 안정적인 자동 재시작 업데이터, 병렬 멀티 모델 비교 및 9개 언어로 구성된 44개 MCP 도구를 제공합니다:',
     whatsNewItems: [
       ['잘림 없는 `Exhaustive Fortress` 심층 엔진', '파일당 `10,000`자 제한과 Stage-4 `30`개 후보 상한을 제거했습니다. `250`줄 중첩 윈도우 청킹(`20`줄 겹침, `[Lnnn]` 정확한 줄 번호), 최대 `4`회 AST 도구 호출 기반 `2A/2B` 탐색, 배치 검증(`25/배치`), Stage-5 변종 버그 헌터, SQLite `scan_checkpoints` 이어하기 및 무제한(`0` / `1M+`) 예산을 지원합니다.'],
       ['SQL/RLS 동등성 및 7대 사각지대 보안 엔진', 'SQL/Supabase RLS/RPC 및 데이터 무결성, 파일 간 Taint 추적, OWASP LLM Top 10 (2025), 로직/레이스/IDOR(`CP-RACE-*`, `CP-IDOR-*`), 결합 불안정성 `I = Ce / (Ca + Ce)` + 자동 분할 계획(`Auto-Split Plan`), ReDoS/N+1/리소스 누수 탐지, 읽기 전용 Passive DAST 및 클라이언트 JS 라이브러리 감사를 제공합니다.'],
@@ -563,9 +563,9 @@ export const LOCALES = {
     ],
     sec1Title: '1. 왜 CodePulse 인가? & 60초 빠른 시작',
     sec1Body:
-      '대부분의 AI 코드 리뷰 도구는 대용량 파일을 `10,000`자에서 조용히 자르고, 소스를 외부 클라우드로 전송하며, AST 호출 그래프가 부족합니다.\n\n**CodePulse `v3.2.6`**은 로컬 PC 또는 자체 서버에서 완전히 독립 실행되며 **Tree-sitter WASM + SQL + PageRank** 그래프를 구축하고 **Zero-Leak Privacy Firewall**로 시크릿을 보호한 뒤 독립 검증과 **PR 보증 영수증**을 생성합니다.',
+      '대부분의 AI 코드 리뷰 도구는 대용량 파일을 `10,000`자에서 조용히 자르고, 소스를 외부 클라우드로 전송하며, AST 호출 그래프가 부족합니다.\n\n**CodePulse `v3.2.7`**은 로컬 PC 또는 자체 서버에서 완전히 독립 실행되며 **Tree-sitter WASM + SQL + PageRank** 그래프를 구축하고 **Zero-Leak Privacy Firewall**로 시크릿을 보호한 뒤 독립 검증과 **PR 보증 영수증**을 생성합니다.',
     sec2Title: '2. 다단계 심층 파이프라인과 비절단 보장',
-    sec2Body: '`v3.2.6`의 모든 심층 스캔은 SQLite 체크포인트(`scan_checkpoints`)를 기반으로 중단 없는 다단계 파이프라인을 수행합니다:',
+    sec2Body: '`v3.2.7`의 모든 심층 스캔은 SQLite 체크포인트(`scan_checkpoints`)를 기반으로 중단 없는 다단계 파이프라인을 수행합니다:',
     sec3Title: '3. 다차원 기능 비교 매트릭스',
     sec4Title: '4. 크로스 플랫폼 설치 및 배포',
     sec5Title: '5. Obsidian Studio 콕핏, 20개 테마 & 9개 언어',

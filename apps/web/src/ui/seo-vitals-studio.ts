@@ -134,20 +134,20 @@ export function renderSeoVitalsStudioShell(): void {
       <div class="card-header">
         <strong>SEO, GEO AI Visibility &amp; Core Web Vitals Studio</strong>
         <div class="row-gap">
-          <button type="button" class="btn btn-xs btn-primary seo-sub-btn" data-seomode="live" onclick="setSeoStudioSubMode('live')">Live Website URL &amp; Vitals</button>
-          <button type="button" class="btn btn-xs btn-ghost seo-sub-btn" data-seomode="code" onclick="setSeoStudioSubMode('code')">Codebase SEO &amp; GEO</button>
-          <button type="button" class="btn btn-xs btn-ghost seo-sub-btn" data-seomode="history" onclick="setSeoStudioSubMode('history')">Saved History</button>
+          <button type="button" class="btn btn-xs btn-primary seo-sub-btn" data-seomode="live" onclick="setSeoStudioSubMode('live')" data-tip="Inspect a live local or deployed URL for SEO, GEO AI signals, and Web Vitals">Live Website URL &amp; Vitals</button>
+          <button type="button" class="btn btn-xs btn-ghost seo-sub-btn" data-seomode="code" onclick="setSeoStudioSubMode('code')" data-tip="Scan HTML/JSX/Next.js/Remix source files inside the active repository">Codebase SEO &amp; GEO</button>
+          <button type="button" class="btn btn-xs btn-ghost seo-sub-btn" data-seomode="history" onclick="setSeoStudioSubMode('history')" data-tip="Browse previously saved website SEO and Web Vitals reports">Saved History</button>
         </div>
       </div>
 
       <div id="seoPaneLive" class="form-stack">
         <div class="row-gap">
           <input type="url" id="seoLiveUrlInput" placeholder="https://example.com or http://localhost:3000 (works with ZERO repo!)" style="flex:1;min-width:240px" />
-          <label class="toggle-pill"><input type="checkbox" id="seoCrawlSitemapChk" /> <span>Crawl Sitemap (Top 5 Pages)</span></label>
-          <label class="toggle-pill"><input type="checkbox" id="seoW3cValidatorChk" /> <span>W3C HTML5 Check</span></label>
-          <label class="toggle-pill"><input type="checkbox" id="seoPassiveDastChk" checked /> <span>Passive DAST &amp; JS Libs</span></label>
-          <button type="button" id="runLiveSeoBtn" class="btn btn-sm btn-primary" onclick="runLiveSeoVitalsStudioUi(this)">Scan URL &amp; Desktop/Mobile Vitals</button>
-          <button type="button" id="exportSeoHtmlBtn" class="btn btn-sm btn-secondary hidden" onclick="exportLastSeoHtmlReport()">Export Interactive HTML</button>
+          <label class="toggle-pill" data-tip="Also crawl up to 5 pages listed in sitemap.xml"><input type="checkbox" id="seoCrawlSitemapChk" /> <span>Crawl Sitemap (Top 5 Pages)</span></label>
+          <label class="toggle-pill" data-tip="Validate rendered HTML against W3C markup rules"><input type="checkbox" id="seoW3cValidatorChk" /> <span>W3C HTML5 Check</span></label>
+          <label class="toggle-pill" data-tip="Check HTTP security headers, cookies, CORS, and outdated client JS libraries"><input type="checkbox" id="seoPassiveDastChk" checked /> <span>Passive DAST &amp; JS Libs</span></label>
+          <button type="button" id="runLiveSeoBtn" class="btn btn-sm btn-primary" onclick="runLiveSeoVitalsStudioUi(this)" data-tip="Launch headless browser to audit Desktop &amp; Mobile Web Vitals, SEO, and AI visibility">Scan URL &amp; Desktop/Mobile Vitals</button>
+          <button type="button" id="exportSeoHtmlBtn" class="btn btn-sm btn-secondary hidden" onclick="exportLastSeoHtmlReport()" data-tip="Open or save an interactive HTML report of this live site audit">Export Interactive HTML</button>
         </div>
         <div id="seoLiveOutput" class="form-stack">
           <div class="muted">Enter any public website or localhost dev URL to inspect Desktop (1440×900) &amp; Mobile (390×844) Core Web Vitals (LCP, CLS, INP/TBT, FCP, TTFB), 8-bot AI crawler access, SSR vs Hydrated JS delta, and JSON-LD/GEO signals.</div>
@@ -156,7 +156,7 @@ export function renderSeoVitalsStudioShell(): void {
 
       <div id="seoPaneCode" class="form-stack hidden">
         <div class="row-gap">
-          <button type="button" id="runCodeSeoBtn" class="btn btn-sm btn-primary" onclick="runCodeSeoGeoStudioUi(this)">Run Source Code SEO &amp; GEO Audit</button>
+          <button type="button" id="runCodeSeoBtn" class="btn btn-sm btn-primary" onclick="runCodeSeoGeoStudioUi(this)" data-tip="Scan workspace templates, metadata, structured data, and semantic tags locally">Run Source Code SEO &amp; GEO Audit</button>
           <span class="muted">Audits active repository HTML/JSX/TSX, Next.js/Remix metadata, E-E-A-T, structured data &amp; generates tailored assets.</span>
         </div>
         <div id="seoCodeOutput" class="form-stack">
@@ -329,8 +329,8 @@ function renderLiveAuditResult(res: LiveSeoGeoResponse): void {
           HSTS: ${escapeHtml(res.securityHeaders?.hsts || 'not-set')} · X-Robots: ${escapeHtml(res.securityHeaders?.xRobotsTag || 'not-set')}
         </div>
         <div class="row-gap">
-          <button type="button" class="btn btn-xs btn-secondary" onclick="copySeoGeneratedSnippet('liveLlms')">Copy Tailored llms.txt</button>
-          <button type="button" class="btn btn-xs btn-secondary" onclick="copySeoGeneratedSnippet('liveJsonLd')">Copy JSON-LD @graph</button>
+          <button type="button" class="btn btn-xs btn-secondary" onclick="copySeoGeneratedSnippet('liveLlms')" data-tip="Copy a ready-to-publish llms.txt file tailored to this site">Copy Tailored llms.txt</button>
+          <button type="button" class="btn btn-xs btn-secondary" onclick="copySeoGeneratedSnippet('liveJsonLd')" data-tip="Copy generated JSON-LD structured schema snippet">Copy JSON-LD @graph</button>
         </div>
       </div>
     </div>

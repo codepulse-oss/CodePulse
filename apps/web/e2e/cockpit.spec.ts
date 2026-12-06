@@ -157,17 +157,16 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await expect(page.locator('#pollinationsPrivacyBox')).toBeVisible();
   await page.selectOption('#dialProvider', 'gemini');
   await expect(page.locator('#pollinationsPrivacyBox')).toBeHidden();
-  await page.click('[data-spane="desktop"]');
+  await page.click('[data-spane="advanced"]');
   await expect(page.locator('#storageHealthBox')).toBeVisible();
   await expect(page.locator('#settingsAirGapMode')).toBeVisible();
-  await page.click('[data-spane="privacy"]');
   await expect(page.locator('#settingsPrivacyFirewall')).toBeVisible();
   await expect(page.locator('#exportBackupBtn')).toBeVisible();
 
   // Outer toolbar omits static #versionPill; check Settings Live Search works
   await expect(page.locator('#versionPill')).toHaveCount(0);
   await page.fill('#settingsSearchInput', 'Air-Gap');
-  await expect(page.locator('#spane-desktop')).toBeVisible();
+  await expect(page.locator('#spane-advanced')).toBeVisible();
   await page.fill('#settingsSearchInput', '');
 
   // 2b. Test all 20 Visual Themes via Swatch Picker + All/Dark/Light filters (including Sakura Pink & Blush Rose Light)
@@ -258,6 +257,7 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await page.click('#aiDrawerToggleBtn');
   await expect(page.locator('#aiAssistantDrawer')).toBeHidden();
   await page.click('#runnerConsoleToggleBtn');
+  await expect(page.locator('#runnerDrawer')).toHaveClass(/is-open/);
   await expect(page.locator('#runnerDrawer')).toBeVisible();
   await page.click('#runnerConsoleToggleBtn');
   await expect(page.locator('#runnerDrawer')).toBeHidden();
@@ -390,6 +390,7 @@ test('v3.2.0 Controls: Test Suite Mode, Exhaustive Fortress Depth, Interactive T
   if (!(await page.locator('#runnerDrawer').isVisible())) {
     await page.click('#runnerConsoleToggleBtn');
   }
+  await expect(page.locator('#runnerDrawer')).toHaveClass(/is-open/);
   await expect(page.locator('#runnerDrawer')).toBeVisible();
   await expect(page.locator('#terminalCmdInput')).toBeVisible();
   await page.click('#runnerDrawer button:has-text("git status")');
@@ -415,7 +416,7 @@ test('v3.2.0 Controls: Test Suite Mode, Exhaustive Fortress Depth, Interactive T
   }
   await page.locator('#settingsModal button[data-i18n="btnClose"]').first().click();
 
-  // v3.2.6 Responsive Zero-Right-Clipping Geometry Audit (1280x800 & 1440x900, Terminal open & closed) + What's New modal
+  // v3.2.7 Responsive Zero-Right-Clipping Geometry Audit (1280x800 & 1440x900, Terminal open & closed) + What's New modal
   for (const vp of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(vp);
     await page.click('button[data-tab="findings"]');

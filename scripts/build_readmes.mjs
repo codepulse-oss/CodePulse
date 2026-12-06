@@ -61,7 +61,7 @@ function buildReadme(lang) {
   // --- HERO ---
   push('<div align="center">', '');
   push('<img src="./docs/logo.svg" width="92" alt="CodePulse Logo" />', '');
-  push(`<h1>CodePulse <code>v3.2.6</code></h1>`, '');
+  push(`<h1>CodePulse <code>v3.2.7</code></h1>`, '');
   push(`<p><strong>${L.tagline}</strong></p>`);
   push(`<p>${L.subTagline}</p>`, '');
   push('<p>', '  ' + langNavBar(lang), '</p>', '');
@@ -82,7 +82,7 @@ function buildReadme(lang) {
   push('  <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>');
   push('  <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>');
   push('  <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>');
-  push('  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.2.6-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>');
+  push('  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.2.7-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>');
   push('  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-44%20Tools%20(Stdio%20%2B%20HTTP)-0ea5e9" alt="44 MCP Tools" /></a>');
   push('  <img src="https://img.shields.io/badge/9%20Languages-EN%20%7C%20AR%20%7C%20ES%20%7C%20FR%20%7C%20DE%20%7C%20ZH%20%7C%20JA%20%7C%20PT%20%7C%20KO-7c3aed" alt="9 Languages" />');
   push('</p>');
@@ -108,18 +108,18 @@ function buildReadme(lang) {
   ];
   push('  ' + L.heroQuickLinks.map((lbl, idx) => `<a href="${urls[idx]}"><strong>${lbl}</strong></a>`).join(' ·\n  ') + ' ·\n  <a href="https://codepulse-oss.github.io/CodePulse/"><strong>Live Site</strong></a>');
   push('</p>', '<br />');
-  push('<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.2.6 Live Walkthrough" />');
+  push('<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.2.7 Live Walkthrough" />');
   push(`<p><em>${L.demoCaption}</em> · <a href="./docs/sample-report/index.html"><strong>${L.sampleReportLabel}</strong></a></p>`);
   push('</div>', '', '---', '');
 
-  // --- WHAT'S NEW IN v3.2.6 ---
+  // --- WHAT'S NEW IN v3.2.7 ---
   push(`## ${L.whatsNewTitle}`, '', L.whatsNewLead, '');
-  push('1. **Obsidian Studio Polish & Unified Frameless Desktop Chrome:**');
-  push('   Bespoke antialiased CodePulse shield/pulse emblem across window/tray/favicon, single-hairline unified studio header, top-layer modal dropdowns (`popover="manual"`), full dark-themed checkboxes, 2-row responsive finding cards with zero right-edge clipping, and localized hover tooltips across tabs and status controls.', '');
-  push('2. **Reliable Auto-Restart Installer, Live Progress & What’s New Modal:**');
-  push('   Reports live download percentage, transfer speed (`MB/s`), and byte counts in the banner, spawns NSIS installers cleanly on restart, persists `lastLaunchedVersion`, and surfaces an instant **What’s New** summary right after each upgrade.', '');
-  push('3. **44 Full-Parity MCP Tools, Auto-Review PR Toggle & Parallel Multi-Model Comparison:**');
-  push('   Expands the MCP Server from 18 to **44 full-parity tools** (repos, PR publishing, multi-model parallel compare, masked AI profile switching, terminal allowlist, rules, SARIF, & PR receipts) with `<250ms` warm AST caching, an explicit topbar **Auto-Review PRs** toggle, GitHub App `[bot]` installation auto-resolution, and side-by-side multi-model scan queues.', '');
+  push('1. **Logo-Only Topbar, Zero Menubar Tooltips & Complete Hover Help:**');
+  push('   Removes repeated wordmarks from Row 2 (leaving the sidebar toggle and bespoke emblem), disables distracting hover popups on top menus, and adds plain-language localized hover tooltips across workspace buttons, toggles, drawers, and settings.', '');
+  push('2. **Accurate Sidebar Badges, Bundled Studio `.mp3` Alerts & Smooth Transitions:**');
+  push('   Strips legacy `1..8` tab counters and hardcoded/fallback badges (`5`, `1*`, `44`), replaces synthesized oscillators with real CC0 `.mp3` chimes (`Chime`, `Pop`, `Bell`, `Ping`, `Drop`, `Glass`, `Alert`), and adds `~200ms` slide/fade animations across Terminal, Scan Options, AI Drawer, dropdowns, and dialogs.', '');
+  push('3. **Reorganized Calm Settings, 44 MCP Tools & Parallel Multi-Model Compare:**');
+  push('   Groups Settings cleanly into **General**, **AI Models**, **Scan & Rules**, **Git & Integrations**, **Sounds**, **Updates**, **Data & Advanced**, plus Shortcuts & Contributors, alongside 44 full-parity MCP tools (`<250ms` warm graph) and multi-model comparison.', '');
   L.whatsNewItems.slice(0, 2).forEach(([title, desc], idx) => {
     push(`${idx + 4}. **${title}:**`, `   ${desc}`, '');
   });
@@ -166,9 +166,10 @@ function buildReadme(lang) {
   push('npx -y @codepulse-oss/cli@3 ui');
   push('```', '');
 
-  push('### Release Timeline (`v1.0.0` -> `v3.2.6`)', '');
+  push('### Release Timeline (`v1.0.0` -> `v3.2.7`)', '');
   push('| Release | Key Engineering Milestones |');
   push('| --- | --- |');
+  push('| `v3.2.7` | Logo-only Row 2 header, tooltip-free top menubar + full workspace hover explanations, genuine zero-fake sidebar alert badges, reliable `Auto-Review PRs` ON/OFF persistence (default ON for remote repos), smooth slide/fade transitions across Terminal/drawers/modals, real CC0 studio `.mp3` chimes (`Chime`, `Pop`, `Bell`, `Ping`, `Drop`, `Glass`, `Alert`), and calm reorganized 9-section Settings (`General`, `AI Models`, `Scan & Rules`, `Git & Integrations`, `Sounds`, `Updates`, `Data & Advanced`, `Shortcuts`, `About & Credits`) |');
   push('| `v3.2.6` | Custom frameless Desktop Chrome & SDF shield emblem, Top-Layer modal selects, reliable Auto-Restart installer + transfer speed & What’s New modal, Topbar Auto-Review PR toggle, Quick Add AI model & Parallel Multi-Model Comparison with independent verifier attribution, GitHub `[bot]` auto-resolution, `44` full-parity MCP tools (`<250ms` warm graph), green `Release Workflow` badge, and unclipped responsive UI (`1280×800`+) |');
   push('| `v3.2.5` | Loop-guarded Windows Auto-Updater (`disableDifferentialDownload`, `404` API fallback, `Cancel`), standalone Onboarding Tour CTA, theme-matched search inputs, sequential 9-language READMEs, and live acceptance |');
   push('| `v3.2.4` | Streaming `∞`-Scale scanning (`>2MB` files + paginated synthesis), PR diff-scoping fix, 2-row Desktop Header, inline toolbar pills, accessible `Shortcuts (?)` trigger, & `0` open CodeQL alerts |');
@@ -219,7 +220,7 @@ function buildReadme(lang) {
   push('  IN --> IDX --> PIPE --> OUT');
   push('```', '');
 
-  push('| Mechanism | Legacy (`<=3.1.x`) | `v3.2.6` Unlimited Deep Engine | Source Module |');
+  push('| Mechanism | Legacy (`<=3.1.x`) | `v3.2.7` Unlimited Deep Engine | Source Module |');
   push('| --- | --- | --- | --- |');
   push('| File & diff chunking | `10,000`-char cutoff | Overlapping `250`-line (`20` overlap) line-anchored chunks — zero cutoff | `packages/core/src/review/pipeline-stages.ts` |');
   push('| Pre-flight `Pollinations.ai` sizing | Occasional `HTTP 413` | Pre-flight `<= 11,000`B JSON body ceiling + recursive bisection | `packages/core/src/ai/provider.ts` |');
@@ -229,7 +230,7 @@ function buildReadme(lang) {
 
   // --- SECTION 3: EXPLICIT NAMED COMPETITOR MATRIX ---
   push(`## ${L.sec3Title}`, '', S.matrixIntro, '');
-  push('| Capability | CodePulse `v3.2.6` | CodeRabbit | SonarQube / SonarCloud | Semgrep | Snyk | GitHub Copilot Code Review |');
+  push('| Capability | CodePulse `v3.2.7` | CodeRabbit | SonarQube / SonarCloud | Semgrep | Snyk | GitHub Copilot Code Review |');
   push('| --- | --- | --- | --- | --- | --- | --- |');
   push('| **100% Local-First & Air-Gap** | Yes (Electron/SQLite/Ollama) | No (Cloud SaaS) | Self-hosted Server or Cloud | CLI Local / Cloud Platform | Cloud / Partial CLI | No (Cloud Hosted) |');
   push('| **Zero-Cost Built-In Keyless AI** | Yes (`Pollinations.ai`) + 15 BYOK | Paid SaaS Tiers | Paid AI Add-ons | Paid Assistant Tiers | Paid DeepCode AI | Paid Copilot Seat |');
@@ -248,19 +249,19 @@ function buildReadme(lang) {
   push(`## ${L.sec4Title}`, '', S.installIntro, '');
   push('| Platform | Recommended Install Command / Artifact | Details |');
   push('| --- | --- | --- |');
-  push('| **Zero-Install CLI / UI / MCP** | `npx -y @codepulse-oss/cli@3.2.6 ui` | Launches Cockpit + `/mcp` HTTP + local SQLite Vault |');
-  push('| **Windows (`x64`)** | `winget install CodePulse.CodePulse` or `scoop bucket add codepulse https://github.com/codepulse-oss/scoop-codepulse; scoop install codepulse/codepulse` | `CodePulse-Setup-3.2.6-x64.exe` (NSIS + Auto-Restart Updater) & `CodePulse-Portable-3.2.6-x64.exe` |');
-  push('| **macOS (`arm64` & `x64`)** | `brew tap codepulse-oss/codepulse && brew install --cask codepulse` | Signed/hashed `CodePulse-3.2.6-arm64.dmg` & `CodePulse-3.2.6-x64.dmg` |');
-  push('| **Linux (`x64`)** | `sudo apt install ./CodePulse-3.2.6-amd64.deb` / `.rpm` / `.AppImage` | AppStream `.metainfo.xml`, Snap & Arch `PKGBUILD` included |');
-  push('| **Docker (`USER node`)** | `docker run -d -p 4310:4310 -v codepulse-data:/data ghcr.io/codepulse-oss/codepulse:v3.2.6` | Multi-arch (`amd64`/`arm64`) non-root hardened image |');
+  push('| **Zero-Install CLI / UI / MCP** | `npx -y @codepulse-oss/cli@3.2.7 ui` | Launches Cockpit + `/mcp` HTTP + local SQLite Vault |');
+  push('| **Windows (`x64`)** | `winget install CodePulse.CodePulse` or `scoop bucket add codepulse https://github.com/codepulse-oss/scoop-codepulse; scoop install codepulse/codepulse` | `CodePulse-Setup-3.2.7-x64.exe` (NSIS + Auto-Restart Updater) & `CodePulse-Portable-3.2.7-x64.exe` |');
+  push('| **macOS (`arm64` & `x64`)** | `brew tap codepulse-oss/codepulse && brew install --cask codepulse` | Signed/hashed `CodePulse-3.2.7-arm64.dmg` & `CodePulse-3.2.7-x64.dmg` |');
+  push('| **Linux (`x64`)** | `sudo apt install ./CodePulse-3.2.7-amd64.deb` / `.rpm` / `.AppImage` | AppStream `.metainfo.xml`, Snap & Arch `PKGBUILD` included |');
+  push('| **Docker (`USER node`)** | `docker run -d -p 4310:4310 -v codepulse-data:/data ghcr.io/codepulse-oss/codepulse:v3.2.7` | Multi-arch (`amd64`/`arm64`) non-root hardened image |');
   push('| **IDEs (VS Code / Cursor / JetBrains)** | `extensions/vscode-codepulse` (Open VSX) & `extensions/jetbrains-codepulse` | Inline SAST diagnostics & 1-click scan triggers |');
   push('', '---', '');
 
   // --- SECTION 5: COCKPIT + RUNTIME DIAGRAM #3 ---
   push(`## ${L.sec5Title}`, '', S.cockpitIntro, '');
-  push('- **Unified Frameless Studio Window & Chrome:** Custom obsidian titlebar with integrated `File / Edit / Scan / View / Window / Help` menubar, Topbar **Auto-Review PRs** toggle, Top-Layer modal `<select>` dropdowns, **20 Designer Themes**, and **9 Complete Languages** (`EN`, `AR` RTL, `ES`, `FR`, `DE`, `ZH`, `JA`, `PT`, `KO` — `322` keys).');
-  push('- **8 Auto-Hydrated Tabs + Live Notification Badges:** Dynamic count pills across `Findings & Code`, `Dependency Graph`, `Main Audit`, `Security Trends`, `SEO/GEO/Vitals`, `Project Docs`, `Rules & Hooks`, and `Agent Bridge (44)`.');
-  push('- **Natural Acoustic Sound FX Studio + Instant Audition:** Multi-layered low-pass (`1.6–2.8 kHz`) + studio reverb audio cues, Comedy/Cringe, and Creepy/Horror presets with instant playback on selection.');
+  push('- **Unified Frameless Studio Window & Chrome:** Purpose-built `CodePulse / Workspace / Audit / View / Window` menubar with integrated Zoom, Density, and 20-swatch Theme flyout, logo-only Row 2 header, clean hover tooltips on every interactive control, Topbar **Auto-Review PRs** toggle, Top-Layer modal `<select>` dropdowns, and **9 Complete Languages** (`EN`, `AR` RTL, `ES`, `FR`, `DE`, `ZH`, `JA`, `PT`, `KO` — `328` keys).');
+  push('- **8 Auto-Hydrated Tabs & Genuine Alert Badges:** Clean icon/label tabs across `Findings & Code`, `Dependency Graph`, `Main Audit`, `Security Trends`, `SEO/GEO/Vitals`, `Project Docs`, `Rules & Hooks`, and `Agent Bridge` showing badges strictly for real alerts or generated docs.');
+  push('- **Real CC0 `.mp3` Notification Sounds + Smooth Transitions:** Genuine public-domain `.mp3` sound presets (`Chime`, `Pop`, `Bell`, `Ping`, `Drop`, `Glass`, `Alert`) with instant preview on selection, plus smooth `~200ms` slide/fade animations on Terminal, drawers, dropdowns, and modals.');
   push('- **20 Designer Themes:** `obsidian` (default), `slate`, `nord`, `tokyo`, `emerald`, `rose`, `dracula`, `amber`, `pink` (Sakura Pink), `catppuccin`, `gruvbox`, `synthwave`, `ocean`, `forest`, `crimson`, `solarized`, `contrast`, `light`, `paper`, `blush` (Blush Rose Light).');
   push('- **Silent Settings Auto-Save, Shortcuts & Data Controls:** Quick Add AI Model card, instant auto-save persistence, searchable `Keyboard Shortcuts` pane, localized hover tooltips, What’s New release notes modal, and CSRF-guarded Cache/Factory Reset.', '');
 

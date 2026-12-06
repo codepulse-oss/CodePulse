@@ -151,8 +151,12 @@ test('MCP Full Parity Tools: repos, jobs, multi-model compare, profiles (no secr
     const jobStatus = readJson(await client.callTool({ name: 'get_job_status', arguments: { jobId: jobAId } }));
     assert.equal(jobStatus.data.jobId, jobAId);
 
-    // Wait for first scan -> SARIF + PR Receipt + Draft PR Feedback
-    await client.callTool({ name: 'wait_for_scan', arguments: { jobId: jobAId, timeoutMs: 25_000 } });
+    // Wait for both parallel scans -> SARIF + PR Receipt + Draft PR Feedback
+    await Promise.all(
+      (cmp.data.jobs as Array<{ id: string }>).map((j) =>
+        client.callTool({ name: 'wait_for_scan', arguments: { jobId: j.id, timeoutMs: 25_000 } })
+      )
+    );
     const sarif = readJson(await client.callTool({ name: 'export_sarif', arguments: { jobId: jobAId } }));
     assert.equal(sarif.data.version, '2.1.0');
     const receipt = readJson(await client.callTool({ name: 'export_pr_receipt', arguments: { jobId: jobAId } }));

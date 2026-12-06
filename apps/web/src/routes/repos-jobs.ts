@@ -622,6 +622,10 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       url?: string;
       target?: ReviewTarget;
       mode?: ReviewMode;
+      auditDepth?: 'standard' | 'exhaustive_fortress';
+      profileId?: string;
+      discoveryProfileId?: string;
+      verifierProfileId?: string;
       baseRef?: string;
       headRef?: string;
       model?: string;
@@ -630,6 +634,18 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       provider: db.getSetting<AiProviderKind>('ai.provider'),
       model: db.getSetting<string>('ai.model')
     });
+    const profiles = db.getSetting<AiProfileRecord[]>('ai.profiles', []) ?? [];
+    const routing = db.getSetting<{ discoveryProfileId?: string; verifierProfileId?: string }>('ai.stageRouting', {}) ?? {};
+    const activeProfileId = db.getSetting<string>('ai.activeProfileId', '');
+    const discoveryPid = body.discoveryProfileId || body.profileId || routing.discoveryProfileId || activeProfileId;
+    const verifierPid = body.verifierProfileId || routing.verifierProfileId || undefined;
+    const discoveryProf = discoveryPid ? profiles.find((p) => p.id === discoveryPid) : undefined;
+    const verifierProf = verifierPid ? profiles.find((p) => p.id === verifierPid) : undefined;
+
+    const effectiveProvider = discoveryProf?.provider ?? aiCfg.provider;
+    const effectiveModel = body.model ?? discoveryProf?.model ?? aiCfg.model;
+    const effectiveFastModel = discoveryProf?.fastModel ?? aiCfg.fastModel;
+    const auditDepth = body.auditDepth === 'exhaustive_fortress' ? 'exhaustive_fortress' : 'standard';
 
     if (body.url && !body.repoId && !body.repoPath) {
       let parsed;
@@ -644,13 +660,16 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
         filesCount: estFiles,
         totalBytes: estFiles * 3400,
         mode,
-        provider: aiCfg.provider,
-        model: body.model ?? aiCfg.model,
-        fastModel: aiCfg.fastModel
+        auditDepth,
+        provider: effectiveProvider,
+        model: effectiveModel,
+        fastModel: effectiveFastModel,
+        verifierProvider: verifierProf?.provider,
+        verifierModel: verifierProf?.model
       });
       return {
         parsed,
-        estimate: { fileCount: estFiles, addedLines: parsed.kind === 'pr' ? 180 : 1200, truncated: false },
+        estimate: { fileCount: estFiles, addedLines: parsed.kind === 'pr' ? 180 : 1200, truncated: false, ...budget },
         budget
       };
     }
@@ -662,6 +681,26 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     } catch (err) {
       return reply.code(403).send({ error: (err as Error).message });
     }
+    if (!repoPath && repo?.githubOwner && repo?.githubRepo) {
+      const mode: ReviewMode = body.mode ?? (body.target === 'pr' ? 'debate' : 'comprehensive');
+      const estFiles = body.target === 'pr' ? 12 : 48;
+      const budget = estimateScanBudget({
+        filesCount: estFiles,
+        totalBytes: estFiles * 3400,
+        mode,
+        auditDepth,
+        provider: effectiveProvider,
+        model: effectiveModel,
+        fastModel: effectiveFastModel,
+        verifierProvider: verifierProf?.provider,
+        verifierModel: verifierProf?.model
+      });
+      return {
+        remoteOnly: true,
+        estimate: { fileCount: estFiles, addedLines: body.target === 'pr' ? 180 : 1200, truncated: false, ...budget },
+        budget
+      };
+    }
     if (!repoPath) return reply.code(400).send({ error: 'repoId, repoPath, or url required for pre-flight estimate' });
     const estimate = await estimateScanPreFlight({
       db,
@@ -670,15 +709,18 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       target: body.target ?? 'local_uncommitted',
       baseRef: body.baseRef,
       headRef: body.headRef,
-      model: body.model ?? aiCfg.model
+      model: effectiveModel
     });
     const budget = estimateScanBudget({
-      filesCount: Math.max(1, estimate.fileCount),
-      totalBytes: Math.max(2048, estimate.fileCount * 3600),
+      filesCount: estimate.fileCount,
+      totalBytes: Math.max(0, estimate.rawBytes),
       mode: body.mode ?? 'debate',
-      provider: aiCfg.provider,
-      model: body.model ?? aiCfg.model,
-      fastModel: aiCfg.fastModel
+      auditDepth,
+      provider: effectiveProvider,
+      model: effectiveModel,
+      fastModel: effectiveFastModel,
+      verifierProvider: verifierProf?.provider,
+      verifierModel: verifierProf?.model
     });
     return {
       estimate: {

@@ -339,8 +339,9 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   setChk('settingsAutoDownload', s.autoDownloadUpdates);
   setChk('settingsMuteNotifications', Boolean(s.muteNotifications));
   setVal('settingsPollSeconds', s.pollSeconds ?? 60);
-  setChk('settingsAutoScanPrs', Boolean(s.autoScanOpenPrsOnPoll));
-  syncAutoReviewPrToggleBtn(Boolean(s.autoScanOpenPrsOnPoll));
+  const autoPrEnabled = s.autoScanOpenPrsOnPoll !== false;
+  setChk('settingsAutoScanPrs', autoPrEnabled);
+  syncAutoReviewPrToggleBtn(autoPrEnabled);
   setChk('settingsIncludeSeoGeo', s.includeSeoGeo !== false);
   setChk('settingsEnableOsv', s.enableOsv !== false);
   setChk('settingsEnableRadar', s.enableRadar !== false);
@@ -398,7 +399,7 @@ export function onSoundFxUiChanged(): void {
     const el = document.getElementById(id) as HTMLInputElement | null;
     return el ? el.checked : fb;
   };
-  const preset = normalizeSoundPreset((document.getElementById('settingsSoundFxPreset') as HTMLSelectElement | null)?.value || 'marimba');
+  const preset = normalizeSoundPreset((document.getElementById('settingsSoundFxPreset') as HTMLSelectElement | null)?.value || 'chime');
   const vol = Number((document.getElementById('settingsSoundFxVolume') as HTMLInputElement | null)?.value || '65');
   const volLbl = document.getElementById('soundFxVolLabel');
   if (volLbl) volLbl.textContent = `${vol}%`;
@@ -422,7 +423,7 @@ export function onSoundFxUiChanged(): void {
 
 export function onSoundFxPresetSelected(): void {
   onSoundFxUiChanged();
-  const preset = normalizeSoundPreset((document.getElementById('settingsSoundFxPreset') as HTMLSelectElement | null)?.value || 'marimba');
+  const preset = normalizeSoundPreset((document.getElementById('settingsSoundFxPreset') as HTMLSelectElement | null)?.value || 'chime');
   const meta = SOUND_FX_PRESETS.find((p) => p.id === preset);
   playSoundFx(meta?.previewEvent ?? 'done', { forcePreview: true });
 }
@@ -753,15 +754,15 @@ export function onSelectAiProfileInSettings(profileId: string): void {
 }
 
 const PANE_LABELS: Record<string, string> = {
-  general: 'General & Appearance',
-  desktop: 'Engine & Desktop',
+  general: 'General',
+  ai: 'AI Models',
+  scans: 'Scan & Rules',
+  github: 'Git & Integrations',
+  sounds: 'Sounds',
   updates: 'Updates',
-  ai: 'AI Providers',
-  github: 'Forges & Policies',
-  privacy: 'Privacy & Backup',
-  legal: 'About & Legal',
+  advanced: 'Data & Advanced',
   shortcuts: 'Shortcuts',
-  credits: 'Credits'
+  credits: 'About & Credits'
 };
 
 export function filterSettingsUi(rawQuery: string): void {

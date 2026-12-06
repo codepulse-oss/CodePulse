@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import ignore from 'ignore';
 import { PrivacyFirewall } from '../ai/privacy-firewall.js';
 import { TokenBudgeter } from '../ai/provider.js';
 import type { CodePulseDatabase } from '../db/database.js';
@@ -9,8 +10,149 @@ import { TreeSitterGraphIndexer } from '../graph/tree-sitter-indexer.js';
 import type { ReviewTarget } from '../types/review.js';
 import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
 
+export const DEFAULT_PROJECT_IGNORE_DIRS = new Set([
+  '.git',
+  'node_modules',
+  'dist',
+  'build',
+  '.next',
+  '.nuxt',
+  '.output',
+  'out',
+  '.codepulse',
+  'coverage',
+  '__pycache__',
+  '.venv',
+  'venv',
+  'target',
+  '.agents',
+  '.cache',
+  '.turbo',
+  '.vercel'
+]);
+
+const SKIP_BINARY_OR_LOCK_EXTS = new Set([
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.svg', '.woff', '.woff2',
+  '.ttf', '.eot', '.mp4', '.mp3', '.wav', '.ogg', '.webm', '.zip', '.tar',
+  '.gz', '.7z', '.pdf', '.wasm', '.lock', '.exe', '.dll', '.so', '.dylib',
+  '.bin', '.map'
+]);
+
+const SKIP_LOCK_BASENAMES = new Set([
+  'package-lock.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+  'bun.lockb',
+  'cargo.lock',
+  '.codepulseignore',
+  '.gitignore',
+  '.gitattributes',
+  '.ds_store',
+  'thumbs.db'
+]);
+
+function isExcludedRelPath(rel: string): boolean {
+  const clean = toPosixPath(rel).replace(/^\/+/, '');
+  if (!clean) return true;
+  const parts = clean.split('/');
+  for (let i = 0; i < parts.length - 1; i++) {
+    if (DEFAULT_PROJECT_IGNORE_DIRS.has(parts[i]!)) return true;
+  }
+  const base = parts[parts.length - 1]!.toLowerCase();
+  if (SKIP_LOCK_BASENAMES.has(base)) return true;
+  const ext = path.posix.extname(base);
+  return SKIP_BINARY_OR_LOCK_EXTS.has(ext);
+}
+
+async function buildRepoIgnoreMatcher(safeRoot: string): Promise<ReturnType<typeof ignore>> {
+  const ig = ignore();
+  for (const filename of ['.gitignore', '.codepulseignore']) {
+    try {
+      const target = safeResolveInside(safeRoot, filename);
+      const content = await fs.readFile(target, 'utf8');
+      ig.add(content);
+    } catch {
+      // Optional ignore file
+    }
+  }
+  return ig;
+}
+
+/**
+ * Deterministically discover ALL eligible project files across Git or plain folders,
+ * honoring `.gitignore`, `.codepulseignore`, and standard dependency/build ignore dirs
+ * with zero arbitrary 200-file truncation.
+ */
+export async function discoverEligibleProjectFiles(repoPath: string, git?: GitAdapter): Promise<string[]> {
+  const safeRoot = resolveSafeDirectory(repoPath);
+  const gitAdapter = git ?? new GitAdapter(safeRoot);
+  const ig = await buildRepoIgnoreMatcher(safeRoot);
+  const isGit = await gitAdapter.isGitRepo();
+
+  if (isGit) {
+    const [tracked, untracked] = await Promise.all([
+      gitAdapter.listTrackedFiles().catch(() => [] as string[]),
+      gitAdapter.listUntrackedFiles().catch(() => [] as string[])
+    ]);
+    const combined = Array.from(new Set([...tracked, ...untracked]));
+    return combined.filter((rel) => {
+      const clean = toPosixPath(rel);
+      if (isExcludedRelPath(clean)) return false;
+      try {
+        return !ig.ignores(clean);
+      } catch {
+        return true;
+      }
+    });
+  }
+
+  const out: string[] = [];
+  const walk = async (subDir = ''): Promise<void> => {
+    const absDir = subDir ? safeResolveInside(safeRoot, subDir) : safeRoot;
+    const entries = await fs.readdir(absDir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (DEFAULT_PROJECT_IGNORE_DIRS.has(entry.name)) continue;
+      const rel = toPosixPath(subDir ? path.join(subDir, entry.name) : entry.name);
+      try {
+        if (ig.ignores(entry.isDirectory() ? `${rel}/` : rel)) continue;
+      } catch {
+        // Ignore malformed pattern check on unusual filenames
+      }
+      if (entry.isDirectory()) {
+        await walk(rel);
+      } else if (entry.isFile()) {
+        if (!isExcludedRelPath(rel)) out.push(rel);
+      }
+    }
+  };
+  await walk();
+  return out;
+}
+
+async function computeParallelFileStatsBytes(safeRoot: string, files: string[]): Promise<number> {
+  const BATCH_SIZE = 64;
+  let totalBytes = 0;
+  for (let i = 0; i < files.length; i += BATCH_SIZE) {
+    const slice = files.slice(i, i + BATCH_SIZE);
+    const sizes = await Promise.all(
+      slice.map(async (f) => {
+        try {
+          const targetPath = safeResolveInside(safeRoot, f);
+          const st = await fs.stat(targetPath);
+          return st.isFile() ? st.size : 0;
+        } catch {
+          return 0;
+        }
+      })
+    );
+    for (const s of sizes) totalBytes += s;
+  }
+  return totalBytes;
+}
+
 export interface PreFlightEstimate {
   fileCount: number;
+  rawBytes: number;
   rawTokens: number;
   astSlicedTokens: number;
   tokenSavingsPercent: number;
@@ -30,7 +172,7 @@ export async function estimateScanPreFlight(options: {
   headRef?: string;
   model?: string;
 }): Promise<PreFlightEstimate> {
-  const { db, repoId, repoPath, target, baseRef, headRef, model = 'gemini-2.5-pro' } = options;
+  const { repoPath, target, baseRef, headRef, model = 'gemini-2.5-pro' } = options;
   const safeRoot = resolveSafeDirectory(repoPath);
   const git = new GitAdapter(safeRoot);
   const isGit = await git.isGitRepo();
@@ -47,41 +189,20 @@ export async function estimateScanPreFlight(options: {
     files = diff.map((d) => toPosixPath(d.newPath));
     slicedChars = diff.reduce((acc, d) => acc + d.rawDiff.length, 0);
   } else {
-    if (isGit) {
-      files = await git.listTrackedFiles();
-    } else {
-      if (db.getRepo(repoId) && db.getAstNodesForRepo(repoId).length === 0) {
-        await new TreeSitterGraphIndexer(db).indexRepository(repoId, safeRoot);
-      }
-      files = db.getAstNodesForRepo(repoId).map((n) => n.file);
-      if (files.length === 0) {
-        const entries = await fs.readdir(safeRoot, { withFileTypes: true, recursive: true }).catch(() => []);
-        files = entries
-          .filter((e) => e.isFile() && /\.(ts|tsx|js|jsx|py|go|rs|sql|java|cs|rb|php)$/i.test(e.name))
-          .map((e) => toPosixPath(path.relative(safeRoot, safeResolveInside(safeRoot, path.join(e.parentPath ?? safeRoot, e.name)))));
-      }
-    }
-    files = Array.from(new Set(files)).slice(0, 200);
+    files = await discoverEligibleProjectFiles(safeRoot, git);
   }
 
-  let rawChars = 0;
-  for (const f of files) {
-    try {
-      const targetPath = safeResolveInside(safeRoot, f);
-      const content = await fs.readFile(targetPath, 'utf8');
-      rawChars += content.length;
-    } catch {
-      // ignore missing/deleted
-    }
-  }
+  const rawBytes = await computeParallelFileStatsBytes(safeRoot, files);
+  const rawChars = rawBytes;
 
   // For full-repo scans, AST slicing compresses ~65% of boilerplate/non-symbol tokens
   if (slicedChars === 0 && rawChars > 0) {
     slicedChars = Math.round(rawChars * 0.35);
   }
 
-  const rawTokens = Math.max(1, TokenBudgeter.estimateTokens('x'.repeat(rawChars)));
-  const astSlicedTokens = Math.max(1, Math.min(rawTokens, TokenBudgeter.estimateTokens('x'.repeat(slicedChars || rawChars))));
+  const rawTokens = files.length === 0 ? 0 : Math.max(1, Math.round(rawChars / 4));
+  const astSlicedTokens =
+    files.length === 0 ? 0 : Math.max(1, Math.min(rawTokens, Math.round((slicedChars || rawChars) / 4)));
   const tokenSavingsPercent =
     rawTokens > astSlicedTokens ? Math.round(((rawTokens - astSlicedTokens) / rawTokens) * 100) : 0;
 
@@ -91,6 +212,7 @@ export async function estimateScanPreFlight(options: {
 
   return {
     fileCount: files.length,
+    rawBytes,
     rawTokens,
     astSlicedTokens,
     tokenSavingsPercent,

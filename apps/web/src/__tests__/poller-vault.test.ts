@@ -112,13 +112,20 @@ test('In-App Key Vault persists secrets to .env only, masks GET /api/settings, a
     };
     assert.equal(settingsJson.hasApiKey, true);
     assert.equal(settingsJson.hasGithubToken, true);
-    assert.equal((settingsJson as unknown as { autoScanOpenPrsOnPoll?: boolean }).autoScanOpenPrsOnPoll, false);
+    assert.equal((settingsJson as unknown as { autoScanOpenPrsOnPoll?: boolean }).autoScanOpenPrsOnPoll, true);
     assert.ok(settingsJson.maskedKey.startsWith('****'));
     assert.ok(settingsJson.maskedGithubToken.startsWith('****'));
     assert.ok(!JSON.stringify(settingsJson).includes('AIzaSyTestVaultKey'));
     assert.ok(!JSON.stringify(settingsJson).includes('ghp_TestVaultToken'));
 
-    // 2. Connect GitHub repo + trigger poll with default opt-in setting (autoScanOpenPrsOnPoll = false)
+    // Explicitly turn Auto-Review PRs OFF -> poll notifies pending PRs without silent scan
+    await fetch(`${srv.url}/api/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ autoScanOpenPrsOnPoll: false })
+    });
+
+    // 2. Connect GitHub repo + trigger poll while autoScanOpenPrsOnPoll = false
     await fetch(`${srv.url}/api/repos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

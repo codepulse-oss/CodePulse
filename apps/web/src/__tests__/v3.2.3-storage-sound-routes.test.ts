@@ -18,13 +18,20 @@ test('v3.2.3 settings auto-save fields, acoustic sound presets, cache clear, pur
   });
 
   try {
-    // 1. Acoustic Sound FX catalog covers Studio, Comedy/Cringe & Creepy/Horror + aliases
-    const families = new Set(SOUND_FX_PRESETS.map((p) => p.family));
-    assert.deepEqual([...families].sort(), ['comedy', 'creepy', 'studio']);
-    assert.equal(normalizeSoundPreset('chime'), 'marimba');
-    assert.equal(normalizeSoundPreset('glass'), 'raindrop');
-    assert.equal(normalizeSoundPreset('clown-wah'), 'clown-wah');
-    assert.equal(normalizeSoundPreset('horror-sting'), 'horror-sting');
+    // 1. Real CC0 .mp3 Sound presets are flat (no family groups), 7 crisp options + legacy aliases
+    assert.deepEqual(
+      SOUND_FX_PRESETS.map((p) => p.id),
+      ['chime', 'pop', 'bell', 'ping', 'drop', 'glass', 'alert']
+    );
+    assert.equal(SOUND_FX_PRESETS.every((p) => p.file.endsWith('.mp3')), true);
+    assert.equal(normalizeSoundPreset('chime'), 'chime');
+    assert.equal(normalizeSoundPreset('marimba'), 'chime');
+    assert.equal(normalizeSoundPreset('raindrop'), 'drop');
+    assert.equal(normalizeSoundPreset('clown-wah'), 'alert');
+    assert.equal(normalizeSoundPreset('horror-sting'), 'alert');
+    const chimeMp3Res = await srv.app.inject({ method: 'GET', url: '/sounds/chime.mp3' });
+    assert.equal(chimeMp3Res.statusCode, 200);
+    assert.ok(String(chimeMp3Res.headers['content-type'] || '').includes('audio/mpeg'));
 
     // 2. Settings auto-save properties persist cleanly
     const putRes = await srv.app.inject({

@@ -155,10 +155,14 @@ export interface ScanBudgetEstimate {
   estimatedOutputTokens: number;
   estimatedTotalTokens: number;
   estimatedCostUsd: number;
+  discoveryCostUsd?: number;
+  verifierCostUsd?: number;
   isLocalFree: boolean;
   provider: AiProviderKind;
   model: string;
   fastModel?: string;
+  verifierProvider?: AiProviderKind;
+  verifierModel?: string;
 }
 
 export const DEFAULT_MODELS_BY_PROVIDER: Record<AiProviderKind, string> = {
@@ -272,6 +276,15 @@ export function resolveModelPricing(provider: AiProviderKind, model: string): { 
   return { input: 2.0, output: 8.0 };
 }
 
+function isZeroCostProvider(provider: AiProviderKind, model: string): boolean {
+  return (
+    provider === 'ollama' ||
+    provider === 'lmstudio' ||
+    provider === 'pollinations-free' ||
+    /:free$/i.test(model)
+  );
+}
+
 /**
  * Compute deterministic pre-flight token & cost dry-run estimate before running AI passes.
  */
@@ -283,14 +296,28 @@ export function estimateScanBudget(params: {
   model: string;
   fastModel?: string;
   auditDepth?: AuditDepth;
+  verifierProvider?: AiProviderKind;
+  verifierModel?: string;
 }): ScanBudgetEstimate {
-  const { filesCount, totalBytes, mode, provider, model, fastModel, auditDepth = 'standard' } = params;
+  const {
+    filesCount,
+    totalBytes,
+    mode,
+    provider,
+    model,
+    fastModel,
+    auditDepth = 'standard',
+    verifierProvider,
+    verifierModel
+  } = params;
   const effectiveBytes =
-    auditDepth === 'exhaustive_fortress'
-      ? Math.max(totalBytes, filesCount * 6800)
-      : Math.min(totalBytes, Math.max(1024, filesCount * 4200));
+    filesCount === 0
+      ? 0
+      : auditDepth === 'exhaustive_fortress'
+        ? Math.max(totalBytes, filesCount * 6800)
+        : Math.max(1024, totalBytes);
   const sliceSize = auditDepth === 'exhaustive_fortress' ? 2 : mode === 'comprehensive' || mode === 'ultrareview' ? 4 : 6;
-  const estimatedSliceCount = Math.max(1, Math.ceil(Math.max(1, filesCount) / sliceSize));
+  const estimatedSliceCount = filesCount === 0 ? 0 : Math.max(1, Math.ceil(filesCount / sliceSize));
 
   const depthBoost = auditDepth === 'exhaustive_fortress' ? 2.6 : 1.0;
   const modeMultiplier =
@@ -309,25 +336,34 @@ export function estimateScanBudget(params: {
                 : 1.0) * depthBoost;
 
   const baseTokens = Math.ceil(effectiveBytes / 3.8);
-  const estimatedInputTokens = Math.round(baseTokens * modeMultiplier + estimatedSliceCount * 650);
-  const estimatedOutputTokens = Math.round(estimatedSliceCount * 420 * (mode === 'fast' ? 0.6 : 1));
+  const discoveryInputTokens = filesCount === 0 ? 0 : Math.round(baseTokens * modeMultiplier + estimatedSliceCount * 650);
+  const discoveryOutputTokens = filesCount === 0 ? 0 : Math.round(estimatedSliceCount * 420 * (mode === 'fast' ? 0.6 : 1));
+
+  const hasSeparateVerifier = Boolean(verifierModel && mode !== 'fast' && mode !== 'security' && mode !== 'seo-geo');
+  const verifierInputTokens =
+    hasSeparateVerifier && filesCount > 0 ? Math.round(discoveryInputTokens * 0.32 + estimatedSliceCount * 240) : 0;
+  const verifierOutputTokens = hasSeparateVerifier && filesCount > 0 ? Math.round(discoveryOutputTokens * 0.45) : 0;
+
+  const estimatedInputTokens = discoveryInputTokens + verifierInputTokens;
+  const estimatedOutputTokens = discoveryOutputTokens + verifierOutputTokens;
   const estimatedTotalTokens = estimatedInputTokens + estimatedOutputTokens;
 
-  const isLocalFree =
-    provider === 'ollama' ||
-    provider === 'lmstudio' ||
-    provider === 'pollinations-free' ||
-    /:free$/i.test(model) ||
-    mode === 'fast';
-  const rates = isLocalFree ? { input: 0, output: 0 } : resolveModelPricing(provider, model);
-  const estimatedCostUsd = isLocalFree
+  const discoveryFree = mode === 'fast' || isZeroCostProvider(provider, model);
+  const effVerifierProvider = verifierProvider ?? provider;
+  const effVerifierModel = verifierModel ?? model;
+  const verifierFree = !hasSeparateVerifier || mode === 'fast' || isZeroCostProvider(effVerifierProvider, effVerifierModel);
+  const isLocalFree = discoveryFree && verifierFree;
+
+  const discoveryRates = discoveryFree ? { input: 0, output: 0 } : resolveModelPricing(provider, model);
+  const verifierRates = verifierFree ? { input: 0, output: 0 } : resolveModelPricing(effVerifierProvider, effVerifierModel);
+
+  const discoveryCostUsd = discoveryFree
     ? 0
-    : Number(
-        (
-          (estimatedInputTokens / 1_000_000) * rates.input +
-          (estimatedOutputTokens / 1_000_000) * rates.output
-        ).toFixed(4)
-      );
+    : Number(((discoveryInputTokens / 1_000_000) * discoveryRates.input + (discoveryOutputTokens / 1_000_000) * discoveryRates.output).toFixed(4));
+  const verifierCostUsd = verifierFree
+    ? 0
+    : Number(((verifierInputTokens / 1_000_000) * verifierRates.input + (verifierOutputTokens / 1_000_000) * verifierRates.output).toFixed(4));
+  const estimatedCostUsd = Number((discoveryCostUsd + verifierCostUsd).toFixed(4));
 
   return {
     filesCount,
@@ -337,10 +373,13 @@ export function estimateScanBudget(params: {
     estimatedOutputTokens,
     estimatedTotalTokens,
     estimatedCostUsd,
+    discoveryCostUsd,
+    verifierCostUsd,
     isLocalFree,
     provider,
     model,
-    fastModel
+    fastModel,
+    ...(hasSeparateVerifier ? { verifierProvider: effVerifierProvider, verifierModel: effVerifierModel } : {})
   };
 }
 

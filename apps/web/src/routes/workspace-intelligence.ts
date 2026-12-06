@@ -285,7 +285,8 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
   app.get('/api/docs/:repoId', async (request, reply) => {
     const { repoId } = request.params as { repoId: string };
     const repo = db.getRepo(repoId);
-    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    if (!repo) return reply.code(404).send({ error: 'Repository not found' });
+    if (!repo.localPath) return { docs: null, cached: false, remoteOnly: true };
     const cached =
       (await loadCachedProjectDocs(path.join(repo.localPath, '.codepulse', 'docs')).catch(() => null)) ??
       (await loadCachedProjectDocs(path.join(repo.localPath, 'docs')).catch(() => null));
@@ -780,7 +781,8 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
   app.get('/api/memory/:repoId', async (request, reply) => {
     const { repoId } = request.params as { repoId: string };
     const repo = db.getRepo(repoId);
-    if (!repo?.localPath) return reply.code(404).send({ error: 'Repo with localPath not found' });
+    if (!repo) return reply.code(404).send({ error: 'Repo not found' });
+    if (!repo.localPath) return { memory: { rules: [] }, remoteOnly: true };
     const memory = await loadFeedbackMemory(repo.localPath);
     return { memory };
   });
@@ -914,8 +916,11 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
     const { repoId } = request.params as { repoId: string };
     const q = request.query as { format?: 'cyclonedx' | 'spdx' };
     const repo = db.getRepo(repoId);
-    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    if (!repo) return reply.code(404).send({ error: 'Repository not found' });
     const fmt = q.format === 'spdx' ? 'spdx' : 'cyclonedx';
+    if (!repo.localPath) {
+      return { format: fmt, componentCount: 0, components: [], licenseConflicts: [], remoteOnly: true };
+    }
     const sbom = await generateProjectSbom({
       repoPath: repo.localPath,
       repoName: repo.name,
@@ -1123,7 +1128,8 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
   app.get('/api/repos/:repoId/ignore', async (request, reply) => {
     const { repoId } = request.params as { repoId: string };
     const repo = db.getRepo(repoId);
-    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    if (!repo) return reply.code(404).send({ error: 'Repository not found' });
+    if (!repo.localPath) return { patterns: [], raw: '', remoteOnly: true };
     return readCodePulseIgnore(repo.localPath);
   });
 
@@ -1189,7 +1195,7 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         if (parsed.version === '2.1.0' && Array.isArray(parsed.runs)) {
           const run0 = parsed.runs[0] as { results?: Array<Record<string, unknown>> } | undefined;
-          const findings = (run0?.results || []).slice(0, 200).map((r, idx) => {
+          const findings = (run0?.results || []).map((r, idx) => {
             const loc = ((r.locations as Array<{ physicalLocation?: { artifactLocation?: { uri?: string }; region?: { startLine?: number } } }>) || [])[0];
             const msg = (r.message as { text?: string })?.text || String(r.ruleId || 'SARIF Finding');
             const lvl = String(r.level || 'warning');
@@ -1215,7 +1221,7 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
             title: name,
             format: parsed.bomFormat || parsed.spdxVersion,
             componentCount: components.length,
-            components: components.slice(0, 200)
+            components
           };
         }
         return { kind: 'json', title: name, rawJson: parsed };

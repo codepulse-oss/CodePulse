@@ -132,7 +132,7 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   const progWrap = document.getElementById('updateBannerProgressWrap');
   const progFill = document.getElementById('updateBannerProgressFill');
 
-  const ver = String(u.currentVersion || '3.2.6');
+  const ver = String(u.currentVersion || '3.2.7');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
   const loopDetected = Boolean(u.loopDetected);
@@ -218,7 +218,7 @@ function compareSemverClient(a: string, b: string): number {
 }
 
 win.openWhatsNewModal = () => {
-  const curVer = String((state as { appVersion?: string }).appVersion || '3.2.6').replace(/^v/i, '');
+  const curVer = String((state as { appVersion?: string }).appVersion || '3.2.7').replace(/^v/i, '');
   const badge = document.getElementById('whatsNewBadge');
   const span = document.getElementById('whatsNewVerSpan');
   if (badge) badge.textContent = `CodePulse · v${curVer}`;
@@ -229,7 +229,7 @@ win.openWhatsNewModal = () => {
 win.dismissWhatsNewModal = async () => {
   const modal = document.getElementById('whatsNewModal') as HTMLDialogElement | null;
   if (modal?.open) modal.close();
-  const ver = String((state as { appVersion?: string }).appVersion || '3.2.6').replace(/^v/i, '');
+  const ver = String((state as { appVersion?: string }).appVersion || '3.2.7').replace(/^v/i, '');
   localStorage.setItem('codepulse_last_launched_version', ver);
   await api('/api/settings', {
     method: 'PUT',
@@ -326,6 +326,7 @@ function syncActiveElapsedTicker(): void {
 }
 
 let previousTabCounts: Record<string, number> = {};
+let mcpBridgeNeedsAttention = false;
 
 function setTabBadge(tabName: string, count: number, tone: 'default' | 'muted' | 'warn' | 'danger' | 'accent' = 'default'): void {
   const el = document.getElementById(`tabBadge-${tabName}`);
@@ -335,10 +336,10 @@ function setTabBadge(tabName: string, count: number, tone: 'default' | 'muted' |
   const safeCount = Math.max(0, count);
   previousTabCounts[tabName] = safeCount;
   el.textContent = safeCount > 999 ? '999+' : String(safeCount);
-  el.title = `${safeCount}`;
-  el.classList.remove('is-warn', 'is-danger', 'is-accent', 'is-muted');
+  el.title = safeCount > 0 ? `${safeCount}` : '';
+  el.classList.remove('is-warn', 'is-danger', 'is-accent', 'is-muted', 'tab-dot-only');
   if (tone !== 'default') el.classList.add(`is-${tone}`);
-  el.classList.toggle('hidden', safeCount <= 0 && tabName !== 'bridge');
+  el.classList.toggle('hidden', safeCount <= 0);
   if (safeCount > prev && activeTab !== tabName && safeCount > 0) {
     el.classList.add('has-unseen');
   }
@@ -353,28 +354,41 @@ export function updateWorkbenchTabBadges(): void {
   const findingsTone = criticalCount > 0 ? 'danger' : highCount > 0 ? 'warn' : 'default';
   setTabBadge('findings', openFindings.length, findingsTone);
 
-  const graphEdgesCount = openFindings.filter((f) => (f.call_path?.length || 0) > 0 || (f.blast_radius?.impacted_files?.length || 0) > 0).length;
+  const graphEdgesCount =
+    openFindings.length > 0
+      ? openFindings.filter((f) => (f.call_path?.length || 0) > 0 || (f.blast_radius?.impacted_files?.length || 0) > 0).length
+      : 0;
   setTabBadge('graph', graphEdgesCount, graphEdgesCount > 0 ? 'accent' : 'default');
 
   const archAlerts = openFindings.filter((f) => f.architectureSplitPlan || f.category === 'architecture').length;
-  setTabBadge('mainAudit', archAlerts > 0 ? archAlerts : (selJob?.status === 'completed' ? 1 : 0), archAlerts > 0 ? 'warn' : 'default');
+  setTabBadge('mainAudit', archAlerts, archAlerts > 0 ? 'warn' : 'default');
 
   const trendAlerts = openFindings.filter((f) => Boolean(f.cveId || f.cisaKev)).length;
-  setTabBadge('trends', trendAlerts > 0 ? trendAlerts : state.jobs.filter((j) => j.status === 'completed').length, trendAlerts > 0 ? 'danger' : 'default');
+  setTabBadge('trends', trendAlerts, trendAlerts > 0 ? 'danger' : 'default');
 
   const seoGeoIssues = openFindings.filter((f) => f.category === 'seo' || f.category === 'geo' || f.category === 'a11y' || /^CP-(?:SEO|GEO|DAST)-/i.test(f.rule_id || '')).length;
-  const seoDone = Boolean(selJob?.resultJson?.seoScore !== undefined || seoGeoIssues > 0);
-  setTabBadge('seoGeo', seoGeoIssues > 0 ? seoGeoIssues : (seoDone ? 1 : 0), seoGeoIssues > 0 ? 'warn' : (seoDone ? 'accent' : 'default'));
+  setTabBadge('seoGeo', seoGeoIssues, seoGeoIssues > 0 ? 'warn' : 'default');
 
-  const docsReady = state.activeDocSection || document.getElementById('docsViewerBox')?.textContent?.trim() ? 5 : 0;
-  setTabBadge('docs', docsReady, docsReady > 0 ? 'accent' : 'default');
+  const generatedDocSections = state.selectedRepoId && state.docsCache
+    ? ['architectureMd', 'sequenceDiagramMd', 'apiCatalogMd', 'databaseErdMd', 'rbacMatrixMd']
+        .filter((k) => Boolean(state.docsCache?.[k]?.trim()))
+        .length
+    : 0;
+  setTabBadge('docs', generatedDocSections, generatedDocSections > 0 ? 'accent' : 'default');
 
   const rulesHits = openFindings.filter((f) => f.status === 'ignored' || f.status === 'suppressed').length;
   const rulesLoadedCount = Number((state as { activeRulesCount?: number }).activeRulesCount ?? 0);
   const rulesTotalBadge = rulesHits + rulesLoadedCount;
-  setTabBadge('rules', rulesTotalBadge > 0 ? rulesTotalBadge : 1, rulesHits > 0 ? 'accent' : 'default');
+  setTabBadge('rules', rulesTotalBadge, rulesTotalBadge > 0 ? 'accent' : 'default');
 
-  setTabBadge('bridge', 44, 'accent');
+  const bridgeBadge = document.getElementById('tabBadge-bridge');
+  if (bridgeBadge) {
+    bridgeBadge.textContent = '';
+    bridgeBadge.classList.remove('is-danger', 'is-accent', 'is-muted', 'has-unseen');
+    bridgeBadge.classList.add('tab-dot-only', 'is-warn');
+    bridgeBadge.classList.toggle('hidden', !mcpBridgeNeedsAttention);
+    bridgeBadge.title = mcpBridgeNeedsAttention ? 'Detected coding agents can be connected on this tab' : '';
+  }
 }
 
 async function hydrateAllWorkbenchTabs(jobId?: string | null): Promise<void> {
@@ -396,11 +410,21 @@ async function hydrateAllWorkbenchTabs(jobId?: string | null): Promise<void> {
   renderSeoVitalsStudioShell();
   hydrateSeoGeoFromJob(fullJob);
   updateWorkbenchTabBadges();
+  const loadCachedDocsIfPresent = async () => {
+    if (!state.selectedRepoId) {
+      state.docsCache = null;
+      updateWorkbenchTabBadges();
+      return;
+    }
+    const cachedRes = await api<{ docs?: Record<string, string> | null }>(`/api/docs/${encodeURIComponent(state.selectedRepoId)}`).catch(() => ({ docs: null }));
+    state.docsCache = cachedRes.docs || null;
+    updateWorkbenchTabBadges();
+  };
   void Promise.allSettled([
     loadGraph(),
     loadPulseAndSlices(),
     loadSecurityTrends(),
-    win.selectDocSection?.(state.activeDocSection || 'architectureMd'),
+    loadCachedDocsIfPresent(),
     win.loadRepoAutomationUi?.(),
     win.loadCodePulseIgnoreUi?.()
   ]);
@@ -596,21 +620,41 @@ async function refreshRepos(): Promise<void> {
 
 function syncLaunchPostGhVisibility(): void {
   const activeRepo = state.repos.find((r) => r.id === state.selectedRepoId) || null;
+  const isLocalOnly = !activeRepo || activeRepo.sourceType === 'local' || (!activeRepo.githubOwner && !activeRepo.providerUrl);
+  const autoPrBtn = document.getElementById('autoReviewPrToggleBtn') as HTMLButtonElement | null;
+  if (autoPrBtn) {
+    autoPrBtn.classList.toggle('hidden', isLocalOnly);
+    autoPrBtn.disabled = isLocalOnly;
+  }
+  const menuAutoPrBtn = document.getElementById('menuAutoReviewPrBtn') as HTMLButtonElement | null;
+  if (menuAutoPrBtn) {
+    menuAutoPrBtn.disabled = isLocalOnly;
+  }
+  const btnRefreshPrs = document.getElementById('btnRefreshPrs') as HTMLButtonElement | null;
+  if (btnRefreshPrs) {
+    btnRefreshPrs.classList.toggle('hidden', isLocalOnly);
+    btnRefreshPrs.disabled = isLocalOnly;
+  }
+  const btnPollGithub = document.getElementById('btnPollGithub') as HTMLButtonElement | null;
+  if (btnPollGithub) {
+    btnPollGithub.classList.toggle('hidden', isLocalOnly);
+    btnPollGithub.disabled = isLocalOnly;
+  }
+
   const targetSel = document.getElementById('launchTarget') as HTMLSelectElement | null;
   const tgt = targetSel?.value || 'local_uncommitted';
   const wrap = document.getElementById('launchPostGhWrap');
   const cb = document.getElementById('launchPostGh') as HTMLInputElement | null;
-  const canPostPr = Boolean(
-    tgt === 'pr' &&
+  const hasRemotePrSupport = Boolean(
     activeRepo &&
-    activeRepo.githubOwner &&
-    activeRepo.githubRepo &&
-    activeRepo.sourceType !== 'local'
+    activeRepo.sourceType !== 'local' &&
+    (Boolean(activeRepo.githubOwner && activeRepo.githubRepo) || Boolean(activeRepo.providerUrl))
   );
+  const canPostPr = hasRemotePrSupport && tgt !== 'local_uncommitted' && tgt !== 'docs';
   if (wrap) wrap.classList.toggle('hidden', !canPostPr);
   if (cb) {
     cb.disabled = !canPostPr;
-    if (!canPostPr) cb.checked = false;
+    cb.checked = canPostPr;
   }
 }
 
@@ -1375,25 +1419,41 @@ if (authForm) {
   };
 }
 
+function normalizeSettingsPaneId(rawPane: string): string {
+  const aliases: Record<string, string> = {
+    desktop: 'advanced',
+    privacy: 'advanced',
+    legal: 'credits',
+    git: 'github',
+    rules: 'scans'
+  };
+  return aliases[rawPane] || rawPane || 'general';
+}
+
 win.openSettingsModal = async (paneName = 'general') => {
-  win.showSettingsPane(paneName);
+  const resolvedPane = normalizeSettingsPaneId(paneName);
+  win.showSettingsPane(resolvedPane);
   (document.getElementById('settingsModal') as HTMLDialogElement).showModal();
   await loadSettings();
-  if (paneName === 'privacy') await loadTelemetryPreview();
-  if (paneName === 'legal') await loadLegalDoc('termsMd');
-  if (paneName === 'credits') await loadCreditsRegistryUi();
+  if (resolvedPane === 'advanced') await loadTelemetryPreview();
+  if (resolvedPane === 'credits') {
+    await Promise.all([loadLegalDoc('termsMd'), loadCreditsRegistryUi()]);
+  }
 };
 
 win.showSettingsPane = (paneName: string) => {
+  const resolvedPane = normalizeSettingsPaneId(paneName);
   document.querySelectorAll<HTMLElement>('#settingsNav .settings-nav-btn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.spane === paneName);
+    b.classList.toggle('active', b.dataset.spane === resolvedPane);
   });
   document.querySelectorAll('.settings-pane').forEach((p) => {
-    p.classList.toggle('hidden', p.id !== `spane-${paneName}`);
+    p.classList.toggle('hidden', p.id !== `spane-${resolvedPane}`);
   });
-  if (paneName === 'privacy') void loadTelemetryPreview();
-  if (paneName === 'legal') void loadLegalDoc('termsMd');
-  if (paneName === 'credits') void loadCreditsRegistryUi();
+  if (resolvedPane === 'advanced') void loadTelemetryPreview();
+  if (resolvedPane === 'credits') {
+    void loadLegalDoc('termsMd');
+    void loadCreditsRegistryUi();
+  }
 };
 
 win.checkForUpdatesFromSettings = async (btnEl: HTMLElement | null) => {
@@ -1526,7 +1586,7 @@ win.checkUpdatesFromMenu = async () => {
   if (st.status === 'available') {
     showToast('info', `Update v${st.latestVersion} available!`);
   } else {
-    showToast('ok', `CodePulse v${st.currentVersion || '3.2.6'} is up to date.`);
+    showToast('ok', `CodePulse v${st.currentVersion || '3.2.7'} is up to date.`);
   }
 };
 
@@ -1659,16 +1719,29 @@ win.resetCurrentSettingsSection = () => {
   const activePane = document.querySelector<HTMLElement>('.settings-pane:not(.hidden)')?.id || 'spane-general';
   if (activePane === 'spane-general') {
     (document.getElementById('settingsUiScale') as HTMLSelectElement).value = '1';
+    (document.getElementById('settingsUiDensity') as HTMLSelectElement).value = 'cozy';
+    (document.getElementById('settingsReducedMotion') as HTMLInputElement).checked = false;
+    (document.getElementById('settingsCheckUpdatesStartup') as HTMLInputElement).checked = true;
+    applyAppearancePrefs();
+  } else if (activePane === 'spane-scans') {
     (document.getElementById('settingsDiffFontSize') as HTMLInputElement).value = '13';
     (document.getElementById('settingsDiffTabSize') as HTMLSelectElement).value = '2';
     (document.getElementById('settingsDiffDefaultMode') as HTMLSelectElement).value = 'split';
     (document.getElementById('settingsDiffContextLines') as HTMLInputElement).value = '4';
-    (document.getElementById('settingsReducedMotion') as HTMLInputElement).checked = false;
     (document.getElementById('settingsDiffWordWrap') as HTMLInputElement).checked = false;
     (document.getElementById('settingsAutoExpandHigh') as HTMLInputElement).checked = false;
     (document.getElementById('settingsCollapseLow') as HTMLInputElement).checked = true;
+    (document.getElementById('settingsAutoSwitchFindings') as HTMLInputElement).checked = false;
+    (document.getElementById('settingsConfirmClearScans') as HTMLInputElement).checked = true;
     applyAppearancePrefs();
-  } else if (activePane === 'spane-desktop') {
+  } else if (activePane === 'spane-sounds') {
+    (document.getElementById('settingsSoundFxEnabled') as HTMLInputElement).checked = true;
+    (document.getElementById('settingsSoundFxPreset') as HTMLSelectElement).value = 'chime';
+    (document.getElementById('settingsSoundFxVolume') as HTMLInputElement).value = '65';
+    (document.getElementById('settingsSoundFxFocusGuard') as HTMLInputElement).checked = false;
+    (document.getElementById('settingsSoundMuteTour') as HTMLInputElement).checked = false;
+    onSoundFxUiChanged();
+  } else if (activePane === 'spane-advanced') {
     (document.getElementById('settingsCloseAction') as HTMLSelectElement).value = 'tray';
     (document.getElementById('settingsConcurrency') as HTMLInputElement).value = '4';
     (document.getElementById('settingsMaxFileKb') as HTMLInputElement).value = '512';
@@ -1677,9 +1750,10 @@ win.resetCurrentSettingsSection = () => {
     (document.getElementById('settingsProxyUrl') as HTMLInputElement).value = '';
     (document.getElementById('settingsAiTimeoutSec') as HTMLInputElement).value = '90';
     (document.getElementById('settingsAirGapMode') as HTMLInputElement).checked = false;
+    (document.getElementById('settingsPrivacyFirewall') as HTMLInputElement).checked = true;
   }
-  markSettingsDirty();
-  showToast('info', 'Reset active section inputs to defaults — click Save Preferences to persist.');
+  markSettingsDirty(true);
+  showToast('info', 'Restored active settings section to defaults.');
 };
 
 win.saveAiProfileUi = async (btnEl?: HTMLElement | null) => {
@@ -1736,7 +1810,10 @@ win.cloneAiProfileUi = () => {
 };
 
 win.activateAiProfileUi = async (profileId: string, btnEl?: HTMLElement | null) => {
-  if (!profileId) return;
+  if (!profileId) {
+    void win.refreshPreFlightEstimate();
+    return;
+  }
   await withButtonLoading(btnEl, async () => {
     const res = await api<{ ok?: boolean; error?: string }>(`/api/ai/profiles/${encodeURIComponent(profileId)}/activate`, {
       method: 'POST',
@@ -1744,8 +1821,14 @@ win.activateAiProfileUi = async (profileId: string, btnEl?: HTMLElement | null) 
     });
     if (res.error) return showToast('err', res.error);
     await Promise.all([refreshHealth(), loadSettings()]);
+    await win.refreshPreFlightEstimate();
     showToast('ok', 'Switched active AI profile.');
   });
+};
+
+win.onLauncherVerifierChanged = async () => {
+  markSettingsDirty();
+  await win.refreshPreFlightEstimate();
 };
 
 win.deleteAiProfileUi = async (btnEl?: HTMLElement | null) => {
@@ -2150,9 +2233,13 @@ win.onLaunchTargetChange = () => {
 };
 
 win.toggleAutoReviewPrsUi = async (btnEl?: HTMLElement | null) => {
-  const cur = btnEl?.classList.contains('is-on') ?? false;
+  const primaryBtn = document.getElementById('autoReviewPrToggleBtn') as HTMLButtonElement | null;
+  const menuBtn = document.getElementById('menuAutoReviewPrBtn') as HTMLButtonElement | null;
+  const cur = primaryBtn ? primaryBtn.classList.contains('is-on') : (btnEl?.classList.contains('is-on') ?? false);
   const next = !cur;
-  await withButtonLoading(btnEl, async () => {
+  if (primaryBtn) primaryBtn.disabled = true;
+  if (menuBtn) menuBtn.disabled = true;
+  try {
     const res = await api<{ error?: string }>('/api/settings', {
       method: 'PUT',
       body: JSON.stringify({ autoScanOpenPrsOnPoll: next })
@@ -2162,7 +2249,10 @@ win.toggleAutoReviewPrsUi = async (btnEl?: HTMLElement | null) => {
     const chk = document.getElementById('settingsAutoScanPrs') as HTMLInputElement | null;
     if (chk) chk.checked = next;
     showToast('ok', next ? 'Auto-Review PRs turned ON.' : 'Auto-Review PRs turned OFF.');
-  });
+  } finally {
+    if (primaryBtn) primaryBtn.disabled = false;
+    if (menuBtn) menuBtn.disabled = false;
+  }
 };
 
 win.onQuickAiProviderChanged = onQuickAiProviderChanged;
@@ -2252,11 +2342,34 @@ win.refreshPreFlightEstimate = async (btnEl?: HTMLElement | null) => {
     const target = (document.getElementById('launchTarget') as HTMLSelectElement).value;
     if (target === 'docs') { el.textContent = 'Docs generator uses local AST graph + optional BYOK AI synthesis.'; return; }
     const mode = (document.getElementById('launchMode') as HTMLSelectElement).value;
-    const res = await api('/api/jobs/estimate', { method: 'POST', body: JSON.stringify({ repoId: state.selectedRepoId, target, mode }) }).catch(() => ({}));
+    const auditDepth = (document.getElementById('launchDepth') as HTMLSelectElement | null)?.value || 'standard';
+    const discoveryProfileId = (document.getElementById('launcherAiSelect') as HTMLSelectElement | null)?.value || undefined;
+    const verifierProfileId = (document.getElementById('launcherVerifierSelect') as HTMLSelectElement | null)?.value || undefined;
+    const res = await api('/api/jobs/estimate', {
+      method: 'POST',
+      body: JSON.stringify({
+        repoId: state.selectedRepoId,
+        target,
+        mode,
+        auditDepth,
+        ...(discoveryProfileId ? { profileId: discoveryProfileId, discoveryProfileId } : {}),
+        ...(verifierProfileId ? { verifierProfileId } : {})
+      })
+    }).catch(() => ({}));
     if (res.estimate) {
       const e = res.estimate;
-      const costBadge = e.isLocalFree || mode === 'fast' ? '$0.00 (Free Local / Zero Token)' : `~$${Number(e.estimatedCostUsd ?? 0).toFixed(4)}`;
-      el.textContent = `Est (${e.model}): ${e.fileCount} files · ${e.estimatedSliceCount || 1} slices · ~${Number(e.estimatedTotalTokens ?? e.astSlicedTokens ?? 0).toLocaleString()} tokens (${e.tokenSavingsPercent}% AST saved) · ${costBadge}`;
+      const modelLabel =
+        e.verifierModel && e.verifierModel !== e.model ? `${e.model} + Verifier: ${e.verifierModel}` : e.model;
+      const costBadge =
+        mode === 'fast'
+          ? '$0.00 (Fast Deterministic SAST Only · 0 AI Tokens)'
+          : e.isLocalFree
+            ? `$0.00 (Free / Local · ${modelLabel})`
+            : `~$${Number(e.estimatedCostUsd ?? 0).toFixed(4)} (${modelLabel})`;
+      const depthTag = auditDepth === 'exhaustive_fortress' ? ' · Fortress' : '';
+      const fileCountNum = Number(e.fileCount ?? 0);
+      const sliceCountNum = Number(e.estimatedSliceCount ?? (fileCountNum > 0 ? 1 : 0));
+      el.textContent = `Est${depthTag}: ${fileCountNum.toLocaleString()} files · ${sliceCountNum.toLocaleString()} slices · ~${Number(e.estimatedTotalTokens ?? e.astSlicedTokens ?? 0).toLocaleString()} tokens (${e.tokenSavingsPercent ?? 0}% AST saved) · ${costBadge}`;
     }
   };
   if (btnEl) await withButtonLoading(btnEl, run);
@@ -2350,7 +2463,7 @@ if (repoForm) {
 }
 
 win.removeRepo = async (repoId: string) => { await api(`/api/repos/${repoId}`, { method: 'DELETE' }); if (state.selectedRepoId === repoId) state.selectedRepoId = null; showToast('info', 'Repository removed.'); await refreshRepos(); };
-win.selectRepo = async (id: string) => { state.selectedRepoId = id; state.docsCache = null; await Promise.all([refreshRepos(), win.loadOutputRule(), win.loadMemoryRules()]); };
+win.selectRepo = async (id: string) => { state.selectedRepoId = id; state.docsCache = null; updateWorkbenchTabBadges(); await Promise.all([refreshRepos(), win.loadOutputRule(), win.loadMemoryRules()]); };
 win.clearCompletedJobs = async (btnEl: HTMLElement | null) => {
   const mustConfirm = (document.getElementById('settingsConfirmClearScans') as HTMLInputElement | null)?.checked !== false;
   if (mustConfirm && !window.confirm('Clear completed scan history from the sidebar?')) return;
@@ -2874,6 +2987,7 @@ win.selectDocSection = async (sec: string) => {
   }
   const md = state.docsCache?.[state.activeDocSection] || state.docsCache?.architectureMd || '';
   const searchQuery = (document.getElementById('docsSearchInput') as HTMLInputElement | null)?.value.trim() || '';
+  updateWorkbenchTabBadges();
   await renderMarkdownWithMermaid(md, searchQuery);
 };
 
@@ -2886,6 +3000,7 @@ win.generateDocsAction = async (btnEl?: HTMLElement | null) => {
     state.docsCache = docs;
     syncDocSectionButtons(state.activeDocSection);
     const searchQuery = (document.getElementById('docsSearchInput') as HTMLInputElement | null)?.value.trim() || '';
+    updateWorkbenchTabBadges();
     await renderMarkdownWithMermaid(docs[state.activeDocSection] || docs.architectureMd || '', searchQuery);
     showToast('ok', `Generated ${docs.writtenFiles?.length || 5} project doc files.`);
   });
@@ -3245,11 +3360,15 @@ win.dismissPendingPrs = async (btnEl: HTMLElement | null) => { await withButtonL
 win.pollGithubNow = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api('/api/github/poll-now', { method: 'POST', body: '{}' }); if (res.error) return showToast('err', res.error); renderPendingPrBanner(res.pendingPrs || []); showToast('ok', `Synced ${res.polledRepos} GitHub repo(s): ${res.triggersCount || 0} trigger(s).`); await refreshJobs(); }); };
 
 win.copyMcpConfig = async (kind: 'stdio' | 'http') => { await navigator.clipboard.writeText(getMcpConfigs()[kind]); renderMcpConfigBox(); showToast('ok', `Copied ${kind.toUpperCase()} MCP config.`); };
-win.testMcpHealth = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api('/api/mcp/health', { method: 'POST', body: '{}' }); const el = document.getElementById('mcpHealthStatus'); const txt = res.ok ? `Healthy · ${res.transport} (${res.endpoint}) · ${res.toolsCount} tools` : 'MCP Unavailable'; if (el) el.textContent = txt; showToast(res.ok ? 'ok' : 'err', txt); }); };
+win.testMcpHealth = async (btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { const res = await api('/api/mcp/health', { method: 'POST', body: '{}' }); mcpBridgeNeedsAttention = !res.ok; updateWorkbenchTabBadges(); const el = document.getElementById('mcpHealthStatus'); const txt = res.ok ? `Healthy · ${res.transport} (${res.endpoint}) · ${res.toolsCount} tools` : 'MCP Unavailable'; if (el) el.textContent = txt; showToast(res.ok ? 'ok' : 'err', txt); }); };
 win.loadBridgePlatforms = async (btnEl?: HTMLElement | null) => {
   const run = async () => {
     renderMcpConfigBox();
     const { platforms } = await api('/api/bridge/detect');
+    const detectedCount = (platforms || []).filter((p: { detected: boolean }) => p.detected).length;
+    const configuredCount = (platforms || []).filter((p: { configured: boolean }) => p.configured).length;
+    mcpBridgeNeedsAttention = detectedCount > 0 && configuredCount === 0;
+    updateWorkbenchTabBadges();
     const listEl = document.getElementById('bridgeList');
     if (listEl) {
       listEl.innerHTML = (platforms || []).map((p: { displayName: string; configured: boolean; detected: boolean; configPath: string }) => `<div class="card"><div class="finding-top"><strong>${escapeHtml(p.displayName)}</strong><span class="pill ${p.configured ? 'pill-ok' : p.detected ? 'pill-accent' : 'pill-muted'}">${p.configured ? 'Connected' : p.detected ? 'Detected' : 'Not Found'}</span></div><div class="muted mono" style="margin-top:6px;word-break:break-all">${escapeHtml(p.configPath)}</div></div>`).join('');
@@ -3465,15 +3584,19 @@ win.toggleZenMode = (force?: boolean) => {
 win.toggleAiDrawer = (force?: boolean) => {
   const drawer = document.getElementById('aiAssistantDrawer');
   if (!drawer) return;
-  const show = typeof force === 'boolean' ? force : drawer.classList.contains('hidden');
-  drawer.classList.toggle('hidden', !show);
+  const show = typeof force === 'boolean' ? force : !drawer.classList.contains('is-open');
+  drawer.classList.remove('hidden');
+  drawer.classList.toggle('is-open', show);
+  drawer.setAttribute('aria-hidden', String(!show));
 };
 
 win.toggleScanConfigDrawer = (force?: boolean) => {
   const drawer = document.getElementById('scanConfigDrawer');
   if (!drawer) return;
-  const show = typeof force === 'boolean' ? force : drawer.classList.contains('hidden');
-  drawer.classList.toggle('hidden', !show);
+  const show = typeof force === 'boolean' ? force : !drawer.classList.contains('is-open');
+  drawer.classList.remove('hidden');
+  drawer.classList.toggle('is-open', show);
+  drawer.setAttribute('aria-hidden', String(!show));
 };
 
 win.exportJobHtml = async (jobId?: string | null, btnEl?: HTMLElement | null) => {

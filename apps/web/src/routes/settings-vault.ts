@@ -289,7 +289,7 @@ export function registerSettingsVaultRoutes(
       lastLaunchedVersion: db.getSetting<string>('ui.lastLaunchedVersion', '') ?? '',
       pollSeconds: getPollIntervalSeconds(),
       pollerActive: isPollerActive(),
-      autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', false) === true,
+      autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', true) !== false,
       autofixDefault: db.getSetting<boolean>('scan.autofixDefault', process.env.CODEPULSE_AUTOFIX_ENABLED === 'true') ?? false,
       enableOsv: db.getSetting<boolean>('scan.enableOsv', true) !== false,
       enableRadar: db.getSetting<boolean>('scan.enableRadar', true) !== false,
@@ -568,7 +568,7 @@ export function registerSettingsVaultRoutes(
       language: db.getSetting<string>('ui.language') ?? 'en',
       theme: db.getSetting<string>('ui.theme') ?? 'obsidian',
       concurrency: queue.concurrency,
-      autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', false) === true,
+      autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', true) !== false,
       telemetryOptIn: queue.telemetry.isOptedIn()
     };
   });

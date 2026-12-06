@@ -39,6 +39,16 @@ Web Cockpit UI Bundles (`apps/web/public/dist/` & offline assets):
 - Mermaid (MIT) — Interactive clickable architecture, sequence & ERD diagrams
 - @fontsource/cairo, @fontsource/plus-jakarta-sans, @fontsource/jetbrains-mono (SIL OFL / MIT)
 
+Bundled UI Notification Audio (`apps/web/public/sounds/*.mp3`, Creative Commons 0 / Public Domain):
+- `chime.mp3`: His Self @ SoundBible (`A-Tone`, CC-0)
+- `pop.mp3`: Breviceps @ Freesound 448080 (CC-0)
+- `bell.mp3`: kickhat @ Freesound 264446 (CC-0)
+- `ping.mp3`: KevanGC @ SoundBible (`Pling`, CC-0)
+- `drop.mp3`: swordofkings128 @ Freesound 398032 (CC-0)
+- `glass.mp3`: Soundwarf @ Freesound 387532 (CC-0)
+- `alert.mp3`: Splashdust @ Freesound 67454 (CC-0)
+- `tour.mp3`: waveplay. @ Freesound 201766 (CC-0)
+
 Concept & Standard Inspirations (clean original TypeScript implementations only;
 NO GPL/LGPL/AGPL/MPL external code copied):
 - PageRank repository centrality & SEARCH/REPLACE blocks inspired by Aider conventions
