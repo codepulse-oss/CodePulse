@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional release tag name (e.g. v3.2.0)"
+        description: "Optional release tag name (e.g. v3.2.1)"
         required: false
-        default: "v3.2.0"
+        default: "v3.2.1"
 
 permissions:
   contents: write
@@ -180,6 +180,9 @@ jobs:
     needs: verify
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -189,10 +192,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/login-action@v3
-        if: secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != ''
+        if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
       - name: Build Image Tag List
         id: tags
         shell: bash
@@ -200,9 +203,8 @@ jobs:
           TAG="${{ github.ref_name }}"
           VER="${TAG#v}"
           LIST="ghcr.io/ymorningstar/codepulse:${VER},ghcr.io/ymorningstar/codepulse:latest"
-          if [ -n "${{ secrets.DOCKERHUB_USERNAME }}" ]; then
-            HUB_USER="${{ secrets.DOCKERHUB_USERNAME }}"
-            LIST="${LIST},docker.io/${HUB_USER}/codepulse:${VER},docker.io/${HUB_USER}/codepulse:latest"
+          if [ -n "${DOCKERHUB_USERNAME:-}" ]; then
+            LIST="${LIST},docker.io/${DOCKERHUB_USERNAME}/codepulse:${VER},docker.io/${DOCKERHUB_USERNAME}/codepulse:latest"
           fi
           echo "list=${LIST}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
@@ -474,6 +476,8 @@ jobs:
         run: node scripts/sync-marketplaces.mjs --verify
       - name: Submit WinGet PR via vedantmgoyal9/winget-releaser (when WINGET_TOKEN configured)
         if: env.WINGET_TOKEN != ''
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
         uses: vedantmgoyal9/winget-releaser@v2
         with:
           identifier: CodePulse.CodePulse

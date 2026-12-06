@@ -31,15 +31,15 @@
     <group id="CodePulse.Menu" text="CodePulse" description="CodePulse AI Code Review Actions" popup="true">
       <add-to-group group-id="ToolsMenu" anchor="last"/>
       <action id="CodePulse.ScanWorkspace"
-              class="io.github.ymorningstar.codepulse.ScanWorkspaceAction"
+              class="io.github.ymorningstar.codepulse.CodePulseActions$ScanWorkspaceAction"
               text="Scan Workspace (Comprehensive)"
               description="Run a CodePulse Full-Spectrum AST + SAST + AI audit on the current project"/>
       <action id="CodePulse.TestSuiteAudit"
-              class="io.github.ymorningstar.codepulse.TestSuiteAuditAction"
+              class="io.github.ymorningstar.codepulse.CodePulseActions$TestSuiteAuditAction"
               text="Test Suite &amp; Coverage Audit"
               description="Audit test suite integrity, flaky smells, and mutation gaps"/>
       <action id="CodePulse.OpenCockpit"
-              class="io.github.ymorningstar.codepulse.OpenCockpitAction"
+              class="io.github.ymorningstar.codepulse.CodePulseActions$OpenCockpitAction"
               text="Open CodePulse Cockpit"
               description="Open the local CodePulse Cockpit web UI in your browser"/>
     </group>
