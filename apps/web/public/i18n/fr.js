@@ -322,6 +322,9 @@
   "btnClearSearch": "Effacer",
   "lblAllChangesSaved": "Tout enregistré ✓",
   "setTabShortcuts": "Raccourcis clavier",
-  "btnShortcuts": "Raccourcis"
+  "btnShortcuts": "Raccourcis",
+  "menuCodePulse": "CodePulse",
+  "menuWorkspace": "Espace",
+  "menuAudit": "Audit"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

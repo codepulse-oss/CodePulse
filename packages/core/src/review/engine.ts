@@ -462,6 +462,8 @@ export class CodePulseReviewEngine {
         agent2VerifiedCount,
         agent2RefutedCount,
         agent2ContestedCount,
+        ...(discoveryClient?.isConfigured() ? { discoveryModel: `${discoveryClient.config.provider}/${discoveryClient.config.model}` } : {}),
+        ...(verifierClient?.isConfigured() ? { verifierModel: `${verifierClient.config.provider}/${verifierClient.config.model}` } : {}),
         ...(budgetStoppedEarly ? { budgetStoppedEarly: true } : {}),
         ...(budgetWarning ? { budgetWarning } : {})
       }

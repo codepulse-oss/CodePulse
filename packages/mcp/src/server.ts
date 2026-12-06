@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -7,75 +8,166 @@ import { z } from 'zod';
 import {
   ByokAiClient,
   CodePulseDatabase,
+  DEFAULT_MODELS_BY_PROVIDER,
   GitAdapter,
+  SAFE_DEVELOPER_ALLOWLIST,
   TreeSitterGraphIndexer,
+  addIgnoredPattern,
   computeHotspotMatrix,
   detectArchitectureLayerViolations,
   detectCircularDependencies,
+  generatePrGuaranteeReceipt,
   generateProjectDocs,
   generateProjectSbom,
+  generateSeoGeoAssetsForRepo,
+  generateSmartContextPack,
   generateUnitTestsForTarget,
   getSymbolCallHierarchy,
+  maskSecrets,
+  parseSafeDeveloperCommand,
   rankComplexityHotspots,
   renderRepoPageRankMap,
+  renderSarifReport,
   resolveAiConfigFromEnv,
   revalidateFindings,
+  runCommand,
   runControlledAutoFix,
   runSastSuite,
+  safeResolveInside,
   saveMarkdownReport,
+  scanSeoAndGeo,
   verifyRuntimeAndTests,
-  type FindingSeverity
+  verifyTeamBaseline,
+  writeFileAtomic,
+  type AiProfileRecord,
+  type FindingSeverity,
+  type ReviewFinding
 } from '@codepulse-oss/core';
 import type { JobQueueManager } from './queue.js';
+
+export interface McpGitHubOps {
+  listPullRequests?: (opts: { owner: string; repo: string }) => Promise<Array<Record<string, unknown>>>;
+  postPrReview?: (opts: {
+    owner: string;
+    repo: string;
+    prNumber: number;
+    summaryMarkdown: string;
+    inlineComments?: Array<{ path: string; line: number; body: string }>;
+    humanConfirmed?: boolean;
+    jobId?: string;
+    repoPath?: string;
+  }) => Promise<Record<string, unknown>>;
+  createFixPr?: (opts: {
+    repoId?: string;
+    repoPath: string;
+    owner: string;
+    repo: string;
+    defaultBranch?: string;
+    branchName?: string;
+    selectedFiles: string[];
+    prTitle: string;
+    prBody: string;
+    commitMessage?: string;
+    humanConfirmed: boolean;
+  }) => Promise<Record<string, unknown>>;
+  publishJobPrReview?: (opts: { jobId: string; owner: string; repo: string; prNumber: number; repoPath?: string }) => Promise<void>;
+}
 
 export interface McpServerDeps {
   db: CodePulseDatabase;
   queue: JobQueueManager;
   defaultRepoPath?: string;
+  githubOps?: McpGitHubOps;
+  fetchImpl?: typeof fetch;
 }
 
 /**
- * Create the CodePulse Closed-Loop MCP Server exposing all 18 tools for
+ * Create the CodePulse Closed-Loop MCP Server exposing all 44 full-parity tools for
  * AI coding agents (Antigravity, Claude Code, Codex, Cursor, Windsurf, OpenCode, Gemini CLI).
  */
 export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
-  const { db, queue, defaultRepoPath = process.cwd() } = deps;
+  const { db, queue, defaultRepoPath = process.cwd(), githubOps, fetchImpl = globalThis.fetch } = deps;
 
   const server = new McpServer({
     name: 'codepulse',
-    version: '3.2.0'
+    version: '3.2.6'
   });
 
-  const resolveRepo = (repoPath?: string) => {
+  const warmIndexedAt = new Map<string, number>();
+  const WARM_INDEX_TTL_MS = 30_000;
+
+  const mcpError = (error: string, hint?: string) => ({
+    isError: true as const,
+    content: [{ type: 'text' as const, text: JSON.stringify({ error, ...(hint ? { hint } : {}) }, null, 2) }]
+  });
+
+  const resolveRepo = (repoPath?: string, repoId?: string) => {
+    if (repoId) {
+      const existing = db.getRepo(repoId);
+      if (existing) return existing;
+    }
     const abs = path.resolve(repoPath ?? defaultRepoPath);
     return db.upsertRepo({ name: path.basename(abs) || 'workspace', localPath: abs });
+  };
+
+  const ensureGraphIndexed = async (repoId: string, absRepo: string, forceReindex = false): Promise<void> => {
+    const hasNodes = db.getAstNodesForRepo(repoId).length > 0;
+    const cachedAt = warmIndexedAt.get(repoId) ?? 0;
+    if (!forceReindex && hasNodes && (cachedAt === 0 || Date.now() - cachedAt < WARM_INDEX_TTL_MS)) {
+      if (cachedAt === 0) warmIndexedAt.set(repoId, Date.now());
+      return;
+    }
+    await new TreeSitterGraphIndexer(db).indexRepository(repoId, absRepo);
+    warmIndexedAt.set(repoId, Date.now());
   };
 
   // 1. start_scan
   server.tool(
     'start_scan',
-    'Start an asynchronous CodePulse review/audit job and return its jobId.',
+    'Start an asynchronous CodePulse review/audit job and return its jobId. Supports multi-profile AI routing, test-suite execution, and optional PR review publishing.',
     {
       target: z.enum(['local_uncommitted', 'branch_diff', 'pr', 'main_full', 'directory']).default('local_uncommitted'),
       mode: z.enum(['comprehensive', 'ultrareview', 'fast', 'deep', 'debate', 'adversarial', 'security', 'docs', 'seo-geo', 'test-suite']).default('debate'),
       auditDepth: z.enum(['standard', 'exhaustive_fortress']).optional(),
       repoPath: z.string().optional(),
+      repoId: z.string().optional(),
       baseRef: z.string().optional(),
       headRef: z.string().optional(),
-      directoryPath: z.string().optional()
+      prNumber: z.number().int().min(1).optional(),
+      directoryPath: z.string().optional(),
+      executeTests: z.boolean().optional(),
+      profileId: z.string().optional(),
+      discoveryProfileId: z.string().optional(),
+      verifierProfileId: z.string().optional(),
+      postToGithub: z.boolean().optional()
     },
     async (args) => {
-      const repo = resolveRepo(args.repoPath);
+      const repo = resolveRepo(args.repoPath, args.repoId);
+      const effectiveTarget = args.target;
       const job = queue.enqueueScan({
         repoId: repo.id,
         repoPath: repo.localPath ?? defaultRepoPath,
-        target: args.target,
+        target: effectiveTarget,
         mode: args.mode,
         auditDepth: args.auditDepth,
         baseRef: args.baseRef,
         headRef: args.headRef,
-        directoryPath: args.directoryPath
+        prNumber: args.prNumber,
+        directoryPath: args.directoryPath,
+        executeTests: args.executeTests,
+        profileId: args.profileId,
+        discoveryProfileId: args.discoveryProfileId,
+        verifierProfileId: args.verifierProfileId
       });
+      if (args.postToGithub && effectiveTarget === 'pr' && args.prNumber && repo.githubOwner && repo.githubRepo && githubOps?.publishJobPrReview) {
+        void githubOps.publishJobPrReview({
+          jobId: job.id,
+          owner: repo.githubOwner,
+          repo: repo.githubRepo,
+          prNumber: args.prNumber,
+          repoPath: repo.localPath ?? undefined
+        }).catch(() => undefined);
+      }
       return {
         content: [{ type: 'text', text: JSON.stringify({ jobId: job.id, status: job.status, repoId: repo.id }) }]
       };
@@ -235,13 +327,14 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     {
       files: z.array(z.string()).min(1),
       symbols: z.array(z.string()).optional(),
-      repoPath: z.string().optional()
+      repoPath: z.string().optional(),
+      forceReindex: z.boolean().default(false)
     },
-    async ({ files, symbols, repoPath }) => {
+    async ({ files, symbols, repoPath, forceReindex }) => {
       const repo = resolveRepo(repoPath);
       const abs = repo.localPath ?? defaultRepoPath;
       const indexer = new TreeSitterGraphIndexer(db);
-      await indexer.indexRepository(repo.id, abs);
+      await ensureGraphIndexed(repo.id, abs, forceReindex);
       const blast = indexer.queryBlastRadius(repo.id, files, symbols ?? []);
       return { content: [{ type: 'text', text: JSON.stringify(blast, null, 2) }] };
     }
@@ -371,9 +464,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     async ({ repoPath }) => {
       const repo = resolveRepo(repoPath);
       const absRepo = repo.localPath ?? defaultRepoPath;
-      if (db.getAstNodesForRepo(repo.id).length === 0) {
-        await new TreeSitterGraphIndexer(db).indexRepository(repo.id, absRepo);
-      }
+      await ensureGraphIndexed(repo.id, absRepo);
       const cycles = detectCircularDependencies(db.getAstNodesForRepo(repo.id), db.getAstEdgesForRepo(repo.id));
       return {
         content: [{ type: 'text', text: JSON.stringify({ cycleCount: cycles.length, cycles }, null, 2) }]
@@ -391,9 +482,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     async ({ repoPath }) => {
       const repo = resolveRepo(repoPath);
       const absRepo = repo.localPath ?? defaultRepoPath;
-      if (db.getAstNodesForRepo(repo.id).length === 0) {
-        await new TreeSitterGraphIndexer(db).indexRepository(repo.id, absRepo);
-      }
+      await ensureGraphIndexed(repo.id, absRepo);
       const res = await detectArchitectureLayerViolations({
         repoPath: absRepo,
         nodes: db.getAstNodesForRepo(repo.id),
@@ -430,9 +519,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     async ({ symbol, repoPath, maxDepth }) => {
       const repo = resolveRepo(repoPath);
       const absRepo = repo.localPath ?? defaultRepoPath;
-      if (db.getAstNodesForRepo(repo.id).length === 0) {
-        await new TreeSitterGraphIndexer(db).indexRepository(repo.id, absRepo);
-      }
+      await ensureGraphIndexed(repo.id, absRepo);
       const hierarchy = getSymbolCallHierarchy(
         db.getAstNodesForRepo(repo.id),
         db.getAstEdgesForRepo(repo.id),
@@ -491,9 +578,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     async ({ repoPath, maxFiles, maxTokens }) => {
       const repo = resolveRepo(repoPath);
       const absRepo = repo.localPath ?? defaultRepoPath;
-      if (db.getAstNodesForRepo(repo.id).length === 0) {
-        await new TreeSitterGraphIndexer(db).indexRepository(repo.id, absRepo);
-      }
+      await ensureGraphIndexed(repo.id, absRepo);
       const map = renderRepoPageRankMap(db.getAstNodesForRepo(repo.id), db.getAstEdgesForRepo(repo.id), {
         maxFiles,
         maxTokens
@@ -528,9 +613,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     async ({ repoPath, limit }) => {
       const repo = resolveRepo(repoPath);
       const absRepo = repo.localPath ?? defaultRepoPath;
-      if (db.getAstNodesForRepo(repo.id).length === 0) {
-        await new TreeSitterGraphIndexer(db).indexRepository(repo.id, absRepo);
-      }
+      await ensureGraphIndexed(repo.id, absRepo);
       const nodes = db.getAstNodesForRepo(repo.id);
       const astHotspots = rankComplexityHotspots(nodes, limit);
       const churnHotspots = await computeHotspotMatrix(absRepo, nodes, limit).catch(() => []);
@@ -558,9 +641,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     async ({ repoPath, targetUrl, passiveDast, changedFiles }) => {
       const repo = resolveRepo(repoPath);
       const absRepo = repo.localPath ?? defaultRepoPath;
-      if (db.getAstNodesForRepo(repo.id).length === 0) {
-        await new TreeSitterGraphIndexer(db).indexRepository(repo.id, absRepo);
-      }
+      await ensureGraphIndexed(repo.id, absRepo);
       const res = await verifyRuntimeAndTests({
         repoPath: absRepo,
         nodes: db.getAstNodesForRepo(repo.id),
@@ -572,6 +653,883 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
       return {
         content: [{ type: 'text', text: JSON.stringify(res, null, 2) }]
       };
+    }
+  );
+
+  // 19. list_repos
+  server.tool(
+    'list_repos',
+    'List all connected CodePulse repositories (local workspaces and GitHub/GitLab/Bitbucket/Azure/Gitea repos).',
+    {},
+    async () => {
+      const repos = db.listRepos();
+      return { content: [{ type: 'text', text: JSON.stringify({ count: repos.length, repos }, null, 2) }] };
+    }
+  );
+
+  // 20. connect_repo
+  server.tool(
+    'connect_repo',
+    'Connect a local repository directory and/or GitHub owner/repo metadata into CodePulse.',
+    {
+      name: z.string().optional(),
+      localPath: z.string().optional(),
+      githubOwner: z.string().optional(),
+      githubRepo: z.string().optional(),
+      defaultBranch: z.string().default('main'),
+      sourceType: z.enum(['local', 'github', 'gitlab', 'bitbucket', 'azure-devops', 'gitea', 'generic-git']).optional(),
+      autofixEnabled: z.boolean().default(false)
+    },
+    async (args) => {
+      if (!args.localPath && !(args.githubOwner && args.githubRepo)) {
+        return mcpError('Provide localPath or githubOwner + githubRepo.', 'Example: { localPath: "/path/to/repo" } or { githubOwner: "org", githubRepo: "repo" }');
+      }
+      const absLocal = args.localPath ? path.resolve(args.localPath) : null;
+      const name = args.name ?? (absLocal ? path.basename(absLocal) : `${args.githubOwner}/${args.githubRepo}`);
+      const repo = db.upsertRepo({
+        name,
+        localPath: absLocal,
+        githubOwner: args.githubOwner ?? null,
+        githubRepo: args.githubRepo ?? null,
+        defaultBranch: args.defaultBranch,
+        authMode: args.githubOwner ? 'pat' : 'local',
+        sourceType: args.sourceType ?? (args.githubOwner ? 'github' : 'local'),
+        autofixEnabled: args.autofixEnabled
+      });
+      return { content: [{ type: 'text', text: JSON.stringify({ repo }, null, 2) }] };
+    }
+  );
+
+  // 21. remove_repo
+  server.tool(
+    'remove_repo',
+    'Disconnect and remove a repository by repoId from CodePulse local state.',
+    {
+      repoId: z.string().min(1)
+    },
+    async ({ repoId }) => {
+      const deleted = db.deleteRepo(repoId);
+      if (!deleted) {
+        return mcpError(`Repository "${repoId}" not found.`, 'Run list_repos first to inspect connected repoId values.');
+      }
+      warmIndexedAt.delete(repoId);
+      return { content: [{ type: 'text', text: JSON.stringify({ deleted: true, repoId }) }] };
+    }
+  );
+
+  // 22. list_pull_requests
+  server.tool(
+    'list_pull_requests',
+    'List open GitHub Pull Requests for a connected repoId or owner/repo.',
+    {
+      repoId: z.string().optional(),
+      owner: z.string().optional(),
+      repo: z.string().optional()
+    },
+    async (args) => {
+      const rec = args.repoId ? db.getRepo(args.repoId) : null;
+      const owner = args.owner ?? rec?.githubOwner ?? undefined;
+      const repoName = args.repo ?? rec?.githubRepo ?? undefined;
+      if (!owner || !repoName) {
+        return mcpError('owner/repo or connected repoId with githubOwner/githubRepo is required.', 'Call connect_repo or pass owner + repo explicitly.');
+      }
+      if (githubOps?.listPullRequests) {
+        try {
+          const pulls = await githubOps.listPullRequests({ owner, repo: repoName });
+          return { content: [{ type: 'text', text: JSON.stringify({ owner, repo: repoName, count: pulls.length, pulls }, null, 2) }] };
+        } catch (err) {
+          return mcpError((err as Error).message, 'Verify GitHub authentication or repository visibility.');
+        }
+      }
+      const headers: Record<string, string> = {
+        'User-Agent': 'CodePulse-MCP/3.2.6',
+        Accept: 'application/vnd.github+json'
+      };
+      if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+      const res = await fetchImpl(
+        `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/pulls?state=open&per_page=25`,
+        { headers, signal: AbortSignal.timeout(8000) }
+      );
+      if (!res.ok) {
+        return mcpError(`GitHub PR list returned HTTP ${res.status}.`, 'Set GITHUB_TOKEN or install CodePulse GitHub App on the repository for private repos.');
+      }
+      const items = (await res.json()) as Array<{ number: number; title: string; html_url: string; base?: { ref?: string }; head?: { ref?: string } }>;
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                owner,
+                repo: repoName,
+                count: items.length,
+                pulls: items.map((p) => ({
+                  number: p.number,
+                  title: p.title,
+                  baseRef: p.base?.ref ?? 'main',
+                  headRef: p.head?.ref ?? '',
+                  htmlUrl: p.html_url
+                }))
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
+  // 23. post_pr_review
+  server.tool(
+    'post_pr_review',
+    'Publish a CodePulse review summary and inline comments onto a GitHub Pull Request (requires explicit humanConfirmed or completed jobId).',
+    {
+      repoId: z.string().optional(),
+      owner: z.string().optional(),
+      repo: z.string().optional(),
+      prNumber: z.number().int().min(1),
+      jobId: z.string().optional(),
+      summaryMarkdown: z.string().optional(),
+      inlineComments: z.array(z.object({ path: z.string(), line: z.number().int().min(1), body: z.string() })).optional(),
+      humanConfirmed: z.boolean().default(false)
+    },
+    async (args) => {
+      const rec = args.repoId ? db.getRepo(args.repoId) : null;
+      const owner = args.owner ?? rec?.githubOwner ?? undefined;
+      const repoName = args.repo ?? rec?.githubRepo ?? undefined;
+      if (!owner || !repoName) {
+        return mcpError('owner/repo or connected repoId with githubOwner/githubRepo is required.');
+      }
+      if (!args.humanConfirmed && !args.jobId) {
+        return mcpError('Explicit humanConfirmed=true (or a completed jobId) is required before posting to GitHub.');
+      }
+      if (githubOps?.postPrReview) {
+        try {
+          const res = await githubOps.postPrReview({
+            owner,
+            repo: repoName,
+            prNumber: args.prNumber,
+            summaryMarkdown: args.summaryMarkdown ?? '',
+            inlineComments: args.inlineComments,
+            humanConfirmed: args.humanConfirmed,
+            jobId: args.jobId,
+            repoPath: rec?.localPath ?? undefined
+          });
+          return { content: [{ type: 'text', text: JSON.stringify({ posted: true, ...res }, null, 2) }] };
+        } catch (err) {
+          return mcpError((err as Error).message, 'Install CodePulsebot App on the repository or connect a PAT with pull_requests:write scope.');
+        }
+      }
+      if (!process.env.GITHUB_TOKEN || !args.summaryMarkdown) {
+        return mcpError('GitHub App ops or GITHUB_TOKEN + summaryMarkdown are required in standalone stdio MCP mode.');
+      }
+      const res = await fetchImpl(
+        `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/issues/${args.prNumber}/comments`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+            'User-Agent': 'CodePulse-MCP/3.2.6',
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ body: args.summaryMarkdown }),
+          signal: AbortSignal.timeout(10000)
+        }
+      );
+      if (!res.ok) {
+        return mcpError(`GitHub PR comment failed (${res.status}): ${await res.text()}`);
+      }
+      const json = (await res.json()) as { id?: number; html_url?: string };
+      return { content: [{ type: 'text', text: JSON.stringify({ posted: true, commentId: json.id, url: json.html_url }, null, 2) }] };
+    }
+  );
+
+  // 24. create_fix_pr
+  server.tool(
+    'create_fix_pr',
+    'Fork/branch verified fixes and open a GitHub Pull Request cleanly (requires explicit humanConfirmed=true).',
+    {
+      repoId: z.string().optional(),
+      repoPath: z.string().optional(),
+      owner: z.string().optional(),
+      repo: z.string().optional(),
+      defaultBranch: z.string().default('main'),
+      branchName: z.string().optional(),
+      selectedFiles: z.array(z.string()).min(1),
+      prTitle: z.string().min(3),
+      prBody: z.string().min(3),
+      commitMessage: z.string().optional(),
+      humanConfirmed: z.boolean()
+    },
+    async (args) => {
+      if (!args.humanConfirmed) {
+        return mcpError('Explicit humanConfirmed=true is required before creating branches or opening a Pull Request.');
+      }
+      const rec = args.repoId ? db.getRepo(args.repoId) : null;
+      const absRepo = rec?.localPath ?? (args.repoPath ? path.resolve(args.repoPath) : defaultRepoPath);
+      const owner = args.owner ?? rec?.githubOwner ?? undefined;
+      const repoName = args.repo ?? rec?.githubRepo ?? undefined;
+      if (!owner || !repoName) {
+        return mcpError('Upstream GitHub owner and repo are required.');
+      }
+      if (!githubOps?.createFixPr) {
+        return mcpError('create_fix_pr requires the CodePulse HTTP server GitHub integration.', 'Start `codepulse ui` and call via `/mcp` or connect GitHub credentials.');
+      }
+      try {
+        const res = await githubOps.createFixPr({
+          repoId: rec?.id,
+          repoPath: absRepo,
+          owner,
+          repo: repoName,
+          defaultBranch: args.defaultBranch || rec?.defaultBranch || 'main',
+          branchName: args.branchName,
+          selectedFiles: args.selectedFiles,
+          prTitle: args.prTitle,
+          prBody: args.prBody,
+          commitMessage: args.commitMessage,
+          humanConfirmed: true
+        });
+        return { content: [{ type: 'text', text: JSON.stringify({ contributed: true, ...res }, null, 2) }] };
+      } catch (err) {
+        return mcpError((err as Error).message, 'Ensure user GitHub PAT/gh CLI auth is connected with public_repo/repo scope.');
+      }
+    }
+  );
+
+  // 25. list_jobs
+  server.tool(
+    'list_jobs',
+    'List recent CodePulse scan jobs filtered optionally by repoId or status.',
+    {
+      repoId: z.string().optional(),
+      status: z.enum(['queued', 'running', 'completed', 'failed', 'cancelled']).optional(),
+      limit: z.number().int().min(1).max(100).default(25)
+    },
+    async ({ repoId, status, limit }) => {
+      let jobs = db.listJobs(Math.max(limit, 50));
+      if (repoId) jobs = jobs.filter((j) => j.repoId === repoId);
+      if (status) jobs = jobs.filter((j) => j.status === status);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                count: jobs.slice(0, limit).length,
+                activeCount: queue.getActiveCount(),
+                pendingCount: queue.getPendingCount(),
+                jobs: jobs.slice(0, limit).map((j) => ({
+                  id: j.id,
+                  repoId: j.repoId,
+                  target: j.target,
+                  mode: j.mode,
+                  status: j.status,
+                  progress: j.progress,
+                  currentStep: j.currentStep,
+                  verdict: j.verdict,
+                  mergeGatePassed: j.mergeGatePassed,
+                  createdAt: j.createdAt,
+                  completedAt: j.completedAt
+                }))
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
+  // 26. get_job_status
+  server.tool(
+    'get_job_status',
+    'Fast live status, progress, active pipeline step, and verdict check for any scan jobId.',
+    {
+      jobId: z.string().min(1)
+    },
+    async ({ jobId }) => {
+      const job = db.getJob(jobId);
+      if (!job) return mcpError(`Job "${jobId}" not found.`, 'Use list_jobs to inspect active and historical jobs.');
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                jobId: job.id,
+                repoId: job.repoId,
+                status: job.status,
+                progress: job.progress,
+                currentStep: job.currentStep,
+                verdict: job.verdict,
+                mergeGatePassed: job.mergeGatePassed,
+                summary: job.summary,
+                errorMessage: job.errorMessage,
+                pipelineMetrics: job.resultJson?.pipelineMetrics ?? null
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
+  // 27. cancel_job
+  server.tool(
+    'cancel_job',
+    'Cancel a queued or running CodePulse scan job cleanly.',
+    {
+      jobId: z.string().min(1)
+    },
+    async ({ jobId }) => {
+      const job = queue.cancelJob(jobId);
+      if (!job) return mcpError(`Job "${jobId}" not found.`);
+      return { content: [{ type: 'text', text: JSON.stringify({ jobId: job.id, status: job.status }) }] };
+    }
+  );
+
+  // 28. retry_job
+  server.tool(
+    'retry_job',
+    'Re-enqueue an earlier or failed scan job with the same repository, target, and mode.',
+    {
+      jobId: z.string().min(1)
+    },
+    async ({ jobId }) => {
+      const prev = db.getJob(jobId);
+      if (!prev) return mcpError(`Job "${jobId}" not found.`);
+      const repo = db.getRepo(prev.repoId);
+      if (!repo?.localPath) return mcpError(`Repository "${prev.repoId}" has no localPath available for retry.`);
+      const retried = queue.enqueueScan({
+        repoId: repo.id,
+        repoPath: repo.localPath,
+        target: prev.target as 'local_uncommitted' | 'branch_diff' | 'pr' | 'main_full' | 'directory',
+        mode: prev.mode as 'comprehensive' | 'ultrareview' | 'fast' | 'deep' | 'debate' | 'adversarial' | 'security' | 'docs' | 'seo-geo' | 'test-suite',
+        baseRef: prev.baseRef ?? undefined,
+        headRef: prev.headRef ?? undefined,
+        prNumber: prev.prNumber ?? undefined
+      });
+      return { content: [{ type: 'text', text: JSON.stringify({ jobId: retried.id, status: retried.status, retriedFrom: jobId }) }] };
+    }
+  );
+
+  // 29. compare_models_scan
+  server.tool(
+    'compare_models_scan',
+    'Run 2+ parallel scans comparing different AI Vault profiles against the same codebase/PR target.',
+    {
+      profileIds: z.array(z.string().min(1)).min(2),
+      verifierProfileId: z.string().optional(),
+      target: z.enum(['local_uncommitted', 'branch_diff', 'pr', 'main_full', 'directory']).default('local_uncommitted'),
+      mode: z.enum(['comprehensive', 'ultrareview', 'fast', 'deep', 'debate', 'adversarial', 'security', 'docs', 'seo-geo', 'test-suite']).default('debate'),
+      repoPath: z.string().optional(),
+      repoId: z.string().optional(),
+      baseRef: z.string().optional(),
+      headRef: z.string().optional(),
+      prNumber: z.number().int().min(1).optional()
+    },
+    async (args) => {
+      const uniqueIds = Array.from(new Set(args.profileIds.map((x) => x.trim()).filter(Boolean)));
+      if (uniqueIds.length < 2) {
+        return mcpError('Provide at least 2 distinct AI profile IDs in profileIds.', 'Call list_ai_profiles to view configured profiles.');
+      }
+      const repo = resolveRepo(args.repoPath, args.repoId);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      const compareGroupId = `cmp-${Date.now().toString(36)}`;
+      const jobs = uniqueIds.map((pid) =>
+        queue.enqueueScan({
+          repoId: repo.id,
+          repoPath: absRepo,
+          target: args.target,
+          mode: args.mode,
+          baseRef: args.baseRef,
+          headRef: args.headRef,
+          prNumber: args.prNumber,
+          profileId: pid,
+          discoveryProfileId: pid,
+          ...(args.verifierProfileId ? { verifierProfileId: args.verifierProfileId } : {})
+        })
+      );
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              { compareGroupId, repoId: repo.id, jobs: jobs.map((j) => ({ id: j.id, status: j.status, currentStep: j.currentStep })) },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
+  // 30. list_ai_profiles
+  server.tool(
+    'list_ai_profiles',
+    'List saved AI Vault model profiles (sanitized metadata only — API keys are strictly masked and never returned).',
+    {},
+    async () => {
+      const rawProfiles = db.getSetting<AiProfileRecord[]>('ai.profiles', []) ?? [];
+      const activeProfileId = db.getSetting<string>('ai.activeProfileId', '') ?? '';
+      const sanitized = rawProfiles.map((p) => ({
+        id: p.id,
+        name: p.name,
+        provider: p.provider,
+        model: p.model,
+        fastModel: p.fastModel,
+        baseUrl: p.baseUrl,
+        temperature: p.temperature,
+        maxOutputTokens: p.maxOutputTokens,
+        timeoutSec: p.timeoutSec,
+        privacyFirewall: p.privacyFirewall,
+        hasApiKey: Boolean(p.hasApiKey),
+        maskedKey: p.maskedKey ? maskSecrets(p.maskedKey) : '',
+        updatedAt: p.updatedAt
+      }));
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                activeProfileId,
+                activeProvider: db.getSetting<string>('ai.provider', 'pollinations-free'),
+                activeModel: db.getSetting<string>('ai.model', DEFAULT_MODELS_BY_PROVIDER['pollinations-free']),
+                profiles: sanitized
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
+  // 31. switch_ai_profile
+  server.tool(
+    'switch_ai_profile',
+    'Switch the active AI Vault profile (or override global provider/model) without exposing keys.',
+    {
+      profileId: z.string().min(1)
+    },
+    async ({ profileId }) => {
+      const profiles = db.getSetting<AiProfileRecord[]>('ai.profiles', []) ?? [];
+      const target = profiles.find((p) => p.id === profileId);
+      if (!target) {
+        return mcpError(`AI profile "${profileId}" not found.`, 'Run list_ai_profiles to inspect valid profile IDs.');
+      }
+      db.setSetting('ai.activeProfileId', target.id);
+      db.setSetting('ai.provider', target.provider);
+      db.setSetting('ai.model', target.model);
+      if (target.fastModel !== undefined) db.setSetting('ai.fastModel', target.fastModel);
+      if (target.baseUrl !== undefined) db.setSetting('ai.baseUrl', target.baseUrl);
+      db.setSetting('ai.privacyFirewall', target.privacyFirewall);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({ switched: true, activeProfileId: target.id, provider: target.provider, model: target.model })
+          }
+        ]
+      };
+    }
+  );
+
+  // 32. get_settings
+  server.tool(
+    'get_settings',
+    'Read current non-secret CodePulse workspace settings (language, theme, scan rules, diff prefs, concurrency).',
+    {},
+    async () => {
+      const cfg = resolveAiConfigFromEnv({
+        provider: db.getSetting('ai.provider'),
+        model: db.getSetting('ai.model'),
+        baseUrl: db.getSetting('ai.baseUrl')
+      });
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                provider: cfg.provider,
+                model: cfg.model,
+                activeProfileId: db.getSetting<string>('ai.activeProfileId', ''),
+                language: db.getSetting<string>('ui.language', 'en'),
+                theme: db.getSetting<string>('ui.theme', 'obsidian'),
+                concurrency: queue.concurrency,
+                privacyFirewall: db.getSetting<boolean>('ai.privacyFirewall', true) !== false,
+                airGapMode: db.getSetting<boolean>('network.airGapMode', false) === true,
+                maxFileKb: db.getSetting<number>('scan.maxFileKb', 512),
+                autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', false) === true,
+                enableOsv: db.getSetting<boolean>('scan.enableOsv', true) !== false,
+                enableRadar: db.getSetting<boolean>('scan.enableRadar', true) !== false,
+                includeSeoGeo: db.getSetting<boolean>('scan.includeSeoGeo', true) !== false
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
+  // 33. update_settings
+  server.tool(
+    'update_settings',
+    'Update non-secret CodePulse settings (language, theme, privacyFirewall, concurrency, maxFileKb, autoScanOpenPrsOnPoll, etc.).',
+    {
+      language: z.enum(['en', 'es', 'ar', 'fr', 'de', 'zh', 'ja', 'pt', 'ko']).optional(),
+      theme: z.string().optional(),
+      concurrency: z.number().int().min(1).max(8).optional(),
+      privacyFirewall: z.boolean().optional(),
+      airGapMode: z.boolean().optional(),
+      maxFileKb: z.number().int().min(64).max(10240).optional(),
+      autoScanOpenPrsOnPoll: z.boolean().optional(),
+      enableOsv: z.boolean().optional(),
+      enableRadar: z.boolean().optional(),
+      includeSeoGeo: z.boolean().optional()
+    },
+    async (args) => {
+      if (args.language !== undefined) db.setSetting('ui.language', args.language);
+      if (args.theme !== undefined) db.setSetting('ui.theme', args.theme);
+      if (args.concurrency !== undefined) {
+        queue.setConcurrency(args.concurrency);
+        db.setSetting('scan.concurrency', queue.concurrency);
+      }
+      if (args.privacyFirewall !== undefined) db.setSetting('ai.privacyFirewall', args.privacyFirewall);
+      if (args.airGapMode !== undefined) db.setSetting('network.airGapMode', args.airGapMode);
+      if (args.maxFileKb !== undefined) db.setSetting('scan.maxFileKb', args.maxFileKb);
+      if (args.autoScanOpenPrsOnPoll !== undefined) db.setSetting('github.autoScanOpenPrsOnPoll', args.autoScanOpenPrsOnPoll);
+      if (args.enableOsv !== undefined) db.setSetting('scan.enableOsv', args.enableOsv);
+      if (args.enableRadar !== undefined) db.setSetting('scan.enableRadar', args.enableRadar);
+      if (args.includeSeoGeo !== undefined) db.setSetting('scan.includeSeoGeo', args.includeSeoGeo);
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ updated: true, applied: Object.keys(args).filter((k) => (args as Record<string, unknown>)[k] !== undefined) }) }]
+      };
+    }
+  );
+
+  // 34. update_finding_status
+  server.tool(
+    'update_finding_status',
+    'Update a finding status (e.g. open, dismissed, verified_fixed) and optionally record dismissal into `.codepulse/memory.json`.',
+    {
+      findingId: z.string().min(1),
+      status: z.enum(['open', 'uncertain', 'verified_fixed', 'still_open', 'dismissed']),
+      reason: z.string().optional()
+    },
+    async ({ findingId, status, reason }) => {
+      const finding = db.getFinding(findingId);
+      if (!finding) return mcpError(`Finding "${findingId}" not found.`);
+      db.updateFindingStatus(findingId, status);
+      if (status === 'dismissed') {
+        const repo = db.getRepo(finding.repoId);
+        if (repo?.localPath) {
+          await addIgnoredPattern(repo.localPath, {
+            finding,
+            reason: reason || 'Dismissed via CodePulse MCP'
+          }).catch(() => undefined);
+        }
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({ updated: true, findingId, status }) }] };
+    }
+  );
+
+  // 35. draft_pr_feedback
+  server.tool(
+    'draft_pr_feedback',
+    'Generate an editable Pull Request review summary and inline comments draft without posting externally.',
+    {
+      repoId: z.string().optional(),
+      jobId: z.string().optional(),
+      prNumber: z.number().int().min(1).optional(),
+      findingIds: z.array(z.string()).optional()
+    },
+    async (args) => {
+      const job = args.jobId ? db.getJob(args.jobId) : null;
+      const repoId = args.repoId ?? job?.repoId;
+      const repo = repoId ? db.getRepo(repoId) : db.listRepos()[0] ?? null;
+      if (!repo) return mcpError('Repository or jobId required to draft PR feedback.');
+      const allFindings: ReviewFinding[] = job?.resultJson?.findings ?? db.listFindingsForRepo(repo.id);
+      const selectedSet = new Set(args.findingIds ?? []);
+      const chosen = selectedSet.size > 0 ? allFindings.filter((f) => selectedSet.has(f.id)) : allFindings.slice(0, 12);
+      const lines = chosen.map((f) => `- **[${f.severity.toUpperCase()}]** \`${f.file}:${f.line_start}\` — ${f.title}: ${f.patch_suggestion ?? f.body.slice(0, 140)}`);
+      const markdown = [
+        `## CodePulse Review Draft${args.prNumber ? ` (PR #${args.prNumber})` : ''}`,
+        '',
+        lines.length > 0 ? lines.join('\n') : '_No open findings selected._'
+      ].join('\n');
+      const inlineComments = chosen.map((f) => ({
+        findingId: f.id,
+        path: f.file,
+        line: f.line_start,
+        side: 'RIGHT' as const,
+        body: `**[${f.severity.toUpperCase()}] ${f.title}**\n\n${f.body}${f.patch_suggestion ? `\n\n**Fix:** ${f.patch_suggestion}` : ''}`
+      }));
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ markdown, inlineComments, selectedCount: chosen.length }, null, 2) }]
+      };
+    }
+  );
+
+  // 36. export_sarif
+  server.tool(
+    'export_sarif',
+    'Export a completed scan job into a GitHub Security compatible SARIF v2.1.0 JSON report.',
+    {
+      jobId: z.string().min(1)
+    },
+    async ({ jobId }) => {
+      const job = db.getJob(jobId);
+      if (!job?.resultJson) return mcpError(`Completed job "${jobId}" not found.`);
+      const repo = db.getRepo(job.repoId);
+      const sarif = renderSarifReport(job.resultJson, {
+        toolVersion: '3.2.6',
+        repoUri: repo?.githubOwner && repo?.githubRepo ? `https://github.com/${repo.githubOwner}/${repo.githubRepo}` : undefined
+      });
+      return { content: [{ type: 'text', text: JSON.stringify(sarif, null, 2) }] };
+    }
+  );
+
+  // 37. export_pr_receipt
+  server.tool(
+    'export_pr_receipt',
+    'Generate a verifiable cryptographic PR Guarantee Receipt (SHA-256 digest + severity counts + gate status) for a completed job.',
+    {
+      jobId: z.string().min(1)
+    },
+    async ({ jobId }) => {
+      const job = db.getJob(jobId);
+      if (!job?.resultJson) return mcpError(`Completed job "${jobId}" not found.`);
+      const repo = db.getRepo(job.repoId);
+      const receipt = generatePrGuaranteeReceipt({
+        repoName: repo?.name ?? 'repository',
+        headRef: job.headRef ?? 'HEAD',
+        baseRef: job.baseRef ?? undefined,
+        output: job.resultJson
+      });
+      return { content: [{ type: 'text', text: JSON.stringify(receipt, null, 2) }] };
+    }
+  );
+
+  // 38. get_compressed_context
+  server.tool(
+    'get_compressed_context',
+    'Generate an ultra-compressed Smart Context Pack (Markdown or XML) ranked by AST connectivity for optimal LLM prompting.',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional(),
+      format: z.enum(['markdown', 'xml']).default('markdown')
+    },
+    async ({ repoPath, repoId, format }) => {
+      const repo = resolveRepo(repoPath, repoId);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      await ensureGraphIndexed(repo.id, absRepo);
+      const pack = await generateSmartContextPack({
+        db,
+        repoId: repo.id,
+        repoPath: absRepo,
+        repoName: repo.name,
+        format
+      });
+      return { content: [{ type: 'text', text: JSON.stringify(pack, null, 2) }] };
+    }
+  );
+
+  // 39. get_seo_geo_vitals
+  server.tool(
+    'get_seo_geo_vitals',
+    'Audit local repository source code for technical SEO, Generative Engine Optimization (GEO), schema markup, and llms.txt readiness.',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional(),
+      siteUrl: z.string().default('https://example.com')
+    },
+    async ({ repoPath, repoId, siteUrl }) => {
+      const repo = resolveRepo(repoPath, repoId);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      const result = await scanSeoAndGeo({ repoPath: absRepo });
+      const assets = await generateSeoGeoAssetsForRepo(absRepo, siteUrl);
+      return { content: [{ type: 'text', text: JSON.stringify({ ...result, assets }, null, 2) }] };
+    }
+  );
+
+  // 40. get_security_trends
+  server.tool(
+    'get_security_trends',
+    'Retrieve 30/90-day security velocity trends, Churn x Complexity hotspots, and signed team baseline status.',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional(),
+      days: z.number().int().min(7).max(365).default(90)
+    },
+    async ({ repoPath, repoId, days }) => {
+      const repo = resolveRepo(repoPath, repoId);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      await ensureGraphIndexed(repo.id, absRepo);
+      const trends = db.getSecurityTrends(repo.id, days);
+      const nodes = db.getAstNodesForRepo(repo.id);
+      const hotspots = await computeHotspotMatrix(absRepo, nodes, 15).catch(() => []);
+      const baseline = await verifyTeamBaseline(absRepo).catch(() => null);
+      return { content: [{ type: 'text', text: JSON.stringify({ repoId: repo.id, days, trends, hotspots, baseline }, null, 2) }] };
+    }
+  );
+
+  // 41. simulate_blast_radius
+  server.tool(
+    'simulate_blast_radius',
+    'Run a "What-If" breakage simulation across the cached AST call/import graph for any file or symbol.',
+    {
+      file: z.string().min(1),
+      symbol: z.string().optional(),
+      repoPath: z.string().optional(),
+      repoId: z.string().optional()
+    },
+    async ({ file, symbol, repoPath, repoId }) => {
+      const repo = resolveRepo(repoPath, repoId);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      await ensureGraphIndexed(repo.id, absRepo);
+      const indexer = new TreeSitterGraphIndexer(db);
+      const blast = indexer.queryBlastRadius(repo.id, [file], symbol ? [symbol] : []);
+      const affectedSet = new Set([file, ...blast.dependents]);
+      const affectedRoutes = db
+        .getAstNodesForRepo(repo.id)
+        .filter((n) => n.kind === 'route' && affectedSet.has(n.file))
+        .map((n) => ({ file: n.file, route: n.name, line: n.lineStart }));
+      return { content: [{ type: 'text', text: JSON.stringify({ targetFile: file, symbol: symbol ?? null, ...blast, affectedRoutes }, null, 2) }] };
+    }
+  );
+
+  // 42. run_terminal_command
+  server.tool(
+    'run_terminal_command',
+    `Execute a strictly allowlisted non-interactive developer command (${SAFE_DEVELOPER_ALLOWLIST.join(', ')}) inside the locked repository root.`,
+    {
+      command: z.string().min(1),
+      repoPath: z.string().optional(),
+      repoId: z.string().optional()
+    },
+    async ({ command, repoPath, repoId }) => {
+      const repo = resolveRepo(repoPath, repoId);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      let parsed;
+      try {
+        parsed = parseSafeDeveloperCommand(command);
+      } catch (err) {
+        return mcpError((err as Error).message, `Allowed commands: ${SAFE_DEVELOPER_ALLOWLIST.join(', ')}`);
+      }
+      try {
+        const res = await runCommand(parsed.bin, parsed.args, { cwd: absRepo, timeoutMs: 90_000 });
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(
+                {
+                  ok: res.exitCode === 0,
+                  exitCode: res.exitCode,
+                  cwd: absRepo,
+                  output: maskSecrets(`${res.stdout}\n${res.stderr}`.trim().slice(0, 14_000))
+                },
+                null,
+                2
+              )
+            }
+          ]
+        };
+      } catch (err) {
+        return mcpError(maskSecrets((err as Error).message));
+      }
+    }
+  );
+
+  // 43. get_rules
+  server.tool(
+    'get_rules',
+    'Read repository `.codepulse.yml` rules, output/export rules, and `.codepulseignore` patterns.',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional()
+    },
+    async ({ repoPath, repoId }) => {
+      const repo = resolveRepo(repoPath, repoId);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      const ymlPath = safeResolveInside(absRepo, '.codepulse.yml');
+      const ignorePath = safeResolveInside(absRepo, '.codepulseignore');
+      const ymlContent = await fs.readFile(ymlPath, 'utf8').catch(() => null);
+      const ignoreContent = await fs.readFile(ignorePath, 'utf8').catch(() => '');
+      const outputRule = db.getOutputRuleForRepo(repo.id) ?? db.getOutputRuleForRepo(null);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                repoId: repo.id,
+                hasCodepulseYml: ymlContent !== null,
+                codepulseYml: ymlContent ?? 'privacy_firewall: true\narchitecture:\n  forbidCircular: true\n',
+                ignorePatterns: ignoreContent.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')),
+                outputRule
+              },
+              null,
+              2
+            )
+          }
+        ]
+      };
+    }
+  );
+
+  // 44. update_rules
+  server.tool(
+    'update_rules',
+    'Safely update `.codepulse.yml` rules or per-repo output/comment settings.',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional(),
+      codepulseYml: z.string().optional(),
+      outputRule: z
+        .object({
+          exportDir: z.string().optional(),
+          autoSave: z.boolean().optional(),
+          postGithubComments: z.boolean().optional(),
+          commentPolicy: z.enum(['fresh_per_commit', 'update_summary']).optional(),
+          minSeverity: z.enum(['critical', 'high', 'medium', 'low']).optional()
+        })
+        .optional()
+    },
+    async ({ repoPath, repoId, codepulseYml, outputRule }) => {
+      const repo = resolveRepo(repoPath, repoId);
+      const absRepo = repo.localPath ?? defaultRepoPath;
+      if (typeof codepulseYml === 'string') {
+        const ymlPath = safeResolveInside(absRepo, '.codepulse.yml');
+        await writeFileAtomic(ymlPath, codepulseYml, absRepo);
+      }
+      let savedRule = null;
+      if (outputRule) {
+        const existing = db.getOutputRuleForRepo(repo.id);
+        savedRule = db.upsertOutputRule({
+          id: `rule-${repo.id}`,
+          repoId: repo.id,
+          exportDir: outputRule.exportDir ?? existing?.exportDir ?? './reports',
+          filenameTemplate: existing?.filenameTemplate ?? '{repo}-{branch}-{date}-{mode}.md',
+          autoSave: outputRule.autoSave ?? existing?.autoSave ?? false,
+          postGithubComments: outputRule.postGithubComments ?? existing?.postGithubComments ?? true,
+          commentPolicy: outputRule.commentPolicy ?? existing?.commentPolicy ?? 'update_summary',
+          minSeverity: outputRule.minSeverity ?? existing?.minSeverity ?? 'low'
+        });
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({ updated: true, repoId: repo.id, savedRule }, null, 2) }] };
     }
   );
 

@@ -322,6 +322,9 @@
   "btnClearSearch": "Leeren",
   "lblAllChangesSaved": "Alles gespeichert ✓",
   "setTabShortcuts": "Tastenkürzel",
-  "btnShortcuts": "Kürzel"
+  "btnShortcuts": "Kürzel",
+  "menuCodePulse": "CodePulse",
+  "menuWorkspace": "Arbeitsbereich",
+  "menuAudit": "Audit"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

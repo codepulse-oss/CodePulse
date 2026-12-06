@@ -322,6 +322,9 @@
   "btnClearSearch": "クリア",
   "lblAllChangesSaved": "すべて保存済み ✓",
   "setTabShortcuts": "キーボードショートカット",
-  "btnShortcuts": "ショートカット"
+  "btnShortcuts": "ショートカット",
+  "menuCodePulse": "CodePulse",
+  "menuWorkspace": "ワークスペース",
+  "menuAudit": "監査"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

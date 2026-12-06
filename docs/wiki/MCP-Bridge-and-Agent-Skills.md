@@ -1,8 +1,8 @@
-# MCP Bridge & Modular Agent Skills (`v3.2.5`)
+# MCP Bridge & Modular Agent Skills (`v3.2.6`)
 
-CodePulse pairs bi-directionally with Antigravity, Claude Code, Codex, Cursor, Windsurf, OpenCode, and Gemini CLI so coding agents wait cleanly for scan results, inspect Blast Radius callers, verify tests/runtime, fix issues, and revalidate patches until `merge_gate.passed === true`.
+CodePulse pairs bi-directionally with Antigravity, Claude Code, Codex, Cursor, Windsurf, OpenCode, and Gemini CLI with **full 44-tool REST parity** so coding agents wait cleanly for scan results, run parallel multi-model comparisons, inspect dependency callers, verify tests/runtime, manage rules & repos, fix issues, and revalidate patches until `merge_gate.passed === true`.
 
-## All 18 MCP Tools Exposed
+## All 44 MCP Tools Exposed
 1. `start_scan` (supports `local_uncommitted`, `branch_diff`, `pr`, `main_full`, `directory`, modes incl. `comprehensive`, `test-suite`, `ultrareview`, and `auditDepth: "standard" | "exhaustive_fortress"`)
 2. `wait_for_scan` (event-driven blocker — zero polling!)
 3. `get_scan_result` (returns verified findings with `file:line`, `blast_radius`, `reachability`, `call_path`, `compliance_tags`, `architectureSplitPlan`, and `patch_suggestion`)
@@ -20,7 +20,33 @@ CodePulse pairs bi-directionally with Antigravity, Claude Code, Codex, Cursor, W
 15. `generate_sbom` (CycloneDX v1.5 / SPDX JSON)
 16. `get_repo_pagerank_map`
 17. `find_hotspots` (Cyclomatic & Cognitive AST hotspots)
-18. `verify_runtime_and_tests` (**`v3.2.5`:** Ephemeral Runtime Verification Loop, Diff-Aware Selective Retest, & PR Guarantee Receipt!)
+18. `verify_runtime_and_tests` (Ephemeral Runtime Verification Loop, Diff-Aware Selective Retest, & PR Guarantee Receipt!)
+19. `list_repos`
+20. `connect_repo`
+21. `remove_repo`
+22. `list_pull_requests`
+23. `post_pr_review`
+24. `create_fix_pr` (`humanConfirmed: true` safeguard)
+25. `list_jobs`
+26. `get_job_status`
+27. `cancel_job`
+28. `retry_job`
+29. `compare_models_scan` (Parallel multi-profile comparison)
+30. `list_ai_profiles` (Masked metadata only; never exposes API keys)
+31. `switch_ai_profile`
+32. `get_settings`
+33. `update_settings`
+34. `update_finding_status`
+35. `draft_pr_feedback`
+36. `export_sarif`
+37. `export_pr_receipt`
+38. `get_compressed_context`
+39. `get_seo_geo_vitals`
+40. `get_security_trends`
+41. `simulate_blast_radius`
+42. `run_terminal_command` (Strict binary allowlist)
+43. `get_rules`
+44. `update_rules`
 
 ## Local Desktop (`--stdio`) vs Docker/Cloud (`/mcp`)
 - **Local Workstation (`npx -y @codepulse-oss/cli install`):**

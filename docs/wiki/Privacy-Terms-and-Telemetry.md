@@ -4,7 +4,7 @@
 - **[PRIVACY.md](https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md)**
 - **[TELEMETRY_SETUP.md](https://github.com/codepulse-oss/CodePulse/blob/main/docs/TELEMETRY_SETUP.md)** (Cloudflare Worker + D1 + PostHog deployment)
 
-## Strict Zero-Code Guarantee, Air-Gap Mode & Crash Intelligence (`v3.2.5`)
+## Strict Zero-Code Guarantee, Air-Gap Mode & Crash Intelligence (`v3.2.6`)
 1. **Default Off:** Anonymous telemetry starts disabled (`telemetryOptIn = false`).
 2. **Never Transmitted:** Zero source code, diffs, file paths, repository names, GitHub owners, API keys, scanned URLs, or usernames ever leave your device via CodePulse telemetry (PostHog capture sets `$ip: null`).
 3. **15 AI Providers, `Pollinations.ai` & Strict Air-Gap Mode:** Named Multi-Profile Vault isolates keys in OS `safeStorage`; choosing keyless `Pollinations.ai` locks PrivacyFirewall + path anonymization ON after explicit consent; toggling **Strict Air-Gap Mode** halts all cloud AI & 7 public threat/DNS/RDAP API lookups immediately.

@@ -322,6 +322,9 @@
   "btnClearSearch": "지우기",
   "lblAllChangesSaved": "모든 변경 사항 저장됨 ✓",
   "setTabShortcuts": "단축키",
-  "btnShortcuts": "단축키"
+  "btnShortcuts": "단축키",
+  "menuCodePulse": "CodePulse",
+  "menuWorkspace": "워크스페이스",
+  "menuAudit": "감사"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

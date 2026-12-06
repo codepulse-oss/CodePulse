@@ -97,6 +97,7 @@ import {
   exchangeGitHubAppManifestCode,
   fetchPublicPrMetadata,
   forkFixAndOpenContributionPr,
+  formatGitHubAuthErrorGuidance,
   getForgeProvider,
   listAccessibleBitbucketRepos,
   listAccessibleGitHubRepos,
@@ -208,7 +209,10 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       return reply.code(400).send({ error: (err as Error).message });
     }
 
-    const ghClient = await resolveRepoOctokit().catch(() => null);
+    const ghClient =
+      parsed.provider === 'github'
+        ? await resolveRepoOctokit({ owner: parsed.owner, repo: parsed.repo }).catch(() => null)
+        : null;
     const glToken = db.getSetting<string>('provider.gitlab.token') || process.env.GITLAB_TOKEN || '';
     const bbToken = db.getSetting<string>('provider.bitbucket.token') || process.env.BITBUCKET_TOKEN || '';
     const azToken = process.env.AZURE_DEVOPS_TOKEN || '';
@@ -328,6 +332,10 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       saveMarkdownOnce?: boolean;
       exportDir?: string;
       postToGithub?: boolean;
+      profileId?: string;
+      discoveryProfileId?: string;
+      verifierProfileId?: string;
+      autofixProfileId?: string;
     };
     let repo = body.repoId ? db.getRepo(body.repoId) : null;
     let repoPath: string | undefined;
@@ -338,7 +346,7 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     }
 
     if (!repoPath && repo?.githubOwner && repo?.githubRepo && !options.skipRemoteSync) {
-      const ghClient = await resolveRepoOctokit();
+      const ghClient = await resolveRepoOctokit({ owner: repo.githubOwner, repo: repo.githubRepo });
       const repoProvider: GitForgeId =
         repo.sourceType === 'gitlab' ||
         repo.sourceType === 'bitbucket' ||
@@ -371,7 +379,7 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
         autofixEnabled: repo.autofixEnabled
       });
     } else if (repoPath && repo?.githubOwner && repo?.githubRepo && body.target === 'pr' && body.prNumber && !options.skipRemoteSync) {
-      const ghClient = await resolveRepoOctokit();
+      const ghClient = await resolveRepoOctokit({ owner: repo.githubOwner, repo: repo.githubRepo });
       const repoProvider: GitForgeId =
         repo.sourceType === 'gitlab' ||
         repo.sourceType === 'bitbucket' ||
@@ -420,11 +428,23 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       prNumber: body.prNumber,
       directoryPath: body.directoryPath,
       saveMarkdownOnce: body.saveMarkdownOnce,
-      exportDir: body.exportDir
+      exportDir: body.exportDir,
+      profileId: body.profileId,
+      discoveryProfileId: body.discoveryProfileId,
+      verifierProfileId: body.verifierProfileId,
+      autofixProfileId: body.autofixProfileId
     });
 
-    if (body.postToGithub && body.prNumber && repo?.githubOwner && repo?.githubRepo) {
-      const ghClient = await resolveRepoOctokit();
+    const allowPrPublish = Boolean(
+      body.postToGithub &&
+      effectiveTarget === 'pr' &&
+      body.prNumber &&
+      repo?.githubOwner &&
+      repo?.githubRepo &&
+      repo?.sourceType !== 'local'
+    );
+    if (allowPrPublish && body.prNumber && repo?.githubOwner && repo?.githubRepo) {
+      const ghClient = await resolveRepoOctokit({ owner: repo.githubOwner, repo: repo.githubRepo });
       if (ghClient) {
         const owner = repo.githubOwner;
         const repoName = repo.githubRepo;
@@ -466,7 +486,7 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
                 type: 'pr_review_publish_error',
                 jobId: job.id,
                 prNumber,
-                error: (err as Error).message
+                error: formatGitHubAuthErrorGuidance(err, { owner, repo: repoName })
               });
             })
         );
@@ -480,6 +500,67 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       pendingCount: queue.getPendingCount()
     });
     return { job };
+  });
+
+  app.post('/api/jobs/compare', async (request, reply) => {
+    const body = (request.body ?? {}) as {
+      repoId?: string;
+      repoPath?: string;
+      target?: ReviewTarget;
+      mode?: ReviewMode;
+      auditDepth?: 'standard' | 'exhaustive_fortress';
+      baseRef?: string;
+      headRef?: string;
+      prNumber?: number;
+      directoryPath?: string;
+      enableExternalSast?: boolean;
+      profileIds?: string[];
+      verifierProfileId?: string;
+    };
+    const profileIds = Array.isArray(body.profileIds)
+      ? Array.from(new Set(body.profileIds.map((x) => String(x || '').trim()).filter(Boolean)))
+      : [];
+    if (profileIds.length < 2) {
+      return reply.code(400).send({ error: 'Select at least 2 AI profiles in profileIds to run a parallel comparison.' });
+    }
+
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    let repoPath: string | undefined;
+    try {
+      repoPath = resolveHttpWorkspacePath(body.repoPath, repo?.localPath);
+    } catch (err) {
+      return reply.code(403).send({ error: (err as Error).message });
+    }
+    if (!repoPath) {
+      return reply.code(400).send({ error: 'Repository localPath is required to dispatch parallel model comparison.' });
+    }
+
+    const compareGroupId = `cmp-${Date.now().toString(36)}`;
+    const jobs = profileIds.map((pid) =>
+      queue.enqueueScan({
+        repoId: repo?.id,
+        repoPath,
+        target: body.target ?? 'local_uncommitted',
+        mode: body.mode ?? 'debate',
+        auditDepth: body.auditDepth,
+        baseRef: body.baseRef,
+        headRef: body.headRef,
+        prNumber: body.prNumber,
+        directoryPath: body.directoryPath,
+        enableExternalSast: body.enableExternalSast,
+        profileId: pid,
+        discoveryProfileId: pid,
+        ...(body.verifierProfileId ? { verifierProfileId: body.verifierProfileId } : {})
+      })
+    );
+
+    broadcastWsPayload({
+      type: 'queue_update',
+      compareGroupId,
+      activeCount: queue.getActiveCount(),
+      pendingCount: queue.getPendingCount()
+    });
+    return { compareGroupId, jobs };
   });
 
   app.get('/api/jobs/:id', async (request, reply) => {
@@ -929,7 +1010,7 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     if (!body.prNumber || body.prNumber < 1) {
       return reply.code(400).send({ error: 'Valid prNumber is required to post PR review.' });
     }
-    const ghClient = await resolveRepoOctokit();
+    const ghClient = await resolveRepoOctokit({ owner: repo.githubOwner, repo: repo.githubRepo });
     if (!ghClient) {
       return reply.code(401).send({ errorCode: 'GITHUB_AUTH_REQUIRED', error: 'Connect GitHub (Device Flow / PAT) to post feedback via your account, or use Copy Markdown Review.' });
     }
@@ -945,7 +1026,7 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       });
       return { posted: true, ...res };
     } catch (err) {
-      return reply.code(400).send({ error: maskSecrets((err as Error).message) });
+      return reply.code(400).send({ error: formatGitHubAuthErrorGuidance(maskSecrets((err as Error).message), { owner: repo.githubOwner, repo: repo.githubRepo }) });
     }
   });
 
@@ -966,7 +1047,7 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     if (!repo?.localPath || !repo.githubOwner || !repo.githubRepo) {
       return reply.code(400).send({ error: 'Repository local clone and upstream GitHub owner/repo are required.' });
     }
-    const ghClient = await resolveRepoOctokit();
+    const ghClient = await resolveRepoOctokit({ preferUserAuth: true, owner: repo.githubOwner, repo: repo.githubRepo });
     if (!ghClient) {
       return reply.code(401).send({ errorCode: 'GITHUB_AUTH_REQUIRED', error: 'Connect your GitHub account (Device Flow or PAT) to fork & open a Pull Request.' });
     }
@@ -988,7 +1069,7 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       });
       return { contributed: true, ...result };
     } catch (err) {
-      return reply.code(400).send({ error: maskSecrets((err as Error).message) });
+      return reply.code(400).send({ error: formatGitHubAuthErrorGuidance(maskSecrets((err as Error).message), { owner: repo.githubOwner, repo: repo.githubRepo }) });
     }
   });
 

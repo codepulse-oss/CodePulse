@@ -29,6 +29,7 @@ export interface DesktopUpdaterOptions {
   createCancelToken?: () => { cancelled?: boolean; cancel(): void };
   onBeforeInstall?: () => void;
   onOpenPath?: (filePath: string) => Promise<string> | Promise<void> | void;
+  onQuitApp?: () => void;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -62,6 +63,7 @@ export class DesktopUpdaterManager {
   private readonly createCancelToken?: () => { cancelled?: boolean; cancel(): void };
   private readonly onBeforeInstall?: () => void;
   private readonly onOpenPath?: (filePath: string) => Promise<string> | Promise<void> | void;
+  private readonly onQuitApp?: () => void;
 
   constructor(
     private readonly currentVersion: string,
@@ -80,6 +82,7 @@ export class DesktopUpdaterManager {
     this.createCancelToken = options.createCancelToken;
     this.onBeforeInstall = options.onBeforeInstall;
     this.onOpenPath = options.onOpenPath;
+    this.onQuitApp = options.onQuitApp;
 
     this.loadPersistedState();
 
@@ -297,10 +300,13 @@ export class DesktopUpdaterManager {
       this.update({ status: 'up-to-date', downloadPercent: undefined, errorMessage: undefined, loopDetected: false });
     });
 
-    updater.on('download-progress', (progress: { percent?: number }) => {
+    updater.on('download-progress', (progress: { percent?: number; bytesPerSecond?: number; transferred?: number; total?: number }) => {
       this.update({
         status: 'downloading',
-        downloadPercent: Math.round(progress?.percent ?? 0)
+        downloadPercent: Math.round(progress?.percent ?? 0),
+        downloadSpeedBps: typeof progress?.bytesPerSecond === 'number' ? Math.max(0, Math.round(progress.bytesPerSecond)) : undefined,
+        transferredBytes: typeof progress?.transferred === 'number' ? Math.max(0, Math.round(progress.transferred)) : undefined,
+        totalBytes: typeof progress?.total === 'number' ? Math.max(0, Math.round(progress.total)) : undefined
       });
     });
 
@@ -560,6 +566,11 @@ export class DesktopUpdaterManager {
       // Never block installer invocation on cleanup warning
     }
     this.updater.quitAndInstall(false, true);
+    try {
+      this.onQuitApp?.();
+    } catch {
+      // Ignore post-install quit hook error
+    }
   }
 
   async openCachedInstaller(): Promise<boolean> {
@@ -571,6 +582,11 @@ export class DesktopUpdaterManager {
       // Ignore pre-launch cleanup warning
     }
     await this.onOpenPath(installerPath);
+    try {
+      this.onQuitApp?.();
+    } catch {
+      // Ignore quit hook error
+    }
     return true;
   }
 }

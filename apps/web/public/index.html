@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CodePulse — AI Code Intelligence, Security & Visibility Cockpit</title>
+  <title>CodePulse — AI Code Intelligence, Security &amp; PR Verification</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/vendor/xterm.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -14,108 +15,123 @@
     <!-- Row 1: Slim Native Titlebar Strip (Menubar + Draggable Spacer + Window Controls) -->
     <div class="titlebar-strip" id="appTitlebarStrip">
       <div class="titlebar-start">
-        <span class="titlebar-mini-logo" aria-hidden="true">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-            <polyline points="7.5 12.5 10 12.5 11.5 9.5 13.5 15 15 12.5 16.5 12.5"></polyline>
-          </svg>
-        </span>
         <nav class="menubar-row" id="appMenuBar" aria-label="Application Menu">
-        <div class="dropdown-wrap">
-          <button type="button" class="menubar-btn" onclick="toggleDropdownMenu('menuFileDrop')" data-i18n="menuFile">File</button>
-          <div id="menuFileDrop" class="dropdown-menu hidden">
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); document.getElementById('addRepoBtn')?.click()">Open Local Repository... <span class="kbd-hint">Ctrl+O</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openGitUrlModal()">Scan Public Git URL... <span class="kbd-hint">Ctrl+Shift+U</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('seoGeo'); setSeoStudioSubMode('live')">Scan Live Website URL... <span class="kbd-hint">Ctrl+Shift+L</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSavedReportUi()">Open Saved Report... <span class="kbd-hint">Ctrl+Shift+O</span></button>
-            <div class="dropdown-sep"></div>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('export-md')">Export Markdown (.md)</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('export-html')">Export Interactive (.html)</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('export-pdf')">Export Executive (.pdf)</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('export-sarif')">Export SARIF v2.1.0</button>
-            <div class="dropdown-sep"></div>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSettingsModal('privacy')">Backup / Restore Workspace...</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSettingsModal('general')">Settings / Preferences... <span class="kbd-hint">Ctrl+,</span></button>
-            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:quit')">Exit CodePulse</button>
+          <div class="dropdown-wrap">
+            <button type="button" id="menuCodePulseBtn" class="menubar-btn menubar-btn-brand" onclick="toggleDropdownMenu('menuCodePulseDrop')" data-i18n="menuCodePulse" data-tip="CodePulse version, updates, release notes, settings &amp; shortcuts">CodePulse</button>
+            <div id="menuCodePulseDrop" class="dropdown-menu hidden">
+              <div class="menu-brand-header">
+                <strong>CodePulse</strong>
+                <span id="menuCodePulseVer" class="menu-ver-tag mono">v3.2.6</span>
+              </div>
+              <button type="button" id="menuCheckUpdatesBtn" class="dropdown-item" onclick="closeAllDropdowns(); checkUpdatesFromMenu()">Check for Updates... <span id="menuCheckUpdateHint" class="kbd-hint"></span></button>
+              <div class="dropdown-sep"></div>
+              <button type="button" id="menuWhatsNewBtn" class="dropdown-item" onclick="closeAllDropdowns(); openWhatsNewModal()">What's New in v3.2.6</button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSettingsModal('general')">Settings... <span class="kbd-hint">Ctrl+,</span></button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSettingsModal('shortcuts')">Keyboard Shortcuts</button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); startSpotlightTour(0)">Interactive Tour</button>
+              <div class="dropdown-sep desktop-only-item"></div>
+              <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:quit')">Exit CodePulse</button>
+            </div>
           </div>
-        </div>
-        <div class="dropdown-wrap">
-          <button type="button" class="menubar-btn" onclick="toggleDropdownMenu('menuEditDrop')" data-i18n="menuEdit">Edit</button>
-          <div id="menuEditDrop" class="dropdown-menu hidden">
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:undo')">Undo <span class="kbd-hint">Ctrl+Z</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:redo')">Redo <span class="kbd-hint">Ctrl+Y</span></button>
-            <div class="dropdown-sep"></div>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:cut')">Cut</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:copy')">Copy</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:paste')">Paste</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:selectAll')">Select All</button>
-            <div class="dropdown-sep"></div>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('find-in-view')">Find in View <span class="kbd-hint">Ctrl+F</span></button>
+          <div class="dropdown-wrap">
+            <button type="button" id="menuWorkspaceBtn" class="menubar-btn" onclick="toggleDropdownMenu('menuWorkspaceDrop')" data-i18n="menuWorkspace" data-tip="Open repos, import URLs, export reports, backups &amp; Auto-Review PR toggle">Workspace</button>
+            <div id="menuWorkspaceDrop" class="dropdown-menu hidden">
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); document.getElementById('addRepoBtn')?.click()">Open Local Repository... <span class="kbd-hint">Ctrl+O</span></button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openGitUrlModal()">Scan Public Git URL... <span class="kbd-hint">Ctrl+Shift+U</span></button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('seoGeo'); setSeoStudioSubMode('live')">Scan Live Website URL... <span class="kbd-hint">Ctrl+Shift+L</span></button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSavedReportUi()">Open Saved Report... <span class="kbd-hint">Ctrl+Shift+O</span></button>
+              <div class="dropdown-sep"></div>
+              <div class="menu-sub-wrap">
+                <button type="button" class="dropdown-item menu-sub-trigger" onclick="toggleSubMenu(this, event)"><span>Export Report / SARIF</span><span class="kbd-hint">&#x25B8;</span></button>
+                <div class="menu-subpanel hidden">
+                  <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('export-md')">Markdown (.md)</button>
+                  <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('export-html')">Interactive (.html)</button>
+                  <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('export-pdf')">Executive (.pdf)</button>
+                  <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('export-sarif')">SARIF v2.1.0 (.sarif)</button>
+                </div>
+              </div>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSettingsModal('privacy')">Backup / Restore Workspace</button>
+              <div class="dropdown-sep"></div>
+              <button type="button" id="menuAutoReviewPrBtn" class="dropdown-item" onclick="event.stopPropagation(); toggleAutoReviewPrsUi()"><span>Auto-Review PRs</span><span id="menuAutoReviewState" class="menu-state-pill">OFF</span></button>
+            </div>
           </div>
-        </div>
-        <div class="dropdown-wrap">
-          <button type="button" class="menubar-btn" onclick="toggleDropdownMenu('menuScanDrop')" data-i18n="menuScan">Scan</button>
-          <div id="menuScanDrop" class="dropdown-menu hidden">
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('directory', 'comprehensive')">Full Spectrum Audit (7 Stages) <span class="kbd-hint">Ctrl+Shift+A</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('main_full', 'comprehensive', null, 'exhaustive_fortress')">Exhaustive Fortress Deep Audit</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('directory', 'test-suite')">Test Suite &amp; Untested Risk Audit</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('local_uncommitted', 'debate')">Review Local Uncommitted</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('main_full', 'deep')">Scan Main Branch</button>
-            <div class="dropdown-sep"></div>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('seoGeo'); setSeoStudioSubMode('code')">Code SEO &amp; GEO Audit</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('seoGeo'); setSeoStudioSubMode('live')">Live URL SEO, GEO &amp; Vitals</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); generateDocsAction()">Generate Project Docs</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openCiMedicModal()">CI Medic: Diagnose Failed PR</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); revalidateAction()">Revalidate Fixed Findings</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('rules'); installGitHookUi()">Install pre-commit Git Hook</button>
+          <div class="dropdown-wrap">
+            <button type="button" id="menuAuditBtn" class="menubar-btn" onclick="toggleDropdownMenu('menuAuditDrop')" data-i18n="menuAudit" data-tip="Launch full/diff/PR scans, multi-model runs, test audits &amp; docs">Audit</button>
+            <div id="menuAuditDrop" class="dropdown-menu hidden">
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('directory', 'comprehensive')">Full Repository Scan <span class="kbd-hint">Ctrl+Shift+A</span></button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('local_uncommitted', 'debate')">Review Local Uncommitted</button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openScanPrLauncherUi()">Scan Open PR</button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openCompareModelsLauncherUi()">Compare Models (Multi-Model Run)</button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('directory', 'test-suite')">Test Suite Audit</button>
+              <div class="dropdown-sep"></div>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openCiMedicModal()">CI Medic</button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); revalidateAction()">Revalidate Fixed Findings</button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); generateDocsAction()">Generate Project Docs</button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('rules'); installGitHookUi()">Install Git Hook</button>
+            </div>
           </div>
-        </div>
-        <div class="dropdown-wrap">
-          <button type="button" class="menubar-btn" onclick="toggleDropdownMenu('menuViewDrop')" data-i18n="menuView">View</button>
-          <div id="menuViewDrop" class="dropdown-menu hidden">
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('findings')">Findings &amp; Code <span class="kbd-hint">Ctrl+1</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('graph')">Blast Radius Graph <span class="kbd-hint">Ctrl+2</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('mainAudit')">Main Audit &amp; PageRank <span class="kbd-hint">Ctrl+3</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('trends')">Security Trends &amp; SBOM <span class="kbd-hint">Ctrl+4</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('seoGeo')">SEO, GEO &amp; Page Vitals <span class="kbd-hint">Ctrl+5</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('docs')">Project Docs <span class="kbd-hint">Ctrl+6</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('rules')">Rules &amp; Git Hooks <span class="kbd-hint">Ctrl+7</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('bridge')">Agent Bridge (MCP) <span class="kbd-hint">Ctrl+8</span></button>
-            <div class="dropdown-sep"></div>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openCommandPalette()">Command Palette <span class="kbd-hint">Ctrl+K</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); toggleSidebar()">Toggle Sidebar <span class="kbd-hint">Ctrl+B</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); toggleZenMode()">Zen Focus Mode <span class="kbd-hint">Ctrl+Shift+Z</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); toggleAiDrawer()">AI Assistant Drawer <span class="kbd-hint">Ctrl+L</span></button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('toggle-runner')">Live Terminal Console <span class="kbd-hint">Ctrl+`</span></button>
-            <div class="dropdown-sep desktop-only-item"></div>
-            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:zoomIn')">Zoom In</button>
-            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:zoomOut')">Zoom Out</button>
-            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:resetZoom')">Reset Zoom</button>
-            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:togglefullscreen')">Toggle Fullscreen</button>
+          <div class="dropdown-wrap">
+            <button type="button" id="menuViewBtn" class="menubar-btn" onclick="toggleDropdownMenu('menuViewDrop')" data-i18n="menuView" data-tip="Tabs, panels, UI scale, layout density, quick theme swatches &amp; sound FX">View</button>
+            <div id="menuViewDrop" class="dropdown-menu dropdown-menu-view hidden">
+              <div class="menu-sub-wrap">
+                <button type="button" class="dropdown-item menu-sub-trigger" onclick="toggleSubMenu(this, event)"><span>Switch Workbench Tab</span><span class="kbd-hint">Ctrl+1..8 &#x25B8;</span></button>
+                <div class="menu-subpanel hidden">
+                  <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('findings')">Findings &amp; Code <span class="kbd-hint">Ctrl+1</span></button>
+                  <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('graph')">Dependency Graph <span class="kbd-hint">Ctrl+2</span></button>
+                  <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('mainAudit')">Main Audit &amp; PageRank <span class="kbd-hint">Ctrl+3</span></button>
+                  <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('trends')">Security Trends &amp; SBOM <span class="kbd-hint">Ctrl+4</span></button>
+                  <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('seoGeo')">SEO, GEO &amp; Page Vitals <span class="kbd-hint">Ctrl+5</span></button>
+                  <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('docs')">Project Docs <span class="kbd-hint">Ctrl+6</span></button>
+                  <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('rules')">Rules &amp; Git Hooks <span class="kbd-hint">Ctrl+7</span></button>
+                  <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('bridge')">Agent Bridge (MCP) <span class="kbd-hint">Ctrl+8</span></button>
+                </div>
+              </div>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openCommandPalette()">Command Palette <span class="kbd-hint">Ctrl+K</span></button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); toggleSidebar()">Toggle Sidebar <span class="kbd-hint">Ctrl+B</span></button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); toggleAiDrawer()">AI Assistant <span class="kbd-hint">Ctrl+L</span></button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('toggle-runner')">Terminal <span class="kbd-hint">Ctrl+`</span></button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); toggleZenMode()">Zen Focus <span class="kbd-hint">Ctrl+Shift+Z</span></button>
+              <div class="dropdown-sep"></div>
+              <div class="menu-inline-control" id="viewMenuScaleRow">
+                <span class="menu-inline-label">Scale / Zoom</span>
+                <div class="menu-seg-group">
+                  <button type="button" id="viewZoomOutBtn" class="menu-seg-btn" onclick="event.stopPropagation(); adjustQuickUiScale(-0.05)" title="Zoom Out">&minus;</button>
+                  <button type="button" id="viewZoomResetBtn" class="menu-seg-btn mono" onclick="event.stopPropagation(); setQuickUiScale(1)" title="Reset 100%">100%</button>
+                  <button type="button" id="viewZoomInBtn" class="menu-seg-btn" onclick="event.stopPropagation(); adjustQuickUiScale(0.05)" title="Zoom In">+</button>
+                </div>
+              </div>
+              <div class="menu-inline-control" id="viewMenuDensityRow">
+                <span class="menu-inline-label">Density</span>
+                <div class="menu-seg-group">
+                  <button type="button" id="viewDensityCozyBtn" class="menu-seg-btn" onclick="event.stopPropagation(); setQuickUiDensity('cozy')">Cozy</button>
+                  <button type="button" id="viewDensityCompactBtn" class="menu-seg-btn" onclick="event.stopPropagation(); setQuickUiDensity('compact')">Compact</button>
+                </div>
+              </div>
+              <div class="menu-sub-wrap">
+                <button type="button" id="menuThemePickerTrigger" class="dropdown-item menu-sub-trigger" onclick="toggleSubMenu(this, event)">
+                  <span>Theme <span id="menuActiveThemeLabel" class="muted"></span></span>
+                  <span class="kbd-hint">&#x25B8;</span>
+                </button>
+                <div id="menuThemeSub" class="menu-subpanel menu-theme-panel hidden"></div>
+              </div>
+              <div class="dropdown-sep"></div>
+              <button type="button" id="viewSoundToggleBtn" class="dropdown-item" onclick="event.stopPropagation(); toggleQuickSoundFx()"><span>Sound FX</span><span id="viewSoundStatePill" class="menu-state-pill is-on">ON</span></button>
+              <button type="button" id="viewReducedMotionBtn" class="dropdown-item" onclick="event.stopPropagation(); toggleQuickReducedMotion()"><span>Reduced Motion</span><span id="viewMotionStatePill" class="menu-state-pill">OFF</span></button>
+            </div>
           </div>
-        </div>
-        <div class="dropdown-wrap">
-          <button type="button" class="menubar-btn" onclick="toggleDropdownMenu('menuWindowDrop')" data-i18n="menuWindow">Window</button>
-          <div id="menuWindowDrop" class="dropdown-menu hidden">
-            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:minimize')">Minimize</button>
-            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:maximize')">Maximize / Restore</button>
-            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:hide')">Minimize to Tray</button>
-            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:reset-window')">Reset Window Size</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:reload')">Reload Cockpit</button>
+          <div class="dropdown-wrap">
+            <button type="button" id="menuWindowBtn" class="menubar-btn" onclick="toggleDropdownMenu('menuWindowDrop')" data-i18n="menuWindow" data-tip="Window sizing, cockpit reload, docs &amp; GitHub issues">Window</button>
+            <div id="menuWindowDrop" class="dropdown-menu hidden">
+              <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:minimize')">Minimize</button>
+              <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:maximize')">Maximize / Restore</button>
+              <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:hide')">Minimize to Tray</button>
+              <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:reset-window')">Reset Window Size</button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:reload')">Reload Cockpit</button>
+              <div class="dropdown-sep"></div>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openExternalDoc(event, 'https://github.com/codepulse-oss/CodePulse/wiki')">Documentation Wiki</button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openExternalDoc(event, 'https://github.com/codepulse-oss/CodePulse/issues')">Report an Issue</button>
+            </div>
           </div>
-        </div>
-        <div class="dropdown-wrap">
-          <button type="button" class="menubar-btn" onclick="toggleDropdownMenu('menuHelpDrop')" data-i18n="menuHelp">Help</button>
-          <div id="menuHelpDrop" class="dropdown-menu hidden">
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); startSpotlightTour(0)">Interactive Button Tour</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openExternalDoc(event, 'https://github.com/codepulse-oss/CodePulse/wiki')">Documentation Wiki</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSettingsModal('updates')">Check for Updates...</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openExternalDoc(event, 'https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md')">Privacy Policy</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openExternalDoc(event, 'https://github.com/codepulse-oss/CodePulse/blob/main/TERMS.md')">Terms of Use</button>
-            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openExternalDoc(event, 'https://github.com/codepulse-oss/CodePulse/issues')">Report an Issue</button>
-            <button type="button" class="dropdown-item desktop-only-item" onclick="closeAllDropdowns(); runMenuRoleOrAction('role:about')">About CodePulse</button>
-          </div>
-        </div>
         </nav>
       </div>
       <div class="topbar-drag-spacer" aria-hidden="true"></div>
@@ -133,30 +149,43 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
         </button>
         <div class="brand-mark" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-            <polyline points="7.5 12.5 10 12.5 11.5 9.5 13.5 15 15 12.5 16.5 12.5"></polyline>
+          <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+            <defs>
+              <linearGradient id="cpBrandBg" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#111827"/>
+                <stop offset="100%" stop-color="#070A10"/>
+              </linearGradient>
+              <linearGradient id="cpBrandStroke" x1="15%" y1="10%" x2="85%" y2="92%">
+                <stop offset="0%" stop-color="#38BDF8"/>
+                <stop offset="50%" stop-color="#6366F1"/>
+                <stop offset="100%" stop-color="#10B981"/>
+              </linearGradient>
+              <linearGradient id="cpBrandPulse" x1="0%" y1="50%" x2="100%" y2="50%">
+                <stop offset="0%" stop-color="#38BDF8"/>
+                <stop offset="100%" stop-color="#10B981"/>
+              </linearGradient>
+            </defs>
+            <rect x="1.5" y="1.5" width="29" height="29" rx="7.5" fill="url(#cpBrandBg)" stroke="url(#cpBrandStroke)" stroke-opacity="0.45" stroke-width="1"/>
+            <path d="M16 5.2 L24.8 9.2 V16.2 C24.8 21.6 21 25.8 16 27.4 C11 25.8 7.2 21.6 7.2 16.2 V9.2 Z" fill="#38BDF8" fill-opacity="0.1" stroke="url(#cpBrandStroke)" stroke-width="1.6" stroke-linejoin="round"/>
+            <polyline points="9.2,16.5 12.2,16.5 14.2,11.3 16.7,20.8 18.8,14.2 20.2,16.5 22.8,16.5" fill="none" stroke="url(#cpBrandPulse)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="14.2" cy="11.3" r="1.2" fill="#6EE7B7"/>
           </svg>
         </div>
         <div>
           <strong class="brand-title" data-i18n="appTitle">CodePulse</strong>
-          <span class="subtitle" data-i18n="appSub">AI Code Intelligence, Security &amp; Visibility Cockpit</span>
+          <span class="subtitle" data-i18n="appSub">Local AI Security, AST &amp; PR Verification</span>
         </div>
       </div>
       <div class="topbar-actions">
-        <select id="headerAiQuickSelect" class="header-ai-select" title="Active AI Profile (1-Click Switch)" aria-label="Active AI Profile" onchange="activateAiProfileUi(this.value)">
-          <option value="">AI: Default Vault</option>
-        </select>
         <button id="cmdPaletteBtn" class="btn btn-sm btn-ghost" onclick="openCommandPalette()">
           <span data-i18n="btnCmdPalette">Search / Commands</span>
           <span class="kbd-hint">Ctrl+K</span>
         </button>
-        <button type="button" id="aiDrawerToggleBtn" class="btn btn-sm btn-secondary" onclick="toggleAiDrawer()" title="Ctrl+L">
+        <button type="button" id="aiDrawerToggleBtn" class="btn btn-sm btn-secondary" onclick="toggleAiDrawer()" title="Ctrl+L" data-tip="Toggle interactive AI Assistant drawer (Ctrl+L)">
           <span data-i18n="btnAiDrawer">AI Assistant</span>
           <span class="kbd-hint">Ctrl+L</span>
         </button>
-        <button id="versionPill" class="pill pill-version clickable" title="Check for updates">v3.2.5</button>
-        <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
+        <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')" data-tip="Open Settings &amp; Preferences (Ctrl+,)">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -169,7 +198,12 @@
 
   <!-- Non-blocking In-App Auto-Update Banner -->
   <div id="updateBanner" class="update-banner hidden">
-    <div id="updateBannerText"></div>
+    <div class="update-banner-main">
+      <div id="updateBannerText"></div>
+      <div id="updateBannerProgressWrap" class="update-progress-track hidden" aria-hidden="true">
+        <div id="updateBannerProgressFill" class="update-progress-fill" style="width:0%"></div>
+      </div>
+    </div>
     <div id="updateBannerActions" class="finding-actions"></div>
   </div>
 
@@ -221,37 +255,37 @@
           <span class="kbd-hint">Ctrl+1..8</span>
         </div>
         <nav class="nav-list sidebar-section-body" id="mainTabs">
-          <button class="tab nav-item-btn active" data-tab="findings" onclick="switchTab('findings')">
+          <button class="tab nav-item-btn active" data-tab="findings" data-tip-key="tabFindings" onclick="switchTab('findings')">
             <span class="nav-item-left"><span data-i18n="tabFindings">Findings &amp; Code</span></span>
             <span class="nav-item-right"><span id="tabBadge-findings" class="tab-count-badge hidden">0</span><span class="kbd-hint">1</span></span>
           </button>
-          <button class="tab nav-item-btn" data-tab="graph" onclick="switchTab('graph')">
+          <button class="tab nav-item-btn" data-tab="graph" data-tip-key="tabGraph" onclick="switchTab('graph')">
             <span class="nav-item-left"><span data-i18n="tabGraph">Blast Radius Graph</span></span>
             <span class="nav-item-right"><span id="tabBadge-graph" class="tab-count-badge hidden">0</span><span class="kbd-hint">2</span></span>
           </button>
-          <button class="tab nav-item-btn" data-tab="mainAudit" onclick="switchTab('mainAudit')">
+          <button class="tab nav-item-btn" data-tab="mainAudit" data-tip-key="tabMainAudit" onclick="switchTab('mainAudit')">
             <span class="nav-item-left"><span data-i18n="tabMainAudit">Main Audit &amp; PageRank</span></span>
             <span class="nav-item-right"><span id="tabBadge-mainAudit" class="tab-count-badge hidden">0</span><span class="kbd-hint">3</span></span>
           </button>
-          <button class="tab nav-item-btn" data-tab="trends" onclick="switchTab('trends')">
+          <button class="tab nav-item-btn" data-tab="trends" data-tip-key="tabTrends" onclick="switchTab('trends')">
             <span class="nav-item-left"><span data-i18n="tabTrends">Security Trends &amp; SBOM</span></span>
             <span class="nav-item-right"><span id="tabBadge-trends" class="tab-count-badge hidden">0</span><span class="kbd-hint">4</span></span>
           </button>
-          <button class="tab nav-item-btn" data-tab="seoGeo" onclick="switchTab('seoGeo')">
+          <button class="tab nav-item-btn" data-tab="seoGeo" data-tip-key="tabSeoGeo" onclick="switchTab('seoGeo')">
             <span class="nav-item-left"><span data-i18n="tabSeoGeo">SEO, GEO &amp; Page Vitals</span></span>
             <span class="nav-item-right"><span id="tabBadge-seoGeo" class="tab-count-badge hidden">0</span><span class="kbd-hint">5</span></span>
           </button>
-          <button class="tab nav-item-btn" data-tab="docs" onclick="switchTab('docs')">
+          <button class="tab nav-item-btn" data-tab="docs" data-tip-key="tabDocs" onclick="switchTab('docs')">
             <span class="nav-item-left"><span data-i18n="tabDocs">Project Docs</span></span>
             <span class="nav-item-right"><span id="tabBadge-docs" class="tab-count-badge hidden">0</span><span class="kbd-hint">6</span></span>
           </button>
-          <button class="tab nav-item-btn" data-tab="rules" onclick="switchTab('rules')">
+          <button class="tab nav-item-btn" data-tab="rules" data-tip-key="tabRules" onclick="switchTab('rules')">
             <span class="nav-item-left"><span data-i18n="tabRules">Rules &amp; Git Hooks</span></span>
             <span class="nav-item-right"><span id="tabBadge-rules" class="tab-count-badge hidden">0</span><span class="kbd-hint">7</span></span>
           </button>
-          <button class="tab nav-item-btn" data-tab="bridge" onclick="switchTab('bridge')">
+          <button class="tab nav-item-btn" data-tab="bridge" data-tip-key="tabBridge" onclick="switchTab('bridge')">
             <span class="nav-item-left"><span data-i18n="tabBridge">Agent Bridge (MCP)</span></span>
-            <span class="nav-item-right"><span id="tabBadge-bridge" class="tab-count-badge">18</span><span class="kbd-hint">8</span></span>
+            <span class="nav-item-right"><span id="tabBadge-bridge" class="tab-count-badge">44</span><span class="kbd-hint">8</span></span>
           </button>
         </nav>
       </div>
@@ -284,6 +318,7 @@
           <span id="activeWorkspaceBadge" class="pill pill-muted">No active repo</span>
         </div>
         <div class="workspace-context-actions">
+          <button type="button" id="autoReviewPrToggleBtn" class="btn btn-sm btn-ghost auto-pr-pill" data-tip-key="autoReviewPr" onclick="toggleAutoReviewPrsUi(this)">Auto-Review PRs: OFF</button>
           <button type="button" class="btn btn-sm btn-secondary" onclick="runAction('directory', 'comprehensive', this)" data-i18n="btnFullAudit">Full Spectrum Audit</button>
           <button type="button" class="btn btn-sm btn-ghost" onclick="runAction('local_uncommitted', 'debate', this)" data-i18n="btnReviewLocal">Review Local</button>
           <button type="button" class="btn btn-sm btn-ghost" onclick="switchTab('seoGeo'); setSeoStudioSubMode('live')">Scan Live URL</button>
@@ -340,12 +375,36 @@
               <option value="exhaustive_fortress" data-i18n="optDepthFortress">Exhaustive Fortress (Deep Multi-Pass)</option>
             </select>
           </label>
+          <label><span>Agent-1 (Primary Reviewer)</span>
+            <div class="row-gap" style="flex-wrap:nowrap">
+              <select id="launcherAiSelect" style="flex:1;min-width:140px" onchange="activateAiProfileUi(this.value)">
+                <option value="">Active Vault (Default)</option>
+              </select>
+              <button type="button" id="launcherAddModelBtn" class="btn btn-xs btn-ghost" onclick="openSettingsModal('ai')" data-tip="Quick-add a new AI provider or model key">+ Add</button>
+            </div>
+          </label>
+          <label><span>Agent-2 (Independent Verifier)</span>
+            <select id="launcherVerifierSelect" onchange="markSettingsDirty()">
+              <option value="">Same as Agent-1 / Routing</option>
+            </select>
+          </label>
+        </div>
+        <div id="compareModelsBar" class="compare-models-bar hidden">
+          <div class="row-gap" style="justify-content:space-between;width:100%">
+            <strong style="font-size:12px">Parallel Multi-Model Comparison (runs same target simultaneously):</strong>
+            <button type="button" class="btn btn-xs btn-ghost" onclick="toggleCompareModelsBar(false)">Hide</button>
+          </div>
+          <div id="compareModelsCheckboxes" class="pill-toggles"></div>
+          <div class="row-gap" style="justify-content:flex-end;width:100%">
+            <button type="button" id="runCompareModelsBtn" class="btn btn-sm btn-primary" onclick="launchCompareModelsScan(this)">Run Parallel Comparison</button>
+          </div>
         </div>
         <div class="launcher-footer">
           <div class="pill-toggles">
             <label class="toggle-pill"><input type="checkbox" checked disabled /> <span data-i18n="lblShowInApp">Show in App</span></label>
-            <label class="toggle-pill"><input type="checkbox" id="launchPostGh" /> <span data-i18n="lblPostGhPr">Post Review Comments to GitHub PR</span></label>
+            <label class="toggle-pill hidden" id="launchPostGhWrap"><input type="checkbox" id="launchPostGh" checked /> <span data-i18n="lblPostGhPr">Post Review Comments to GitHub PR</span></label>
             <label class="toggle-pill"><input type="checkbox" id="launchSaveMd" /> <span data-i18n="lblSaveMdReport">Save .md Report</span></label>
+            <button type="button" id="toggleCompareModelsBtn" class="btn btn-xs btn-secondary" onclick="toggleCompareModelsBar()">Compare Models</button>
             <button type="button" class="btn btn-xs btn-ghost" onclick="runAction('branch_diff', 'adversarial', this)" data-i18n="btnAdversarial">Adversarial</button>
             <button type="button" class="btn btn-xs btn-ghost" onclick="runAction('main_full', 'deep', this)" data-i18n="btnScanMain">Scan Main</button>
             <button type="button" class="btn btn-xs btn-ghost" onclick="runAction('directory', 'test-suite', this)" data-i18n="optModeTestSuite">Test Suite</button>
@@ -732,20 +791,28 @@
 
   <!-- Live Safe Interactive Developer Terminal (@xterm/xterm) -->
   <section id="runnerDrawer" class="runner-drawer hidden">
+    <div id="runnerResizeHandle" class="runner-resize-handle" title="Drag to resize terminal height"></div>
     <div class="runner-drawer-hdr">
       <div class="row-gap">
-        <strong class="mono">Interactive Developer Terminal (Safe Allowlist · Locked CWD)</strong>
+        <strong class="mono">Terminal</strong>
+        <span class="pill pill-muted" data-tip-key="terminalLock">&#x1F512; Locked Repo CWD</span>
         <button type="button" class="btn btn-xs btn-ghost" onclick="runTerminalCommandChip('git status -s')">git status</button>
-        <button type="button" class="btn btn-xs btn-ghost" onclick="runTerminalCommandChip('git log --oneline -n 8')">git log</button>
         <button type="button" class="btn btn-xs btn-ghost" onclick="runTerminalCommandChip('npm test')">npm test</button>
-        <button type="button" class="btn btn-xs btn-ghost" onclick="runTerminalCommandChip('npx tsc --noEmit')">tsc</button>
-        <button type="button" class="btn btn-xs btn-ghost" onclick="runTerminalCommandChip('codepulse doctor')">doctor</button>
+        <div class="dropdown-wrap">
+          <button type="button" id="terminalQuickRunBtn" class="btn btn-xs btn-ghost" onclick="toggleDropdownMenu('terminalQuickRunMenu')">Quick Run &#x25BE;</button>
+          <div id="terminalQuickRunMenu" class="dropdown-menu align-start hidden">
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runTerminalCommandChip('git log --oneline -n 8')">git log --oneline -n 8</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runTerminalCommandChip('npx tsc --noEmit')">npx tsc --noEmit</button>
+            <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runTerminalCommandChip('codepulse doctor')">codepulse doctor</button>
+          </div>
+        </div>
       </div>
       <div class="row-gap">
-        <button type="button" class="btn btn-xs btn-ghost" onclick="rerunLastRunnerCommand(this)">Re-run Last</button>
-        <button type="button" class="btn btn-xs btn-ghost" onclick="copyRunnerTerminalLog()">Copy Log</button>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="rerunLastRunnerCommand(this)" data-tip="Re-run previous terminal command">Re-run</button>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="copyRunnerTerminalLog()" data-tip="Copy terminal output">Copy</button>
         <button type="button" class="btn btn-xs btn-ghost" onclick="clearRunnerTerminal()">Clear</button>
-        <button type="button" class="btn btn-xs btn-ghost" onclick="toggleRunnerDrawer(false)">Close</button>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="toggleRunnerMinimize()" data-tip="Minimize / restore terminal output">&#x21F5;</button>
+        <button type="button" class="btn btn-xs btn-ghost" onclick="toggleRunnerDrawer(false)" aria-label="Close Terminal">&#x2715;</button>
       </div>
     </div>
     <div id="xtermContainer" class="xterm-host"></div>
@@ -759,20 +826,20 @@
   <!-- Quiet Minimal Status Footer Strip -->
   <footer class="status-bar">
     <div class="status-bar-group">
-      <button type="button" id="pulseScorePill" class="status-item" onclick="switchTab('mainAudit')">
+      <button type="button" id="pulseScorePill" class="status-item" data-tip="Repository security health score based on open findings" onclick="switchTab('mainAudit')">
         <span class="status-dot ok"></span>
         <span>Pulse: 100/100</span>
       </button>
-      <button type="button" id="aiStatusPill" class="status-item" onclick="openSettingsModal('ai')">
+      <button type="button" id="aiStatusPill" class="status-item" data-tip="Active AI provider and model profile — click to switch" onclick="openSettingsModal('ai')">
         <span class="status-dot"></span>
         <span>AI: Checking...</span>
       </button>
-      <button type="button" id="ghStatusPill" class="status-item" onclick="openGithubConnectModal()">
+      <button type="button" id="ghStatusPill" class="status-item" data-tip="GitHub authentication status — click to configure PAT, Device Flow, or CodePulsebot" onclick="openGithubConnectModal()">
         <span class="status-dot"></span>
         <span>GitHub: Connect</span>
       </button>
-      <span id="queuePill" class="status-item" style="cursor:default">Queue: 0/4</span>
-      <button type="button" id="runnerConsoleToggleBtn" class="status-item" onclick="toggleRunnerDrawer()">
+      <span id="queuePill" class="status-item" data-tip-key="queue" style="cursor:default">Queue: 0/4</span>
+      <button type="button" id="runnerConsoleToggleBtn" class="status-item" data-tip-key="terminalLock" onclick="toggleRunnerDrawer()">
         <span>Terminal</span>
       </button>
     </div>
@@ -895,12 +962,15 @@
             <div class="grid2" style="gap:10px">
               <label><span>UI Scale (90% – 115%)</span>
                 <select id="settingsUiScale" onchange="markSettingsDirty(); applyAppearancePrefs()">
+                  <option value="0.85">85% Ultra Compact</option>
                   <option value="0.9">90% Compact</option>
                   <option value="0.95">95% Cohesive</option>
                   <option value="1" selected>100% Default</option>
                   <option value="1.05">105% Comfort</option>
                   <option value="1.1">110% Large</option>
                   <option value="1.15">115% Extra Large</option>
+                  <option value="1.2">120% Huge</option>
+                  <option value="1.25">125% Max</option>
                 </select>
               </label>
               <label><span>Diff &amp; Code Font Size (px)</span>
@@ -1080,10 +1150,6 @@
               <label class="toggle-pill"><input type="checkbox" id="settingsSoundEvtDone" checked onchange="onSoundFxUiChanged()" /> <span>Clean Pass</span></label>
               <label class="toggle-pill"><input type="checkbox" id="settingsSoundEvtIssue" checked onchange="onSoundFxUiChanged()" /> <span>Blockers Found</span></label>
               <label class="toggle-pill"><input type="checkbox" id="settingsSoundEvtError" checked onchange="onSoundFxUiChanged()" /> <span>Scan Error</span></label>
-              <button type="button" id="previewSoundStartBtn" class="btn btn-xs btn-ghost" onclick="previewSoundFxUi('started')">Started</button>
-              <button type="button" id="previewSoundDoneBtn" class="btn btn-xs btn-secondary" onclick="previewSoundFxUi('done')" data-i18n="btnPreviewChime">Clean Pass</button>
-              <button type="button" id="previewSoundIssueBtn" class="btn btn-xs btn-ghost" onclick="previewSoundFxUi('issue')" data-i18n="btnPreviewAlert">Blockers</button>
-              <button type="button" id="previewSoundErrorBtn" class="btn btn-xs btn-ghost" onclick="previewSoundFxUi('error')">Error</button>
             </div>
           </div>
           <div class="setting-section">
@@ -1131,6 +1197,37 @@
 
         <!-- Pane 4: AI Providers & Multi-Profile Vault -->
         <div id="spane-ai" class="settings-pane form-stack hidden">
+          <div class="setting-section quick-add-ai-card">
+            <h4 class="setting-section-title">Quick Add &amp; Activate AI Model (1-Step)</h4>
+            <div class="grid2" style="gap:8px">
+              <label><span>Provider</span>
+                <select id="quickAiProvider" onchange="onQuickAiProviderChanged()">
+                  <option value="pollinations-free">Pollinations.ai (Free · No Key)</option>
+                  <option value="gemini">Google Gemini</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="anthropic">Anthropic Claude</option>
+                  <option value="groq">Groq</option>
+                  <option value="deepseek">DeepSeek</option>
+                  <option value="openrouter">OpenRouter</option>
+                  <option value="ollama">Ollama (Local)</option>
+                </select>
+              </label>
+              <label><span>Model</span>
+                <select id="quickAiModel"></select>
+              </label>
+            </div>
+            <div class="grid2" style="gap:8px;margin-top:6px">
+              <label><span>API Key (if required)</span>
+                <input type="password" id="quickAiApiKey" placeholder="Paste API key (blank for free/local)..." />
+              </label>
+              <label><span>Optional Name</span>
+                <input type="text" id="quickAiName" placeholder="e.g. Fast Claude / Gemini Pro" />
+              </label>
+            </div>
+            <div class="modal-actions" style="margin-top:8px">
+              <button type="button" id="quickAiSaveActivateBtn" class="btn btn-sm btn-primary" onclick="saveQuickAiModelUi(this)">Save &amp; Activate</button>
+            </div>
+          </div>
           <div class="setting-section">
             <h4 class="setting-section-title" data-i18n="setSecAiProfiles">Named AI Profiles Vault (1-Click Switch)</h4>
             <div class="profile-bar">
@@ -1188,62 +1285,67 @@
             <label><span data-i18n="lblApiKeyEnc">API Key (Encrypted Locally — not needed for Pollinations / Ollama / LM Studio)</span>
               <input type="password" id="dialApiKey" data-i18n-placeholder="phApiKey" placeholder="Paste single AI API key..." />
             </label>
-            <div class="grid3" style="gap:10px">
-              <label><span>Temperature (0.0–1.5)</span>
-                <input type="number" id="dialTemperature" step="0.05" min="0" max="1.5" value="0.15" />
-              </label>
-              <label><span>Max Output Tokens</span>
-                <input type="number" id="dialMaxOutputTokens" step="512" min="512" max="65536" value="8192" />
-              </label>
-              <label><span data-i18n="lblBudgetWarn">Cost Warning Threshold (USD)</span>
-                <input type="number" id="dialBudgetWarn" step="0.25" min="0" value="2.00" />
-              </label>
-            </div>
-            <label><span>Max AI Token Budget per Job (<code>0</code> = Dynamic Auto 250k+ for Comprehensive/Deep)</span>
-              <input type="number" id="settingsMaxTokensPerJob" step="50000" min="0" value="0" />
-            </label>
-            <label><span>Custom HTTP Headers JSON (Optional Enterprise Proxy Headers, Encrypted)</span>
-              <input type="text" id="dialCustomHeaders" class="mono" placeholder='{"X-Org-Gateway":"team-sec"}' />
-            </label>
-            <div class="setting-section" style="margin:6px 0">
-              <h5 class="setting-section-title" style="margin:0 0 6px" data-i18n="setSecStageRouting">Smart Hybrid Stage Routing (Speed Discovery vs High-Accuracy Verification)</h5>
-              <div class="grid3" style="gap:8px">
-                <label><span>Bulk Discovery (Stage 2)</span>
-                  <select id="settingsRouteDiscovery" class="stage-routing-select" onchange="markSettingsDirty()">
-                    <option value="">Use Active Profile</option>
-                  </select>
+            <details class="advanced-ai-details">
+              <summary class="clickable muted" style="font-size:12px;font-weight:600;padding:4px 0">Advanced Model, Token Budget, Stage Routing &amp; Failover Options</summary>
+              <div class="form-stack" style="margin-top:8px">
+                <div class="grid3" style="gap:10px">
+                  <label><span>Temperature (0.0–1.5)</span>
+                    <input type="number" id="dialTemperature" step="0.05" min="0" max="1.5" value="0.15" />
+                  </label>
+                  <label><span>Max Output Tokens</span>
+                    <input type="number" id="dialMaxOutputTokens" step="512" min="512" max="65536" value="8192" />
+                  </label>
+                  <label><span data-i18n="lblBudgetWarn">Cost Warning Threshold (USD)</span>
+                    <input type="number" id="dialBudgetWarn" step="0.25" min="0" value="2.00" />
+                  </label>
+                </div>
+                <label><span>Max AI Token Budget per Job (<code>0</code> = Dynamic Auto 250k+ for Comprehensive/Deep)</span>
+                  <input type="number" id="settingsMaxTokensPerJob" step="50000" min="0" value="0" />
                 </label>
-                <label><span>Deep Verifier (Stage 3–4)</span>
-                  <select id="settingsRouteVerifier" class="stage-routing-select" onchange="markSettingsDirty()">
-                    <option value="">Use Active Profile</option>
-                  </select>
+                <label><span>Custom HTTP Headers JSON (Optional Enterprise Proxy Headers, Encrypted)</span>
+                  <input type="text" id="dialCustomHeaders" class="mono" placeholder='{"X-Org-Gateway":"team-sec"}' />
                 </label>
-                <label><span>Auto-Fix &amp; Tests</span>
-                  <select id="settingsRouteAutofix" class="stage-routing-select" onchange="markSettingsDirty()">
-                    <option value="">Use Active Profile</option>
-                  </select>
+                <div class="setting-section" style="margin:6px 0">
+                  <h5 class="setting-section-title" style="margin:0 0 6px" data-i18n="setSecStageRouting">Smart Hybrid Stage Routing (Speed Discovery vs High-Accuracy Verification)</h5>
+                  <div class="grid3" style="gap:8px">
+                    <label><span>Bulk Discovery (Stage 2)</span>
+                      <select id="settingsRouteDiscovery" class="stage-routing-select" onchange="markSettingsDirty()">
+                        <option value="">Use Active Profile</option>
+                      </select>
+                    </label>
+                    <label><span>Deep Verifier (Stage 3–4)</span>
+                      <select id="settingsRouteVerifier" class="stage-routing-select" onchange="markSettingsDirty()">
+                        <option value="">Use Active Profile</option>
+                      </select>
+                    </label>
+                    <label><span>Auto-Fix &amp; Tests</span>
+                      <select id="settingsRouteAutofix" class="stage-routing-select" onchange="markSettingsDirty()">
+                        <option value="">Use Active Profile</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label style="margin-top:6px"><span>Ordered Failover Profile Chain (comma-separated Profile IDs, handles HTTP 413/429/5xx automatically)</span>
+                    <input type="text" id="settingsFallbackChain" class="mono" placeholder="e.g. prof-gemini, prof-pollinations-free" oninput="markSettingsDirty()" />
+                  </label>
+                </div>
+                <label><span>Fallback Provider (Optional 429/5xx Auto-Failover)</span>
+                  <div class="row-gap">
+                    <select id="settingsFallbackProvider" style="flex:1">
+                      <option value="">Disabled (Retries Only)</option>
+                      <option value="pollinations-free">Pollinations.ai (Free Keyless Fallback)</option>
+                      <option value="ollama">Ollama (Local $0)</option>
+                      <option value="gemini">Google Gemini Flash</option>
+                      <option value="groq">Groq</option>
+                      <option value="deepseek">DeepSeek</option>
+                      <option value="openai">OpenAI Mini</option>
+                      <option value="anthropic">Anthropic Haiku</option>
+                      <option value="openrouter">OpenRouter</option>
+                    </select>
+                    <input type="text" id="settingsFallbackModel" placeholder="Fallback model (e.g. qwen2.5-coder:14b)" style="flex:1" />
+                  </div>
                 </label>
               </div>
-              <label style="margin-top:6px"><span>Ordered Failover Profile Chain (comma-separated Profile IDs, handles HTTP 413/429/5xx automatically)</span>
-                <input type="text" id="settingsFallbackChain" class="mono" placeholder="e.g. prof-gemini, prof-pollinations-free" oninput="markSettingsDirty()" />
-              </label>
-            </div>
-            <label><span>Fallback Provider (Optional 429/5xx Auto-Failover)</span>
-              <div class="row-gap">
-                <select id="settingsFallbackProvider" style="flex:1">
-                  <option value="">Disabled (Retries Only)</option>
-                  <option value="pollinations-free">Pollinations.ai (Free Keyless Fallback)</option>
-                  <option value="ollama">Ollama (Local $0)</option>
-                  <option value="gemini">Google Gemini Flash</option>
-                  <option value="groq">Groq</option>
-                  <option value="deepseek">DeepSeek</option>
-                  <option value="openai">OpenAI Mini</option>
-                  <option value="anthropic">Anthropic Haiku</option>
-                  <option value="openrouter">OpenRouter</option>
-                </select>
-                <input type="text" id="settingsFallbackModel" placeholder="Fallback model (e.g. qwen2.5-coder:14b)" style="flex:1" />
-              </div>
-            </label>
+            </details>
           </div>
           <div class="row-gap">
             <button type="button" id="saveAndTestAiBtn" class="btn btn-primary" onclick="saveAndTestAi(this)" data-i18n="btnSaveTestAi">Save &amp; Test Connection</button>
@@ -1461,7 +1563,7 @@
               <div class="list-item"><div class="finding-top"><strong>Dual SEO, GEO &amp; Core Web Vitals Studio</strong><span class="kbd-hint">Ctrl+5</span></div></div>
               <div class="list-item"><div class="finding-top"><strong>Project Docs &amp; Mermaid Architecture</strong><span class="kbd-hint">Ctrl+6</span></div></div>
               <div class="list-item"><div class="finding-top"><strong>Rules, Git Hooks &amp; Ignore Manager</strong><span class="kbd-hint">Ctrl+7</span></div></div>
-              <div class="list-item"><div class="finding-top"><strong>Agent Bridge (18 MCP Tools)</strong><span class="kbd-hint">Ctrl+8</span></div></div>
+              <div class="list-item"><div class="finding-top"><strong>Agent Bridge (44 MCP Tools)</strong><span class="kbd-hint">Ctrl+8</span></div></div>
             </div>
           </div>
           <div class="setting-section">
@@ -1735,11 +1837,23 @@
         <button class="btn btn-secondary" onclick="refreshAll()" data-i18n="btnRecheckCli">Re-check gh CLI & Poll Now</button>
       </div>
       <div id="ghTab-app" class="form-stack hidden">
-        <p class="muted" data-i18n="ghAppHint">Install the official hosted GitHub App or register a self-hosted [bot] manifest:</p>
+        <p class="muted" data-i18n="ghAppHint">Install the official hosted GitHub App or register a self-hosted [bot] manifest in 1 click:</p>
         <div class="row-gap">
           <a class="btn btn-primary" href="https://github.com/apps/codepulsebot" onclick="openExternalDoc(event, this.href)" data-i18n="btnInstallBot">Install CodePulsebot App</a>
           <a class="btn btn-secondary" href="/api/github/app-manifest" target="_blank" rel="noreferrer" data-i18n="btnSelfManifest">Self-Hosted 1-Click Manifest</a>
         </div>
+        <details class="advanced-ai-details" style="margin-top:8px">
+          <summary>Advanced: Manual GitHub App Credentials (App ID &amp; .pem)</summary>
+          <div class="form-stack" style="margin-top:8px">
+            <div class="grid-2">
+              <label><span>GitHub App ID</span><input type="text" id="modalGhAppId" placeholder="123456" /></label>
+              <label><span>Bot Slug (optional)</span><input type="text" id="modalGhAppSlug" placeholder="codepulsebot" /></label>
+            </div>
+            <label><span>Private Key (.pem)</span><textarea id="modalGhAppPem" rows="3" placeholder="-----BEGIN RSA PRIVATE KEY-----"></textarea></label>
+            <label><span>Webhook Secret (optional)</span><input type="password" id="modalGhAppWebhookSecret" placeholder="whsec_..." /></label>
+            <button type="button" class="btn btn-secondary" onclick="saveManualGithubAppFromModal(this)">Save Manual App Credentials</button>
+          </div>
+        </details>
       </div>
     </div>
   </dialog>
@@ -1963,6 +2077,46 @@
       </div>
       <div id="cveModalBody" class="form-stack">
         <div class="muted">Loading authoritative CVE.org record...</div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Post-Update What's New Screen -->
+  <dialog id="whatsNewModal" class="modal modal-wide" aria-labelledby="whatsNewTitle">
+    <div class="form-stack">
+      <div class="card-header">
+        <div>
+          <div class="pill pill-accent" id="whatsNewBadge">Just Updated · v3.2.6</div>
+          <h3 id="whatsNewTitle" style="margin:6px 0 2px">What's New in CodePulse <span id="whatsNewVerSpan">v3.2.6</span></h3>
+          <div class="muted" style="font-size:12px">Your repositories, API keys, themes, and preferences stayed intact. Here is what improved:</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="dismissWhatsNewModal()" aria-label="Close">&times;</button>
+      </div>
+      <div class="whatsnew-grid" id="whatsNewCardsGrid">
+        <div class="whatsnew-card">
+          <strong>Seamless Header &amp; Custom Identity</strong>
+          <p class="muted">Unified single-surface chrome, custom geometric CodePulse emblem, zero duplicate logos, and sharper typography across all 20 themes.</p>
+        </div>
+        <div class="whatsnew-card">
+          <strong>Parallel Multi-Model &amp; Agent-2 Verifier</strong>
+          <p class="muted">Compare 2+ AI models side-by-side on the same PR or folder, and let an independent second model verify findings in the same scan.</p>
+        </div>
+        <div class="whatsnew-card">
+          <strong>Auto-Review PR Toggle &amp; Smart Comments</strong>
+          <p class="muted">One-click ON/OFF automated PR polling, instant open-PR picker, and automatic PR commenting enabled on PR scans (hidden on local folders).</p>
+        </div>
+        <div class="whatsnew-card">
+          <strong>Zero-Clipping Responsive Layout &amp; Tooltips</strong>
+          <p class="muted">Two-row finding cards that never clip right edges, top-layer modal dropdowns, dark checkboxes, non-squishing Terminal, and instant hover help.</p>
+        </div>
+        <div class="whatsnew-card">
+          <strong>1-Click Installer Restart &amp; Full-Parity MCP</strong>
+          <p class="muted">Clean download progress with speed/size readout, reliable Restart &amp; Install flow, and high-speed MCP tools matching every app workflow.</p>
+        </div>
+      </div>
+      <div class="modal-actions" style="justify-content:space-between;align-items:center">
+        <a class="btn btn-sm btn-ghost" href="https://github.com/codepulse-oss/CodePulse/releases/latest" onclick="openExternalDoc(event, this.href)">Full Release Notes &rarr;</a>
+        <button type="button" id="whatsNewContinueBtn" class="btn btn-primary" onclick="dismissWhatsNewModal()">Continue to CodePulse</button>
       </div>
     </div>
   </dialog>

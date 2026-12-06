@@ -33,6 +33,10 @@ export interface EnqueueScanInput {
   enableExternalSast?: boolean;
   saveMarkdownOnce?: boolean;
   exportDir?: string;
+  profileId?: string;
+  discoveryProfileId?: string;
+  verifierProfileId?: string;
+  autofixProfileId?: string;
 }
 
 export interface QueueEvent {
@@ -51,6 +55,7 @@ export class JobQueueManager {
   private readonly emitter = new EventEmitter();
   private readonly pendingQueue: Array<{ jobId: string; input: EnqueueScanInput }> = [];
   private readonly activeJobs = new Set<string>();
+  private readonly activeJobSignatures = new Map<string, string>();
   private readonly cancelledJobs = new Set<string>();
   private readonly jobControllers = new Map<string, AbortController>();
   private readonly engine: CodePulseReviewEngine;
@@ -59,7 +64,7 @@ export class JobQueueManager {
   constructor(
     public readonly db: CodePulseDatabase,
     public concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4),
-    public readonly appVersion: string = '3.2.5'
+    public readonly appVersion: string = '3.2.6'
   ) {
     this.engine = new CodePulseReviewEngine(db);
     this.telemetry = new TelemetryManager(db);
@@ -112,17 +117,39 @@ export class JobQueueManager {
         localPath: absPath
       });
 
-    // Deduplicate currently active or pending jobs for the same (repoId, target, prNumber)
+    // Deduplicate identical active/pending jobs ONLY when repo, target, prNumber, mode, and AI model signature all match
+    // (allows comparing multiple AI models on the exact same PR/repo in parallel!)
     const targetPr = input.prNumber ?? null;
+    const aiSig = [
+      input.profileId ?? '',
+      input.discoveryProfileId ?? '',
+      input.verifierProfileId ?? '',
+      input.autofixProfileId ?? ''
+    ].join('|');
+    const jobSignature = [repo.id, input.target, targetPr ?? '', input.mode, input.directoryPath ?? '', aiSig].join('::');
+
     for (const activeId of this.activeJobs) {
-      const existing = this.db.getJob(activeId);
-      if (existing && existing.repoId === repo.id && existing.target === input.target && (existing.prNumber ?? null) === targetPr) {
-        return existing;
+      if (this.activeJobSignatures.get(activeId) === jobSignature) {
+        const existing = this.db.getJob(activeId);
+        if (existing) return existing;
       }
     }
-    const pendingDup = this.pendingQueue.find(
-      (item) => item.input.repoId === repo.id && item.input.target === input.target && (item.input.prNumber ?? null) === targetPr
-    );
+    const pendingDup = this.pendingQueue.find((item) => {
+      const pSig = [
+        item.input.repoId ?? '',
+        item.input.target,
+        item.input.prNumber ?? '',
+        item.input.mode,
+        item.input.directoryPath ?? '',
+        [
+          item.input.profileId ?? '',
+          item.input.discoveryProfileId ?? '',
+          item.input.verifierProfileId ?? '',
+          item.input.autofixProfileId ?? ''
+        ].join('|')
+      ].join('::');
+      return pSig === jobSignature;
+    });
     if (pendingDup) {
       const existingPending = this.db.getJob(pendingDup.jobId);
       if (existingPending) return existingPending;
@@ -136,6 +163,7 @@ export class JobQueueManager {
       headRef: input.headRef,
       prNumber: input.prNumber
     });
+    this.activeJobSignatures.set(job.id, jobSignature);
 
     this.emitEvent({ type: 'job_created', jobId: job.id, job });
     this.pendingQueue.push({ jobId: job.id, input: { ...input, repoId: repo.id, repoPath: absPath } });
@@ -259,7 +287,12 @@ export class JobQueueManager {
     });
   }
 
-  private createAiClientsFromSettings(): {
+  private createAiClientsFromSettings(jobOverrides?: {
+    profileId?: string;
+    discoveryProfileId?: string;
+    verifierProfileId?: string;
+    autofixProfileId?: string;
+  }): {
     primary: ByokAiClient;
     byStage: { discovery: ByokAiClient; verifier: ByokAiClient; autofix: ByokAiClient };
   } {
@@ -277,7 +310,7 @@ export class JobQueueManager {
       }
     }
 
-    const activeProfileId = this.db.getSetting<string>('ai.activeProfileId', '');
+    const activeProfileId = jobOverrides?.profileId || this.db.getSetting<string>('ai.activeProfileId', '');
     const activeCfg = this.buildProfileAiConfig(activeProfileId, {
       airGapMode,
       proxyUrl,
@@ -329,12 +362,16 @@ export class JobQueueManager {
       return stageCfg ? new ByokAiClient(stageCfg, primary.budgeter) : primary;
     };
 
+    const discoveryPid = jobOverrides?.discoveryProfileId || (jobOverrides?.profileId ? undefined : stageRouting.discoveryProfileId);
+    const verifierPid = jobOverrides?.verifierProfileId || stageRouting.verifierProfileId;
+    const autofixPid = jobOverrides?.autofixProfileId || stageRouting.autofixProfileId;
+
     return {
       primary,
       byStage: {
-        discovery: mkStageClient(stageRouting.discoveryProfileId),
-        verifier: mkStageClient(stageRouting.verifierProfileId),
-        autofix: mkStageClient(stageRouting.autofixProfileId)
+        discovery: mkStageClient(discoveryPid),
+        verifier: mkStageClient(verifierPid),
+        autofix: mkStageClient(autofixPid)
       }
     };
   }
@@ -350,15 +387,17 @@ export class JobQueueManager {
         return;
       }
 
+      const aiClients = this.createAiClientsFromSettings(input);
+      const aiClient = aiClients.primary;
+      const modelBadge = `${aiClients.byStage.discovery.config.provider}/${aiClients.byStage.discovery.config.model}`;
+      const verifierBadge = `${aiClients.byStage.verifier.config.provider}/${aiClients.byStage.verifier.config.model}`;
+
       const started = this.db.updateJobProgress(jobId, {
         status: 'running',
         progress: 5,
-        currentStep: 'Starting CodePulse pipeline...'
+        currentStep: `[${modelBadge}] Starting CodePulse pipeline...`
       });
       if (started) this.emitEvent({ type: 'job_updated', jobId, job: started });
-
-      const aiClients = this.createAiClientsFromSettings();
-      const aiClient = aiClients.primary;
       const explicitUserCap = this.db.getSetting<number>('ai.maxTokensPerJob');
       const enableOsv = this.db.getSetting<boolean>('scan.enableOsv', true) !== false;
       const enableRadar = this.db.getSetting<boolean>('scan.enableRadar', true) !== false;
@@ -437,6 +476,11 @@ export class JobQueueManager {
       }
 
       if (this.cancelledJobs.has(jobId) || controller.signal.aborted) return;
+
+      if (output.pipelineMetrics) {
+        output.pipelineMetrics.discoveryModel = output.pipelineMetrics.discoveryModel || modelBadge;
+        output.pipelineMetrics.verifierModel = output.pipelineMetrics.verifierModel || verifierBadge;
+      }
 
       this.db.saveFindings(jobId, repoId, output.findings);
       this.db.recordPulseScore({
@@ -526,6 +570,7 @@ export class JobQueueManager {
       }
     } finally {
       this.jobControllers.delete(jobId);
+      this.activeJobSignatures.delete(jobId);
     }
   }
 }

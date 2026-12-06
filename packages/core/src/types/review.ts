@@ -189,7 +189,9 @@ export const PipelineMetricsSchema = z.object({
   filesPerMin: z.number().min(0).optional(),
   linesPerSec: z.number().min(0).optional(),
   stageTimings: z.array(PipelineStageTimingSchema).optional(),
-  diagnosticTraces: z.array(PipelineDiagnosticTraceSchema).optional()
+  diagnosticTraces: z.array(PipelineDiagnosticTraceSchema).optional(),
+  discoveryModel: z.string().optional(),
+  verifierModel: z.string().optional()
 });
 export type PipelineMetrics = z.infer<typeof PipelineMetricsSchema>;
 

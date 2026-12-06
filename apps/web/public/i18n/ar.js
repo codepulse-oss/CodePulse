@@ -322,6 +322,9 @@
   "btnClearSearch": "مسح",
   "lblAllChangesSaved": "تم حفظ كل التغييرات ✓",
   "setTabShortcuts": "اختصارات لوحة المفاتيح",
-  "btnShortcuts": "الاختصارات"
+  "btnShortcuts": "الاختصارات",
+  "menuCodePulse": "CodePulse",
+  "menuWorkspace": "مساحة العمل",
+  "menuAudit": "التدقيق"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

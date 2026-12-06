@@ -28,10 +28,14 @@ import {
   GitHubRepoPoller,
   answerNaturalLanguagePrQuestion,
   babysitPrThreads,
-  createOctokitClient,
+  createRepoOctokitClient,
+  formatGitHubAuthErrorGuidance,
   ensureManagedRepoClone,
+  forkFixAndOpenContributionPr,
+  listOpenPullRequests,
   publishPrReview,
   resolveGitHubAuth,
+  submitHumanReviewedPrFeedback,
   type PrEventTrigger
 } from '@codepulse-oss/github';
 import { JobQueueManager, handleMcpHttpRequest } from '@codepulse-oss/mcp';
@@ -74,7 +78,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       : path.join(path.dirname(path.resolve(dbPath)), 'repos');
   const authToken = options.authToken ?? (process.env.CODEPULSE_AUTH_TOKEN || undefined);
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
-  const appVer = options.appVersion ?? '3.2.5';
+  const appVer = options.appVersion ?? '3.2.6';
 
   const db = new CodePulseDatabase(dbPath);
   const queue = new JobQueueManager(db, options.concurrency, appVer);
@@ -172,11 +176,12 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     });
   }
 
-  async function resolveRepoOctokit(installationId?: number): Promise<{ octokit: Octokit; token?: string } | null> {
-    if (options.octokitOverride) return { octokit: options.octokitOverride, token: process.env.GITHUB_TOKEN };
-    const auth = await resolveGitHubAuth({ installationId });
-    if (!auth) return null;
-    try { return { octokit: await createOctokitClient(auth), token: auth.token }; } catch { return null; }
+  async function resolveRepoOctokit(
+    opts?: number | { installationId?: number; owner?: string; repo?: string; preferUserAuth?: boolean }
+  ): Promise<{ octokit: Octokit; token?: string; authMode?: string } | null> {
+    if (options.octokitOverride) return { octokit: options.octokitOverride, token: process.env.GITHUB_TOKEN, authMode: 'pat' };
+    const norm = typeof opts === 'number' ? { installationId: opts } : (opts ?? {});
+    return createRepoOctokitClient(norm);
   }
 
   async function handlePrEventTrigger(trigger: PrEventTrigger, opts: { source?: 'poll' | 'webhook' | 'manual' } = {}): Promise<void> {
@@ -189,7 +194,14 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     pendingPrNotices.delete(key);
     const provider = trigger.provider ?? 'github';
     let repo = db.listRepos().find((r) => r.githubOwner === trigger.owner && r.githubRepo === trigger.repo) ?? db.upsertRepo({ name: `${trigger.owner}/${trigger.repo}`, githubOwner: trigger.owner, githubRepo: trigger.repo, defaultBranch: trigger.baseRef || 'main', sourceType: provider, authMode: 'pat' });
-    const ghClient = provider === 'github' ? await resolveRepoOctokit(trigger.installationId) : null;
+    const ghClient =
+      provider === 'github'
+        ? await resolveRepoOctokit({
+            installationId: trigger.installationId,
+            owner: trigger.owner,
+            repo: trigger.repo
+          })
+        : null;
     const forgeToken =
       provider === 'gitlab'
         ? process.env.GITLAB_TOKEN
@@ -239,7 +251,14 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
         const repoCfg = await loadCodePulseRepoConfig(repo.localPath!);
         await publishPrReview({ octokit: ghClient.octokit, owner: trigger.owner, repo: trigger.repo, prNumber: trigger.prNumber!, commitSha: pr.data.head.sha, output: done.resultJson, prDiffText: String(diffRes.data), commentPolicy: outputRule?.commentPolicy, attribution: repoCfg.attribution });
         await babysitPrThreads({ db, octokit: ghClient.octokit, repoId: repo.id, owner: trigger.owner, repo: trigger.repo, prNumber: trigger.prNumber!, headSha: pr.data.head.sha, latestReview: done.resultJson, prDiffText: String(diffRes.data) });
-      }).catch(() => undefined);
+      }).catch((err) => {
+        broadcastWsPayload({
+          type: 'pr_review_publish_error',
+          jobId: job.id,
+          prNumber: trigger.prNumber,
+          error: formatGitHubAuthErrorGuidance(err, { owner: trigger.owner, repo: trigger.repo })
+        });
+      });
     }
   }
 
@@ -309,7 +328,119 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
   });
 
-  app.all('/mcp', async (request, reply) => { reply.hijack(); await handleMcpHttpRequest({ db, queue }, request.raw, reply.raw, request.body); });
+  app.all('/mcp', async (request, reply) => {
+    reply.hijack();
+    await handleMcpHttpRequest(
+      {
+        db,
+        queue,
+        fetchImpl: options.fetchImpl,
+        githubOps: {
+          listPullRequests: async ({ owner, repo }) => {
+            const ghClient = await resolveRepoOctokit({ owner, repo });
+            if (!ghClient) {
+              throw new Error('GitHub auth required for private repos or set GITHUB_TOKEN.');
+            }
+            const pulls = await listOpenPullRequests(ghClient.octokit, owner, repo);
+            return pulls as unknown as Array<Record<string, unknown>>;
+          },
+          postPrReview: async (opts) => {
+            const ghClient = await resolveRepoOctokit({ owner: opts.owner, repo: opts.repo });
+            if (!ghClient) {
+              throw new Error('Connect GitHub (App / PAT / gh CLI) to post PR feedback.');
+            }
+            try {
+              if (opts.jobId && !opts.summaryMarkdown) {
+                const job = db.getJob(opts.jobId);
+                if (!job?.resultJson) throw new Error(`Completed job ${opts.jobId} not found.`);
+                const pr = await ghClient.octokit.pulls.get({ owner: opts.owner, repo: opts.repo, pull_number: opts.prNumber });
+                const diffRes = await ghClient.octokit.pulls.get({
+                  owner: opts.owner,
+                  repo: opts.repo,
+                  pull_number: opts.prNumber,
+                  mediaType: { format: 'diff' }
+                });
+                const repoCfg = opts.repoPath ? await loadCodePulseRepoConfig(opts.repoPath) : { attribution: undefined };
+                return (await publishPrReview({
+                  octokit: ghClient.octokit,
+                  owner: opts.owner,
+                  repo: opts.repo,
+                  prNumber: opts.prNumber,
+                  commitSha: pr.data.head.sha,
+                  output: job.resultJson,
+                  prDiffText: String(diffRes.data),
+                  attribution: repoCfg.attribution
+                })) as unknown as Record<string, unknown>;
+              }
+              return (await submitHumanReviewedPrFeedback({
+                octokit: ghClient.octokit,
+                owner: opts.owner,
+                repo: opts.repo,
+                prNumber: opts.prNumber,
+                summaryMarkdown: opts.summaryMarkdown,
+                inlineComments: opts.inlineComments ?? [],
+                humanConfirmed: Boolean(opts.humanConfirmed)
+              })) as unknown as Record<string, unknown>;
+            } catch (err) {
+              throw new Error(formatGitHubAuthErrorGuidance(err, { owner: opts.owner, repo: opts.repo }));
+            }
+          },
+          createFixPr: async (opts) => {
+            const ghClient = await resolveRepoOctokit({ preferUserAuth: true, owner: opts.owner, repo: opts.repo });
+            if (!ghClient) {
+              throw new Error('Connect user GitHub account (Device Flow / PAT / gh CLI) to fork & open a Fix PR.');
+            }
+            try {
+              return (await forkFixAndOpenContributionPr({
+                octokit: ghClient.octokit,
+                repoPath: opts.repoPath,
+                upstreamOwner: opts.owner,
+                upstreamRepo: opts.repo,
+                defaultBranch: opts.defaultBranch || 'main',
+                branchName: opts.branchName,
+                selectedFiles: opts.selectedFiles,
+                prTitle: opts.prTitle,
+                prBody: opts.prBody,
+                commitMessage: opts.commitMessage,
+                token: ghClient.token,
+                humanConfirmed: opts.humanConfirmed,
+                waitForkReadyMs: options.octokitOverride ? 0 : 20_000
+              })) as unknown as Record<string, unknown>;
+            } catch (err) {
+              throw new Error(formatGitHubAuthErrorGuidance(err, { owner: opts.owner, repo: opts.repo }));
+            }
+          },
+          publishJobPrReview: async (opts) => {
+            const ghClient = await resolveRepoOctokit({ owner: opts.owner, repo: opts.repo });
+            if (!ghClient) return;
+            const done = await queue.waitForJob(opts.jobId, 180_000);
+            if (!done.resultJson) return;
+            const pr = await ghClient.octokit.pulls.get({ owner: opts.owner, repo: opts.repo, pull_number: opts.prNumber });
+            const diffRes = await ghClient.octokit.pulls.get({
+              owner: opts.owner,
+              repo: opts.repo,
+              pull_number: opts.prNumber,
+              mediaType: { format: 'diff' }
+            });
+            const repoCfg = opts.repoPath ? await loadCodePulseRepoConfig(opts.repoPath) : { attribution: undefined };
+            await publishPrReview({
+              octokit: ghClient.octokit,
+              owner: opts.owner,
+              repo: opts.repo,
+              prNumber: opts.prNumber,
+              commitSha: pr.data.head.sha,
+              output: done.resultJson,
+              prDiffText: String(diffRes.data),
+              attribution: repoCfg.attribution
+            });
+          }
+        }
+      },
+      request.raw,
+      reply.raw,
+      request.body
+    );
+  });
   queue.subscribe((ev) => broadcastWsPayload(ev));
   app.get('/ws', { websocket: true }, (socket, request) => {
     if (authToken) {

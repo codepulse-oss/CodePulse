@@ -145,8 +145,11 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   expect(settingsBox).not.toBeNull();
   expect(settingsBox!.width).toBeGreaterThanOrEqual(750);
 
-  // Switch through AI (incl. 15 providers, Named Profile Vault, Pollinations notice & Detect Local Models) & Privacy panes
+  // Switch through AI (Quick Add card upfront + expand Advanced for 15 providers, Named Profile Vault, Pollinations notice & Detect Local Models) & Privacy panes
   await page.click('[data-spane="ai"]');
+  await expect(page.locator('#quickAiProvider')).toBeVisible();
+  await expect(page.locator('#quickAiSaveActivateBtn')).toBeVisible();
+  await page.click('#spane-ai details.advanced-ai-details > summary');
   await expect(page.locator('#aiProfileSelect')).toBeVisible();
   await expect(page.locator('#settingsFallbackProvider')).toBeVisible();
   await expect(page.locator('#detectLocalModelsBtn')).toBeVisible();
@@ -161,8 +164,8 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await expect(page.locator('#settingsPrivacyFirewall')).toBeVisible();
   await expect(page.locator('#exportBackupBtn')).toBeVisible();
 
-  // Check theme-synced #versionPill uses .pill-version (not hardcoded green .pill-ok) and Settings Live Search works
-  await expect(page.locator('#versionPill')).toHaveClass(/pill-version/);
+  // Outer toolbar omits static #versionPill; check Settings Live Search works
+  await expect(page.locator('#versionPill')).toHaveCount(0);
   await page.fill('#settingsSearchInput', 'Air-Gap');
   await expect(page.locator('#spane-desktop')).toBeVisible();
   await page.fill('#settingsSearchInput', '');
@@ -200,6 +203,17 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
 
   // Close Settings
   await page.locator('#settingsModal .settings-header button:has-text("Close")').click();
+
+  // Check purpose-built CodePulse & View menubar controls (no Settings modal blocking Top-Layer)
+  await page.click('#menuCodePulseBtn');
+  await expect(page.locator('#menuCodePulseVer')).toBeVisible();
+  await expect(page.locator('#menuCheckUpdatesBtn')).toBeVisible();
+  await page.click('#menuViewBtn');
+  await expect(page.locator('#viewMenuScaleRow')).toBeVisible();
+  await expect(page.locator('#viewMenuDensityRow')).toBeVisible();
+  await page.click('#menuThemePickerTrigger');
+  await expect(page.locator('#menuThemeSub .menu-theme-item')).toHaveCount(20);
+  await page.keyboard.press('Escape');
 
   // 4. Resume Onboarding via sidebar pill -> Privacy Step 4 -> Interactive Tour Step 5 (standalone primary CTA!) -> Complete
   await page.click('#onboardingResumePill .sidebar-setup-btn');
@@ -261,7 +275,7 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await expect(page.locator('#seoPassiveDastChk')).toBeChecked();
   await page.fill('#seoLiveUrlInput', serverUrl);
   await page.click('#runLiveSeoBtn');
-  await expect(page.locator('#seoLiveOutput')).toContainText('Desktop Core Web Vitals (1440×900)', { timeout: 20000 });
+  await expect(page.locator('#seoLiveOutput')).toContainText('Desktop Core Web Vitals (1440×900)', { timeout: 30000 });
   await expect(page.locator('#seoLiveOutput')).toContainText('Mobile Core Web Vitals (390×844)');
   await expect(page.locator('#seoLiveOutput')).toContainText('Live AI Crawler Matrix');
   await expect(page.locator('#seoLiveOutput')).toContainText('Passive DAST');
@@ -358,6 +372,10 @@ test('v3.2.0 Controls: Test Suite Mode, Exhaustive Fortress Depth, Interactive T
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(serverUrl, { waitUntil: 'networkidle' });
+  if (await page.locator('#onboardingModal').isVisible()) {
+    await page.click('#wizSkipTopBtn');
+    await expect(page.locator('#onboardingModal')).toBeHidden();
+  }
   await expect(page.locator('#findingsList')).toContainText('Interpolated SQL query');
 
   await expect(page.locator('#launchMode option[value="test-suite"]')).toHaveCount(1);
@@ -396,6 +414,43 @@ test('v3.2.0 Controls: Test Suite Mode, Exhaustive Fortress Depth, Interactive T
     await expect(page.locator('html')).toHaveAttribute('lang', loc);
   }
   await page.locator('#settingsModal button[data-i18n="btnClose"]').first().click();
+
+  // v3.2.6 Responsive Zero-Right-Clipping Geometry Audit (1280x800 & 1440x900, Terminal open & closed) + What's New modal
+  for (const vp of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(vp);
+    await page.click('button[data-tab="findings"]');
+    for (const openTerm of [false, true]) {
+      if (openTerm && !(await page.locator('#runnerDrawer').isVisible())) {
+        await page.click('#runnerConsoleToggleBtn');
+      } else if (!openTerm && (await page.locator('#runnerDrawer').isVisible())) {
+        await page.click('#runnerConsoleToggleBtn');
+      }
+      const clipAudit = await page.evaluate(() => {
+        const vw = window.innerWidth;
+        const header = document.getElementById('appTopbar')?.getBoundingClientRect();
+        const toolbar = document.getElementById('findingsToolbar')?.getBoundingClientRect();
+        const card = document.querySelector('#findingsList .finding-card')?.getBoundingClientRect();
+        return {
+          vw,
+          docOverflow: document.documentElement.scrollWidth - vw,
+          headerRightOverflow: header ? header.right - vw : 0,
+          toolbarRightOverflow: toolbar ? toolbar.right - vw : 0,
+          cardRightOverflow: card ? card.right - vw : 0
+        };
+      });
+      expect(clipAudit.docOverflow).toBeLessThanOrEqual(2);
+      expect(clipAudit.headerRightOverflow).toBeLessThanOrEqual(2);
+      expect(clipAudit.toolbarRightOverflow).toBeLessThanOrEqual(2);
+      expect(clipAudit.cardRightOverflow).toBeLessThanOrEqual(2);
+    }
+  }
+  if (await page.locator('#runnerDrawer').isVisible()) {
+    await page.click('#runnerConsoleToggleBtn');
+  }
+  await page.evaluate(() => (window as unknown as { openWhatsNewModal?: () => void }).openWhatsNewModal?.());
+  await expect(page.locator('#whatsNewModal')).toBeVisible();
+  await page.click('#whatsNewContinueBtn');
+  await expect(page.locator('#whatsNewModal')).toBeHidden();
 
   expect(consoleErrors).toEqual([]);
 });

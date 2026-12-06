@@ -59,7 +59,7 @@ const TOUR_STEPS: TourStepDef[] = [
     }
   },
   {
-    selector: '#headerAiQuickSelect',
+    selector: '#aiStatusPill',
     title: {
       en: '3. 1-Click Active AI Profile Switcher',
       ar: '3. مبدّل ملف الذكاء الاصطناعي بنقرة واحدة',

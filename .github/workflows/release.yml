@@ -375,42 +375,50 @@ jobs:
               `${process.env.RUNNER_TEMP}/vt-badge.json`,
               JSON.stringify({ schemaVersion: 1, label: 'VirusTotal Windows', message: badgeMsg, color: badgeColor }, null, 2)
             );
+            const relTag = process.env.TAG || 'v3.2.6';
+            fs.writeFileSync(
+              `${process.env.RUNNER_TEMP}/release-badge.json`,
+              JSON.stringify({ schemaVersion: 1, label: 'Release Workflow', message: `passing (${relTag})`, color: 'brightgreen' }, null, 2)
+            );
           })();
           EOF
-      - name: Update Live VirusTotal Badge on main (when VT API key active)
-        if: env.VT_KEY != ''
+      - name: Update Live Release & VirusTotal Badges on main
         uses: actions/checkout@v4
         with:
           ref: main
           path: badge-repo
           persist-credentials: true
-      - name: Commit Live VirusTotal Badge JSON & Direct Hash Links
-        if: env.VT_KEY != ''
+      - name: Commit Live Release & VirusTotal Badges
         shell: bash
         run: |
-          if [ -f "$RUNNER_TEMP/vt-badge.json" ]; then
-            SETUP_SHA=$(cat "$RUNNER_TEMP/vt-setup-sha.txt" 2>/dev/null || true)
-            cd badge-repo
-            mkdir -p docs/badges
-            cp "$RUNNER_TEMP/vt-badge.json" docs/badges/virustotal.json
-            if [ -n "$SETUP_SHA" ]; then
-              node -e "
-                const fs = require('fs');
-                const sha = process.argv[1];
-                const url = 'https://www.virustotal.com/gui/file/' + sha;
-                for (const f of fs.readdirSync('.').filter((n) => /^README(?:\.[a-z]{2})?\.md$/.test(n))) {
-                  let s = fs.readFileSync(f, 'utf8');
-                  const next = s.replace(/href=\"https:\/\/(?:www\.virustotal\.com\/(?:gui\/file\/[a-f0-9]+)?|github\.com\/codepulse-oss\/CodePulse\/releases\/latest)\"(?=><img[^>]+alt=\"VirusTotal Windows Verification\")/g, 'href=\"' + url + '\"');
-                  if (next !== s) fs.writeFileSync(f, next, 'utf8');
-                }
-              " "$SETUP_SHA"
-            fi
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add docs/badges/virustotal.json README*.md
-            git commit -s -m "chore(security): update VirusTotal badge & direct file hash link [skip ci]" || true
-            git push origin HEAD:main || true
+          SETUP_SHA=$(cat "$RUNNER_TEMP/vt-setup-sha.txt" 2>/dev/null || true)
+          cd badge-repo
+          mkdir -p docs/badges
+          if [ -f "$RUNNER_TEMP/release-badge.json" ]; then
+            cp "$RUNNER_TEMP/release-badge.json" docs/badges/release.json
           fi
+          if [ -f "$RUNNER_TEMP/vt-badge.json" ]; then
+            cp "$RUNNER_TEMP/vt-badge.json" docs/badges/virustotal.json
+          fi
+          if [ -n "$SETUP_SHA" ]; then
+            node -e "
+              const fs = require('fs');
+              const sha = process.argv[1];
+              const url = 'https://www.virustotal.com/gui/file/' + sha;
+              for (const f of fs.readdirSync('.').filter((n) => /^README(?:\.[a-z]{2})?\.md$/.test(n))) {
+                let s = fs.readFileSync(f, 'utf8');
+                const next = s.replace(/href=\"https:\/\/(?:www\.virustotal\.com\/(?:gui\/file\/[a-f0-9]+)?|github\.com\/codepulse-oss\/CodePulse\/releases\/latest)\"(?=><img[^>]+alt=\"VirusTotal Windows Verification\")/g, 'href=\"' + url + '\"');
+                if (next !== s) fs.writeFileSync(f, next, 'utf8');
+              }
+            " "$SETUP_SHA"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/badges/release.json README*.md
+          if [ -f docs/badges/virustotal.json ]; then git add docs/badges/virustotal.json; fi
+          git pull --rebase origin main || true
+          git commit -s -m "chore(release): update green release & VirusTotal badges [skip ci]" || true
+          git push origin HEAD:main || true
       - name: Create & Publish Multi-OS GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

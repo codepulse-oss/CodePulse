@@ -161,3 +161,88 @@ export async function commandExists(command: string): Promise<boolean> {
     return false;
   }
 }
+
+export const SAFE_DEVELOPER_ALLOWLIST = [
+  'npm',
+  'npx',
+  'node',
+  'git',
+  'tsc',
+  'eslint',
+  'vitest',
+  'jest',
+  'pytest',
+  'go',
+  'cargo',
+  'codepulse'
+] as const;
+
+export const TERMINAL_PRESETS = [
+  { id: 'git-status', label: 'git status -s', command: 'git status -s' },
+  { id: 'git-log', label: 'git log -n 8', command: 'git log --oneline -n 8' },
+  { id: 'npm-test', label: 'npm test', command: 'npm test' },
+  { id: 'tsc-check', label: 'npx tsc --noEmit', command: 'npx tsc --noEmit' },
+  { id: 'codepulse-doctor', label: 'codepulse doctor', command: 'codepulse doctor' }
+] as const;
+
+const ALLOWED_TERMINAL_SET = new Set<string>(SAFE_DEVELOPER_ALLOWLIST);
+const FORBIDDEN_TERMINAL_METACHARS_RE = /[;&|`$<>\r\n\\]/;
+const BANNED_DANGEROUS_FLAGS = new Set(['-e', '--eval', '-p', '--print', 'push', 'force-push', 'clean', 'reset']);
+
+const RESOLVED_BINARY_MAP = new Map<string, string>([
+  ['npm', process.platform === 'win32' ? 'npm.cmd' : 'npm'],
+  ['npx', process.platform === 'win32' ? 'npx.cmd' : 'npx'],
+  ['node', process.execPath],
+  ['git', 'git'],
+  ['tsc', 'tsc'],
+  ['eslint', 'eslint'],
+  ['vitest', 'vitest'],
+  ['jest', 'jest'],
+  ['pytest', 'pytest'],
+  ['go', 'go'],
+  ['cargo', 'cargo'],
+  ['codepulse', 'codepulse']
+]);
+
+/**
+ * Validate and tokenize a safe developer terminal command using the strict binary allowlist,
+ * blocking shell metacharacters, path traversal, and dangerous eval/mutating flags.
+ */
+export function parseSafeDeveloperCommand(raw: string): { bin: string; args: string[]; commandName: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) throw new Error('Command is empty.');
+  if (FORBIDDEN_TERMINAL_METACHARS_RE.test(trimmed)) {
+    throw new Error('Shell metacharacters (;, &, |, `, $, <, >) are blocked for security.');
+  }
+
+  const tokens =
+    trimmed.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)?.map((t) =>
+      (t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'")) ? t.slice(1, -1) : t
+    ) ?? [];
+
+  const binRaw = (tokens[0] ?? '').toLowerCase();
+  const args = tokens.slice(1);
+  if (!ALLOWED_TERMINAL_SET.has(binRaw)) {
+    throw new Error(
+      `Command "${binRaw}" is not in the safe developer allowlist (${SAFE_DEVELOPER_ALLOWLIST.join(', ')}).`
+    );
+  }
+  for (const arg of args) {
+    if (arg.includes('..') || FORBIDDEN_TERMINAL_METACHARS_RE.test(arg)) {
+      throw new Error(`Unsafe argument "${arg}" blocked.`);
+    }
+    if (BANNED_DANGEROUS_FLAGS.has(arg.toLowerCase()) && (binRaw === 'node' || binRaw === 'git')) {
+      throw new Error(`Mutating or inline-eval flag "${arg}" is blocked in Cockpit terminal.`);
+    }
+  }
+  if (binRaw === 'npm' && args[0] === 'publish') {
+    throw new Error('`npm publish` is blocked inside the Cockpit terminal.');
+  }
+
+  const resolvedBin = RESOLVED_BINARY_MAP.get(binRaw);
+  if (!resolvedBin) {
+    throw new Error(`Command "${binRaw}" is not in the safe developer allowlist.`);
+  }
+
+  return { bin: resolvedBin, args, commandName: binRaw };
+}

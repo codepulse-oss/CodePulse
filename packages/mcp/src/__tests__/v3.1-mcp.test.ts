@@ -46,9 +46,11 @@ test('MCP Server exposes all 17 tools, 3 resources & 3 prompts and executes Page
     await client.connect(clientTransport);
 
     const toolsList = await client.listTools();
-    assert.equal(toolsList.tools.length, 18);
+    assert.equal(toolsList.tools.length, 44);
     assert.ok(toolsList.tools.some((t) => t.name === 'find_hotspots'));
     assert.ok(toolsList.tools.some((t) => t.name === 'verify_runtime_and_tests'));
+    assert.ok(toolsList.tools.some((t) => t.name === 'compare_models_scan'));
+    assert.ok(toolsList.tools.some((t) => t.name === 'run_terminal_command'));
 
     const readJson = (res: unknown) => {
       const r = res as { content?: Array<{ type: string; text?: string }> };

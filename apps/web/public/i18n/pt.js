@@ -322,6 +322,9 @@
   "btnClearSearch": "Limpar",
   "lblAllChangesSaved": "Tudo salvo ✓",
   "setTabShortcuts": "Atalhos de teclado",
-  "btnShortcuts": "Atalhos"
+  "btnShortcuts": "Atalhos",
+  "menuCodePulse": "CodePulse",
+  "menuWorkspace": "Workspace",
+  "menuAudit": "Auditoria"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -265,39 +265,47 @@ export async function renderSelectedJob(): Promise<void> {
           }
         </details>`
       : '';
+  const modelPills = [
+    pm?.discoveryModel ? `<span class="pill pill-muted mono" data-tip="Agent-1 primary reviewer model used for this scan">Agent-1: ${escapeHtml(pm.discoveryModel)}</span>` : '',
+    pm?.verifierModel && pm.verifierModel !== pm.discoveryModel
+      ? `<span class="pill pill-accent mono" data-tip-key="agent2">Agent-2 Verifier: ${escapeHtml(pm.verifierModel)}</span>`
+      : ''
+  ].filter(Boolean).join('');
   const pipelineHtml = pm
     ? `<div class="row-gap" style="margin-top:6px;font-size:11.5px">
-        <span class="pill pill-accent">Stages: ${pm.stagesCompleted}/7</span>
-        <span class="pill pill-muted mono">AI Files: ${pm.filesAuditedByAi}/${pm.totalEligibleFiles}</span>
-        <span class="pill pill-muted mono">Tokens: ${Number(pm.actualTokensUsed || 0).toLocaleString()}</span>
+        <span class="pill pill-accent" data-tip-key="stages">Stages: ${pm.stagesCompleted}/7</span>
+        ${modelPills}
+        <span class="pill pill-muted mono" data-tip="Source files audited by AI out of eligible files">AI Files: ${pm.filesAuditedByAi}/${pm.totalEligibleFiles}</span>
+        <span class="pill pill-muted mono" data-tip="Total LLM input + output tokens consumed">Tokens: ${Number(pm.actualTokensUsed || 0).toLocaleString()}</span>
         ${elapsedBannerText ? `<span class="pill pill-muted mono">Duration: ${elapsedBannerText}</span>` : ''}
         ${pm.filesPerMin ? `<span class="pill pill-muted mono">${pm.filesPerMin} files/min</span>` : ''}
-        <span class="pill pill-ok">Agent-2 Verified: ${pm.agent2VerifiedCount} · Refuted: ${pm.agent2RefutedCount}</span>
-        ${pm.budgetStoppedEarly ? `<span class="pill pill-warn" title="${escapeHtml(pm.budgetWarning || '')}">Budget Cap Reached Early</span>` : ''}
+        <span class="pill pill-ok" data-tip-key="agent2">Agent-2 Double-Checked: ${pm.agent2VerifiedCount} · Refuted: ${pm.agent2RefutedCount}</span>
+        ${pm.budgetStoppedEarly ? `<span class="pill pill-warn" data-tip="${escapeHtml(pm.budgetWarning || 'Configured token budget reached')}">Budget Cap Reached Early</span>` : ''}
       </div>${traceDetailsHtml}`
     : '';
 
   const prMetrics = (job as { prMetrics?: { reviewEffortScore?: number; estimatedMinutes?: number; changeTypes?: string[] } }).prMetrics;
   const prMetricsHtml = prMetrics
-    ? `<span class="pill pill-accent">Effort ${prMetrics.reviewEffortScore || 1}/5 (~${prMetrics.estimatedMinutes || 1}m)</span>${(prMetrics.changeTypes || []).map((ct) => `<span class="pill pill-muted">${escapeHtml(ct)}</span>`).join('')}`
+    ? `<span class="pill pill-accent" data-tip="Estimated PR review complexity">Effort ${prMetrics.reviewEffortScore || 1}/5 (~${prMetrics.estimatedMinutes || 1}m)</span>${(prMetrics.changeTypes || []).map((ct) => `<span class="pill pill-muted">${escapeHtml(ct)}</span>`).join('')}`
     : '';
   banner.innerHTML = `
     <div class="finding-top">
       <div class="row-gap">
-        <strong>Verdict:</strong> ${escapeHtml(out.verdict.toUpperCase())} |
-        <strong>Merge Gate:</strong> <span class="pill ${out.merge_gate.passed ? 'pill-ok' : 'pill-danger'}">${out.merge_gate.passed ? 'PASS' : 'BLOCKED'}</span>
+        <span class="pill ${out.merge_gate.passed ? 'pill-accent' : 'pill-warn'}" data-tip-key="verdict"><strong>Verdict:</strong> ${escapeHtml(out.verdict.toUpperCase())}</span>
+        <span class="verdict-sep" aria-hidden="true">|</span>
+        <strong data-tip-key="mergeGate">Merge Gate:</strong> <span class="pill ${out.merge_gate.passed ? 'pill-ok' : 'pill-danger'}" data-tip-key="mergeGate">${out.merge_gate.passed ? 'PASS' : 'BLOCKED'}</span>
         <span class="muted mono">(${out.merge_gate.blockers_count} Critical, ${out.merge_gate.high_count} High)</span>
         ${seoGeoHtml} ${covHtml} ${prMetricsHtml}
       </div>
       <div class="finding-actions" style="margin-top:0">
-        <button class="btn btn-sm btn-secondary" onclick="toggleWalkthroughMode(this)">30s Walkthrough</button>
-        <button class="btn btn-sm btn-ghost" onclick="copyCompressedAiContext(this)" title="Copy 80%+ Token-Compressed Repo Context">Copy AI Context</button>
+        <button class="btn btn-sm btn-secondary" data-tip-key="walkthrough" onclick="toggleWalkthroughMode(this)">30s Walkthrough</button>
+        <button class="btn btn-sm btn-ghost" data-tip-key="aiContext" onclick="copyCompressedAiContext(this)">Copy AI Context</button>
         <button class="btn btn-sm btn-secondary" onclick="copyReportMd('${job.id}', this)">Copy MD</button>
-        <button class="btn btn-sm btn-secondary" onclick="downloadSarif('${job.id}', this)">SARIF v2.1</button>
+        <button class="btn btn-sm btn-secondary" data-tip-key="sarif" onclick="downloadSarif('${job.id}', this)">SARIF v2.1</button>
         <button class="btn btn-sm btn-secondary" onclick="exportJobMd('${job.id}', this)">Save .md</button>
         <button class="btn btn-sm btn-secondary" onclick="exportJobPdf('${job.id}', this)">Export PDF</button>
-        <button class="btn btn-sm btn-secondary" onclick="openPrReceiptModal('${job.id}', this)">PR Receipt</button>
-        <button class="btn btn-sm btn-primary" onclick="copyAgentPrompt('${job.id}', this)">Copy Prompt for AI Agent</button>
+        <button class="btn btn-sm btn-secondary" data-tip-key="prReceipt" onclick="openPrReceiptModal('${job.id}', this)">PR Receipt</button>
+        <button class="btn btn-sm btn-primary" data-tip-key="agentPrompt" onclick="copyAgentPrompt('${job.id}', this)">Copy Prompt for AI Agent</button>
       </div>
     </div>
     <div class="muted" style="margin-top:6px">${escapeHtml(out.summary)}</div>
@@ -325,10 +333,14 @@ export async function renderSelectedJob(): Promise<void> {
             const sevCls = f.severity === 'critical' ? 'pill-danger' : f.severity === 'high' ? 'pill-warn' : f.severity === 'medium' ? 'pill-accent' : 'pill-muted';
             return `<div class="finding-acc sev-${f.severity}" data-fidx="${vi.index}" data-fid="${escapeHtml(f.id)}" style="position:absolute;top:0;left:0;width:100%;transform:translateY(${vi.start}px);padding:6px 10px" onclick="openSplitDiffModal('${escapeHtml(f.id)}', this)">
               <div class="finding-row">
-                <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>
-                <span class="finding-row-loc">${escapeHtml(f.file)}:${f.line_start}</span>
-                <span class="finding-row-title">${escapeHtml(f.title)}</span>
-                <span class="pill pill-muted">${Math.round(f.confidence * 100)}%</span>
+                <div class="finding-row-head">
+                  <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>
+                  <span class="finding-row-title">${escapeHtml(f.title)}</span>
+                </div>
+                <div class="finding-row-sub">
+                  <span class="finding-row-loc">${escapeHtml(f.file)}:${f.line_start}</span>
+                  <span class="pill pill-muted" data-tip-key="confidence">${Math.round(f.confidence * 100)}% conf</span>
+                </div>
               </div>
             </div>`;
           })
@@ -337,7 +349,7 @@ export async function renderSelectedJob(): Promise<void> {
       activeVirtualizer = new Virtualizer({
         count: visible.length,
         getScrollElement: () => scrollEl,
-        estimateSize: () => 56,
+        estimateSize: () => 68,
         overscan: 10,
         observeElementRect,
         observeElementOffset,
@@ -411,27 +423,43 @@ export async function renderSelectedJob(): Promise<void> {
               : f.reachability === 'isolated_unreachable'
                 ? 'reach-isolated'
                 : 'reach-internal';
-          const reachPill = f.reachability ? `<span class="reach-pill ${reachCls}">${escapeHtml(f.reachability)}</span>` : '';
-          const compPills = (f.compliance_tags || []).slice(0, 3).map((tag) => `<span class="pill pill-accent">${escapeHtml(tag)}</span>`).join(' ');
+          const reachLabel =
+            f.reachability === 'external_reachable'
+              ? 'Externally Reachable'
+              : f.reachability === 'isolated_unreachable'
+                ? 'Unreachable (Dead Path)'
+                : f.reachability === 'internal_only'
+                  ? 'Internal Path'
+                  : f.reachability || '';
+          const reachTipKey =
+            f.reachability === 'external_reachable'
+              ? 'reach_external'
+              : f.reachability === 'isolated_unreachable'
+                ? 'reach_isolated'
+                : 'reach_internal';
+          const reachPill = f.reachability
+            ? `<span class="reach-pill ${reachCls}" data-tip-key="${reachTipKey}">${escapeHtml(reachLabel)}</span>`
+            : '';
+          const compPills = (f.compliance_tags || []).slice(0, 3).map((tag) => `<span class="pill pill-accent" data-tip="Mapped security/compliance control framework">${escapeHtml(tag)}</span>`).join(' ');
           const archTag = f.archeology
-            ? `<span class="pill pill-muted mono" title="${escapeHtml(f.archeology.summary)}">${escapeHtml(f.archeology.commitSha)} · ${f.archeology.ageDays}d</span>`
+            ? `<span class="pill pill-muted mono" data-tip="${escapeHtml(f.archeology.summary)}">${escapeHtml(f.archeology.commitSha)} · ${f.archeology.ageDays}d</span>`
             : '';
           const agent2Tag =
             f.debate?.resolution_note?.includes('✓ Verified by Agent-2') || f.debate?.status === 'agreed'
-              ? `<span class="pill pill-success" title="${escapeHtml(f.debate?.resolution_note || 'Confirmed by Agent-2 verifier')}">✓ Verified by Agent-2</span>`
+              ? `<span class="pill pill-success" data-tip-key="agent2">Double-Checked by Agent-2</span>`
               : f.debate?.status === 'contested'
-                ? `<span class="pill pill-warn" title="${escapeHtml(f.debate?.resolution_note || 'Contested by Agent-2 verifier')}">Contested (Agent-2)</span>`
+                ? `<span class="pill pill-warn" data-tip="${escapeHtml(f.debate?.resolution_note || 'Contested by Agent-2 verifier')}">Contested by Agent-2</span>`
                 : '';
 
           const cveBtn = f.cveId
-            ? `<button type="button" class="pill pill-accent clickable" onclick="event.stopPropagation(); openCveModal('${escapeHtml(f.cveId)}')" title="Inspect official CVE.org advisory">${escapeHtml(f.cveId)}</button>`
+            ? `<button type="button" class="pill pill-accent clickable" onclick="event.stopPropagation(); openCveModal('${escapeHtml(f.cveId)}')" data-tip-key="cve">${escapeHtml(f.cveId)}</button>`
             : '';
           const kevTag = f.cisaKev
-            ? `<span class="pill pill-kev" title="CISA Known Exploited Vulnerability (Actively Exploited)">CISA KEV</span>`
+            ? `<span class="pill pill-kev" data-tip-key="kev">CISA KEV</span>`
             : '';
           const epssTag =
             typeof f.epssScore === 'number'
-              ? `<span class="pill ${f.epssScore >= 0.35 ? 'pill-warn' : 'pill-muted'}" title="FIRST EPSS 30-day exploitation probability (percentile ${Math.round((f.epssPercentile ?? 0) * 100)}%)">EPSS ${(f.epssScore * 100).toFixed(1)}%</span>`
+              ? `<span class="pill ${f.epssScore >= 0.35 ? 'pill-warn' : 'pill-muted'}" data-tip="FIRST EPSS 30-day exploitation probability (percentile ${Math.round((f.epssPercentile ?? 0) * 100)}%)">EPSS ${(f.epssScore * 100).toFixed(1)}%</span>`
               : '';
           const collapseLow =
             (f.severity === 'low' || (f.severity as string) === 'info') &&
@@ -445,12 +473,19 @@ export async function renderSelectedJob(): Promise<void> {
           return `
       <details class="finding-acc sev-${f.severity} ${collapseLow ? 'low-finding-muted' : ''} ${rowIdx === state.activeFindingIndex ? 'kbd-active' : ''}" data-fidx="${rowIdx}" data-fid="${escapeHtml(f.id)}" ${autoExpand ? 'open' : ''}>
         <summary class="finding-row">
-          <input type="checkbox" class="finding-select-cb" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleFindingSelected('${escapeHtml(f.id)}', this.checked)" title="Select finding for PR Feedback / Contribution" />
-          <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>
-          ${kevTag}${epssTag}${cveBtn}
-          <span class="finding-row-loc">${escapeHtml(f.file)}:${f.line_start}</span>
-          <span class="finding-row-title">${escapeHtml(f.title)}</span>
-          <span class="row-gap">${agent2Tag}${archTag}${reachPill}<span class="pill pill-muted">${Math.round(f.confidence * 100)}% · Blast ${f.blast_radius.risk_score} · ${escapeHtml(f.status)}</span></span>
+          <div class="finding-row-head">
+            <input type="checkbox" class="finding-select-cb" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleFindingSelected('${escapeHtml(f.id)}', this.checked)" data-tip="Select finding for PR Feedback / Fix Contribution" />
+            <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>
+            ${kevTag}${epssTag}${cveBtn}
+            <span class="finding-row-title">${escapeHtml(f.title)}</span>
+          </div>
+          <div class="finding-row-sub">
+            <span class="finding-row-loc">${escapeHtml(f.file)}:${f.line_start}</span>
+            ${agent2Tag}${archTag}${reachPill}
+            <span class="pill pill-muted" data-tip-key="confidence">${Math.round(f.confidence * 100)}% conf</span>
+            <span class="pill pill-muted" data-tip-key="impact">Impact ${f.blast_radius.risk_score}/100</span>
+            <span class="pill pill-muted">${escapeHtml(f.status === 'verified_fixed' ? 'Verified Fixed' : f.status)}</span>
+          </div>
         </summary>
         <div class="finding-detail">
           <div class="finding-meta">

@@ -258,6 +258,8 @@ export function registerSettingsVaultRoutes(
       maskedKey: maskSecretTail(cfg.apiKey),
       hasGithubToken: Boolean(ghToken && ghToken.length > 0),
       maskedGithubToken: maskSecretTail(ghToken),
+      hasGithubApp: Boolean(process.env.GITHUB_APP_ID && process.env.GITHUB_APP_PRIVATE_KEY),
+      githubAppSlug: db.getSetting<string>('github.appSlug') || process.env.GITHUB_APP_SLUG || 'codepulsebot',
       hasGitlabToken: Boolean(process.env.GITLAB_TOKEN),
       gitlabBaseUrl: process.env.GITLAB_BASE_URL || db.getSetting<string>('gitHosting.gitlabBaseUrl') || 'https://gitlab.com',
       hasBitbucketToken: Boolean(process.env.BITBUCKET_TOKEN),
@@ -284,6 +286,7 @@ export function registerSettingsVaultRoutes(
       compliancePacks: db.getSetting<CompliancePackId[]>('audit.compliancePacks', []) ?? [],
       availableCompliancePacks: COMPLIANCE_PACKS,
       starPromptDismissed: db.getSetting<boolean>('ui.starPromptDismissed', false) === true,
+      lastLaunchedVersion: db.getSetting<string>('ui.lastLaunchedVersion', '') ?? '',
       pollSeconds: getPollIntervalSeconds(),
       pollerActive: isPollerActive(),
       autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', false) === true,
@@ -365,6 +368,7 @@ export function registerSettingsVaultRoutes(
       };
       compliancePacks?: string[];
       starPromptDismissed?: boolean;
+      lastLaunchedVersion?: string;
       gitlabBaseUrl?: string;
       bitbucketBaseUrl?: string;
       azureDevOpsBaseUrl?: string;
@@ -471,6 +475,9 @@ export function registerSettingsVaultRoutes(
     }
     if (body.starPromptDismissed !== undefined) {
       db.setSetting('ui.starPromptDismissed', Boolean(body.starPromptDismissed));
+    }
+    if (typeof body.lastLaunchedVersion === 'string') {
+      db.setSetting('ui.lastLaunchedVersion', body.lastLaunchedVersion.replace(/^v/i, '').trim().slice(0, 32));
     }
     if (body.language && SUPPORTED_LOCALES.has(body.language)) {
       db.setSetting('ui.language', body.language);
@@ -638,6 +645,10 @@ export function registerSettingsVaultRoutes(
       baseUrl?: string;
       apiKey?: string;
       githubToken?: string;
+      githubAppId?: string;
+      githubAppPrivateKey?: string;
+      githubWebhookSecret?: string;
+      githubAppSlug?: string;
       gitlabToken?: string;
       gitlabBaseUrl?: string;
       bitbucketToken?: string;
@@ -677,6 +688,20 @@ export function registerSettingsVaultRoutes(
 
     if (body.githubToken && body.githubToken.trim()) {
       envUpdates.GITHUB_TOKEN = body.githubToken.trim();
+    }
+    if (body.githubAppId && body.githubAppId.trim()) {
+      envUpdates.GITHUB_APP_ID = body.githubAppId.trim();
+    }
+    if (body.githubAppPrivateKey && body.githubAppPrivateKey.trim()) {
+      envUpdates.GITHUB_APP_PRIVATE_KEY = body.githubAppPrivateKey.trim().replace(/\r?\n/g, '\\n');
+    }
+    if (body.githubWebhookSecret && body.githubWebhookSecret.trim()) {
+      envUpdates.GITHUB_WEBHOOK_SECRET = body.githubWebhookSecret.trim();
+    }
+    if (body.githubAppSlug && body.githubAppSlug.trim()) {
+      const cleanSlug = body.githubAppSlug.trim().replace(/\[bot\]$/i, '');
+      envUpdates.GITHUB_APP_SLUG = cleanSlug;
+      db.setSetting('github.appSlug', cleanSlug);
     }
     if (body.gitlabToken && body.gitlabToken.trim()) {
       envUpdates.GITLAB_TOKEN = body.gitlabToken.trim();
@@ -722,7 +747,7 @@ export function registerSettingsVaultRoutes(
       await persistSecretsRecord(envUpdates);
     }
 
-    if (body.githubToken) {
+    if (body.githubToken || body.githubAppId || body.githubAppPrivateKey) {
       void refreshPoller().catch(() => undefined);
     }
 
@@ -730,6 +755,7 @@ export function registerSettingsVaultRoutes(
       ok: true,
       hasApiKey: Boolean(resolveActiveAiConfig().apiKey),
       hasGithubToken: Boolean(process.env.GITHUB_TOKEN),
+      hasGithubApp: Boolean(process.env.GITHUB_APP_ID && process.env.GITHUB_APP_PRIVATE_KEY),
       pollerActive: isPollerActive()
     };
   });

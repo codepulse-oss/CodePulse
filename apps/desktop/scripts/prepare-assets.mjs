@@ -28,39 +28,129 @@ function pngChunk(type, data) {
   return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
 }
 
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * clamp01(t);
+}
+
+function mixRgb(c1, c2, t) {
+  const k = clamp01(t);
+  return [c1[0] + (c2[0] - c1[0]) * k, c1[1] + (c2[1] - c1[1]) * k, c1[2] + (c2[2] - c1[2]) * k];
+}
+
+function sdRoundedBox(px, py, cx, cy, hw, hh, r) {
+  const qx = Math.abs(px - cx) - hw + r;
+  const qy = Math.abs(py - cy) - hh + r;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+}
+
+function distSegment(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const l2 = dx * dx + dy * dy;
+  if (l2 === 0) return Math.hypot(px - x1, py - y1);
+  const t = clamp01(((px - x1) * dx + (py - y1) * dy) / l2);
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function distPolyline(px, py, pts) {
+  let d = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const s = distSegment(px, py, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+    if (s < d) d = s;
+  }
+  return d;
+}
+
 /**
- * Generate a crisp 256x256 CodePulse PNG icon (dark shield + emerald pulse line)
- * and wrap it into a valid Windows Vista+ PNG-compressed .ico file.
+ * Render an antialiased 120-space geometric CodePulse emblem (squircle + faceted gradient shield + emerald pulse wave).
  */
 function buildPngBuffer(size) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
-  const scale = size / 256;
+  const scale = size / 120;
+  const shieldPts = [
+    [60, 19],
+    [93, 34],
+    [93, 61],
+    [87, 79],
+    [75, 93],
+    [60, 102.5],
+    [45, 93],
+    [33, 79],
+    [27, 61],
+    [27, 34],
+    [60, 19]
+  ];
+  const pulsePts = [
+    [35, 62],
+    [46.5, 62],
+    [53.5, 43],
+    [62.5, 77.5],
+    [70.5, 53.5],
+    [75.5, 62],
+    [85, 62]
+  ];
+  const aa = 1.15 / scale;
+
   for (let y = 0; y < size; y++) {
     const rowStart = y * (size * 4 + 1);
-    raw[rowStart] = 0; // filter 0
-    const sy = y / scale;
+    raw[rowStart] = 0;
+    const sy = (y + 0.5) / scale;
     for (let x = 0; x < size; x++) {
-      const sx = x / scale;
+      const sx = (x + 0.5) / scale;
       const px = rowStart + 1 + x * 4;
-      let r = 11, g = 15, b = 23, a = 255;
 
-      if (sx > 24 && sx < 232 && sy > 24 && sy < 232 && (sx < 34 || sx > 222 || sy < 34 || sy > 222)) {
-        r = 59; g = 130; b = 246;
+      const dBox = sdRoundedBox(sx, sy, 60, 60, 56, 56, 28);
+      if (dBox > aa) {
+        raw[px] = 0; raw[px + 1] = 0; raw[px + 2] = 0; raw[px + 3] = 0;
+        continue;
       }
 
-      const inPulseY = Math.abs(sy - 128) <= 6;
-      const inSpike =
-        (sx >= 96 && sx <= 114 && Math.abs(sy - (128 - (sx - 96) * 3)) <= 6) ||
-        (sx >= 114 && sx <= 140 && Math.abs(sy - (74 + (sx - 114) * 4)) <= 6) ||
-        (sx >= 140 && sx <= 160 && Math.abs(sy - (178 - (sx - 140) * 2.5)) <= 6);
-      if ((inPulseY && ((sx >= 46 && sx <= 96) || (sx >= 160 && sx <= 210))) || inSpike) {
-        r = 16; g = 185; b = 129;
+      const diag = (sx + sy) / 240;
+      let rgb = mixRgb([17, 24, 39], [7, 10, 16], diag);
+
+      const dGlow = Math.hypot(sx - 60, sy - 56) / 46;
+      if (dGlow < 1) {
+        const gStrength = Math.pow(1 - dGlow, 1.8) * 0.24;
+        rgb = mixRgb(rgb, [16, 185, 129], gStrength);
       }
 
-      raw[px] = r;
-      raw[px + 1] = g;
-      raw[px + 2] = b;
-      raw[px + 3] = a;
+      // Subtle rim highlight along squircle edge
+      const rimAlpha = clamp01(1 - Math.abs(dBox + 1) / (1.3 + aa)) * 0.42;
+      if (rimAlpha > 0) {
+        const rimCol = mixRgb([56, 189, 248], [16, 185, 129], diag);
+        rgb = mixRgb(rgb, rimCol, rimAlpha);
+      }
+
+      // Shield outer stroke
+      const dShield = distPolyline(sx, sy, shieldPts);
+      const shieldAlpha = clamp01((2.25 - dShield) / aa);
+      if (shieldAlpha > 0) {
+        const sGrad = diag < 0.5 ? mixRgb([56, 189, 248], [99, 102, 241], diag * 2) : mixRgb([99, 102, 241], [16, 185, 129], (diag - 0.5) * 2);
+        rgb = mixRgb(rgb, sGrad, shieldAlpha);
+      }
+
+      // Pulse waveform + peak beacon
+      const dPulse = distPolyline(sx, sy, pulsePts);
+      const pulseAlpha = clamp01((2.4 - dPulse) / aa);
+      if (pulseAlpha > 0) {
+        const pGrad = mixRgb([56, 189, 248], [16, 185, 129], (sx - 35) / 50);
+        rgb = mixRgb(rgb, pGrad, pulseAlpha);
+      }
+      const dPeak = Math.hypot(sx - 53.5, sy - 43);
+      const peakAlpha = clamp01((3.5 - dPeak) / aa);
+      if (peakAlpha > 0) {
+        rgb = mixRgb(rgb, [110, 231, 183], peakAlpha);
+      }
+
+      const outerAlpha = clamp01((-dBox + aa * 0.5) / aa);
+      raw[px] = Math.round(rgb[0]);
+      raw[px + 1] = Math.round(rgb[1]);
+      raw[px + 2] = Math.round(rgb[2]);
+      raw[px + 3] = Math.round(outerAlpha * 255);
     }
   }
 

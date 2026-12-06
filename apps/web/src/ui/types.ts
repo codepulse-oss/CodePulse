@@ -84,6 +84,8 @@ export interface ReviewOutputPayload {
     agent2RefutedCount: number;
     agent2ContestedCount?: number;
     auditDepth?: string;
+    discoveryModel?: string;
+    verifierModel?: string;
     chunksProcessed?: number;
     totalChunks?: number;
     variantsFound?: number;

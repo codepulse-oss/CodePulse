@@ -174,12 +174,14 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   await page.click('#toggleReposAccordionBtn');
   await expect(page.locator('#sidebarReposSection')).not.toHaveClass(/collapsed/);
 
-  // 3. Header 1-Click AI Profile Switcher exists & local-only repo auto-disables #launchPostGh
-  await expect(page.locator('#headerAiQuickSelect')).toBeVisible();
+  // 3. Topbar Auto-Review PR toggle & Scan Launcher unified Agent-1/2 controls (local repo hides #launchPostGhWrap cleanly)
+  await expect(page.locator('#headerAiQuickSelect')).toHaveCount(0);
+  await expect(page.locator('#autoReviewPrToggleBtn')).toBeVisible();
   await page.click('#scanConfigToggleBtn');
-  const postGh = page.locator('#launchPostGh');
-  await expect(postGh).not.toBeChecked();
-  await expect(postGh).toBeDisabled();
+  await expect(page.locator('#launcherAiSelect')).toBeAttached();
+  const postGhWrap = page.locator('#launchPostGhWrap');
+  await expect(postGhWrap).toHaveClass(/hidden/);
+  await expect(page.locator('#launchPostGh')).not.toBeChecked();
 
   // 4. Settings -> General -> Reading Comfort controls apply live
   await page.click('#settingsBtn');
@@ -215,15 +217,26 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   await expect(page.locator('details.finding-acc.sev-high')).toHaveAttribute('open', '');
   await expect(page.locator('details.finding-acc[data-fid="zdc-low"]')).toHaveClass(/low-finding-muted/);
 
-  // 5. Sound FX Studio, Multi-Forge Vault & Free Marketplaces Hub visible in Settings
+  // 5. Sound FX Studio (instant audition on select — no redundant preview buttons), Multi-Forge Vault & Top-Layer modal dropdown check
   await page.click('#settingsBtn');
   await page.click('.settings-nav-btn[data-spane="desktop"]');
-  await expect(page.locator('#settingsSoundFxPreset')).toBeVisible();
+  await expect(page.locator('#settingsSoundFxPreset')).toBeAttached();
+  await expect(page.locator('#previewSoundDoneBtn')).toHaveCount(0);
   await expect(page.locator('#settingsSoundFxPreset optgroup')).toHaveCount(3);
-  await page.selectOption('#settingsSoundFxPreset', 'raindrop');
+  const soundTrigger = page.locator('#settingsSoundFxPreset').locator('..');
+  await soundTrigger.click();
+  const soundMenu = page.locator('.cp-select-menu').last();
+  await expect(soundMenu).toBeVisible();
+  const menuBox = await soundMenu.boundingBox();
+  expect(menuBox).toBeTruthy();
+  const hitIsMenu = await page.evaluate(
+    ({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('.cp-select-menu')),
+    { x: menuBox!.x + menuBox!.width / 2, y: menuBox!.y + 24 }
+  );
+  expect(hitIsMenu).toBe(true);
+  await soundMenu.locator('.cp-select-option[data-value="raindrop"]').click();
   await page.selectOption('#settingsSoundFxPreset', 'clown-wah');
   await page.selectOption('#settingsSoundFxPreset', 'horror-sting');
-  await page.click('#previewSoundDoneBtn');
 
   // Cache & Data Management controls visible in Storage pane
   await expect(page.locator('#clearCacheStorageBtn')).toBeVisible();
@@ -268,11 +281,30 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   await page.click('#settingsModal button:has-text("Close")');
 
   await expect(page.locator('#zenModeBtn')).toHaveCount(0);
+  await expect(page.locator('#versionPill')).toHaveCount(0);
   await expect(page.locator('#scanConfigToggleBtn')).toHaveClass(/btn-primary/);
-  await expect(page.locator('.topbar-actions .cp-select-wrap')).toBeVisible();
+  await expect(page.locator('#autoReviewPrToggleBtn')).toBeVisible();
   await expect(page.locator('#jobHeaderBanner')).toContainText('Stages: 7/7');
   await expect(page.locator('.pipeline-trace-drawer')).toBeVisible();
   await expect(page.locator('#appMenuBar')).toBeVisible();
+  await page.click('#menuCodePulseBtn');
+  await expect(page.locator('#menuCheckUpdatesBtn')).toBeVisible();
+  await page.click('#menuViewBtn');
+  await page.click('#viewZoomResetBtn');
+  await expect(page.locator('#viewZoomResetBtn')).toContainText('100%');
+  await page.click('#viewZoomInBtn');
+  await expect(page.locator('#viewZoomResetBtn')).toContainText('105%');
+  await page.click('#viewZoomResetBtn');
+  await page.click('#viewDensityCozyBtn');
+  await expect(page.locator('html')).not.toHaveClass(/compact-density/);
+  await page.click('#viewDensityCompactBtn');
+  await expect(page.locator('html')).toHaveClass(/compact-density/);
+  await page.click('#menuThemePickerTrigger');
+  await page.locator('#menuThemeSub .menu-theme-item[data-theme-id="nord"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'nord');
+  await page.click('#menuViewBtn');
+  await page.click('#menuThemePickerTrigger');
+  await page.locator('#menuThemeSub .menu-theme-item[data-theme-id="obsidian"]').click();
 
   // v3.2.4 Layout Assertions: 2-row studio header, inline <select> pills (<260px), & clickable Shortcuts button
   const layoutBoxes = await page.evaluate(() => {
@@ -307,9 +339,9 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   await page.click('button:has-text("All (2)")');
   await expect(page.locator('#seoCodeOutput')).toContainText('GEO AI llms.txt enhancement');
 
-  // 7. v3.2.3 Workbench Tab Notification Badges + Settings Auto-Save persisted across reload without manual Save
+  // 7. v3.2.6 Workbench Tab Notification Badges (44 MCP tools) + Settings Auto-Save persisted across reload without manual Save
   await expect(page.locator('#tabBadge-findings')).toBeVisible();
-  await expect(page.locator('#tabBadge-bridge')).toContainText('18');
+  await expect(page.locator('#tabBadge-bridge')).toContainText('44');
   await page.reload({ waitUntil: 'networkidle' });
   await expect(page.locator('html')).toHaveClass(/compact-density/);
   await page.click('#settingsBtn');

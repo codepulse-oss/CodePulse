@@ -33,7 +33,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v3.2.5'));
+    assert.ok(res.stdout.includes('v3.2.6'));
   }
 });
 
@@ -380,6 +380,29 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
   const portableRes = await portableMgr.checkForUpdates();
   assert.equal(portableRes.isPortable, true);
   assert.equal(portableRes.manualDownloadOnly, true);
+
+  // Download speed / bytes metadata & clean onQuitApp release on installAndRestart
+  let quitCalled = false;
+  let beforeInstallCalled = false;
+  const speedFake = new LoopUpdater();
+  const speedMgr = new DesktopUpdaterManager('3.2.6', speedFake, true, 'win32', undefined, {
+    stateFilePath: path.join(stateDir, 'speed-state.json'),
+    onBeforeInstall: () => {
+      beforeInstallCalled = true;
+    },
+    onQuitApp: () => {
+      quitCalled = true;
+    }
+  });
+  speedFake.emit('download-progress', { percent: 42, bytesPerSecond: 3_500_000, transferred: 20_000_000, total: 48_000_000 });
+  assert.equal(speedMgr.getStatus().downloadPercent, 42);
+  assert.equal(speedMgr.getStatus().downloadSpeedBps, 3_500_000);
+  assert.equal(speedMgr.getStatus().transferredBytes, 20_000_000);
+  assert.equal(speedMgr.getStatus().totalBytes, 48_000_000);
+  speedFake.emit('update-downloaded', { version: '3.2.6', downloadedFile: fakeExe });
+  speedMgr.installAndRestart();
+  assert.equal(beforeInstallCalled, true);
+  assert.equal(quitCalled, true);
 
   await fs.rm(stateDir, { recursive: true, force: true });
 });

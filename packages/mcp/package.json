@@ -1,6 +1,6 @@
 {
   "name": "@codepulse-oss/mcp",
-  "version": "3.2.5",
+  "version": "3.2.6",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -29,7 +29,7 @@
     "test": "node --test dist/__tests__/*.test.js"
   },
   "dependencies": {
-    "@codepulse-oss/core": "^3.2.5",
+    "@codepulse-oss/core": "^3.2.6",
     "@modelcontextprotocol/sdk": "^1.12.1",
     "zod": "^4.6.7"
   }

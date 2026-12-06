@@ -4,6 +4,145 @@ import { THEMES_CATALOG, escapeHtml, getI18nBundle, state, t } from './types';
 
 let themeFilterMode: 'all' | 'dark' | 'light' = 'all';
 
+export function syncAutoReviewPrToggleBtn(enabled: boolean): void {
+  const btn = document.getElementById('autoReviewPrToggleBtn');
+  if (btn) {
+    btn.classList.toggle('is-on', enabled);
+    btn.textContent = enabled ? 'Auto-Review PRs: ON' : 'Auto-Review PRs: OFF';
+    btn.setAttribute('aria-pressed', String(enabled));
+  }
+  const menuPill = document.getElementById('menuAutoReviewState');
+  if (menuPill) {
+    menuPill.classList.toggle('is-on', enabled);
+    menuPill.textContent = enabled ? 'ON' : 'OFF';
+  }
+}
+
+export function renderViewThemeSubmenu(): void {
+  const sub = document.getElementById('menuThemeSub');
+  if (!sub) return;
+  sub.replaceChildren();
+  for (const th of THEMES_CATALOG) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `menu-theme-item ${state.theme === th.id ? 'active' : ''}`;
+    btn.dataset.themeId = th.id;
+    btn.title = `${th.label} (${th.mode})`;
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      void setTheme(th.id);
+      const drop = document.getElementById('menuViewDrop');
+      drop?.classList.add('hidden');
+      sub.classList.add('hidden');
+    });
+    const lbl = document.createElement('span');
+    lbl.textContent = th.label;
+    const dots = document.createElement('span');
+    dots.className = 'theme-swatch-dots';
+    for (const hex of th.colors) {
+      const dot = document.createElement('span');
+      dot.className = 'theme-dot';
+      dot.style.background = hex;
+      dots.appendChild(dot);
+    }
+    btn.appendChild(lbl);
+    btn.appendChild(dots);
+    sub.appendChild(btn);
+  }
+}
+
+export function syncViewMenuState(): void {
+  const scaleSel = document.getElementById('settingsUiScale') as HTMLSelectElement | null;
+  const scaleNum = Math.max(0.85, Math.min(1.25, Number(scaleSel?.value || '1') || 1));
+  const resetBtn = document.getElementById('viewZoomResetBtn');
+  if (resetBtn) {
+    resetBtn.textContent = `${Math.round(scaleNum * 100)}%`;
+    resetBtn.classList.toggle('active', Math.abs(scaleNum - 1) < 0.01);
+  }
+  const density = ((document.getElementById('settingsUiDensity') as HTMLSelectElement | null)?.value === 'compact') ? 'compact' : 'cozy';
+  document.getElementById('viewDensityCozyBtn')?.classList.toggle('active', density === 'cozy');
+  document.getElementById('viewDensityCompactBtn')?.classList.toggle('active', density === 'compact');
+
+  const themeMeta = THEMES_CATALOG.find((x) => x.id === state.theme);
+  const themeLbl = document.getElementById('menuActiveThemeLabel');
+  if (themeLbl) themeLbl.textContent = themeMeta ? `· ${themeMeta.label}` : '';
+  renderViewThemeSubmenu();
+
+  const sfx = getSoundFxConfig();
+  const sfxPill = document.getElementById('viewSoundStatePill');
+  if (sfxPill) {
+    sfxPill.textContent = sfx.enabled ? 'ON' : 'MUTED';
+    sfxPill.classList.toggle('is-on', sfx.enabled);
+  }
+  const reduced = Boolean((document.getElementById('settingsReducedMotion') as HTMLInputElement | null)?.checked);
+  const motPill = document.getElementById('viewMotionStatePill');
+  if (motPill) {
+    motPill.textContent = reduced ? 'ON' : 'OFF';
+    motPill.classList.toggle('is-on', reduced);
+  }
+}
+
+export function setQuickUiScale(targetScale: number): void {
+  const clamped = Math.round(Math.max(0.85, Math.min(1.25, targetScale)) * 20) / 20;
+  const sel = document.getElementById('settingsUiScale') as HTMLSelectElement | null;
+  if (sel) {
+    const valStr = String(Number(clamped.toFixed(2)));
+    if (!Array.from(sel.options).some((o) => o.value === valStr)) {
+      const opt = document.createElement('option');
+      opt.value = valStr;
+      opt.textContent = `${Math.round(clamped * 100)}%`;
+      sel.appendChild(opt);
+    }
+    sel.value = valStr;
+  }
+  applyAppearancePrefs();
+  void api('/api/settings', { method: 'PUT', body: JSON.stringify({ uiScale: clamped }) }).catch(() => undefined);
+}
+
+export function adjustQuickUiScale(delta: number): void {
+  const sel = document.getElementById('settingsUiScale') as HTMLSelectElement | null;
+  const cur = Number(sel?.value || '1') || 1;
+  setQuickUiScale(cur + delta);
+}
+
+export function setQuickUiDensity(density: 'cozy' | 'compact'): void {
+  const sel = document.getElementById('settingsUiDensity') as HTMLSelectElement | null;
+  if (sel) sel.value = density;
+  applyAppearancePrefs();
+  void api('/api/settings', { method: 'PUT', body: JSON.stringify({ uiDensity: density }) }).catch(() => undefined);
+}
+
+export function toggleQuickSoundFx(): void {
+  const cur = getSoundFxConfig();
+  const nextEnabled = !cur.enabled;
+  const next = setSoundFxConfig({ ...cur, enabled: nextEnabled }, true);
+  const sfxChk = document.getElementById('settingsSoundFxEnabled') as HTMLInputElement | null;
+  if (sfxChk) sfxChk.checked = next.enabled;
+  syncViewMenuState();
+  void api('/api/settings', { method: 'PUT', body: JSON.stringify({ soundFx: next }) }).catch(() => undefined);
+  if (next.enabled) playSoundFx('done', { forcePreview: true });
+}
+
+export function toggleQuickReducedMotion(): void {
+  const chk = document.getElementById('settingsReducedMotion') as HTMLInputElement | null;
+  const nextVal = !(chk?.checked ?? document.documentElement.classList.contains('reduced-motion'));
+  if (chk) chk.checked = nextVal;
+  applyAppearancePrefs();
+  void api('/api/settings', { method: 'PUT', body: JSON.stringify({ reducedMotion: nextVal }) }).catch(() => undefined);
+}
+
+export function onQuickAiProviderChanged(): void {
+  const prov = (document.getElementById('quickAiProvider') as HTMLSelectElement | null)?.value || 'gemini';
+  populateModelDropdown('quickAiProvider', 'quickAiModel');
+  const keyInput = document.getElementById('quickAiApiKey') as HTMLInputElement | null;
+  if (keyInput) {
+    keyInput.placeholder =
+      prov === 'pollinations-free' || prov === 'ollama' || prov === 'lmstudio'
+        ? 'No key required for this provider'
+        : 'Paste single AI API key...';
+  }
+}
+
 export function setThemeFilter(mode: 'all' | 'dark' | 'light'): void {
   themeFilterMode = mode;
   document.querySelectorAll<HTMLElement>('.theme-filter-btn').forEach((b) => {
@@ -52,6 +191,7 @@ export function applyTheme(theme: string): void {
   const sel = document.getElementById('settingsThemeSelect') as HTMLSelectElement | null;
   if (sel) sel.value = valid;
   renderThemeSwatchGrid();
+  syncViewMenuState();
 }
 
 export async function setTheme(nextTheme: string, persist = true): Promise<void> {
@@ -128,6 +268,8 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
 
   setVal('dialProvider', s.provider || 'gemini');
   populateModelDropdown('dialProvider', 'dialModel', 'dialCustomModel', s.model);
+  setVal('quickAiProvider', s.provider || 'gemini');
+  populateModelDropdown('quickAiProvider', 'quickAiModel', undefined, s.model);
   setVal('dialFastModel', s.fastModel || '');
   setVal('dialBaseUrl', s.baseUrl || '');
   setVal('dialBudgetWarn', s.tokenBudgetWarnUsd ?? 2);
@@ -198,6 +340,7 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   setChk('settingsMuteNotifications', Boolean(s.muteNotifications));
   setVal('settingsPollSeconds', s.pollSeconds ?? 60);
   setChk('settingsAutoScanPrs', Boolean(s.autoScanOpenPrsOnPoll));
+  syncAutoReviewPrToggleBtn(Boolean(s.autoScanOpenPrsOnPoll));
   setChk('settingsIncludeSeoGeo', s.includeSeoGeo !== false);
   setChk('settingsEnableOsv', s.enableOsv !== false);
   setChk('settingsEnableRadar', s.enableRadar !== false);
@@ -244,6 +387,7 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   }
   clearSettingsDirty();
   bindSettingsAutoSave();
+  syncViewMenuState();
   void loadStorageHealthUi();
   void loadForgesRegistryUi();
   if (onReload) await onReload();
@@ -522,6 +666,7 @@ export function applyAppearancePrefs(): void {
       void g.codepulseDesktop.setZoomFactor(parsedScale);
     }
   }
+  syncViewMenuState();
 }
 
 export function togglePollinationsNoticeUi(provider: string): void {
@@ -543,24 +688,39 @@ export function renderAiProfileSelectors(): void {
           `<option value="${escapeHtml(p.id)}" ${p.id === state.activeProfileId ? 'selected' : ''}>${escapeHtml(p.name)} (${escapeHtml(p.provider)}/${escapeHtml(p.model)})</option>`
       )
       .join('');
-  ['aiProfileSelect', 'drawerProfileSelect'].forEach((id) => {
+  ['aiProfileSelect', 'drawerProfileSelect', 'launcherAiSelect'].forEach((id) => {
     const el = document.getElementById(id) as HTMLSelectElement | null;
     if (el) {
-      el.innerHTML = optsHtml;
+      el.innerHTML =
+        (id === 'launcherAiSelect' ? '<option value="">Active Vault (Default)</option>' : '') + optsHtml;
       el.value = state.activeProfileId || '';
     }
   });
-  const headerSel = document.getElementById('headerAiQuickSelect') as HTMLSelectElement | null;
-  if (headerSel) {
-    headerSel.innerHTML =
-      '<option value="">AI: Default Vault</option>' +
+  const verifierSel = document.getElementById('launcherVerifierSelect') as HTMLSelectElement | null;
+  if (verifierSel) {
+    const prevVer = verifierSel.value;
+    verifierSel.innerHTML =
+      '<option value="">Same as Agent-1 / Routing</option>' +
       state.aiProfiles
         .map(
           (p) =>
-            `<option value="${escapeHtml(p.id)}" ${p.id === state.activeProfileId ? 'selected' : ''}>AI: ${escapeHtml(p.name)}</option>`
+            `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.provider)}/${escapeHtml(p.model)})</option>`
         )
         .join('');
-    headerSel.value = state.activeProfileId || '';
+    if (prevVer) verifierSel.value = prevVer;
+  }
+  const cmpWrap = document.getElementById('compareModelsCheckboxes');
+  if (cmpWrap) {
+    if (state.aiProfiles.length === 0) {
+      cmpWrap.innerHTML = '<span class="muted">Save 2+ AI profiles in Settings → AI Providers to compare models in parallel.</span>';
+    } else {
+      cmpWrap.innerHTML = state.aiProfiles
+        .map(
+          (p) =>
+            `<label class="toggle-pill"><input type="checkbox" class="compare-profile-chk" value="${escapeHtml(p.id)}" ${p.id === state.activeProfileId ? 'checked' : ''} /> <span>${escapeHtml(p.name)} <span class="muted mono">(${escapeHtml(p.model)})</span></span></label>`
+        )
+        .join('');
+    }
   }
   const routeOptsHtml =
     '<option value="">Use Active Profile</option>' +
@@ -723,7 +883,7 @@ export async function pruneStorageUi(btnEl?: HTMLElement | null): Promise<void> 
   });
 }
 
-export function populateModelDropdown(providerId: string, selectId: string, customId: string, currentVal?: string): void {
+export function populateModelDropdown(providerId: string, selectId: string, customId?: string, currentVal?: string): void {
   const providerEl = document.getElementById(providerId) as HTMLSelectElement | null;
   const sel = document.getElementById(selectId) as HTMLSelectElement | null;
   if (!providerEl || !sel) return;
@@ -731,7 +891,7 @@ export function populateModelDropdown(providerId: string, selectId: string, cust
   sel.innerHTML =
     models.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('') +
     '<option value="__custom__">Custom model...</option>';
-  const customEl = document.getElementById(customId) as HTMLInputElement | null;
+  const customEl = customId ? (document.getElementById(customId) as HTMLInputElement | null) : null;
   if (currentVal && models.includes(currentVal)) {
     sel.value = currentVal;
     if (customEl) customEl.classList.add('hidden');

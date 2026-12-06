@@ -322,6 +322,9 @@
   "btnClearSearch": "清除",
   "lblAllChangesSaved": "已自动保存 ✓",
   "setTabShortcuts": "键盘快捷键",
-  "btnShortcuts": "快捷键"
+  "btnShortcuts": "快捷键",
+  "menuCodePulse": "CodePulse",
+  "menuWorkspace": "工作区",
+  "menuAudit": "审计"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

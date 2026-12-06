@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { createRepoOctokitClient, formatGitHubAuthErrorGuidance, clearGitHubAppInstallationCache } from '@codepulse-oss/github';
 import { createCodePulseServer } from '../index.js';
 
 test('GitHub App 1-Click Manifest flow, .env persistence, and timing-safe webhook signature verification', async () => {
@@ -57,13 +58,42 @@ test('GitHub App 1-Click Manifest flow, .env persistence, and timing-safe webhoo
     const html = await manifestHtmlRes.text();
     assert.ok(html.includes('action="https://github.com/settings/apps/new"'));
 
-    // 2. GET /api/github/app-callback persists credentials into .env ONLY
+    // 2. GET /api/github/app-callback persists credentials into .env ONLY, hydrates memory, & shows 1-click Install button
     const cbRes = await fetch(`${srv.url}/api/github/app-callback?code=mock-code-123`);
     assert.equal(cbRes.status, 200);
+    const cbHtml = await cbRes.text();
+    assert.ok(cbHtml.includes('https://github.com/apps/codepulse-bot/installations/new'));
+    assert.equal(process.env.GITHUB_APP_ID, '987654');
+    assert.equal(process.env.GITHUB_APP_SLUG, 'codepulse-bot');
     const savedEnv = await fs.readFile(envPath, 'utf8');
     assert.ok(savedEnv.includes('GITHUB_APP_ID=987654'));
     assert.ok(savedEnv.includes('GITHUB_WEBHOOK_SECRET=whsec_test_secret_xyz'));
     assert.ok(savedEnv.includes('GITHUB_APP_PRIVATE_KEY='));
+
+    // 2b. When GitHub App is configured without an installationId (e.g. non-installed repo), cleanly falls back to PAT + formats 403 guidance
+    const prevPat = process.env.GITHUB_TOKEN;
+    try {
+      clearGitHubAppInstallationCache();
+      process.env.GITHUB_TOKEN = 'ghp_fallback_token_test';
+      const fallbackClient = await createRepoOctokitClient({ preferUserAuth: true });
+      assert.equal(fallbackClient?.authMode, 'pat');
+      assert.equal(fallbackClient?.token, 'ghp_fallback_token_test');
+
+      // Manual credentials without installationId fallback gracefully to PAT instead of throwing
+      const appFallback = await createRepoOctokitClient({
+        overrides: { mode: 'github_app', appId: '987654', privateKey: 'invalid-or-uninstalled' }
+      });
+      assert.equal(appFallback?.authMode, 'pat');
+    } finally {
+      process.env.GITHUB_TOKEN = prevPat;
+    }
+    const guidance = formatGitHubAuthErrorGuidance(new Error('Resource not accessible by integration'), {
+      owner: 'codepulse-oss',
+      repo: 'CodePulse',
+      appSlug: 'codepulse-bot'
+    });
+    assert.ok(guidance.includes('403'));
+    assert.ok(guidance.includes('https://github.com/apps/codepulse-bot/installations/new'));
 
     // 3. POST /api/webhooks/github rejects invalid signature (401) and accepts valid HMAC-SHA256
     const payload = JSON.stringify({
@@ -101,6 +131,7 @@ test('GitHub App 1-Click Manifest flow, .env persistence, and timing-safe webhoo
     process.env.GITHUB_APP_ID = prevAppId;
     process.env.GITHUB_WEBHOOK_SECRET = prevSecret;
     process.env.GITHUB_APP_PRIVATE_KEY = prevKey;
+    delete process.env.GITHUB_APP_SLUG;
     await srv.close();
     await fs.rm(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

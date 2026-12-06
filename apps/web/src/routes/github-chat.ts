@@ -223,7 +223,7 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
 
   app.get('/api/github/repos', async (request, reply) => {
     const q = request.query as { page?: string };
-    const ghClient = await resolveRepoOctokit();
+    const ghClient = await resolveRepoOctokit({ preferUserAuth: true });
     if (!ghClient) {
       return reply.code(401).send({ errorCode: 'GITHUB_AUTH_REQUIRED', error: 'GitHub not signed in. Use Sign in with GitHub (Device Flow), gh CLI, or PAT.' });
     }
@@ -237,7 +237,7 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
 
   app.get('/api/github/repos/:owner/:repo/pulls', async (request, reply) => {
     const { owner, repo } = request.params as { owner: string; repo: string };
-    const ghClient = await resolveRepoOctokit();
+    const ghClient = await resolveRepoOctokit({ owner, repo });
     if (!ghClient) {
       // Allow reading public PR list without authentication
       try {
@@ -279,7 +279,7 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '3.2.5';
+  const currentVersion = options.appVersion ?? '3.2.6';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {
@@ -601,7 +601,7 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
       ok: true,
       endpoint: '/mcp',
       transport: 'streamable-http',
-      toolsCount: 18,
+      toolsCount: 44,
       authProtected: Boolean(authToken),
       activeJobs: queue.getActiveCount()
     };
@@ -660,12 +660,35 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
     try {
       const creds = await exchangeGitHubAppManifestCode(q.code, options.fetchImpl);
       await persistGitHubAppCredentialsToEnv(envPath, creds);
+      process.env.GITHUB_APP_ID = creds.appId;
+      process.env.GITHUB_WEBHOOK_SECRET = creds.webhookSecret;
+      process.env.GITHUB_APP_PRIVATE_KEY = creds.privateKey;
+      if (creds.slug) {
+        process.env.GITHUB_APP_SLUG = creds.slug;
+        db.setSetting('github.appSlug', creds.slug);
+      }
+      if (options.secretVault) {
+        await options.secretVault
+          .saveSecrets({
+            GITHUB_APP_ID: creds.appId,
+            GITHUB_WEBHOOK_SECRET: creds.webhookSecret,
+            GITHUB_APP_PRIVATE_KEY: creds.privateKey.replace(/\r?\n/g, '\\n'),
+            ...(creds.slug ? { GITHUB_APP_SLUG: creds.slug } : {})
+          })
+          .catch(() => undefined);
+      }
+      void refreshPoller().catch(() => undefined);
       const maskedId = `${creds.appId}`;
+      const appSlug = creds.slug || 'codepulsebot';
+      const installUrl = `https://github.com/apps/${encodeURIComponent(appSlug)}/installations/new`;
       return reply.type('text/html; charset=utf-8').send(`<!DOCTYPE html>
-<html lang="en"><body style="background:#0b0f17;color:#e6edf7;font-family:system-ui,sans-serif;padding:40px;">
+<html lang="en"><body style="background:#0b0f17;color:#e6edf7;font-family:system-ui,sans-serif;padding:40px;line-height:1.55;">
   <h2>CodePulse GitHub App Connected</h2>
   <p>App ID: <code>${maskedId}</code>${creds.slug ? ` (<code>${creds.slug}[bot]</code>)` : ''}</p>
-  <p>Credentials saved securely to local <code>.env</code> (masked in UI, never committed).</p>
+  <p>Credentials are hydrated in memory and saved securely to local storage/<code>.env</code> (masked in UI, never committed).</p>
+  <p style="margin:18px 0;">
+    <a href="${installUrl}" target="_blank" rel="noreferrer" style="display:inline-block;padding:10px 18px;border-radius:8px;background:#2563eb;color:#ffffff;font-weight:600;text-decoration:none;">Install ${appSlug}[bot] on Your Repositories &rarr;</a>
+  </p>
   <p><a href="/" style="color:#60a5fa;">Return to CodePulse Cockpit</a></p>
 </body></html>`);
     } catch (err) {

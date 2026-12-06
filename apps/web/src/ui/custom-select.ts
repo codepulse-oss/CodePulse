@@ -15,6 +15,11 @@ export function closeCustomSelectMenus(): void {
     activeCleanup = null;
   }
   if (activePopup) {
+    try {
+      (activePopup as HTMLElement & { hidePopover?: () => void }).hidePopover?.();
+    } catch {
+      // Ignore if popover was not open in Top Layer
+    }
     activePopup.remove();
     activePopup = null;
   }
@@ -54,10 +59,12 @@ function openCustomSelectMenu(select: HTMLSelectElement): void {
   let focusedIdx = Math.max(0, select.selectedIndex);
   const optionButtons: HTMLButtonElement[] = [];
 
-  Array.from(select.options).forEach((opt, idx) => {
+  const appendOptionButton = (opt: HTMLOptionElement) => {
+    const idx = optionButtons.length;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `cp-select-option${opt.selected ? ' is-selected' : ''}`;
+    btn.dataset.value = opt.value;
     btn.setAttribute('role', 'option');
     btn.setAttribute('aria-selected', String(opt.selected));
     btn.disabled = opt.disabled;
@@ -65,17 +72,53 @@ function openCustomSelectMenu(select: HTMLSelectElement): void {
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       if (opt.disabled) return;
+      const changed = select.value !== opt.value;
       select.value = opt.value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
+      if (!changed && select.id === 'settingsSoundFxPreset') {
+        (window as unknown as { onSoundFxPresetSelected?: () => void }).onSoundFxPresetSelected?.();
+      }
       syncCustomSelectFace(select);
       closeCustomSelectMenus();
     });
     optionButtons.push(btn);
     popup.appendChild(btn);
     if (opt.selected) focusedIdx = idx;
+  };
+
+  Array.from(select.children).forEach((child) => {
+    if (child.tagName === 'OPTGROUP') {
+      const grp = child as HTMLOptGroupElement;
+      if (grp.label) {
+        const hdr = document.createElement('div');
+        hdr.className = 'cp-select-group-label';
+        hdr.textContent = grp.label;
+        popup.appendChild(hdr);
+      }
+      Array.from(grp.children).forEach((sub) => {
+        if (sub.tagName === 'OPTION') appendOptionButton(sub as HTMLOptionElement);
+      });
+    } else if (child.tagName === 'OPTION') {
+      appendOptionButton(child as HTMLOptionElement);
+    }
   });
 
-  document.body.appendChild(popup);
+  // Mount inside open <dialog> Top Layer via popover="manual" (with open-dialog DOM fallback)
+  const openDialog = select.closest('dialog[open]') as HTMLElement | null;
+  const hostLayer = openDialog ?? document.body;
+  let promotedToPopover = false;
+  try {
+    popup.setAttribute('popover', 'manual');
+    hostLayer.appendChild(popup);
+    (popup as HTMLElement & { showPopover?: () => void }).showPopover?.();
+    promotedToPopover = true;
+  } catch {
+    popup.removeAttribute('popover');
+    if (!popup.parentElement) hostLayer.appendChild(popup);
+  }
+  if (!promotedToPopover && !popup.parentElement) {
+    hostLayer.appendChild(popup);
+  }
   activePopup = popup;
 
   const menuWidth = Math.max(rect.width, Math.min(340, popup.offsetWidth || rect.width));

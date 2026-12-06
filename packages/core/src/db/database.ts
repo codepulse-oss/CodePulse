@@ -128,6 +128,11 @@ export class CodePulseDatabase {
       fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
     }
     this.db = new DatabaseSync(dbPath);
+    this.db.exec('PRAGMA busy_timeout = 5000;');
+    if (dbPath !== ':memory:') {
+      this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
+    }
+    this.db.exec('PRAGMA foreign_keys = ON;');
     this.db.exec(SQLITE_SCHEMA_SQL);
     this.ensureAdditiveSchemaColumns();
   }

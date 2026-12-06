@@ -322,6 +322,9 @@
   "btnClearSearch": "Limpiar",
   "lblAllChangesSaved": "Todo guardado ✓",
   "setTabShortcuts": "Atajos de teclado",
-  "btnShortcuts": "Atajos"
+  "btnShortcuts": "Atajos",
+  "menuCodePulse": "CodePulse",
+  "menuWorkspace": "Espacio",
+  "menuAudit": "Auditoría"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

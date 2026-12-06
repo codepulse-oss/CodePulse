@@ -1,5 +1,6 @@
 import { api, openExternalDoc, showToast, streamChatSse, subscribeJobSse, withButtonLoading } from './api';
-import { initCustomSelects } from './custom-select';
+import { initCustomSelects, syncCustomSelectFace } from './custom-select';
+import { initHoverTooltips } from './tooltip';
 import {
   exportBlastGraph,
   inspectGraphNode,
@@ -36,6 +37,7 @@ import {
   exportLastSeoHtmlReport
 } from './seo-vitals-studio';
 import {
+  adjustQuickUiScale,
   applyAppearancePrefs,
   applyLang,
   applyTheme,
@@ -52,6 +54,7 @@ import {
   loadSettings,
   loadTelemetryPreview,
   markSettingsDirty,
+  onQuickAiProviderChanged,
   onSelectAiProfileInSettings,
   onSettingsZenToggleChanged,
   onSoundFxPresetSelected,
@@ -66,13 +69,19 @@ import {
   restoreWorkspaceBackupUi,
   saveGeneralPreferences,
   setLanguage,
+  setQuickUiDensity,
+  setQuickUiScale,
   setTheme,
   setThemeFilter,
   stopDevicePolling,
+  syncAutoReviewPrToggleBtn,
+  syncViewMenuState,
   testForgeConnectionUi,
   testTelemetryConnectionUi,
   toggleCustomModel,
   togglePollinationsNoticeUi,
+  toggleQuickReducedMotion,
+  toggleQuickSoundFx,
   vacuumStorageUi
 } from './settings';
 import { playSoundFx, triggerDesktopOrBrowserOutcomeFeedback } from './sound-fx';
@@ -84,7 +93,8 @@ import {
   logToRunnerTerminal,
   rerunLastRunnerCommand,
   setLastRunnerCommand,
-  toggleRunnerDrawer
+  toggleRunnerDrawer,
+  toggleRunnerMinimize
 } from './terminal-runner';
 import {
   openPrReceiptModal,
@@ -105,30 +115,48 @@ import { downloadSarif, renderSelectedJob, setAllFindingsExpanded, showMoreInGro
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const win = window as unknown as Record<string, any>;
 
+function formatBytesCompact(bytes?: number): string {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.round(bytes / 1024)} KB`;
+}
+
 function renderUpdateState(u: Record<string, unknown> | null): void {
   if (!u) return;
   state.lastUpdateState = u;
-  const pill = document.getElementById('versionPill');
+  const menuVerEl = document.getElementById('menuCodePulseVer');
+  const menuHintEl = document.getElementById('menuCheckUpdateHint');
   const banner = document.getElementById('updateBanner');
   const bannerText = document.getElementById('updateBannerText');
   const bannerActions = document.getElementById('updateBannerActions');
-  if (!pill || !banner || !bannerText || !bannerActions) return;
+  const progWrap = document.getElementById('updateBannerProgressWrap');
+  const progFill = document.getElementById('updateBannerProgressFill');
 
-  const ver = String(u.currentVersion || '3.2.5');
+  const ver = String(u.currentVersion || '3.2.6');
   const status = String(u.status || 'idle');
   const latest = String(u.latestVersion || '');
   const loopDetected = Boolean(u.loopDetected);
   const downloadedPath = String(u.downloadedFilePath || '');
   const isPortable = Boolean(u.isPortable);
-  const checkedAt = new Date().toLocaleTimeString();
+  if (menuVerEl) menuVerEl.textContent = `v${ver}`;
+  if (menuHintEl) {
+    menuHintEl.textContent =
+      status === 'available'
+        ? `v${latest} ready`
+        : status === 'downloading'
+          ? `${Number(u.downloadPercent ?? 0)}%`
+          : status === 'downloaded'
+            ? `Restart v${latest}`
+            : '';
+  }
+
+  if (!banner || !bannerText || !bannerActions) return;
+  if (progWrap) progWrap.classList.add('hidden');
+  if (progFill) progFill.style.width = '0%';
+
   if (status === 'checking') {
-    pill.textContent = `v${ver} ⟳`;
-    pill.className = 'pill pill-version clickable';
-    pill.title = 'Checking GitHub Releases for updates...';
+    if (menuHintEl) menuHintEl.textContent = 'Checking...';
   } else if (status === 'available') {
-    pill.textContent = `Update v${latest} Available`;
-    pill.className = 'pill pill-update-available clickable';
-    pill.title = `Update v${latest} available (checked ${checkedAt})`;
     banner.classList.remove('hidden');
     bannerText.textContent = isPortable
       ? `Portable build detected — download v${latest} manually from GitHub Releases.`
@@ -138,49 +166,80 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
       : `<button class="btn btn-sm btn-primary" onclick="downloadAppUpdate()">${escapeHtml(t('updBtnDownload'))}</button>`;
     bannerActions.innerHTML = `${dlBtn}<button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnSkip'))}</button>`;
   } else if (status === 'downloading') {
-    const pct = Number(u.downloadPercent ?? 0);
-    pill.textContent = `Downloading ${pct}%`;
-    pill.className = 'pill pill-update-available clickable';
-    pill.title = `Downloading CodePulse v${latest} (${pct}%)`;
+    const pct = Math.max(0, Math.min(100, Number(u.downloadPercent ?? 0)));
+    const spd = typeof u.downloadSpeedBps === 'number' && u.downloadSpeedBps > 0 ? `${(u.downloadSpeedBps / (1024 * 1024)).toFixed(1)} MB/s` : '';
+    const tx = formatBytesCompact(u.transferredBytes as number | undefined);
+    const tot = formatBytesCompact(u.totalBytes as number | undefined);
+    const sizeInfo = [tx && tot ? `${tx} / ${tot}` : tx, spd].filter(Boolean).join(' · ');
     banner.classList.remove('hidden');
-    bannerText.textContent = t('updDownloadingText', { version: latest, percent: pct });
-    bannerActions.innerHTML = `<button class="btn btn-sm btn-ghost" onclick="cancelAppUpdate()">Cancel</button>`;
+    bannerText.innerHTML = `<strong>Downloading CodePulse v${escapeHtml(latest)} (${pct}%)</strong>${sizeInfo ? ` <span class="muted mono" style="margin-inline-start:6px">${escapeHtml(sizeInfo)}</span>` : ''}`;
+    if (progWrap && progFill) {
+      progWrap.classList.remove('hidden');
+      progFill.style.width = `${pct}%`;
+    }
+    bannerActions.innerHTML = `<button class="btn btn-sm btn-ghost" onclick="cancelAppUpdate()" title="Cancel Download">&#x2715; Cancel</button>`;
   } else if (status === 'error') {
-    pill.textContent = `v${ver}`;
-    pill.className = 'pill pill-version clickable';
-    pill.title = `Update check/download notice: ${String(u.errorMessage || 'Error')}`;
     banner.classList.remove('hidden');
     bannerText.textContent = String(u.errorMessage || `Update download for v${latest || ver} paused cleanly.`);
     const retryBtn = latest
       ? `<button class="btn btn-sm btn-primary" onclick="downloadAppUpdate()">Retry</button>`
-      : `<button class="btn btn-sm btn-primary" onclick="document.getElementById('versionPill')?.click()">Retry</button>`;
+      : `<button class="btn btn-sm btn-primary" onclick="checkUpdatesFromMenu()">Retry</button>`;
     const manualHref = escapeHtml(String(u.releaseUrl || 'https://github.com/codepulse-oss/CodePulse/releases/latest'));
     bannerActions.innerHTML = `${retryBtn}<a class="btn btn-sm btn-secondary" href="${manualHref}" target="_blank" rel="noreferrer">Download Release</a><button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">Dismiss</button>`;
   } else if (status === 'downloaded') {
-    pill.textContent = `Restart for v${latest}`;
-    pill.className = 'pill pill-update-available clickable';
-    pill.title = `v${latest} ready — click to restart and install`;
     banner.classList.remove('hidden');
-    bannerText.textContent = loopDetected
-      ? `CodePulse v${latest} is cached on disk, but silent restart did not swap the binary cleanly. Launch the installer manually to update:`
-      : t('updDownloadedText', { version: latest });
-    const cachedBtn = downloadedPath
-      ? `<button class="btn btn-sm btn-primary" onclick="openCachedInstallerUi()">Run Downloaded Installer</button>`
-      : `<button class="btn btn-sm btn-primary" onclick="installAppUpdate()">${escapeHtml(t('updBtnInstall'))}</button>`;
-    const secondaryBtn = downloadedPath && !loopDetected
-      ? `<button class="btn btn-sm btn-secondary" onclick="installAppUpdate()">${escapeHtml(t('updBtnInstall'))}</button>`
+    bannerText.innerHTML = loopDetected
+      ? `<strong>v${escapeHtml(latest)} downloaded</strong> <span class="muted">— launch the cached installer directly to swap the binary cleanly:</span>`
+      : `<strong>Please Restart &amp; Install Update v${escapeHtml(latest)}</strong> <span class="muted">— Update downloaded; clicking closes CodePulse cleanly and launches the installer.</span>`;
+    if (progWrap && progFill) {
+      progWrap.classList.remove('hidden');
+      progFill.style.width = '100%';
+    }
+    const primaryAction = downloadedPath && loopDetected
+      ? `<button class="btn btn-sm btn-primary" onclick="openCachedInstallerUi()">Launch Installer v${escapeHtml(latest)}</button>`
+      : `<button class="btn btn-sm btn-primary" onclick="installAppUpdate()">Restart &amp; Install v${escapeHtml(latest)}</button>`;
+    const secondaryAction = downloadedPath && !loopDetected
+      ? `<button class="btn btn-sm btn-secondary" onclick="openCachedInstallerUi()">Run Installer Directly</button>`
       : '';
-    bannerActions.innerHTML = `${cachedBtn}${secondaryBtn}<button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnOnQuit'))}</button>`;
+    bannerActions.innerHTML = `${primaryAction}${secondaryAction}<button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnOnQuit'))}</button>`;
   } else {
-    pill.textContent = `v${ver}`;
-    pill.className = 'pill pill-version clickable';
-    pill.title = `CodePulse v${ver} (up-to-date · checked ${checkedAt})`;
     banner.classList.add('hidden');
   }
 }
 
+function compareSemverClient(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split(/[-+]/)[0]!.split('.').map((n) => Number(n) || 0);
+  const pb = b.replace(/^v/i, '').split(/[-+]/)[0]!.split('.').map((n) => Number(n) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+win.openWhatsNewModal = () => {
+  const curVer = String((state as { appVersion?: string }).appVersion || '3.2.6').replace(/^v/i, '');
+  const badge = document.getElementById('whatsNewBadge');
+  const span = document.getElementById('whatsNewVerSpan');
+  if (badge) badge.textContent = `CodePulse · v${curVer}`;
+  if (span) span.textContent = `v${curVer}`;
+  (document.getElementById('whatsNewModal') as HTMLDialogElement | null)?.showModal();
+};
+
+win.dismissWhatsNewModal = async () => {
+  const modal = document.getElementById('whatsNewModal') as HTMLDialogElement | null;
+  if (modal?.open) modal.close();
+  const ver = String((state as { appVersion?: string }).appVersion || '3.2.6').replace(/^v/i, '');
+  localStorage.setItem('codepulse_last_launched_version', ver);
+  await api('/api/settings', {
+    method: 'PUT',
+    body: JSON.stringify({ lastLaunchedVersion: ver })
+  }).catch(() => undefined);
+};
+
 async function refreshHealth(): Promise<void> {
   const h = await api('/api/health');
+  if (h.version) (state as { appVersion?: string }).appVersion = String(h.version);
   const aiEl = document.getElementById('aiStatusPill');
   if (aiEl) {
     const profLabel = h.activeProfileName ? `[${h.activeProfileName}] ` : '';
@@ -212,6 +271,19 @@ async function refreshHealth(): Promise<void> {
     const isDeferred = Boolean(state.onboardingState.deferred);
     if (!isCompleted && !isDeferred && (!h.aiConfigured || h.reposCount === 0 || !s.consentCompleted)) {
       win.openOnboardingWizard(!h.aiConfigured ? 0 : !h.githubConnected ? 2 : h.reposCount === 0 ? 3 : 4);
+    } else if (isCompleted && h.version) {
+      const curVer = String(h.version).replace(/^v/i, '');
+      const seenVer = String(s.lastLaunchedVersion || localStorage.getItem('codepulse_last_launched_version') || '').replace(/^v/i, '');
+      if (seenVer && compareSemverClient(curVer, seenVer) > 0) {
+        const badge = document.getElementById('whatsNewBadge');
+        const span = document.getElementById('whatsNewVerSpan');
+        if (badge) badge.textContent = `Just Updated · v${curVer}`;
+        if (span) span.textContent = `v${curVer}`;
+        (document.getElementById('whatsNewModal') as HTMLDialogElement | null)?.showModal();
+      } else if (!seenVer) {
+        localStorage.setItem('codepulse_last_launched_version', curVer);
+        void api('/api/settings', { method: 'PUT', body: JSON.stringify({ lastLaunchedVersion: curVer }) }).catch(() => undefined);
+      }
     }
   }
 }
@@ -291,15 +363,18 @@ export function updateWorkbenchTabBadges(): void {
   setTabBadge('trends', trendAlerts > 0 ? trendAlerts : state.jobs.filter((j) => j.status === 'completed').length, trendAlerts > 0 ? 'danger' : 'default');
 
   const seoGeoIssues = openFindings.filter((f) => f.category === 'seo' || f.category === 'geo' || f.category === 'a11y' || /^CP-(?:SEO|GEO|DAST)-/i.test(f.rule_id || '')).length;
-  setTabBadge('seoGeo', seoGeoIssues, seoGeoIssues > 0 ? 'warn' : 'default');
+  const seoDone = Boolean(selJob?.resultJson?.seoScore !== undefined || seoGeoIssues > 0);
+  setTabBadge('seoGeo', seoGeoIssues > 0 ? seoGeoIssues : (seoDone ? 1 : 0), seoGeoIssues > 0 ? 'warn' : (seoDone ? 'accent' : 'default'));
 
   const docsReady = state.activeDocSection || document.getElementById('docsViewerBox')?.textContent?.trim() ? 5 : 0;
   setTabBadge('docs', docsReady, docsReady > 0 ? 'accent' : 'default');
 
   const rulesHits = openFindings.filter((f) => f.status === 'ignored' || f.status === 'suppressed').length;
-  setTabBadge('rules', rulesHits, rulesHits > 0 ? 'accent' : 'default');
+  const rulesLoadedCount = Number((state as { activeRulesCount?: number }).activeRulesCount ?? 0);
+  const rulesTotalBadge = rulesHits + rulesLoadedCount;
+  setTabBadge('rules', rulesTotalBadge > 0 ? rulesTotalBadge : 1, rulesHits > 0 ? 'accent' : 'default');
 
-  setTabBadge('bridge', 18, 'accent');
+  setTabBadge('bridge', 44, 'accent');
 }
 
 async function hydrateAllWorkbenchTabs(jobId?: string | null): Promise<void> {
@@ -359,11 +434,13 @@ async function refreshJobs(): Promise<void> {
         const needsDetails = stepText.length > 90;
         const startRef = j.startedAt || j.createdAt;
         const elapsedStr = startRef ? formatElapsedHhMmSs(startRef, canCancel ? null : j.completedAt) : '';
+        const modelMatch = /^\[([^\]]+)\]/.exec(stepText);
+        const modelBadge = (j as { resultJson?: { pipelineMetrics?: { discoveryModel?: string } } }).resultJson?.pipelineMetrics?.discoveryModel || modelMatch?.[1] || '';
         return `
         <div class="list-item ${j.id === state.selectedJobId ? 'active' : ''}" onclick="selectJob('${j.id}')">
           <div class="finding-top">
             <strong>${escapeHtml(repoLabel)}${escapeHtml(prLabel)} · ${escapeHtml(j.mode)}</strong>
-            <span class="pill ${statusCls}">${j.status}</span>
+            <span class="row-gap">${modelBadge ? `<span class="pill pill-muted mono" style="font-size:10px">${escapeHtml(modelBadge)}</span>` : ''}<span class="pill ${statusCls}">${j.status}</span></span>
           </div>
           <div class="muted job-step-clamp" title="${escapeHtml(stepText)}">${escapeHtml(j.target)} · ${escapeHtml(stepText)} (${j.progress}%)</div>
           ${elapsedStr ? `<div class="muted mono" style="font-size:10.5px;margin-top:2px" data-job-elapsed="${escapeHtml(j.id)}">⏱ Elapsed: ${elapsedStr}</div>` : ''}
@@ -513,19 +590,28 @@ async function refreshRepos(): Promise<void> {
       : 'No active repo';
     wsBadge.className = activeRepo ? 'pill pill-accent' : 'pill pill-muted';
   }
-  const postGhCb = document.getElementById('launchPostGh') as HTMLInputElement | null;
-  if (postGhCb) {
-    const canPostPr = Boolean(activeRepo && activeRepo.githubOwner && activeRepo.githubRepo && activeRepo.sourceType !== 'local');
-    postGhCb.disabled = !canPostPr;
-    if (!canPostPr) postGhCb.checked = false;
-    postGhCb.parentElement?.setAttribute(
-      'title',
-      canPostPr
-        ? 'Opt-in: post CodePulse Review & PR Guarantee Receipt to upstream PR/MR'
-        : 'Disabled for local-only workspaces without a connected GitHub/GitLab/Bitbucket/Azure/Gitea remote'
-    );
-  }
+  syncLaunchPostGhVisibility();
   await Promise.all([win.refreshOpenPrs(), win.refreshPreFlightEstimate(), loadPulseAndSlices()]);
+}
+
+function syncLaunchPostGhVisibility(): void {
+  const activeRepo = state.repos.find((r) => r.id === state.selectedRepoId) || null;
+  const targetSel = document.getElementById('launchTarget') as HTMLSelectElement | null;
+  const tgt = targetSel?.value || 'local_uncommitted';
+  const wrap = document.getElementById('launchPostGhWrap');
+  const cb = document.getElementById('launchPostGh') as HTMLInputElement | null;
+  const canPostPr = Boolean(
+    tgt === 'pr' &&
+    activeRepo &&
+    activeRepo.githubOwner &&
+    activeRepo.githubRepo &&
+    activeRepo.sourceType !== 'local'
+  );
+  if (wrap) wrap.classList.toggle('hidden', !canPostPr);
+  if (cb) {
+    cb.disabled = !canPostPr;
+    if (!canPostPr) cb.checked = false;
+  }
 }
 
 function getMcpConfigs() {
@@ -1386,7 +1472,7 @@ win.renderCommandPaletteResults = () => {
     ...THEMES_CATALOG.map((th) => ({ label: `Theme: ${th.label}`, hint: `Switch palette (${th.id})`, run: () => setTheme(th.id) })),
     { label: 'Open Blast Radius Graph', hint: 'Tab: Graph, PageRank & Layer Boundaries', run: () => win.switchTab('graph') },
     { label: 'Open Main Audit & Pulse Score', hint: 'Tab: Main Audit', run: () => win.switchTab('mainAudit') },
-    { label: 'Open Agent Bridge (/mcp)', hint: 'Tab: 17 MCP Tools & Resources', run: () => win.switchTab('bridge') },
+    { label: 'Open Agent Bridge (/mcp)', hint: 'Tab: 44 MCP Tools & Resources', run: () => win.switchTab('bridge') },
     ...state.repos.map((r) => ({ label: `Select Repo: ${r.name}`, hint: r.localPath || `${r.githubOwner}/${r.githubRepo}`, run: () => win.selectRepo(r.id) })),
     ...findingItems,
     ...astFileItems
@@ -1428,20 +1514,37 @@ win.execPaletteAction = (idx: number) => {
   if (act?.run) act.run();
 };
 
-const verPill = document.getElementById('versionPill');
-if (verPill) {
-  verPill.onclick = async () => {
-    const curStatus = String(state.lastUpdateState?.status || '');
-    if (curStatus === 'downloading') {
-      document.getElementById('updateBanner')?.classList.remove('hidden');
-      showToast('info', `Update v${String(state.lastUpdateState?.latestVersion || '')} is already downloading (${Number(state.lastUpdateState?.downloadPercent ?? 0)}%).`);
-      return;
-    }
-    const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
-    renderUpdateState(st);
-    showToast('info', st.status === 'available' ? `Update v${st.latestVersion} available!` : `CodePulse v${st.currentVersion || '3.2.5'} is up to date.`);
-  };
-}
+win.checkUpdatesFromMenu = async () => {
+  const curStatus = String(state.lastUpdateState?.status || '');
+  if (curStatus === 'downloading') {
+    document.getElementById('updateBanner')?.classList.remove('hidden');
+    showToast('info', `Update v${String(state.lastUpdateState?.latestVersion || '')} is already downloading (${Number(state.lastUpdateState?.downloadPercent ?? 0)}%).`);
+    return;
+  }
+  const st = await api('/api/app/update-check', { method: 'POST', body: '{}' });
+  renderUpdateState(st);
+  if (st.status === 'available') {
+    showToast('info', `Update v${st.latestVersion} available!`);
+  } else {
+    showToast('ok', `CodePulse v${st.currentVersion || '3.2.6'} is up to date.`);
+  }
+};
+
+win.openScanPrLauncherUi = () => {
+  const drawer = document.getElementById('scanConfigDrawer');
+  if (drawer?.classList.contains('hidden')) drawer.classList.remove('hidden');
+  const tSel = document.getElementById('launchTarget') as HTMLSelectElement | null;
+  if (tSel) {
+    tSel.value = 'pr';
+    tSel.dispatchEvent(new Event('change'));
+  }
+};
+
+win.openCompareModelsLauncherUi = () => {
+  const drawer = document.getElementById('scanConfigDrawer');
+  if (drawer?.classList.contains('hidden')) drawer.classList.remove('hidden');
+  document.getElementById('compareModelsBtn')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
 win.downloadAppUpdate = async () => {
   if (state.lastUpdateState?.status === 'downloading') return;
   renderUpdateState(await api('/api/app/update-download', { method: 'POST', body: '{}' }));
@@ -1770,6 +1873,36 @@ win.savePatFromInput = async (inputId: string, btnEl: HTMLElement | null) => {
   });
 };
 
+win.saveManualGithubAppFromModal = async (btnEl: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => {
+    const appId = (document.getElementById('modalGhAppId') as HTMLInputElement | null)?.value?.trim() || '';
+    const slug = (document.getElementById('modalGhAppSlug') as HTMLInputElement | null)?.value?.trim() || '';
+    const pemEl = document.getElementById('modalGhAppPem') as HTMLTextAreaElement | null;
+    const whEl = document.getElementById('modalGhAppWebhookSecret') as HTMLInputElement | null;
+    const pem = pemEl?.value?.trim() || '';
+    const wh = whEl?.value?.trim() || '';
+    if (!appId || !pem) {
+      return showToast('err', 'Both GitHub App ID and Private Key (.pem) are required.');
+    }
+    const res = await api('/api/settings/secrets', {
+      method: 'POST',
+      body: JSON.stringify({
+        githubAppId: appId,
+        githubAppPrivateKey: pem,
+        githubWebhookSecret: wh || undefined,
+        githubAppSlug: slug || undefined
+      })
+    });
+    if (res?.error) return showToast('err', res.error);
+    if (pemEl) pemEl.value = '';
+    if (whEl) whEl.value = '';
+    state.onboardingState.steps.github = 'done';
+    void persistOnboardingState();
+    showToast('ok', 'GitHub App credentials encrypted/saved locally.');
+    await Promise.all([refreshHealth(), loadSettings()]);
+  });
+};
+
 const WIZ_STEP_KEYS = ['welcome', 'ai', 'github', 'target', 'privacy', 'tour'] as const;
 const WIZ_TRACKED_KEYS = ['ai', 'github', 'target', 'privacy', 'tour'] as const;
 
@@ -2010,7 +2143,105 @@ win.onLaunchTargetChange = () => {
   const tgt = (document.getElementById('launchTarget') as HTMLSelectElement).value;
   document.getElementById('launchPrWrap')?.classList.toggle('hidden', tgt !== 'pr');
   document.getElementById('launchDirWrap')?.classList.toggle('hidden', tgt !== 'directory');
+  const cb = document.getElementById('launchPostGh') as HTMLInputElement | null;
+  if (tgt === 'pr' && cb) cb.checked = true;
+  syncLaunchPostGhVisibility();
   void win.refreshPreFlightEstimate();
+};
+
+win.toggleAutoReviewPrsUi = async (btnEl?: HTMLElement | null) => {
+  const cur = btnEl?.classList.contains('is-on') ?? false;
+  const next = !cur;
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{ error?: string }>('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ autoScanOpenPrsOnPoll: next })
+    });
+    if (res.error) return showToast('err', res.error);
+    syncAutoReviewPrToggleBtn(next);
+    const chk = document.getElementById('settingsAutoScanPrs') as HTMLInputElement | null;
+    if (chk) chk.checked = next;
+    showToast('ok', next ? 'Auto-Review PRs turned ON.' : 'Auto-Review PRs turned OFF.');
+  });
+};
+
+win.onQuickAiProviderChanged = onQuickAiProviderChanged;
+
+win.saveQuickAiModelUi = async (btnEl?: HTMLElement | null) => {
+  const provider = (document.getElementById('quickAiProvider') as HTMLSelectElement | null)?.value || 'gemini';
+  const model = (document.getElementById('quickAiModel') as HTMLSelectElement | null)?.value || '';
+  const apiKey = (document.getElementById('quickAiApiKey') as HTMLInputElement | null)?.value.trim() || '';
+  const customName = (document.getElementById('quickAiName') as HTMLInputElement | null)?.value.trim() || '';
+  const name = customName || `${provider} (${model})`;
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{ profiles?: typeof state.aiProfiles; activeProfileId?: string; error?: string }>('/api/ai/profiles', {
+      method: 'POST',
+      body: JSON.stringify({
+        name,
+        provider,
+        model,
+        ...(apiKey ? { apiKey } : {}),
+        activate: true
+      })
+    });
+    if (res.error) return showToast('err', res.error);
+    state.aiProfiles = res.profiles || state.aiProfiles;
+    state.activeProfileId = res.activeProfileId || state.activeProfileId;
+    renderAiProfileSelectors();
+    const keyEl = document.getElementById('quickAiApiKey') as HTMLInputElement | null;
+    if (keyEl) keyEl.value = '';
+    const nameEl = document.getElementById('quickAiName') as HTMLInputElement | null;
+    if (nameEl) nameEl.value = '';
+    await Promise.all([refreshHealth(), loadSettings()]);
+    showToast('ok', `Saved & activated "${name}".`);
+  });
+};
+
+win.toggleCompareModelsBar = (force?: boolean) => {
+  const bar = document.getElementById('compareModelsBar');
+  if (!bar) return;
+  const nextOpen = force !== undefined ? force : bar.classList.contains('hidden');
+  bar.classList.toggle('hidden', !nextOpen);
+};
+
+win.launchCompareModelsScan = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return win.openOnboardingWizard(3);
+  const checked = Array.from(document.querySelectorAll<HTMLInputElement>('.compare-profile-chk:checked')).map((c) => c.value);
+  if (checked.length < 2) {
+    return showToast('warn', 'Check at least 2 AI model profiles to run a parallel comparison.');
+  }
+  const target = (document.getElementById('launchTarget') as HTMLSelectElement).value;
+  const mode = (document.getElementById('launchMode') as HTMLSelectElement).value;
+  const auditDepth = (document.getElementById('launchDepth') as HTMLSelectElement | null)?.value || 'standard';
+  const prSel = document.getElementById('launchPrSelect') as HTMLSelectElement;
+  const selectedOpt = prSel.options[prSel.selectedIndex];
+  const prNumber = target === 'pr' && prSel.value ? Number(prSel.value) : undefined;
+  const verifierProfileId = (document.getElementById('launcherVerifierSelect') as HTMLSelectElement | null)?.value || undefined;
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{ jobs?: Array<{ id: string }>; error?: string }>('/api/jobs/compare', {
+      method: 'POST',
+      body: JSON.stringify({
+        repoId: state.selectedRepoId,
+        target: target === 'docs' ? 'local_uncommitted' : target,
+        mode,
+        auditDepth,
+        prNumber,
+        baseRef: selectedOpt?.dataset?.base,
+        headRef: selectedOpt?.dataset?.head,
+        directoryPath: target === 'directory' ? (document.getElementById('launchDirInput') as HTMLInputElement).value.trim() : undefined,
+        enableExternalSast: (document.getElementById('toggleSast') as HTMLInputElement | null)?.checked !== false,
+        profileIds: checked,
+        verifierProfileId
+      })
+    });
+    if (res.error) return showToast('err', res.error);
+    if (res.jobs?.length) {
+      state.selectedJobId = res.jobs[0]!.id;
+      playSoundFx('started');
+      showToast('ok', `Queued ${res.jobs.length} parallel comparison scans.`);
+      await refreshJobs();
+    }
+  });
 };
 
 win.refreshPreFlightEstimate = async (btnEl?: HTMLElement | null) => {
@@ -2037,11 +2268,21 @@ win.refreshOpenPrs = async (btnEl?: HTMLElement | null) => {
     const sel = document.getElementById('launchPrSelect') as HTMLSelectElement | null;
     if (!sel) return;
     const repo = state.repos.find((r) => r.id === state.selectedRepoId);
-    if (!repo?.githubOwner || !repo?.githubRepo) { sel.innerHTML = '<option value="">Local-only repo (no GitHub remote)</option>'; return; }
+    if (!repo?.githubOwner || !repo?.githubRepo) {
+      sel.innerHTML = '<option value="">Local-only repo (no GitHub remote)</option>';
+      syncCustomSelectFace(sel);
+      return;
+    }
     sel.innerHTML = '<option value="">Loading open PRs...</option>';
+    syncCustomSelectFace(sel);
     const res = await api(`/api/github/repos/${encodeURIComponent(repo.githubOwner)}/${encodeURIComponent(repo.githubRepo)}/pulls`);
-    if (res.error || !res.pulls?.length) { sel.innerHTML = `<option value="">${escapeHtml(res.error || 'No open Pull Requests')}</option>`; return; }
+    if (res.error || !res.pulls?.length) {
+      sel.innerHTML = `<option value="">${escapeHtml(res.error || 'No open Pull Requests')}</option>`;
+      syncCustomSelectFace(sel);
+      return;
+    }
     sel.innerHTML = res.pulls.map((p: { number: number; baseRef: string; headRef: string; title: string; author: string }) => `<option value="${p.number}" data-base="${escapeHtml(p.baseRef)}" data-head="${escapeHtml(p.headRef)}">#${p.number} ${escapeHtml(p.title)} (${escapeHtml(p.author)})</option>`).join('');
+    syncCustomSelectFace(sel);
   };
   if (btnEl) await withButtonLoading(btnEl, run);
   else await run();
@@ -2059,6 +2300,9 @@ win.launchConfiguredScan = async (btnEl: HTMLElement | null) => {
     const prNumber = target === 'pr' && prSel.value ? Number(prSel.value) : undefined;
     if (target === 'pr' && !prNumber) { showToast('err', 'Select an open Pull Request first.'); return; }
     state.findingsViewCleared = false;
+    const profileId = (document.getElementById('launcherAiSelect') as HTMLSelectElement | null)?.value || undefined;
+    const verifierProfileId = (document.getElementById('launcherVerifierSelect') as HTMLSelectElement | null)?.value || undefined;
+    const postGhEl = document.getElementById('launchPostGh') as HTMLInputElement | null;
     const res = await api('/api/jobs', {
       method: 'POST',
       body: JSON.stringify({
@@ -2071,8 +2315,10 @@ win.launchConfiguredScan = async (btnEl: HTMLElement | null) => {
         headRef: selectedOpt?.dataset?.head,
         directoryPath: target === 'directory' ? (document.getElementById('launchDirInput') as HTMLInputElement).value.trim() : undefined,
         enableExternalSast: (document.getElementById('toggleSast') as HTMLInputElement | null)?.checked !== false,
-        postToGithub: (document.getElementById('launchPostGh') as HTMLInputElement).checked,
-        saveMarkdownOnce: (document.getElementById('launchSaveMd') as HTMLInputElement).checked
+        postToGithub: target === 'pr' ? Boolean(postGhEl?.checked) : false,
+        saveMarkdownOnce: (document.getElementById('launchSaveMd') as HTMLInputElement).checked,
+        ...(profileId ? { profileId, discoveryProfileId: profileId } : {}),
+        ...(verifierProfileId ? { verifierProfileId } : {})
       })
     });
     if (res.error) return showToast('err', res.error);
@@ -3153,6 +3399,26 @@ win.inspectSavedSeoRun = inspectSavedSeoRun;
 
 win.closeAllDropdowns = () => {
   document.querySelectorAll('.dropdown-menu').forEach((m) => m.classList.add('hidden'));
+  document.querySelectorAll('.menu-subpanel').forEach((s) => s.classList.add('hidden'));
+};
+win.toggleSubMenu = (btnEl: HTMLElement, ev?: Event) => {
+  ev?.stopPropagation();
+  const wrap = btnEl.closest('.menu-sub-wrap');
+  const panel = wrap?.querySelector('.menu-subpanel') as HTMLElement | null;
+  if (!panel) return;
+  const wasHidden = panel.classList.contains('hidden');
+  document.querySelectorAll('.menu-subpanel').forEach((s) => s.classList.add('hidden'));
+  if (wasHidden) {
+    if (panel.id === 'menuThemeSub') syncViewMenuState();
+    panel.classList.remove('hidden');
+    const r = btnEl.getBoundingClientRect();
+    const pw = panel.offsetWidth || 220;
+    const ph = panel.offsetHeight || 220;
+    const left = r.right + pw + 8 > window.innerWidth ? Math.max(8, r.left - pw - 4) : r.right + 4;
+    const top = r.top + ph + 8 > window.innerHeight ? Math.max(8, window.innerHeight - ph - 8) : r.top;
+    panel.style.left = `${Math.round(left)}px`;
+    panel.style.top = `${Math.round(top)}px`;
+  }
 };
 win.toggleDropdownMenu = (menuId: string) => {
   const menu = document.getElementById(menuId) as HTMLElement | null;
@@ -3160,6 +3426,7 @@ win.toggleDropdownMenu = (menuId: string) => {
   const wasHidden = menu.classList.contains('hidden');
   win.closeAllDropdowns();
   if (wasHidden) {
+    if (menuId === 'menuViewDrop') syncViewMenuState();
     menu.classList.remove('hidden');
     const trigger = menu.closest('.dropdown-wrap')?.querySelector('button')?.getBoundingClientRect();
     if (trigger) {
@@ -3560,8 +3827,11 @@ if (win.codepulseDesktop?.onMenuAction) {
       case 'help:spotlight-tour':
         startSpotlightTour(0);
         break;
+      case 'open-whats-new':
+        win.openWhatsNewModal?.();
+        break;
       case 'check-updates':
-        void win.openSettingsModal('updates');
+        void win.checkUpdatesFromMenu();
         break;
     }
   });
@@ -3601,6 +3871,12 @@ win.loadForgesRegistryUi = loadForgesRegistryUi;
 win.testForgeConnectionUi = testForgeConnectionUi;
 win.startSpotlightTour = startSpotlightTour;
 win.stopSpotlightTour = stopSpotlightTour;
+win.toggleRunnerMinimize = toggleRunnerMinimize;
+win.adjustQuickUiScale = adjustQuickUiScale;
+win.setQuickUiScale = setQuickUiScale;
+win.setQuickUiDensity = setQuickUiDensity;
+win.toggleQuickSoundFx = toggleQuickSoundFx;
+win.toggleQuickReducedMotion = toggleQuickReducedMotion;
 
 win.runMenuRoleOrAction = async (action: string) => {
   if (action.startsWith('role:')) {
@@ -3670,6 +3946,7 @@ if (win.codepulseDesktop?.isDesktop) {
 applyTheme(state.theme);
 applyLang(renderUpdateState);
 initCustomSelects();
+initHoverTooltips();
 bindTerminalPromptKeys();
 
 // Nielsen Heuristics: dismiss any open modal ONLY on true backdrop clicks outside the modal box

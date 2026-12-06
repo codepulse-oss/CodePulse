@@ -1,19 +1,19 @@
-# Installation & Setup (`v3.2.5`)
+# Installation & Setup (`v3.2.6`)
 
 ## 1. Desktop Installers (Windows, macOS & Linux)
-Download official installers directly from [**GitHub Releases (`v3.2.5`)**](https://github.com/codepulse-oss/CodePulse/releases/tag/v3.2.5):
+Download official installers directly from [**GitHub Releases (`v3.2.6`)**](https://github.com/codepulse-oss/CodePulse/releases/tag/v3.2.6):
 
 ### Windows (`x64`)
-- `CodePulse-Setup-3.2.5-x64.exe` (NSIS installer, clean `asInvoker` PE metadata, System Tray, Auto-Updater via `latest.yml`, native `nsDialogs` Uninstaller checkbox, **SHA256SUMS.txt + SLSA Build Provenance v2 + VirusTotal API v3** verification in [RELEASE_SIGNING.md](https://github.com/codepulse-oss/CodePulse/blob/main/docs/RELEASE_SIGNING.md)).
-- `CodePulse-Portable-3.2.5-x64.exe`
+- `CodePulse-Setup-3.2.6-x64.exe` (NSIS installer, clean `asInvoker` PE metadata, System Tray, Auto-Updater + Restart & Install CTA via `latest.yml`, native `nsDialogs` Uninstaller checkbox, **SHA256SUMS.txt + SLSA Build Provenance v2 + VirusTotal API v3** verification in [RELEASE_SIGNING.md](https://github.com/codepulse-oss/CodePulse/blob/main/docs/RELEASE_SIGNING.md)).
+- `CodePulse-Portable-3.2.6-x64.exe`
 ```powershell
 scoop install https://raw.githubusercontent.com/codepulse-oss/CodePulse/main/packaging/scoop/codepulse.json
 winget install CodePulse.CodePulse
 ```
 
 ### macOS (`arm64` Apple Silicon & `x64` Intel)
-- `CodePulse-3.2.5-arm64.dmg` / `CodePulse-3.2.5-arm64.zip` (Apple Silicon)
-- `CodePulse-3.2.5-x64.dmg` / `CodePulse-3.2.5-x64.zip` (Intel)
+- `CodePulse-3.2.6-arm64.dmg` / `CodePulse-3.2.6-arm64.zip` (Apple Silicon)
+- `CodePulse-3.2.6-x64.dmg` / `CodePulse-3.2.6-x64.zip` (Intel)
 - Homebrew Cask & CLI Formula (`packaging/homebrew/Casks/codepulse.rb` + `packaging/homebrew/Formula/codepulse-cli.rb`):
 ```bash
 brew install --cask ./codepulse.rb --no-quarantine
@@ -21,9 +21,9 @@ brew install --cask ./codepulse.rb --no-quarantine
 - Updates notify you cleanly with a direct **Download .dmg Release** link.
 
 ### Linux (`x64` All Major Distributions)
-- **Debian / Ubuntu / Mint / Pop!_OS:** `sudo apt install ./CodePulse-3.2.5-amd64.deb`
-- **Fedora / RHEL / openSUSE:** `sudo dnf install ./CodePulse-3.2.5-x86_64.rpm`
-- **Universal AppImage / AUR / Snap / Portable:** `CodePulse-3.2.5-x86_64.AppImage`, `packaging/linux/PKGBUILD`, `snapcraft.yaml`, or `CodePulse-3.2.5-x64.tar.gz`
+- **Debian / Ubuntu / Mint / Pop!_OS:** `sudo apt install ./CodePulse-3.2.6-amd64.deb`
+- **Fedora / RHEL / openSUSE:** `sudo dnf install ./CodePulse-3.2.6-x86_64.rpm`
+- **Universal AppImage / AUR / Snap / Portable:** `CodePulse-3.2.6-x86_64.AppImage`, `packaging/linux/PKGBUILD`, `snapcraft.yaml`, or `CodePulse-3.2.6-x64.tar.gz`
 
 ---
 

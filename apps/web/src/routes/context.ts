@@ -34,6 +34,9 @@ export interface UpdateStatusPayload {
   latestVersion?: string;
   releaseNotes?: string;
   downloadPercent?: number;
+  downloadSpeedBps?: number;
+  transferredBytes?: number;
+  totalBytes?: number;
   errorMessage?: string;
   isDesktop?: boolean;
   manualDownloadOnly?: boolean;
@@ -125,7 +128,9 @@ export interface WebServerContext {
   authToken?: string;
   pendingPrNotices: Map<string, PendingPrNotice>;
   resolveHttpWorkspacePath: (candidate: string | undefined, repoLocalPath?: string | null) => string | undefined;
-  resolveRepoOctokit: (installationId?: number) => Promise<{ octokit: Octokit; token?: string } | null>;
+  resolveRepoOctokit: (
+    opts?: number | { installationId?: number; owner?: string; repo?: string; preferUserAuth?: boolean }
+  ) => Promise<{ octokit: Octokit; token?: string; authMode?: string } | null>;
   resolveActiveAiConfig: (overrides?: Partial<AiProviderConfig> & { profileId?: string }) => AiProviderConfig;
   persistSecretsRecord: (updates: Record<string, string | undefined>) => Promise<void>;
   profileEnvPrefix: (profileId: string) => string;

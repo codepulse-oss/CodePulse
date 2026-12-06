@@ -196,6 +196,7 @@ export class TreeSitterGraphIndexer {
   private static initialized = false;
   private static initPromise: Promise<void> | null = null;
   private static languageCache = new Map<string, Parser.Language>();
+  private static languagePromises = new Map<string, Promise<Parser.Language | null>>();
   private static failedWasms = new Set<string>();
   private static repoLocks = new Map<string, Promise<unknown>>();
 
@@ -261,22 +262,31 @@ export class TreeSitterGraphIndexer {
       return cached;
     }
 
+    const inFlight = TreeSitterGraphIndexer.languagePromises.get(wasmName);
+    if (inFlight) return inFlight;
+
     const wasmDir = TreeSitterGraphIndexer.resolveWasmDir();
     if (!wasmDir) return null;
     const wasmPath = path.join(wasmDir, wasmName);
-    try {
-      await fs.access(wasmPath);
-      const lang = await Parser.Language.load(wasmPath);
-      if (TreeSitterGraphIndexer.languageCache.size >= MAX_CACHED_LANGUAGES) {
-        const oldestKey = TreeSitterGraphIndexer.languageCache.keys().next().value;
-        if (oldestKey) TreeSitterGraphIndexer.languageCache.delete(oldestKey);
+    const loadPromise = (async (): Promise<Parser.Language | null> => {
+      try {
+        await fs.access(wasmPath);
+        const lang = await Parser.Language.load(wasmPath);
+        if (TreeSitterGraphIndexer.languageCache.size >= MAX_CACHED_LANGUAGES) {
+          const oldestKey = TreeSitterGraphIndexer.languageCache.keys().next().value;
+          if (oldestKey) TreeSitterGraphIndexer.languageCache.delete(oldestKey);
+        }
+        TreeSitterGraphIndexer.languageCache.set(wasmName, lang);
+        return lang;
+      } catch {
+        TreeSitterGraphIndexer.failedWasms.add(wasmName);
+        return null;
+      } finally {
+        TreeSitterGraphIndexer.languagePromises.delete(wasmName);
       }
-      TreeSitterGraphIndexer.languageCache.set(wasmName, lang);
-      return lang;
-    } catch {
-      TreeSitterGraphIndexer.failedWasms.add(wasmName);
-      return null;
-    }
+    })();
+    TreeSitterGraphIndexer.languagePromises.set(wasmName, loadPromise);
+    return loadPromise;
   }
 
   private async loadIgnoreMatcher(repoPath: string): Promise<ReturnType<typeof ignore>> {

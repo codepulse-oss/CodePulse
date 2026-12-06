@@ -124,13 +124,26 @@ function buildApplicationMenu(): void {
         ] as MenuItemConstructorOptions[])
       : []),
     {
-      label: 'File',
+      label: 'CodePulse',
+      submenu: [
+        { label: `CodePulse v${app.getVersion()}`, enabled: false },
+        { label: 'Check for Updates...', click: () => dispatchMenuAction('check-updates') },
+        { type: 'separator' },
+        { label: 'What\'s New...', click: () => dispatchMenuAction('open-whats-new') },
+        { label: 'Settings...', accelerator: 'CmdOrCtrl+,', click: () => dispatchMenuAction('open-settings') },
+        { label: 'Interactive Tour', click: () => dispatchMenuAction('help:spotlight-tour') },
+        { type: 'separator' },
+        { label: 'Exit CodePulse', click: () => { isQuitting = true; app.quit(); } }
+      ]
+    },
+    {
+      label: 'Workspace',
       submenu: [
         { label: 'Open Local Repository...', accelerator: 'CmdOrCtrl+O', click: () => dispatchMenuAction('open-local-repo') },
         { label: 'Scan Public Git URL...', accelerator: 'CmdOrCtrl+Shift+U', click: () => dispatchMenuAction('open-git-url') },
-        { label: 'Scan Live Website URL (SEO, GEO & Vitals)...', accelerator: 'CmdOrCtrl+Shift+L', click: () => dispatchMenuAction('open-seo-live') },
+        { label: 'Scan Live Website URL...', accelerator: 'CmdOrCtrl+Shift+L', click: () => dispatchMenuAction('open-seo-live') },
         {
-          label: 'Open Saved Report (.md / .html / .sarif / .cdx.json / .pdf)...',
+          label: 'Open Saved Report...',
           accelerator: 'CmdOrCtrl+Shift+O',
           click: async () => {
             const payload = await openSavedReportDialog().catch(() => null);
@@ -154,48 +167,29 @@ function buildApplicationMenu(): void {
             { label: 'SPDX SBOM', click: () => dispatchMenuAction('export-sbom-spdx') }
           ]
         },
-        { label: 'Backup / Restore Workspace & History...', click: () => dispatchMenuAction('open-backup') },
-        { label: 'Settings / Preferences...', accelerator: 'CmdOrCtrl+,', click: () => dispatchMenuAction('open-settings') },
-        { type: 'separator' },
-        { label: 'Exit CodePulse', click: () => { isQuitting = true; app.quit(); } }
+        { label: 'Backup / Restore Workspace...', click: () => dispatchMenuAction('open-backup') }
       ]
     },
     {
-      label: 'Edit',
+      label: 'Audit',
       submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
-        { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectAll' },
-        { type: 'separator' },
-        { label: 'Find in View', accelerator: 'CmdOrCtrl+F', click: () => dispatchMenuAction('find-in-view') }
-      ]
-    },
-    {
-      label: 'Scan',
-      submenu: [
-        { label: 'Full Spectrum Audit (18 Phases)', accelerator: 'CmdOrCtrl+Shift+A', click: () => dispatchMenuAction('scan-full') },
-        { label: 'Exhaustive Fortress Deep Audit', click: () => dispatchMenuAction('scan-exhaustive') },
-        { label: 'Test Suite & Untested Risk Audit', click: () => dispatchMenuAction('scan-test-suite') },
-        { label: 'Review Local Uncommitted (Debate)', click: () => dispatchMenuAction('scan-local') },
+        { label: 'Full Repository Scan', accelerator: 'CmdOrCtrl+Shift+A', click: () => dispatchMenuAction('scan-full') },
+        { label: 'Deep Multi-Pass Audit', click: () => dispatchMenuAction('scan-exhaustive') },
+        { label: 'Test Suite Audit', click: () => dispatchMenuAction('scan-test-suite') },
+        { label: 'Review Local Uncommitted', click: () => dispatchMenuAction('scan-local') },
         { label: 'Scan Main Branch', click: () => dispatchMenuAction('scan-main') },
-        { label: 'Code SEO & GEO Audit', click: () => dispatchMenuAction('scan-seo-code') },
-        { label: 'Live URL SEO, GEO & Page Vitals', click: () => dispatchMenuAction('open-seo-live') },
-        { label: 'Generate Project Docs', click: () => dispatchMenuAction('gen-docs') },
+        { type: 'separator' },
         { label: 'CI Medic: Diagnose Failed PR', click: () => dispatchMenuAction('ci-medic') },
         { label: 'Revalidate Fixed Findings', click: () => dispatchMenuAction('revalidate') },
-        { type: 'separator' },
-        { label: 'Install pre-commit Git Hook', click: () => dispatchMenuAction('install-hook') }
+        { label: 'Generate Project Docs', click: () => dispatchMenuAction('gen-docs') },
+        { label: 'Install Git Hook', click: () => dispatchMenuAction('install-hook') }
       ]
     },
     {
       label: 'View',
       submenu: [
         { label: 'Findings & Review', accelerator: 'CmdOrCtrl+1', click: () => dispatchMenuAction('tab:findings') },
-        { label: 'Blast Radius Graph', accelerator: 'CmdOrCtrl+2', click: () => dispatchMenuAction('tab:graph') },
+        { label: 'Dependency Graph', accelerator: 'CmdOrCtrl+2', click: () => dispatchMenuAction('tab:graph') },
         { label: 'Main Audit & PageRank', accelerator: 'CmdOrCtrl+3', click: () => dispatchMenuAction('tab:mainAudit') },
         { label: 'Security Trends & SBOM', accelerator: 'CmdOrCtrl+4', click: () => dispatchMenuAction('tab:trends') },
         { label: 'SEO, GEO & Page Vitals', accelerator: 'CmdOrCtrl+5', click: () => dispatchMenuAction('tab:seoGeo') },
@@ -206,8 +200,8 @@ function buildApplicationMenu(): void {
         { label: 'Command Palette', accelerator: 'CmdOrCtrl+K', click: () => dispatchMenuAction('cmd-palette') },
         { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => dispatchMenuAction('toggle-sidebar') },
         { label: 'Zen Focus Mode', accelerator: 'CmdOrCtrl+Shift+Z', click: () => dispatchMenuAction('toggle-zen') },
-        { label: 'Toggle AI Assistant Drawer', accelerator: 'CmdOrCtrl+L', click: () => dispatchMenuAction('toggle-ai-drawer') },
-        { label: 'Toggle Live Terminal Console', accelerator: 'CmdOrCtrl+`', click: () => dispatchMenuAction('toggle-runner') },
+        { label: 'AI Assistant Drawer', accelerator: 'CmdOrCtrl+L', click: () => dispatchMenuAction('toggle-ai-drawer') },
+        { label: 'Terminal Console', accelerator: 'CmdOrCtrl+`', click: () => dispatchMenuAction('toggle-runner') },
         { type: 'separator' },
         {
           label: 'Switch Theme',
@@ -243,35 +237,12 @@ function buildApplicationMenu(): void {
       submenu: [
         { role: 'minimize' },
         { label: 'Maximize / Restore', click: () => { if (mainWindow) mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize(); } },
-        { label: 'Minimize to System Tray', click: () => mainWindow?.hide() },
-        { label: 'Reset Window Size & Position', click: () => { mainWindow?.setSize(1400, 900); mainWindow?.center(); } },
-        { label: 'Reload Cockpit', role: 'reload' }
-      ]
-    },
-    {
-      label: 'Help',
-      submenu: [
-        { label: 'Interactive Button Tour', click: () => dispatchMenuAction('help:spotlight-tour') },
-        { label: 'Documentation Wiki', click: () => void shell.openExternal('https://github.com/codepulse-oss/CodePulse/wiki') },
-        { label: 'Check for Updates...', click: () => dispatchMenuAction('check-updates') },
-        { label: 'Privacy Policy', click: () => void shell.openExternal('https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md') },
-        { label: 'Terms of Use', click: () => void shell.openExternal('https://github.com/codepulse-oss/CodePulse/blob/main/TERMS.md') },
-        { label: 'Report an Issue', click: () => void shell.openExternal('https://github.com/codepulse-oss/CodePulse/issues') },
-        { label: 'Star CodePulse on GitHub ★', click: () => void shell.openExternal('https://github.com/codepulse-oss/CodePulse') },
+        { label: 'Minimize to Tray', click: () => mainWindow?.hide() },
+        { label: 'Reset Window Size', click: () => { mainWindow?.setSize(1400, 900); mainWindow?.center(); } },
+        { label: 'Reload Cockpit', role: 'reload' },
         { type: 'separator' },
-        {
-          label: `About CodePulse v${app.getVersion()}`,
-          click: () => {
-            if (mainWindow) {
-              void dialog.showMessageBox(mainWindow, {
-                type: 'info',
-                title: 'About CodePulse',
-                message: `CodePulse v${app.getVersion()}`,
-                detail: 'Local-first AI Code Intelligence, Security, AST & SEO/GEO/Vitals Cockpit (AGPL-3.0-only).'
-              });
-            }
-          }
-        }
+        { label: 'Documentation Wiki', click: () => void shell.openExternal('https://github.com/codepulse-oss/CodePulse/wiki') },
+        { label: 'Report an Issue', click: () => void shell.openExternal('https://github.com/codepulse-oss/CodePulse/issues') }
       ]
     }
   ];
@@ -738,9 +709,24 @@ async function boot(): Promise<void> {
       createCancelToken: () => new CancellationToken(),
       onBeforeInstall: releaseLocksForInstaller,
       onOpenPath: async (filePath) => {
-        const errStr = await shell.openPath(filePath);
-        if (!errStr) app.quit();
-        return errStr;
+        if (process.platform === 'win32' && /\.exe$/i.test(filePath)) {
+          try {
+            const { spawn } = await import('node:child_process');
+            const child = spawn(filePath, [], { detached: true, stdio: 'ignore', windowsHide: false });
+            child.unref();
+            return '';
+          } catch {
+            // Fall through to shell.openPath
+          }
+        }
+        return await shell.openPath(filePath);
+      },
+      onQuitApp: () => {
+        isQuitting = true;
+        setTimeout(() => {
+          app.quit();
+          setTimeout(() => app.exit(0), 350).unref();
+        }, 120).unref();
       }
     }
   );

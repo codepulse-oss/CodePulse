@@ -2,10 +2,10 @@
 
 <img src="./docs/logo.svg" width="92" alt="CodePulse Logo" />
 
-<h1>CodePulse <code>v3.2.5</code></h1>
+<h1>CodePulse <code>v3.2.6</code></h1>
 
-<p><strong>Exhaustive Fortress 심층 엔진 · 18개 MCP 도구 · 9개 완전 언어 · 안전한 대화형 터미널 · SQL/RLS 및 7대 사각지대 스캐너 · 15개 AI 볼트 + 무료 Pollinations.ai · 7개 무료 공개 API · SEO/GEO 및 Passive DAST 스튜디오</strong></p>
-<p>10k/30 제한 없는 [Lnnn] 중첩 윈도우 청킹 · 듀얼 페르소나 2A/2B 탐색 · Agent-2 독립 검증 · Stage-5 변종 버그 헌터 · 통합 test-suite 모드 + 런타임 검증 루프 + PR 보증 영수증 · 36 Tree-sitter WASM · 20 테마 · SLSA + VirusTotal</p>
+<p><strong>다단계 심층 분석 엔진 · 44개 풀패리티 MCP 도구 · 9개 완전 언어 · 안전한 대화형 터미널 · SQL/RLS 및 7대 사각지대 스캐너 · 15개 AI 볼트 + 무료 Pollinations.ai · 7개 무료 공개 API · SEO/GEO 및 Passive DAST 스튜디오</strong></p>
+<p>10k/30 제한 없는 중첩 윈도우 청킹 · 2단계 탐색 + 다중 모델 병렬 비교 · 독립 검증 에이전트 · 통합 test-suite 모드 + 런타임 검증 루프 + PR 보증 영수증 · 36 Tree-sitter WASM · 20 테마 · SLSA + VirusTotal</p>
 
 <p>
   <a href="./README.md">English</a> ·
@@ -21,7 +21,7 @@
 
 <p>
   <a href="https://github.com/codepulse-oss/CodePulse/actions/workflows/ci.yml"><img src="https://github.com/codepulse-oss/CodePulse/actions/workflows/ci.yml/badge.svg" alt="CodePulse CI" /></a>
-  <a href="https://github.com/codepulse-oss/CodePulse/actions/workflows/release.yml"><img src="https://github.com/codepulse-oss/CodePulse/actions/workflows/release.yml/badge.svg?event=push" alt="Release Workflow" /></a>
+  <a href="https://github.com/codepulse-oss/CodePulse/actions/workflows/release.yml"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/codepulse-oss/CodePulse/main/docs/badges/release.json" alt="Release Workflow" /></a>
   <a href="https://github.com/codepulse-oss/CodePulse/actions/workflows/codeql.yml"><img src="https://github.com/codepulse-oss/CodePulse/actions/workflows/codeql.yml/badge.svg" alt="CodeQL Security" /></a>
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/github/v/release/codepulse-oss/CodePulse?display_name=tag&logo=github" alt="Latest Release" /></a>
   <a href="https://github.com/codepulse-oss/CodePulse/releases"><img src="https://img.shields.io/github/downloads/codepulse-oss/CodePulse/total?color=22c55e&logo=github" alt="GitHub Downloads" /></a>
@@ -34,14 +34,14 @@
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.2.5-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>
-  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-18%20Tools%20(Stdio%20%2B%20HTTP)-0ea5e9" alt="18 MCP Tools" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.2.6-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>
+  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-44%20Tools%20(Stdio%20%2B%20HTTP)-0ea5e9" alt="44 MCP Tools" /></a>
   <img src="https://img.shields.io/badge/9%20Languages-EN%20%7C%20AR%20%7C%20ES%20%7C%20FR%20%7C%20DE%20%7C%20ZH%20%7C%20JA%20%7C%20PT%20%7C%20KO-7c3aed" alt="9 Languages" />
 </p>
 <p>
   <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-339933?logo=nodedotjs&logoColor=white" alt="Node >=22" />
   <a href="./benchmarks/run-real-world-bench.ts"><img src="https://img.shields.io/badge/Real--World%20Bench-85.7%25%20F1-10b981" alt="Honest Real-World Corpus Benchmark 85.7% F1" /></a>
-  <a href="https://www.virustotal.com/gui/file/a2aedb23aee9c50a58ab47819a0ce6919b8ee6adb6c8f0087c4e9a3eccd232ce"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/codepulse-oss/CodePulse/main/docs/badges/virustotal.json" alt="VirusTotal Windows Verification" /></a>
+  <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/codepulse-oss/CodePulse/main/docs/badges/virustotal.json" alt="VirusTotal Windows Verification" /></a>
   <a href="./docs/RELEASE_SIGNING.md"><img src="https://img.shields.io/badge/SLSA-Build%20Provenance-16a34a?logo=github&logoColor=white" alt="SLSA Build Provenance" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
   <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/SDK%20%26%20Templates-MIT-10b981.svg" alt="SDK & Templates: MIT" /></a>
@@ -57,24 +57,24 @@
   <a href="https://codepulse-oss.github.io/CodePulse/"><strong>Live Site</strong></a>
 </p>
 <br />
-<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.2.5 Live Walkthrough" />
+<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.2.6 Live Walkthrough" />
 <p><em>실제 Cockpit 데모: 온보딩 -> Split Diff -> ECharts 트렌드 -> SEO/GEO & Passive DAST -> 대화형 터미널 -> Sakura Pink -> 크레딧</em> · <a href="./docs/sample-report/index.html"><strong>대화형 샘플 감사 보고서 열기 (docs/sample-report/index.html)</strong></a></p>
 </div>
 
 ---
 
-## CodePulse `v3.2.5` 새로운 기능 — 궁극의 마일스톤
+## CodePulse `v3.2.6` 새로운 기능 — 스튜디오 완성도와 전체 MCP 패리티
 
-**CodePulse `v3.2.5`**은 기존의 모든 잘림(truncation) 한계를 없애고 심층 모듈 간 정적/AI 추론, 런타임 검증, 안전한 내장 터미널, 그리고 9개 언어 완전 지원을 결합한 로컬 우선 DevSecOps 워크벤치를 제공합니다:
+**CodePulse `v3.2.6`**은 프레임리스 데스크톱 크롬, 안정적인 자동 재시작 업데이터, 병렬 멀티 모델 비교 및 9개 언어로 구성된 44개 MCP 도구를 제공합니다:
 
-1. **Permanent Zero-Loop Windows Auto-Updater (`disableDifferentialDownload` + Fallback & Cancel):**
-   Disables broken `.blockmap` CDN range restarts, stops `versionPill` / background checks from clobbering active downloads, inspects `GITHUB_RELEASES_API` when `latest.yml` returns `404` mid-upload instead of falsely reporting `up-to-date`, purges stale `temp-*` partials cleanly, enforces failed-download cooldown, and adds in-banner `Cancel` control.
+1. **Obsidian Studio Polish & Unified Frameless Desktop Chrome:**
+   Bespoke antialiased CodePulse shield/pulse emblem across window/tray/favicon, single-hairline unified studio header, top-layer modal dropdowns (`popover="manual"`), full dark-themed checkboxes, 2-row responsive finding cards with zero right-edge clipping, and localized hover tooltips across tabs and status controls.
 
-2. **Studio UI Polish: Standalone Onboarding Tour CTA, Theme-Matched Search Boxes & Refined Badges:**
-   Removes the Settings header `All changes saved` pill while keeping silent background auto-save, makes `Interactive Button Tour (9 Steps)` Step 5's sole primary CTA, themes all `type="search"`/`url`/`email` inputs cleanly across all 20 dark & light themes (`::-webkit-search-cancel-button` hidden + leading search SVG), and refines `.tab-count-badge` pills (`999+` support + sleek dot indicator).
+2. **Reliable Auto-Restart Installer, Live Progress & What’s New Modal:**
+   Reports live download percentage, transfer speed (`MB/s`), and byte counts in the banner, spawns NSIS installers cleanly on restart, persists `lastLaunchedVersion`, and surfaces an instant **What’s New** summary right after each upgrade.
 
-3. **10/10 Sequential Flagship READMEs Across All 9 Languages:**
-   Renumbers sections strictly `1..15` with zero gaps, aligns every `Table of Contents` `#anchor` with GitHub's exact slug rules (preserving `_` and `--`), closes all YAML fences cleanly with explicit `sarif_file`, and enforces automated fence & TOC link gates in tests.
+3. **44 Full-Parity MCP Tools, Auto-Review PR Toggle & Parallel Multi-Model Comparison:**
+   Expands the MCP Server from 18 to **44 full-parity tools** (repos, PR publishing, multi-model parallel compare, masked AI profile switching, terminal allowlist, rules, SARIF, & PR receipts) with `<250ms` warm AST caching, an explicit topbar **Auto-Review PRs** toggle, GitHub App `[bot]` installation auto-resolution, and side-by-side multi-model scan queues.
 
 4. **잘림 없는 `Exhaustive Fortress` 심층 엔진:**
    파일당 `10,000`자 제한과 Stage-4 `30`개 후보 상한을 제거했습니다. `250`줄 중첩 윈도우 청킹(`20`줄 겹침, `[Lnnn]` 정확한 줄 번호), 최대 `4`회 AST 도구 호출 기반 `2A/2B` 탐색, 배치 검증(`25/배치`), Stage-5 변종 버그 헌터, SQLite `scan_checkpoints` 이어하기 및 무제한(`0` / `1M+`) 예산을 지원합니다.
@@ -87,14 +87,14 @@
 ## 목차
 
 - [1. 왜 CodePulse 인가? & 60초 빠른 시작](#1-왜-codepulse-인가--60초-빠른-시작)
-- [2. Exhaustive Fortress 파이프라인과 비절단 보장](#2-exhaustive-fortress-파이프라인과-비절단-보장)
+- [2. 다단계 심층 파이프라인과 비절단 보장](#2-다단계-심층-파이프라인과-비절단-보장)
 - [3. 다차원 기능 비교 매트릭스](#3-다차원-기능-비교-매트릭스)
 - [4. 크로스 플랫폼 설치 및 배포](#4-크로스-플랫폼-설치-및-배포)
-- [5. 2컬럼 Calm Cockpit, 20개 테마 & 9개 언어](#5-2컬럼-calm-cockpit-20개-테마--9개-언어)
+- [5. Obsidian Studio 콕핏, 20개 테마 & 9개 언어](#5-obsidian-studio-콕핏-20개-테마--9개-언어)
 - [6. 스캔 모드 (`test-suite`, `comprehensive`, `exhaustive_fortress`)](#6-스캔-모드-test-suite-comprehensive-exhaustivefortress)
 - [7. 36 Tree-sitter 문법 & 사각지대 엔진](#7-36-tree-sitter-문법--사각지대-엔진)
 - [8. SEO / GEO / Core Web Vitals & Passive DAST 스튜디오](#8-seo--geo--core-web-vitals--passive-dast-스튜디오)
-- [9. CLI, 18개 도구 MCP 서버, SDK & `@` 멘션 채팅](#9-cli-18개-도구-mcp-서버-sdk---멘션-채팅)
+- [9. CLI, 44개 도구 MCP 서버, SDK & `@` 멘션 채팅](#9-cli-44개-도구-mcp-서버-sdk---멘션-채팅)
 - [10. 15개 제공자 볼트, Pollinations.ai & 7개 공개 API](#10-15개-제공자-볼트-pollinationsai--7개-공개-api)
 - [11. 설정 (`.codepulse.yml`), 규칙 & 환경 변수](#11-설정-codepulseyml-규칙--환경-변수)
 - [12. CI/CD 쿡북 (GitHub Actions, GitLab CI, Bitbucket & Docker)](#12-cicd-쿡북-github-actions-gitlab-ci-bitbucket--docker)
@@ -108,7 +108,7 @@
 
 대부분의 AI 코드 리뷰 도구는 대용량 파일을 `10,000`자에서 조용히 자르고, 소스를 외부 클라우드로 전송하며, AST 호출 그래프가 부족합니다.
 
-**CodePulse `v3.2.5`**은 로컬 PC 또는 자체 서버에서 완전히 독립 실행되며 **Tree-sitter WASM + SQL + PageRank** 그래프를 구축하고 **Zero-Leak Privacy Firewall**로 시크릿을 보호한 뒤 멀티에이전트 검증과 **PR 보증 영수증**을 생성합니다.
+**CodePulse `v3.2.6`**은 로컬 PC 또는 자체 서버에서 완전히 독립 실행되며 **Tree-sitter WASM + SQL + PageRank** 그래프를 구축하고 **Zero-Leak Privacy Firewall**로 시크릿을 보호한 뒤 독립 검증과 **PR 보증 영수증**을 생성합니다.
 
 ```bash
 # 1. Initialize .codepulse.yml, GitHub SARIF gate, signed baseline & staged git hook
@@ -129,84 +129,89 @@ npx -y @codepulse-oss/cli@3 verify-runtime --url http://127.0.0.1:4310
 npx -y @codepulse-oss/cli@3 ui
 ```
 
-### Release Timeline (`v1.0.0` -> `v3.2.5`)
+### Release Timeline (`v1.0.0` -> `v3.2.6`)
 
 | Release | Key Engineering Milestones |
 | --- | --- |
-| `v3.2.5` | Permanent zero-loop Windows Auto-Updater (`disableDifferentialDownload`, `404 latest.yml` API fallback, download `Cancel` + partial cleanup), standalone Onboarding Tour CTA, theme-matched search inputs across 20 themes, crisp `1..15` sequential 9-language READMEs with fixed YAML fences & exact TOC anchors, and live running-PC acceptance |
-| `v3.2.4` | Truly Unlimited `∞`-Scale streaming (`>2MB` files + paginated `120`-item cross-module synthesis), PR diff-scoping fix, 2-row Desktop Studio Header, inline `#findingsToolbar` select pills, accessible `Shortcuts (?)` trigger, live GitHub PR `#4` Bot Review + Closed-Loop Auto-Fix acceptance, & `0` open CodeQL alerts |
-| `v3.2.3` | Green `release.yml` & cobalt `npx` badges, `180s` VirusTotal polling + auto hash linking, Gradle `8.12` + `.github/workflows/codeql.yml` hardening, automated Pages/Homebrew/Scoop deployment, 8-tab notification badges, physical-modeled acoustic Sound FX + instant audition, global Settings Auto-Save, `Keyboard Shortcuts` pane, Cache/Factory Reset, and concise 9-language flagship READMEs |
-| `v3.2.2` | Obsidian Studio 10/10 polish, Unified Frameless Desktop Chrome, Windows auto-updater failure loop guard (`updater-state.json` & Portable fallback), 7-Stage Unlimited telemetry (`Stages: 7/7`), pre-flight `11,000`B `pollinations-free` bisector, 9 new security/supply-chain rules, self-dogfooding calibration (`0` critical), and `codepulse-oss/CodePulse` migration |
-| `v3.2.1` | Universal 6 Git Forges (GitHub, GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo/Codeberg, Generic Git), Smart Hybrid AI Stage Routing + `fallbackChain`, Web Audio Sound FX Studio, 9-Step Spotlight Tour, live Electron zoom & `$0` IDE/MCP/OS/CI manifests |
-| `v3.2.0` | Exhaustive Fortress (zero `10k`/`30`-cap cutoffs), SQL/RLS & blind-spot security scanners, `test-suite` mode (`CP-TEST-GAP`), Ephemeral Runtime Loop, SHA-256 `PR Guarantee Receipt`, `@xterm/xterm` allowlisted terminal, `#authModal` fix, 18 MCP tools, 9 languages & `Oldest -> Newest` Credits registry |
-| `v3.1.0` – `v3.1.7` | Calm 2-Column Studio, 20 themes (`Sakura Pink` & `Blush Rose Light`), Dual SEO/GEO/Desktop+Mobile Vitals + Passive DAST, 15-provider Vault + keyless `Pollinations.ai`, 7 zero-key threat/web APIs, SLSA Provenance, PageRank RepoMap & 6-stage Onboarding |
-| `v1.0.0` – `v3.0.0` | 36-grammar `web-tree-sitter` AST Blast Radius, `@pierre/diffs`, lazy Monaco, Apache ECharts, SARIF v2.1.0, Privacy Firewall, Compliance packs (`OWASP ASVS`, `PCI-DSS`, `HIPAA`) & Electron Desktop |
+| `v3.2.6` | Custom frameless Desktop Chrome & SDF shield emblem, Top-Layer modal selects, reliable Auto-Restart installer + transfer speed & What’s New modal, Topbar Auto-Review PR toggle, Quick Add AI model & Parallel Multi-Model Comparison with independent verifier attribution, GitHub `[bot]` auto-resolution, `44` full-parity MCP tools (`<250ms` warm graph), green `Release Workflow` badge, and unclipped responsive UI (`1280×800`+) |
+| `v3.2.5` | Loop-guarded Windows Auto-Updater (`disableDifferentialDownload`, `404` API fallback, `Cancel`), standalone Onboarding Tour CTA, theme-matched search inputs, sequential 9-language READMEs, and live acceptance |
+| `v3.2.4` | Streaming `∞`-Scale scanning (`>2MB` files + paginated synthesis), PR diff-scoping fix, 2-row Desktop Header, inline toolbar pills, accessible `Shortcuts (?)` trigger, & `0` open CodeQL alerts |
+| `v3.2.3` | `180s` VirusTotal hash linking, `.github/workflows/codeql.yml` hardening, automated Homebrew/Scoop updates, 8-tab badges, acoustic Web Audio Sound FX, global Settings Auto-Save, and Cache/Factory Reset |
+| `v3.2.2` | Obsidian Studio polish, Unified Frameless Desktop Chrome, `7/7` pipeline telemetry, pre-flight prompt bisector, 9 security/supply-chain rules, self-dogfooding (`0` critical), & `codepulse-oss/CodePulse` migration |
+| `v3.2.1` | Universal 6 Git Forges (GitHub, GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo, Generic Git), Hybrid Stage Routing + `fallbackChain`, Web Audio Sound FX Studio, Spotlight Tour, & `$0` IDE/MCP/OS/CI manifests |
+| `v3.2.0` | Multi-Pass Deep Analysis (zero `10k`/`30`-cap cutoffs), SQL/RLS & blind-spot scanners, `test-suite` mode (`CP-TEST-GAP`), Ephemeral Runtime Loop, SHA-256 `PR Guarantee Receipt`, `@xterm/xterm` terminal, & 9 languages |
+| `v3.1.0` – `v3.1.7` | 2-Column Studio, 20 themes (`Sakura Pink` & `Blush Rose Light`), Dual SEO/GEO/Core Web Vitals + Passive DAST, 15-provider Vault + keyless `Pollinations.ai`, 7 public threat APIs, SLSA Provenance & PageRank RepoMap |
+| `v1.0.0` – `v3.0.0` | 36-grammar `web-tree-sitter` AST dependency & impact map, `@pierre/diffs`, lazy Monaco, Apache ECharts, SARIF v2.1.0, Privacy Firewall, Compliance packs & Electron Desktop |
 
 ---
 
-## 2. Exhaustive Fortress 파이프라인과 비절단 보장
+## 2. 다단계 심층 파이프라인과 비절단 보장
 
 CodePulse는 Electron, Fastify, SQLite 기반의 완전 로컬 환경에서 동작하며 Exhaustive Fortress 청킹으로 컨텍스트 잘림을 원천 차단합니다.
 
-`v3.2.5`의 모든 심층 스캔은 SQLite 체크포인트(`scan_checkpoints`)를 기반으로 중단 없는 다단계 파이프라인을 수행합니다:
+`v3.2.6`의 모든 심층 스캔은 SQLite 체크포인트(`scan_checkpoints`)를 기반으로 중단 없는 다단계 파이프라인을 수행합니다:
 
 ```mermaid
 flowchart LR
+  classDef surface fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff,rx:8,ry:8
+  classDef index fill:#0f2942,stroke:#38bdf8,color:#e0f2fe,rx:8,ry:8
+  classDef engine fill:#132a1e,stroke:#34d399,color:#d1fae5,rx:8,ry:8
+  classDef outcome fill:#2e1a12,stroke:#fbbf24,color:#fef3c7,rx:8,ry:8
   subgraph IN["1. Input Surfaces"]
     direction TB
-    I1["Frameless Desktop & Web Cockpit"]
-    I2["CLI npx & Staged Git Hooks"]
-    I3["6 Git Forges: GH / GL / BB / AZDO / Gitea"]
-    I4["18 MCP Tools (Stdio + Streamable HTTP)"]
+    I1["Frameless Desktop & Web Cockpit"]:::surface
+    I2["CLI npx & Staged Git Hooks"]:::surface
+    I3["6 Git Forges: GH / GL / BB / AZDO / Gitea"]:::surface
+    I4["44 MCP Tools (Stdio + Streamable HTTP)"]:::surface
   end
-  subgraph IDX["2. Ingestion & Graph Indexer"]
+  subgraph IDX["2. Ingestion & Dependency Graph"]
     direction TB
-    G1["Shallow Cloner (--depth 1, 480s)"]
-    G2["36 Tree-sitter WASM + SQL Extractor"]
-    G3["Weighted PageRank & 4-Hop Reachability"]
-    G4["SQLite scan_checkpoints (Resumable)"]
+    G1["Shallow Cloner (--depth 1)"]:::index
+    G2["36 Tree-sitter WASM + SQL Extractor"]:::index
+    G3["Weighted PageRank & 4-Hop Reachability"]:::index
+    G4["SQLite Checkpoints (Resumable)"]:::index
   end
-  subgraph PIPE["3. 7-Stage Unlimited Fortress Pipeline"]
+  subgraph PIPE["3. Multi-Pass Deep Verification Engine"]
     direction TB
-    S1["Stage 1-2: Supply Chain (OSV/KEV/EPSS) + SAST, SQL/RLS, Taint & LLM Top 10"]
-    S2["Stage 3: Semantic [Lnnn] Overlapping Chunks (Zero 10k Cap)"]
-    S3["Stage 4-5: Dual-Persona 2A/2B AI + Cross-Module & Git Temporal"]
-    S4["Stage 6-7: Chunked Agent-2 Verifier + Variant Hunter + Runtime/Test Gate"]
+    S1["Supply Chain (OSV/KEV/EPSS) + SAST, SQL/RLS, Taint & LLM"]:::engine
+    S2["Full-File Line-Anchored Overlapping Chunks"]:::engine
+    S3["Two-Pass AI + Multi-Model Parallel Compare"]:::engine
+    S4["Independent Verifier + Pattern Sweep + Test/Runtime Gate"]:::engine
   end
   subgraph OUT["4. Verified Outcomes & Remediation"]
     direction TB
-    O1["8-Tab Cockpit + Live Tab Badges"]
-    O2["Inline Forge PR Review + SARIF + HTML"]
-    O3["Worktree Auto-Fix + fix-review + Snapshots"]
-    O4["SHA-256 PR Guarantee Receipt"]
+    O1["8-Tab Cockpit + Live Tab Badges"]:::outcome
+    O2["Inline Forge PR Review + SARIF + HTML"]:::outcome
+    O3["Worktree Auto-Fix + Pre-Fix Snapshots"]:::outcome
+    O4["SHA-256 PR Guarantee Receipt"]:::outcome
   end
   IN --> IDX --> PIPE --> OUT
 ```
 
-| Mechanism | Legacy (`<=3.1.x`) | `v3.2.5` Unlimited 7-Stage Engine | Source Module |
+| Mechanism | Legacy (`<=3.1.x`) | `v3.2.6` Unlimited Deep Engine | Source Module |
 | --- | --- | --- | --- |
-| File & diff chunking | `10,000`-char cutoff | Overlapping `250`-line (`20` overlap, `[Lnnn]`) chunks — zero cutoff | `packages/core/src/review/pipeline-stages.ts` |
+| File & diff chunking | `10,000`-char cutoff | Overlapping `250`-line (`20` overlap) line-anchored chunks — zero cutoff | `packages/core/src/review/pipeline-stages.ts` |
 | Pre-flight `Pollinations.ai` sizing | Occasional `HTTP 413` | Pre-flight `<= 11,000`B JSON body ceiling + recursive bisection | `packages/core/src/ai/provider.ts` |
-| Stage-2 & Stage-4 validation | Single prompt / `30`-item cap | Dual-Persona `2A`/`2B` (4 AST turns) + chunked Agent-2 (`25/batch`) | `packages/core/src/review/pipeline-stages.ts` |
+| Detection & independent verification | Single prompt / `30`-item cap | Two-pass discovery (up to `4` AST turns) + batched independent verifier (`25/batch`) + parallel multi-model compare | `packages/core/src/review/pipeline-stages.ts` |
 | Recovery & scale telemetry | Full restart on interrupt | SQLite `scan_checkpoints` + `Stages: 7/7`, `filesPerMin`, `stageTimings` | `packages/core/src/audit/main-scanner.ts` |
 
 ---
 
 ## 3. 다차원 기능 비교 매트릭스
 
-프라이버시, 비절단 심층 분석, 런타임 검증, 개발자 주도 워크플로 측면의 CodePulse v3.2.5 다차원 비교:
+프라이버시, 비절단 심층 분석, 런타임 검증, 개발자 주도 워크플로 측면의 CodePulse v3.2.6 다차원 비교:
 
-| Capability | CodePulse `v3.2.5` | CodeRabbit | SonarQube / SonarCloud | Semgrep | Snyk | GitHub Copilot Code Review |
+| Capability | CodePulse `v3.2.6` | CodeRabbit | SonarQube / SonarCloud | Semgrep | Snyk | GitHub Copilot Code Review |
 | --- | --- | --- | --- | --- | --- | --- |
 | **100% Local-First & Air-Gap** | Yes (Electron/SQLite/Ollama) | No (Cloud SaaS) | Self-hosted Server or Cloud | CLI Local / Cloud Platform | Cloud / Partial CLI | No (Cloud Hosted) |
 | **Zero-Cost Built-In Keyless AI** | Yes (`Pollinations.ai`) + 15 BYOK | Paid SaaS Tiers | Paid AI Add-ons | Paid Assistant Tiers | Paid DeepCode AI | Paid Copilot Seat |
-| **Truly Unlimited `∞`-Scale (`∞` Files · `∞` Lines · Zero Cutoff)** | Yes (`[Lnnn]`, Streaming + Checkpoints) | PR Diff Focus | Whole-Repo SAST | Rule-Based Files | Rule-Based Files | PR Diff Context Window |
+| **Truly Unlimited `∞`-Scale (`∞` Files · `∞` Lines · Zero Cutoff)** | Yes (Streaming + Checkpoints) | PR Diff Focus | Whole-Repo SAST | Rule-Based Files | Rule-Based Files | PR Diff Context Window |
 | **36-Grammar WASM + PageRank** | Yes (Offline Bundled) | Cloud AST Context | Multi-Lang Analyzers | Pattern AST Rules | Proprietary Engine | GitHub Graph Only |
 | **SQL/RLS + Cross-File Taint + LLM** | Built-in (`CP-SQL/TAINT/LLM`) | General AI Prompts | Taint in Paid Editions | Pro Engine Rules | Snyk Code Only | Prompt-Dependent |
 | **Dual SEO/GEO + Vitals + DAST** | Built-in (`Ctrl+5`) | No | No | No | Separate Web Tools | No |
-| **Verified Auto-Fix & PR Receipt** | Worktree + `fix-review` + SHA-256 | AI Suggestions | Manual Fixes | Autofix Rules | Upgrade PRs | Patch Suggestions |
+| **Verified Auto-Fix & PR Receipt** | Worktree + Verification + SHA-256 | AI Suggestions | Manual Fixes | Autofix Rules | Upgrade PRs | Patch Suggestions |
 | **Safe In-App Terminal (`@xterm`)** | Yes (Allowlisted `cwd`) | No | No | No | No | IDE Only |
-| **18 MCP Tools (Stdio + HTTP)** | Built-in (18 Tools + SDK) | No | Community Only | MCP Beta | MCP CLI Bridge | Copilot Extensions |
+| **44 MCP Tools (Stdio + HTTP)** | Built-in (44 Full-Parity Tools + SDK) | No | Community Only | MCP Beta | MCP CLI Bridge | Copilot Extensions |
 | **6 Git Forges + 9 Languages** | GH, GL, BB, AZDO, Gitea + 9 UIs | GH, GL, BB, AZDO | GH, GL, BB, AZDO | GH, GL, BB | GH, GL, BB, AZDO | GitHub Only |
 | **Open License & Price** | `AGPL-3.0` Core / `MIT` SDK (`$0`) | Proprietary Paid | LGPL Community / Paid | LGPL / Proprietary Pro | Proprietary Paid | Proprietary Paid |
 
@@ -218,44 +223,47 @@ Windows, macOS, Linux 데스크톱 설치 파일을 내려받거나 npx CLI 실�
 
 | Platform | Recommended Install Command / Artifact | Details |
 | --- | --- | --- |
-| **Zero-Install CLI / UI / MCP** | `npx -y @codepulse-oss/cli@3.2.5 ui` | Launches Cockpit + `/mcp` HTTP + local SQLite Vault |
-| **Windows (`x64`)** | `winget install CodePulse.CodePulse` or `scoop bucket add codepulse https://github.com/codepulse-oss/scoop-codepulse; scoop install codepulse/codepulse` | `CodePulse-Setup-3.2.5-x64.exe` (NSIS + Loop-Guarded Auto-Updater) & `CodePulse-Portable-3.2.5-x64.exe` |
-| **macOS (`arm64` & `x64`)** | `brew tap codepulse-oss/codepulse && brew install --cask codepulse` | Signed/hashed `CodePulse-3.2.5-arm64.dmg` & `CodePulse-3.2.5-x64.dmg` |
-| **Linux (`x64`)** | `sudo apt install ./CodePulse-3.2.5-amd64.deb` / `.rpm` / `.AppImage` | AppStream `.metainfo.xml`, Snap & Arch `PKGBUILD` included |
-| **Docker (`USER node`)** | `docker run -d -p 4310:4310 -v codepulse-data:/data ghcr.io/codepulse-oss/codepulse:v3.2.5` | Multi-arch (`amd64`/`arm64`) non-root hardened image |
+| **Zero-Install CLI / UI / MCP** | `npx -y @codepulse-oss/cli@3.2.6 ui` | Launches Cockpit + `/mcp` HTTP + local SQLite Vault |
+| **Windows (`x64`)** | `winget install CodePulse.CodePulse` or `scoop bucket add codepulse https://github.com/codepulse-oss/scoop-codepulse; scoop install codepulse/codepulse` | `CodePulse-Setup-3.2.6-x64.exe` (NSIS + Auto-Restart Updater) & `CodePulse-Portable-3.2.6-x64.exe` |
+| **macOS (`arm64` & `x64`)** | `brew tap codepulse-oss/codepulse && brew install --cask codepulse` | Signed/hashed `CodePulse-3.2.6-arm64.dmg` & `CodePulse-3.2.6-x64.dmg` |
+| **Linux (`x64`)** | `sudo apt install ./CodePulse-3.2.6-amd64.deb` / `.rpm` / `.AppImage` | AppStream `.metainfo.xml`, Snap & Arch `PKGBUILD` included |
+| **Docker (`USER node`)** | `docker run -d -p 4310:4310 -v codepulse-data:/data ghcr.io/codepulse-oss/codepulse:v3.2.6` | Multi-arch (`amd64`/`arm64`) non-root hardened image |
 | **IDEs (VS Code / Cursor / JetBrains)** | `extensions/vscode-codepulse` (Open VSX) & `extensions/jetbrains-codepulse` | Inline SAST diagnostics & 1-click scan triggers |
 
 ---
 
-## 5. 2컬럼 Calm Cockpit, 20개 테마 & 9개 언어
+## 5. Obsidian Studio 콕핏, 20개 테마 & 9개 언어
 
 집중에 최적화된 2컬럼 스튜디오 워크벤치: 실시간 Diff, Apache ECharts 분석, 20개 테마(Sakura Pink 및 Blush Rose Light 포함), 9개 완전 언어를 제공합니다.
 
-- **Unified Frameless Studio Window & Chrome:** Integrated `File / Edit / Scan / View / Window / Help` menubar, desktop Min/Max/Close window buttons, custom theme-aware frosted `<select>` controls (`custom-select.ts`), **20 Designer Themes** (16 Dark incl. `Sakura Pink`, 4 Light incl. `Blush Rose Light`), and **9 Complete Languages** (`EN`, `AR` RTL, `ES`, `FR`, `DE`, `ZH`, `JA`, `PT`, `KO` — `321` parity-checked keys).
-- **8 Auto-Hydrated Tabs + Live Notification Badges:** Dynamic count pills across `Findings & Code`, `Blast Radius Graph`, `Main Audit`, `Security Trends`, `SEO/GEO/Vitals`, `Project Docs`, `Rules & Hooks`, and `Agent Bridge (18)` with unvisited pop highlights.
-- **Natural Acoustic Sound FX Studio + Instant Audition:** Multi-layered low-pass (`1.6–2.8 kHz`) + studio `ConvolverNode` reverb audio cues (`Warm Wood Marimba`, `Soft Raindrop Glass`, `Minimal Tactile Click`, `Warm Analog Chime`), plus Comedy/Cringe (`Clown Wah-Wah`, `Rubber Duck Quack`, `Cringe Boom`) and Creepy/Horror (`Ghost Theremin`, `Horror Sting`, `Alien UFO Warp`) presets with automatic audition on selection.
+- **Unified Frameless Studio Window & Chrome:** Custom obsidian titlebar with integrated `File / Edit / Scan / View / Window / Help` menubar, Topbar **Auto-Review PRs** toggle, Top-Layer modal `<select>` dropdowns, **20 Designer Themes**, and **9 Complete Languages** (`EN`, `AR` RTL, `ES`, `FR`, `DE`, `ZH`, `JA`, `PT`, `KO` — `322` keys).
+- **8 Auto-Hydrated Tabs + Live Notification Badges:** Dynamic count pills across `Findings & Code`, `Dependency Graph`, `Main Audit`, `Security Trends`, `SEO/GEO/Vitals`, `Project Docs`, `Rules & Hooks`, and `Agent Bridge (44)`.
+- **Natural Acoustic Sound FX Studio + Instant Audition:** Multi-layered low-pass (`1.6–2.8 kHz`) + studio reverb audio cues, Comedy/Cringe, and Creepy/Horror presets with instant playback on selection.
 - **20 Designer Themes:** `obsidian` (default), `slate`, `nord`, `tokyo`, `emerald`, `rose`, `dracula`, `amber`, `pink` (Sakura Pink), `catppuccin`, `gruvbox`, `synthwave`, `ocean`, `forest`, `crimson`, `solarized`, `contrast`, `light`, `paper`, `blush` (Blush Rose Light).
-- **Silent Settings Auto-Save, Shortcuts & Data Controls:** Background auto-save persistence, searchable `Keyboard Shortcuts` pane (`Shortcuts (?)` toolbar button), in-Settings `Zen Focus` switch, `Reduced Motion` bypass, theme-matched search inputs, and CSRF-guarded `Clear Cache`, `Purge History`, & `Factory Reset`.
+- **Silent Settings Auto-Save, Shortcuts & Data Controls:** Quick Add AI Model card, instant auto-save persistence, searchable `Keyboard Shortcuts` pane, localized hover tooltips, What’s New release notes modal, and CSRF-guarded Cache/Factory Reset.
 
 ```mermaid
 flowchart LR
+  classDef ui fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff,rx:8,ry:8
+  classDef loop fill:#0f2942,stroke:#38bdf8,color:#e0f2fe,rx:8,ry:8
+  classDef proof fill:#132a1e,stroke:#34d399,color:#d1fae5,rx:8,ry:8
   subgraph UI["Cockpit Workbench & UX Studio"]
     direction TB
-    TABS["8 Auto-Hydrated Tabs + Notification Badges"]
-    SET["Auto-Save Settings · 20 Themes · 9 Languages · Sound FX"]
-    DIFF["@pierre/diffs Split/Unified + Vim Keys (j/k/d/f/t/w)"]
+    TABS["8 Auto-Hydrated Tabs + Notification Badges"]:::ui
+    SET["Auto-Save Settings · 20 Themes · 9 Languages · Sound FX"]:::ui
+    DIFF["@pierre/diffs Split/Unified + Keyboard Nav (j/k/d/f/t/w)"]:::ui
   end
   subgraph LOOP["Closed-Loop Local Verification"]
     direction TB
-    TERM["@xterm/xterm Allowlisted Terminal (shell: false)"]
-    FIX["Worktree Auto-Fix + fix-review + Pre-Fix Snapshots"]
-    RET["codepulse retest (AST Blast-Radius Scope)"]
-    RUN["codepulse verify-runtime + Passive DAST"]
+    TERM["@xterm/xterm Allowlisted Terminal (shell: false)"]:::loop
+    FIX["Worktree Auto-Fix + Pre-Fix Snapshots"]:::loop
+    RET["codepulse retest (AST Impact Scope)"]:::loop
+    RUN["codepulse verify-runtime + Passive DAST"]:::loop
   end
   subgraph GATE["Cryptographic Proof"]
     direction TB
-    VAL["Revalidate -> verified_fixed"]
-    REC["SHA-256 PR Guarantee Receipt & SARIF v2.1.0"]
+    VAL["Revalidate -> verified_fixed"]:::proof
+    REC["SHA-256 PR Guarantee Receipt & SARIF v2.1.0"]:::proof
   end
   UI --> LOOP --> GATE
 ```
@@ -268,7 +276,7 @@ flowchart LR
 
 | Mode / Command | Flag / Trigger | Purpose & Engines Executed |
 | --- | --- | --- |
-| `comprehensive` | `--mode comprehensive --depth exhaustive_fortress` | All 7 Fortress stages: 36-grammar AST, SQL/RLS, Taint, LLM Top 10, Race/IDOR, Data Integrity, OSV/KEV/EPSS, Dual-Persona AI, Agent-2 Verifier, Variant Hunter & `test-suite` |
+| `comprehensive` | `--mode comprehensive --depth exhaustive_fortress` | Full multi-pass deep audit: 36-grammar AST, SQL/RLS, Taint, LLM Top 10, Race/IDOR, Data Integrity, OSV/KEV/EPSS, Two-Pass Discovery, Independent Verifier, Variant Sweep & `test-suite` |
 | `test-suite` & `retest` | `--mode test-suite` / `codepulse retest` | Detects untested risk modules (`CP-TEST-GAP`), weak assertions, & runs only AST-impacted tests on git diffs |
 | `verify-runtime` | `codepulse verify-runtime --url <url>` | Starts ephemeral server check, runs targeted tests + Playwright A11y + Passive DAST |
 | `security` / `adversarial` | `--mode security` / `--mode adversarial` | Deep OWASP, TOCTOU races, IDOR, 155+ secrets + git time-machine, & CISA KEV CVEs |
@@ -331,9 +339,9 @@ flowchart LR
 
 ---
 
-## 9. CLI, 18개 도구 MCP 서버, SDK & `@` 멘션 채팅
+## 9. CLI, 44개 도구 MCP 서버, SDK & `@` 멘션 채팅
 
-터미널 CI 자동화는 물론 18개 MCP 도구를 통해 Antigravity, Cursor, Claude Code, Codex, Windsurf, OpenCode와 양방향 연동하세요.
+터미널 CI 자동화는 물론 44개 MCP 도구를 통해 Antigravity, Cursor, Claude Code, Codex, Windsurf, OpenCode와 양방향 연동하세요.
 
 ```json
 {
@@ -342,7 +350,7 @@ flowchart LR
       "command": "npx",
       "args": [
         "-y",
-        "@codepulse-oss/cli@3.2.5",
+        "@codepulse-oss/cli@3.2.6",
         "mcp",
         "--stdio"
       ]
@@ -351,31 +359,57 @@ flowchart LR
 }
 ```
 
-- **Universal 6 Git Forges:** GitHub Cloud/Enterprise (`@codepulsebot`), GitLab Cloud/Self-Hosted, Bitbucket Cloud/Data Center, Azure DevOps (`api-version=7.1`), Gitea / Forgejo / Codeberg, and Private SSH/HTTPS Git.
+- **Universal 6 Git Forges:** GitHub Cloud/Enterprise (`@codepulsebot` auto-resolved app installation or PAT/CLI), GitLab Cloud/Self-Hosted, Bitbucket Cloud/Data Center, Azure DevOps (`api-version=7.1`), Gitea / Forgejo / Codeberg, and Private SSH/HTTPS Git.
 - **Programmatic MIT SDK:** `import { CodePulseHttpClient } from "@codepulse-oss/mcp-client-sdk";`
 
-<details><summary><strong>Expand All 18 Closed-Loop MCP Tools</strong></summary>
+<details><summary><strong>Expand All 44 Full-Parity Closed-Loop MCP Tools</strong></summary>
 
 | # | Tool Name | Purpose |
 | ---: | --- | --- |
-| 1 | `start_scan` | Start queue scan (`target`, `mode`, `auditDepth`: `standard`\|`exhaustive_fortress`) |
+| 1 | `start_scan` | Start async scan (`target`, `mode`, `auditDepth`, `profileId`, `verifierProfileId`, `postToGithub`) |
 | 2 | `wait_for_scan` | Event-driven completion await without polling loops |
 | 3 | `get_scan_result` | Fetch verified findings, taint trails, `architectureSplitPlan` & telemetry |
 | 4 | `revalidate_findings` | Verify patches & promote fixed findings to `verified_fixed` |
-| 5 | `scan_main_branch` | Full-repo resumable audit backed by SQLite `scan_checkpoints` |
+| 5 | `scan_main_branch` | Full-repo resumable audit backed by SQLite checkpoints |
 | 6 | `generate_docs` | AST-grounded docs + 5 Mermaid architecture diagrams |
-| 7 | `get_blast_radius` | Callers, affected tests & impacted modules risk score |
+| 7 | `get_blast_radius` | Callers, affected tests & impacted modules risk score (cached `<250ms`) |
 | 8 | `run_sast` | Zero-token Tree-sitter `.scm`, `@ast-grep/napi`, `oxlint` & Secret scan |
-| 9 | `propose_autofix` | Isolated git worktree patch verified by `verifyProposedPatchDiff` |
+| 9 | `propose_autofix` | Isolated git worktree patch with diff verification guard |
 | 10 | `export_markdown` | Secret-masked report export via `safeResolveInside` |
 | 11 | `generate_unit_tests` | Framework-matched unit & negative regression test generator |
 | 12 | `find_circular_deps` | Import cycle detection + suggested break edges |
-| 13 | `detect_layer_violations` | Architecture boundaries & Coupling Instability `Auto-Split Plans` |
+| 13 | `detect_layer_violations` | Architecture boundaries & Coupling Instability auto-split plans |
 | 14 | `get_symbol_call_hierarchy` | Incoming callers & outgoing callees for any AST symbol |
 | 15 | `generate_sbom` | CycloneDX v1.5 / SPDX SBOM + OSV CVEs + copyleft check |
 | 16 | `get_repo_pagerank_map` | Weighted PageRank architectural hubs for token optimization |
 | 17 | `find_hotspots` | Cyclomatic & Cognitive complexity hotspots + churn score |
 | 18 | `verify_runtime_and_tests` | Ephemeral Runtime Verification Loop, Selective Retest, Passive DAST & PR Receipt |
+| 19 | `list_repos` | List connected local and remote repositories |
+| 20 | `connect_repo` | Register a local repository path or remote GitHub/GitLab/Bitbucket repo |
+| 21 | `remove_repo` | Disconnect and clean up a repository from CodePulse state |
+| 22 | `list_pull_requests` | List open PRs for a connected repository |
+| 23 | `post_pr_review` | Publish review summary and inline comments to GitHub PR (`403`-guided) |
+| 24 | `create_fix_pr` | Fork/push verified fixes & open a PR (`humanConfirmed: true` safeguard) |
+| 25 | `list_jobs` | List active and historical scan jobs with queue metrics |
+| 26 | `get_job_status` | Fast progress, current step, & model telemetry lookup |
+| 27 | `cancel_job` | Cancel a queued or active scan job cleanly |
+| 28 | `retry_job` | Re-enqueue an earlier or failed scan with identical parameters |
+| 29 | `compare_models_scan` | Launch 2+ parallel scans comparing AI Vault profiles side-by-side |
+| 30 | `list_ai_profiles` | Inspect AI Vault profiles (masked metadata only; keys never exposed) |
+| 31 | `switch_ai_profile` | Switch the active AI Vault profile safely |
+| 32 | `get_settings` | Read non-secret workspace, scan, and preference settings |
+| 33 | `update_settings` | Update language, theme, concurrency, firewall, or poll rules |
+| 34 | `update_finding_status` | Dismiss or update finding state & record team memory |
+| 35 | `draft_pr_feedback` | Build editable PR summary & inline comments without auto-posting |
+| 36 | `export_sarif` | Export completed findings as SARIF v2.1.0 JSON |
+| 37 | `export_pr_receipt` | Generate SHA-256 cryptographic PR Guarantee Receipt |
+| 38 | `get_compressed_context` | Produce PageRank-ranked Markdown/XML AI context pack |
+| 39 | `get_seo_geo_vitals` | Audit codebase SEO, GEO, schema markup & `llms.txt` |
+| 40 | `get_security_trends` | Query 30/90-day security velocity, hotspots & baseline integrity |
+| 41 | `simulate_blast_radius` | What-If dependency & route breakage simulation |
+| 42 | `run_terminal_command` | Execute strictly allowlisted dev commands inside locked repo root |
+| 43 | `get_rules` | Inspect `.codepulse.yml`, output rules & `.codepulseignore` |
+| 44 | `update_rules` | Safely write `.codepulse.yml` & per-repo notification rules |
 
 </details>
 
@@ -387,27 +421,31 @@ flowchart LR
 
 ```mermaid
 flowchart LR
+  classDef fw fill:#2e1a12,stroke:#fbbf24,color:#fef3c7,rx:8,ry:8
+  classDef rt fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff,rx:8,ry:8
+  classDef ai fill:#132a1e,stroke:#34d399,color:#d1fae5,rx:8,ry:8
+  classDef pub fill:#0f2942,stroke:#38bdf8,color:#e0f2fe,rx:8,ry:8
   subgraph FW["Zero-Leak Privacy & Sizing"]
     direction TB
-    A1["155+ Secret Tokens, JWTs, PEM & IPs -> Redacted"]
-    A2["Pre-Flight Body Sizer (<=11,000 B + Recursive Bisection)"]
+    A1["155+ Secret Tokens, JWTs, PEM & IPs -> Redacted"]:::fw
+    A2["Pre-Flight Body Sizer (<=11,000 B + Recursive Bisection)"]:::fw
   end
-  subgraph RT["Hybrid Stage Router"]
+  subgraph RT["Multi-Model Queue & Stage Router"]
     direction TB
-    R1["Discovery / Debate Profile"]
-    R2["Agent-2 Verifier Profile"]
-    R3["Ordered fallbackChain Failover"]
+    R1["Discovery / Debate Profile (Agent-1)"]:::rt
+    R2["Independent Verifier Profile (Agent-2)"]:::rt
+    R3["Parallel Model Compare & Failover Chain"]:::rt
   end
   subgraph AI["15 Supported Runtimes"]
     direction TB
-    P1["Free Keyless: Pollinations.ai"]
-    P2["OS-Encrypted BYOK: Gemini, OpenAI, Claude, Groq, DeepSeek, etc."]
-    P3["Strict Air-Gap Offline: Ollama, LM Studio, llama.cpp, Jan.ai"]
+    P1["Free Keyless: Pollinations.ai"]:::ai
+    P2["OS-Encrypted BYOK: Gemini, OpenAI, Claude, Groq, DeepSeek, etc."]:::ai
+    P3["Strict Air-Gap Offline: Ollama, LM Studio, llama.cpp, Jan.ai"]:::ai
   end
   subgraph SEC["7 Zero-Key Public Threat APIs (Zero Source Uploaded)"]
     direction TB
-    Z1["OSV.dev + FIRST EPSS + CISA KEV + CVE.org"]
-    Z2["Google deps.dev + OpenSSF Scorecard + DoH/RDAP/W3C"]
+    Z1["OSV.dev + FIRST EPSS + CISA KEV + CVE.org"]:::pub
+    Z2["Google deps.dev + OpenSSF Scorecard + DoH/RDAP/W3C"]:::pub
   end
   FW --> RT --> AI
   SEC --> RT
@@ -438,7 +476,7 @@ architecture:
 pr_review:
   auto_post_comments: false
   enable_pr_guarantee_receipt: true
-  attribution: "Reviewed by CodePulse v3.2.5"
+  attribution: "Reviewed by CodePulse v3.2.6"
 ```
 
 ```yaml
@@ -479,7 +517,7 @@ jobs:
         with:
           node-version: "22"
       - name: Run CodePulse Hybrid AST + SAST + SARIF
-        run: npx -y @codepulse-oss/cli@3.2.5 scan --target branch_diff --mode comprehensive --format sarif --out codepulse.sarif --fail-on-blocker
+        run: npx -y @codepulse-oss/cli@3.2.6 scan --target branch_diff --mode comprehensive --format sarif --out codepulse.sarif --fail-on-blocker
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Upload SARIF
@@ -495,8 +533,8 @@ codepulse_mr_audit:
   image: node:22-alpine
   stage: test
   script:
-    - npx -y @codepulse-oss/cli@3.2.5 scan --target branch_diff --mode security --fail-on-blocker
-    - npx -y @codepulse-oss/cli@3.2.5 retest
+    - npx -y @codepulse-oss/cli@3.2.6 scan --target branch_diff --mode security --fail-on-blocker
+    - npx -y @codepulse-oss/cli@3.2.6 retest
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
@@ -505,7 +543,7 @@ codepulse_mr_audit:
 # Self-Hosted Docker Compose Workbench (compose.yml)
 services:
   codepulse:
-    image: ghcr.io/codepulse-oss/codepulse:v3.2.5
+    image: ghcr.io/codepulse-oss/codepulse:v3.2.6
     restart: unless-stopped
     ports:
       - "127.0.0.1:4310:4310"
@@ -560,10 +598,10 @@ Full REST/SSE/WS endpoints, SQLite table schemas & deep CI guides live in the [*
 | --- | --- | --- |
 | `@codepulse-oss/core` | `AGPL-3.0-only` | 36-grammar WASM AST, PageRank, SAST, SQL/RLS, Taint, LLM Top 10, Race/IDOR, SEO/GEO, Passive DAST, Checkpoints & Receipts |
 | `@codepulse-oss/github` | `AGPL-3.0-only` | 6 Git Forges adapters, Device Flow, PR comments, Check Runs & shallow public cloner |
-| `@codepulse-oss/mcp` & `@codepulse-oss/cli` | `AGPL-3.0-only` | 18-tool closed-loop MCP Server (`Stdio`/`HTTP`) & CLI |
+| `@codepulse-oss/mcp` & `@codepulse-oss/cli` | `AGPL-3.0-only` | 44-tool full-parity MCP Server (`Stdio`/`HTTP`) & CLI |
 | `@codepulse-oss/mcp-client-sdk` | `MIT` | Lightweight programmatic TypeScript client SDK |
-| `@codepulse-oss/web` & `@codepulse-oss/desktop` | `AGPL-3.0-only` | Fastify SSE/WS Workbench (`321` i18n keys × 9 locales, 20 themes) & sandboxed Electron Desktop app |
+| `@codepulse-oss/web` & `@codepulse-oss/desktop` | `AGPL-3.0-only` | Fastify SSE/WS Workbench (`325` i18n keys × 9 locales, 20 themes) & sandboxed Electron Desktop app |
 | `extensions/*` & `infra/telemetry-worker` | `AGPL-3.0-only` | VS Code / Open VSX & JetBrains extensions + opt-in Cloudflare D1 telemetry |
 
-- **Contributors (`Oldest -> Newest` via `.mailmap`):** View live in **Settings -> Credits & Contributors** or [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) (`#1 @ymorningstar` — Creator & Lead Architect).
+- **Contributors (`Oldest -> Newest` via `.mailmap`):** View live in **Settings -> Credits & Contributors** or [`CONTRIBUTORS.md`](./CONTRIBUTORS.md).
 - **Permissive OSS Attributions:** Audited cleanly in [`NOTICE`](./NOTICE). Security vulnerabilities: see [`SECURITY.md`](./SECURITY.md). Commercial licensing: [`COMMERCIAL-LICENSE.md`](./COMMERCIAL-LICENSE.md).

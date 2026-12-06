@@ -52,14 +52,64 @@ export function ensureRunnerTerminal(): void {
   });
 }
 
+export function bindRunnerResizeHandle(): void {
+  const handle = document.getElementById('runnerResizeHandle');
+  const host = document.getElementById('xtermContainer');
+  if (!handle || !host || handle.dataset.boundResize === '1') return;
+  handle.dataset.boundResize = '1';
+
+  let startY = 0;
+  let startH = 175;
+  const onMove = (e: MouseEvent) => {
+    const maxH = Math.max(180, Math.round(window.innerHeight * 0.42));
+    const next = Math.max(120, Math.min(maxH, startH + (startY - e.clientY)));
+    host.style.height = `${next}px`;
+    try {
+      fitAddon?.fit();
+    } catch {
+      // Ignore resize fit
+    }
+  };
+  const onUp = () => {
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+  };
+  handle.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    startY = e.clientY;
+    startH = host.getBoundingClientRect().height || 175;
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  });
+}
+
+export function toggleRunnerMinimize(): void {
+  const drawer = document.getElementById('runnerDrawer');
+  const host = document.getElementById('xtermContainer');
+  if (!drawer || !host) return;
+  const minimized = drawer.classList.toggle('is-minimized');
+  if (!minimized) {
+    setTimeout(() => {
+      try {
+        fitAddon?.fit();
+      } catch {
+        // Ignore fit
+      }
+    }, 40);
+  }
+}
+
 export function toggleRunnerDrawer(forceOpen?: boolean): void {
   const drawer = document.getElementById('runnerDrawer');
   if (!drawer) return;
   const open = forceOpen !== undefined ? forceOpen : drawer.classList.contains('hidden');
   drawer.classList.toggle('hidden', !open);
+  drawer.classList.remove('is-minimized');
   termOpened = open;
   if (open) {
     ensureRunnerTerminal();
+    bindRunnerResizeHandle();
+    bindTerminalPromptKeys();
     setTimeout(() => {
       try {
         fitAddon?.fit();

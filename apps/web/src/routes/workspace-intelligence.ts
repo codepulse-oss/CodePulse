@@ -227,7 +227,7 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
       repoName = r?.githubRepo ?? undefined;
     }
     if (!owner || !repoName) return reply.code(400).send({ error: 'owner/repo or repoId required' });
-    const gh = await resolveRepoOctokit();
+    const gh = await resolveRepoOctokit({ owner, repo: repoName });
     if (!gh) return reply.code(400).send({ error: 'GitHub credentials not configured' });
     const pulls = await listOpenPullRequests(gh.octokit, owner, repoName);
     const stacked = detectStackedPrChains(
@@ -264,7 +264,7 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
       const prNumber = baseJob?.prNumber ?? undefined;
       let octokit: Octokit | undefined;
       if (prNumber && repo.githubOwner && repo.githubRepo) {
-        const gh = await resolveRepoOctokit().catch(() => null);
+        const gh = await resolveRepoOctokit({ owner: repo.githubOwner, repo: repo.githubRepo }).catch(() => null);
         octokit = gh?.octokit;
       }
       await autoResolveRevalidatedThreads({
@@ -1141,7 +1141,7 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
     if (!repo?.githubOwner || !repo?.githubRepo || !body.prNumber) {
       return reply.code(400).send({ error: 'Connected GitHub repoId and prNumber are required' });
     }
-    const ghClient = await resolveRepoOctokit().catch(() => null);
+    const ghClient = await resolveRepoOctokit({ owner: repo.githubOwner, repo: repo.githubRepo }).catch(() => null);
     if (!ghClient) return reply.code(401).send({ errorCode: 'GITHUB_AUTH_REQUIRED', error: 'Connect GitHub first to diagnose CI checks.' });
     try {
       return await diagnoseFailedPrChecks({
