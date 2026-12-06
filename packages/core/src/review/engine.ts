@@ -77,6 +77,11 @@ export interface ReviewRunRequest {
   minSeverity?: FindingSeverity;
   explicitUserCap?: number;
   aiClient?: ByokAiClient;
+  aiClientsByStage?: {
+    discovery?: ByokAiClient;
+    verifier?: ByokAiClient;
+    autofix?: ByokAiClient;
+  };
   concurrency?: number;
   signal?: AbortSignal;
   onEvent?: (event: ReviewProgressEvent) => void;
@@ -323,7 +328,11 @@ export class CodePulseReviewEngine {
     let agent2ContestedCount = 0;
     let agent2RefutedCount = 0;
 
-    if (req.aiClient?.isConfigured()) {
+    const discoveryClient = req.aiClientsByStage?.discovery ?? req.aiClient;
+    const verifierClient = req.aiClientsByStage?.verifier ?? discoveryClient ?? req.aiClient;
+    const discoveryReq = discoveryClient && discoveryClient !== req.aiClient ? { ...req, aiClient: discoveryClient } : req;
+
+    if (discoveryClient?.isConfigured()) {
       stagesCompleted = 2;
       const stageMsg =
         req.mode === 'ultrareview' || req.mode === 'comprehensive'
@@ -331,7 +340,7 @@ export class CodePulseReviewEngine {
           : `Stage 2 ${req.mode} AI review across ${bundles.length} cohesive bundle(s)...`;
       this.emit(req, 'ai', 'bundle_review', 60, stageMsg);
       const activeBundles = req.mode === 'fast' ? bundles.slice(0, 4) : bundles;
-      const runRes = await this.runBundlesConcurrently(req, activeBundles, filteredDiags, blastByFile, nodes, edges);
+      const runRes = await this.runBundlesConcurrently(discoveryReq, activeBundles, filteredDiags, blastByFile, nodes, edges);
       candidates.push(...runRes.findings);
       filesAuditedByAi = runRes.filesAuditedCount;
       budgetStoppedEarly = runRes.budgetStoppedEarly;
@@ -346,7 +355,7 @@ export class CodePulseReviewEngine {
         stagesCompleted = 3;
         this.emit(req, 'ai', 'cross_module_synthesis', 76, 'Stage 3 Global Cross-Module & Temporal Synthesis...');
         const synth = await runGlobalCrossModuleSynthesisPass({
-          aiClient: req.aiClient,
+          aiClient: verifierClient ?? discoveryClient,
           repoId: req.repoId,
           repoPath: req.repoPath,
           repoName: path.basename(req.repoPath),
@@ -389,7 +398,7 @@ export class CodePulseReviewEngine {
 
     let postVerifyFindings = baselineFiltered.findings;
     if (
-      req.aiClient?.isConfigured() &&
+      verifierClient?.isConfigured() &&
       !budgetStoppedEarly &&
       postVerifyFindings.length > 0 &&
       (req.mode === 'debate' || req.mode === 'adversarial' || req.mode === 'ultrareview' || req.mode === 'comprehensive')
@@ -397,7 +406,7 @@ export class CodePulseReviewEngine {
       stagesCompleted = Math.max(stagesCompleted, req.mode === 'comprehensive' || req.mode === 'ultrareview' ? 4 : 3);
       this.emit(req, 'validator', 'agent2_verifier', 91, 'Stage 4 Independent Agent-2 verifying findings with AST & git tools...');
       const verifyRes = await runIndependentVerifierStage({
-        aiClient: req.aiClient,
+        aiClient: verifierClient,
         repoPath: req.repoPath,
         nodes,
         edges,
@@ -423,11 +432,13 @@ export class CodePulseReviewEngine {
     const taggedFindings = applyCompliancePackTags(reachabilityAnnotated, activePacks);
     const findings = isGit ? await enrichFindingsArcheology(req.repoPath, taggedFindings) : taggedFindings;
 
-    const actualTokensUsed = req.aiClient?.budgeter.getUsedTokens() ?? 0;
+    const actualTokensUsed =
+      (discoveryClient?.budgeter.getUsedTokens() ?? 0) +
+      (verifierClient && verifierClient.budgeter !== discoveryClient?.budgeter ? verifierClient.budgeter.getUsedTokens() : 0);
     const totalSuppressed = memFiltered.suppressedCount + baselineFiltered.suppressedCount;
     const summary = [
       `Scanned ${changedPaths.length} file(s) across ${bundles.length} cohesive bundle(s) in \`${req.mode}\` mode.`,
-      req.aiClient?.isConfigured() ? `AI audited ${filesAuditedByAi}/${Math.max(filesAuditedByAi, eligibleDiffFiles.length)} eligible file(s) (${actualTokensUsed.toLocaleString()} tokens, Agent-2 verified: ${agent2VerifiedCount}, refuted: ${agent2RefutedCount}).` : '',
+      discoveryClient?.isConfigured() ? `AI audited ${filesAuditedByAi}/${Math.max(filesAuditedByAi, eligibleDiffFiles.length)} eligible file(s) (${actualTokensUsed.toLocaleString()} tokens, Agent-2 verified: ${agent2VerifiedCount}, refuted: ${agent2RefutedCount}).` : '',
       coverageRes.summary.detected
         ? `Patch Coverage: ${coverageRes.summary.patchCoveragePercent}% (${coverageRes.summary.changedLinesCovered}/${coverageRes.summary.changedLinesTotal} lines).`
         : '',

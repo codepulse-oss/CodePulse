@@ -226,8 +226,8 @@
   "themeModeAll": "Todos",
   "themeModeDark": "Oscuros",
   "themeModeLight": "Claros",
-  "themeLabelPink": "Sakura Rosa 🌸",
-  "themeLabelBlush": "Rosa Suave Claro 🌷",
+  "themeLabelPink": "Sakura Rosa",
+  "themeLabelBlush": "Rosa Suave Claro",
   "btnExplainSimply": "? Explicar Simple",
   "btnExportHtmlReport": "Exportar HTML Interactivo (.html)",
   "btnAiDrawer": "Asistente IA",
@@ -300,6 +300,18 @@
   "creditsSubtitle": "Registro deduplicado ordenado cronológicamente de Más Antiguo -> Más Reciente junto a bases open source permisivas.",
   "creditsOrderBadge": "Orden Cronológico: Más Antiguo -> Más Reciente",
   "creditsEcosystemsTitle": "Ecosistemas Open Source Permisivos (MIT / Apache-2.0 / ISC / BSD)",
-  "authCloseHint": "¿No usas token de servidor? Cierra este diálogo con seguridad."
+  "authCloseHint": "¿No usas token de servidor? Cierra este diálogo con seguridad.",
+  "setSecSoundFx": "Efectos de Sonido Web Audio y Alertas Inteligentes",
+  "lblSoundFxEnabled": "Activar efectos de sonido Web Audio sin archivos externos",
+  "descSoundFxEnabled": "Reproduce tonos sintetizados suaves al iniciar escaneo, aprobar o detectar bloqueadores (100% offline).",
+  "lblSoundPreset": "Estilo de Timbre",
+  "lblSoundVolume": "Volumen Maestro",
+  "lblSoundFocusGuard": "Sonar solo cuando CodePulse esté en segundo plano",
+  "btnPreviewChime": "Probar Timbre",
+  "btnPreviewAlert": "Probar Alerta",
+  "setSecStageRouting": "Enrutamiento Híbrido por Etapa (Velocidad en Descubrimiento vs Verificación Profunda)",
+  "setSecMarketplaces": "Centro de Distribución y Marketplaces 100% Gratuito ($0)",
+  "btnSkipSetupTop": "Omitir Configuración",
+  "btnStartSpotlightTour": "Tour Interactivo Botón por Botón (9 Pasos)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

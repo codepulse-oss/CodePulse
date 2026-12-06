@@ -226,8 +226,8 @@
   "themeModeAll": "全部",
   "themeModeDark": "深色",
   "themeModeLight": "浅色",
-  "themeLabelPink": "樱花粉 🌸",
-  "themeLabelBlush": "绯红浅粉 🌷",
+  "themeLabelPink": "樱花粉",
+  "themeLabelBlush": "绯红浅粉",
   "btnExplainSimply": "? 通俗解释",
   "btnExportHtmlReport": "导出独立交互式 HTML (.html)",
   "btnAiDrawer": "AI 助手",
@@ -300,6 +300,18 @@
   "creditsSubtitle": "经严格去重的贡献者列表，按时间顺序（最早 -> 最新）排列并附带宽松许可开源基础组件。",
   "creditsOrderBadge": "时间顺序：最早 -> 最新",
   "creditsEcosystemsTitle": "宽松许可开源生态 (MIT / Apache-2.0 / ISC / BSD)",
-  "authCloseHint": "未配置服务端访问令牌？可安全关闭此弹窗。"
+  "authCloseHint": "未配置服务端访问令牌？可安全关闭此弹窗。",
+  "setSecSoundFx": "Web Audio 合成音效与智能代理提醒",
+  "lblSoundFxEnabled": "启用零外部资源的 Web Audio 合成音效",
+  "descSoundFxEnabled": "在扫描开始、通过、发现严重阻断或出错时播放轻柔提示音（100% 离线可用）。",
+  "lblSoundPreset": "音效预设风格",
+  "lblSoundVolume": "主音量",
+  "lblSoundFocusGuard": "仅当 CodePulse 窗口处于后台时播放提示音",
+  "btnPreviewChime": "试听完成音",
+  "btnPreviewAlert": "试听告警音",
+  "setSecStageRouting": "智能混合分阶段路由（快速发现 vs 高精度验证）",
+  "setSecMarketplaces": "100% 免费 ($0) 分发与应用市场中心",
+  "btnSkipSetupTop": "跳过向导",
+  "btnStartSpotlightTour": "逐按钮交互式引导 (9 步)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

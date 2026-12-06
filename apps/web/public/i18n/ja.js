@@ -226,8 +226,8 @@
   "themeModeAll": "すべて",
   "themeModeDark": "ダーク",
   "themeModeLight": "ライト",
-  "themeLabelPink": "サクラピンク 🌸",
-  "themeLabelBlush": "ブラッシュローズライト 🌷",
+  "themeLabelPink": "サクラピンク",
+  "themeLabelBlush": "ブラッシュローズライト",
   "btnExplainSimply": "? かんたん解説",
   "btnExportHtmlReport": "対話型HTMLレポートを出力 (.html)",
   "btnAiDrawer": "AIアシスタント",
@@ -300,6 +300,18 @@
   "creditsSubtitle": "重複排除済みの正規貢献者リストを最古 -> 最新順で表示し、許容型OSS基盤とともに掲載します。",
   "creditsOrderBadge": "時系列順：最古 -> 最新",
   "creditsEcosystemsTitle": "許容型OSSエコシステム (MIT / Apache-2.0 / ISC / BSD)",
-  "authCloseHint": "サーバートークンを使用しない場合は安全に閉じることができます。"
+  "authCloseHint": "サーバートークンを使用しない場合は安全に閉じることができます。",
+  "setSecSoundFx": "Web Audio サウンドFX & スマート通知",
+  "lblSoundFxEnabled": "ゼロ外部アセット Web Audio 効果音を有効化",
+  "descSoundFxEnabled": "スキャン開始・完了・重大ブロッカー検出時に優しい合成音を再生（完全オフライン動作）。",
+  "lblSoundPreset": "サウンドプリセット",
+  "lblSoundVolume": "マスター音量",
+  "lblSoundFocusGuard": "CodePulse がバックグラウンドの時のみ再生",
+  "btnPreviewChime": "チャイム試聴",
+  "btnPreviewAlert": "アラート試聴",
+  "setSecStageRouting": "スマートハイブリッド段階ルーティング（高速探索 vs 高精度検証）",
+  "setSecMarketplaces": "100% 無料 ($0) 配布・マーケットプレイスハブ",
+  "btnSkipSetupTop": "設定をスキップ",
+  "btnStartSpotlightTour": "ボタン別インタラクティブツアー (9ステップ)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -1,4 +1,5 @@
 import { api, showToast, withButtonLoading } from './api';
+import { getSoundFxConfig, loadSoundFxConfig, playSoundFx, setSoundFxConfig, type SoundFxEvent, type SoundFxPreset } from './sound-fx';
 import { THEMES_CATALOG, escapeHtml, getI18nBundle, state, t } from './types';
 
 let themeFilterMode: 'all' | 'dark' | 'light' = 'all';
@@ -199,6 +200,30 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   setChk('settingsTelemetryOptIn', s.telemetryOptIn);
   setChk('toggleAutofix', s.autofixDefault);
   setVal('settingsGitlabUrl', s.gitlabBaseUrl || 'https://gitlab.com');
+  setVal('settingsBitbucketUrl', s.bitbucketBaseUrl || 'https://api.bitbucket.org/2.0');
+  setVal('settingsAzureUrl', s.azureDevOpsBaseUrl || 'https://dev.azure.com');
+  setVal('settingsGiteaUrl', s.giteaBaseUrl || 'https://codeberg.org');
+
+  if (s.stageRouting && typeof s.stageRouting === 'object') {
+    setVal('settingsRouteDiscovery', s.stageRouting.discoveryProfileId || '');
+    setVal('settingsRouteVerifier', s.stageRouting.verifierProfileId || '');
+    setVal('settingsRouteAutofix', s.stageRouting.autofixProfileId || '');
+  }
+  if (Array.isArray(s.fallbackChain)) {
+    setVal('settingsFallbackChain', s.fallbackChain.join(', '));
+  }
+
+  const sfx = s.soundFx && typeof s.soundFx === 'object' ? setSoundFxConfig(s.soundFx, true) : loadSoundFxConfig();
+  setChk('settingsSoundFxEnabled', sfx.enabled);
+  setVal('settingsSoundFxPreset', sfx.preset);
+  setVal('settingsSoundFxVolume', sfx.volume);
+  const volLbl = document.getElementById('soundFxVolLabel');
+  if (volLbl) volLbl.textContent = `${sfx.volume}%`;
+  setChk('settingsSoundFxFocusGuard', sfx.focusGuard);
+  setChk('settingsSoundEvtStarted', sfx.events?.started !== false);
+  setChk('settingsSoundEvtDone', sfx.events?.done !== false);
+  setChk('settingsSoundEvtIssue', sfx.events?.issue !== false);
+  setChk('settingsSoundEvtError', sfx.events?.error !== false);
 
   const activePacks = new Set(s.compliancePacks || []);
   document.querySelectorAll<HTMLInputElement>('.compliance-pack-chk').forEach((chk) => {
@@ -213,7 +238,97 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   }
   clearSettingsDirty();
   void loadStorageHealthUi();
+  void loadForgesRegistryUi();
   if (onReload) await onReload();
+}
+
+export function onSoundFxUiChanged(): void {
+  const getChk = (id: string, fb = true) => {
+    const el = document.getElementById(id) as HTMLInputElement | null;
+    return el ? el.checked : fb;
+  };
+  const preset = ((document.getElementById('settingsSoundFxPreset') as HTMLSelectElement | null)?.value || 'chime') as SoundFxPreset;
+  const vol = Number((document.getElementById('settingsSoundFxVolume') as HTMLInputElement | null)?.value || '65');
+  const volLbl = document.getElementById('soundFxVolLabel');
+  if (volLbl) volLbl.textContent = `${vol}%`;
+  setSoundFxConfig({
+    enabled: getChk('settingsSoundFxEnabled', true),
+    preset,
+    volume: vol,
+    focusGuard: getChk('settingsSoundFxFocusGuard', false),
+    events: {
+      started: getChk('settingsSoundEvtStarted', true),
+      done: getChk('settingsSoundEvtDone', true),
+      issue: getChk('settingsSoundEvtIssue', true),
+      error: getChk('settingsSoundEvtError', true),
+      tour: true
+    }
+  });
+  markSettingsDirty();
+}
+
+export function previewSoundFxUi(ev: SoundFxEvent): void {
+  onSoundFxUiChanged();
+  playSoundFx(ev, { forcePreview: true });
+}
+
+export async function loadForgesRegistryUi(btnEl?: HTMLElement | null): Promise<void> {
+  const grid = document.getElementById('forgeStatusGrid');
+  if (!grid) return;
+  const run = async () => {
+    const res = await api<{
+      forges?: Array<{
+        id: string;
+        displayName: string;
+        connected: boolean;
+        maskedToken?: string;
+        baseUrl?: string;
+        guide?: { requiredScopes: string[]; tokenUrlHint: string; botNotes: string };
+      }>;
+    }>('/api/forges').catch(() => ({ forges: [] }));
+    const list = res.forges || [];
+    if (list.length === 0) {
+      grid.innerHTML = '<div class="muted">Forge status unavailable.</div>';
+      return;
+    }
+    grid.innerHTML = list
+      .map(
+        (f) => `
+      <div class="forge-card">
+        <div class="finding-top">
+          <strong>${escapeHtml(f.displayName)}</strong>
+          <span class="pill ${f.connected ? 'pill-ok' : 'pill-muted'}">${f.connected ? (f.maskedToken || 'Connected') : 'Not configured'}</span>
+        </div>
+        <div class="muted">${escapeHtml(f.guide?.botNotes || '')}</div>
+        <div class="muted mono" style="font-size:11px">Scopes: ${escapeHtml((f.guide?.requiredScopes || []).join(', '))}</div>
+      </div>`
+      )
+      .join('');
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+}
+
+export async function testForgeConnectionUi(forge: string, btnEl?: HTMLElement | null): Promise<void> {
+  await withButtonLoading(btnEl, async () => {
+    const map: Record<string, { urlId: string; tokId: string; userId?: string }> = {
+      gitlab: { urlId: 'settingsGitlabUrl', tokId: 'settingsGitlabToken' },
+      bitbucket: { urlId: 'settingsBitbucketUrl', tokId: 'settingsBitbucketToken', userId: 'settingsBitbucketUser' },
+      'azure-devops': { urlId: 'settingsAzureUrl', tokId: 'settingsAzureToken' },
+      gitea: { urlId: 'settingsGiteaUrl', tokId: 'settingsGiteaToken' }
+    };
+    const m = map[forge];
+    const baseUrl = m ? ((document.getElementById(m.urlId) as HTMLInputElement | null)?.value.trim() || undefined) : undefined;
+    const token = m ? ((document.getElementById(m.tokId) as HTMLInputElement | null)?.value.trim() || undefined) : undefined;
+    const username = m?.userId ? ((document.getElementById(m.userId) as HTMLInputElement | null)?.value.trim() || undefined) : undefined;
+    const res = await api<{ ok: boolean; identity?: { handle: string; instanceUrl: string }; error?: string }>('/api/forges/test', {
+      method: 'POST',
+      body: JSON.stringify({ forge, baseUrl, token, username })
+    });
+    if (!res.ok) return showToast('err', `${forge}: ${res.error || 'Connection test failed'}`);
+    showToast('ok', `${forge} verified as ${res.identity?.handle || 'connected'} (${res.identity?.instanceUrl || ''}).`);
+    void loadForgesRegistryUi();
+  });
 }
 
 export function markSettingsDirty(): void {
@@ -230,12 +345,25 @@ export function applyAppearancePrefs(): void {
   const tabSize = (document.getElementById('settingsDiffTabSize') as HTMLSelectElement | null)?.value || '2';
   const reduced = Boolean((document.getElementById('settingsReducedMotion') as HTMLInputElement | null)?.checked);
   const wrap = Boolean((document.getElementById('settingsDiffWordWrap') as HTMLInputElement | null)?.checked);
+  const defMode = (document.getElementById('settingsDiffDefaultMode') as HTMLSelectElement | null)?.value || 'split';
   const root = document.documentElement;
   root.style.setProperty('--ui-scale', scale);
   root.style.setProperty('--diff-font-size', `${diffFont}px`);
   root.style.setProperty('--diff-tab-size', tabSize);
   root.classList.toggle('reduced-motion', reduced);
   root.classList.toggle('diff-wrap', wrap);
+
+  const dv = document.getElementById('diffViewMode') as HTMLSelectElement | null;
+  if (dv && (defMode === 'split' || defMode === 'unified')) {
+    dv.value = defMode;
+  }
+  const g = globalThis as unknown as { codepulseDesktop?: { setZoomFactor?: (f: number) => Promise<void> } };
+  if (g.codepulseDesktop?.setZoomFactor) {
+    const parsedScale = Number(scale);
+    if (Number.isFinite(parsedScale) && parsedScale >= 0.75 && parsedScale <= 1.5) {
+      void g.codepulseDesktop.setZoomFactor(parsedScale);
+    }
+  }
 }
 
 export function togglePollinationsNoticeUi(provider: string): void {
@@ -263,6 +391,28 @@ export function renderAiProfileSelectors(): void {
       el.innerHTML = optsHtml;
       el.value = state.activeProfileId || '';
     }
+  });
+  const headerSel = document.getElementById('headerAiQuickSelect') as HTMLSelectElement | null;
+  if (headerSel) {
+    headerSel.innerHTML =
+      '<option value="">AI: Default Vault</option>' +
+      state.aiProfiles
+        .map(
+          (p) =>
+            `<option value="${escapeHtml(p.id)}" ${p.id === state.activeProfileId ? 'selected' : ''}>AI: ${escapeHtml(p.name)}</option>`
+        )
+        .join('');
+    headerSel.value = state.activeProfileId || '';
+  }
+  const routeOptsHtml =
+    '<option value="">Use Active Profile</option>' +
+    state.aiProfiles
+      .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.provider)})</option>`)
+      .join('');
+  document.querySelectorAll<HTMLSelectElement>('.stage-routing-select').forEach((sel) => {
+    const prev = sel.value;
+    sel.innerHTML = routeOptsHtml;
+    if (prev) sel.value = prev;
   });
 }
 
@@ -415,6 +565,16 @@ export async function saveGeneralPreferences(btnEl: HTMLElement | null, refreshA
       maxTokensPerJob: Number(getVal('settingsMaxTokensPerJob', '0')),
       fallbackProvider: getVal('settingsFallbackProvider', ''),
       fallbackModel: getVal('settingsFallbackModel', ''),
+      stageRouting: {
+        discoveryProfileId: getVal('settingsRouteDiscovery', ''),
+        verifierProfileId: getVal('settingsRouteVerifier', ''),
+        autofixProfileId: getVal('settingsRouteAutofix', '')
+      },
+      fallbackChain: getVal('settingsFallbackChain', '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+      soundFx: getSoundFxConfig(),
       autoScanOpenPrsOnPoll: getChk('settingsAutoScanPrs'),
       autofixDefault: getChk('settingsAutofixDefault'),
       telemetryOptIn: getChk('settingsTelemetryOptIn'),

@@ -1,5 +1,5 @@
 PackageIdentifier: CodePulse.CodePulse
-PackageVersion: 3.2.0
+PackageVersion: 3.2.1
 PackageLocale: en-US
 Publisher: ymorningstar
 PublisherUrl: https://github.com/ymorningstar/CodePulse
@@ -7,7 +7,7 @@ PackageName: CodePulse
 PackageUrl: https://github.com/ymorningstar/CodePulse
 License: AGPL-3.0-only
 LicenseUrl: https://github.com/ymorningstar/CodePulse/blob/main/LICENSE
-ShortDescription: Hybrid AST+SAST AI code review, main-branch audit, auto-docs, and closed-loop MCP verification platform.
+ShortDescription: Hybrid AST+SAST AI code review, universal Git forge reviews, main-branch & test-suite audit, and 18-tool closed-loop MCP verification platform.
 Tags:
   - ai
   - code-review

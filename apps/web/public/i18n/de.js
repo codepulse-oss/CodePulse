@@ -226,8 +226,8 @@
   "themeModeAll": "Alle",
   "themeModeDark": "Dunkel",
   "themeModeLight": "Hell",
-  "themeLabelPink": "Sakura Rosa 🌸",
-  "themeLabelBlush": "Zartrosa Hell 🌷",
+  "themeLabelPink": "Sakura Rosa",
+  "themeLabelBlush": "Zartrosa Hell",
   "btnExplainSimply": "? Einfach erklärt",
   "btnExportHtmlReport": "Interaktiven HTML-Bericht exportieren (.html)",
   "btnAiDrawer": "KI-Assistent",
@@ -300,6 +300,18 @@
   "creditsSubtitle": "Deduplizierte Mitwirkendenliste chronologisch sortiert (Älteste -> Neueste) samt Open-Source-Grundlagen.",
   "creditsOrderBadge": "Chronologische Reihenfolge: Älteste -> Neueste",
   "creditsEcosystemsTitle": "Permissive Open-Source-Ökosysteme (MIT / Apache-2.0 / ISC / BSD)",
-  "authCloseHint": "Kein Server-Bearer-Token nötig? Dialog sicher schließen."
+  "authCloseHint": "Kein Server-Bearer-Token nötig? Dialog sicher schließen.",
+  "setSecSoundFx": "Web Audio Sound-FX & Intelligente Agenten-Hinweise",
+  "lblSoundFxEnabled": "Prozedurale Web Audio Sound-FX aktivieren (komplett offline)",
+  "descSoundFxEnabled": "Spielt dezente Signaltöne bei Scan-Start, erfolgreichem Abschluss oder kritischen Blockern.",
+  "lblSoundPreset": "Klangprofil",
+  "lblSoundVolume": "Gesamtlautstärke",
+  "lblSoundFocusGuard": "Nur abspielen, wenn CodePulse im Hintergrund ist",
+  "btnPreviewChime": "Ton testen",
+  "btnPreviewAlert": "Warnung testen",
+  "setSecStageRouting": "Intelligentes Hybrid-Stufen-Routing (Schnelle Erkennung vs. tiefe Verifikation)",
+  "setSecMarketplaces": "100% Kostenloser ($0) Distributions- & Marketplace-Hub",
+  "btnSkipSetupTop": "Setup überspringen",
+  "btnStartSpotlightTour": "Interaktive Schaltflächen-Tour (9 Schritte)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

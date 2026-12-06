@@ -23,9 +23,9 @@ inputs:
     required: false
     default: "HEAD"
   ai_provider:
-    description: "Single-key BYOK provider: gemini | openai | anthropic | openrouter | ollama"
+    description: "Single-key BYOK or keyless provider: pollinations-free | gemini | openai | anthropic | openrouter | ollama"
     required: false
-    default: "gemini"
+    default: "pollinations-free"
   ai_model:
     description: "Model override for the chosen AI provider"
     required: false

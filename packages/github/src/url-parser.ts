@@ -1,21 +1,28 @@
-export type GitHostingProvider = 'github' | 'gitlab' | 'bitbucket';
+import type { GitForgeId } from './providers/types.js';
+
+export type GitHostingProvider = GitForgeId;
 
 export interface ParsedPublicRepoInput {
   provider: GitHostingProvider;
   kind: 'repo' | 'pr';
   owner: string;
   repo: string;
+  project?: string;
   fullName: string;
   cloneUrl: string;
   webUrl: string;
   host: string;
   prNumber?: number;
-  sourceType: 'external_public' | 'gitlab' | 'bitbucket';
+  sourceType: 'external_public' | 'gitlab' | 'bitbucket' | 'azure-devops' | 'gitea' | 'generic-git';
 }
 
 export interface ParsePublicRepoOptions {
   gitLabBaseUrl?: string;
+  giteaBaseUrl?: string;
+  azureBaseUrl?: string;
+  bitbucketBaseUrl?: string;
   allowedInsecureHosts?: string[];
+  allowInsecureLanHttp?: boolean;
 }
 
 const SLUG_RE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9_])?$/;
@@ -105,25 +112,39 @@ export function parsePublicRepoInput(
   }
 
   const host = parsedUrl.hostname.toLowerCase();
-  const configuredGitLabHost = (() => {
-    const rawGl = options.gitLabBaseUrl?.trim();
-    if (!rawGl) return null;
+  const extractHost = (raw?: string): string | null => {
+    const val = raw?.trim();
+    if (!val) return null;
     try {
-      return new URL(rawGl).hostname.toLowerCase();
+      return new URL(val).hostname.toLowerCase();
     } catch {
       return null;
     }
-  })();
+  };
+  const configuredGitLabHost = extractHost(options.gitLabBaseUrl);
+  const configuredGiteaHost = extractHost(options.giteaBaseUrl);
+  const configuredAzureHost = extractHost(options.azureBaseUrl);
+  const configuredBitbucketHost = extractHost(options.bitbucketBaseUrl);
+
+  const isPrivateLan =
+    LOOPBACK_HOSTS.has(host) ||
+    /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
+    /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    host.endsWith('.local');
 
   const allowedHttpHosts = new Set<string>([
     ...LOOPBACK_HOSTS,
     ...(configuredGitLabHost ? [configuredGitLabHost] : []),
+    ...(configuredGiteaHost ? [configuredGiteaHost] : []),
+    ...(configuredAzureHost ? [configuredAzureHost] : []),
+    ...(configuredBitbucketHost ? [configuredBitbucketHost] : []),
     ...(options.allowedInsecureHosts ?? []).map((h) => h.toLowerCase())
   ]);
 
   if (parsedUrl.protocol === 'http:') {
-    if (!allowedHttpHosts.has(host)) {
-      throw new Error('Insecure http:// URLs are blocked except for localhost or configured self-hosted GitLab hosts.');
+    if (!allowedHttpHosts.has(host) && !(options.allowInsecureLanHttp && isPrivateLan)) {
+      throw new Error('Insecure http:// URLs are blocked except for localhost or explicitly configured self-hosted LAN hosts.');
     }
   } else if (parsedUrl.protocol !== 'https:') {
     throw new Error(`Unsupported protocol "${parsedUrl.protocol}". Only https:// is allowed.`);
@@ -138,8 +159,71 @@ export function parsePublicRepoInput(
 
   const origin = `${parsedUrl.protocol}//${parsedUrl.host}`;
 
-  // Bitbucket: https://bitbucket.org/<workspace>/<repo>[/pull-requests/<id>]
-  if (host === 'bitbucket.org') {
+  // Azure DevOps: https://dev.azure.com/<org>/<project>/_git/<repo>[/pullrequest/<id>] or https://<org>.visualstudio.com/<project>/_git/<repo>
+  const isAzure =
+    host === 'dev.azure.com' ||
+    host.endsWith('.visualstudio.com') ||
+    (configuredAzureHost !== null && host === configuredAzureHost);
+  if (isAzure) {
+    const gitIdx = segments.indexOf('_git');
+    if (gitIdx >= 1 && segments[gitIdx + 1]) {
+      const repo = validateSlug(stripGitSuffix(segments[gitIdx + 1]!), 'Azure DevOps repo');
+      const project = validateSlug(segments[gitIdx - 1]!, 'Azure DevOps project');
+      const org = gitIdx >= 2 ? validateSlug(segments[0]!, 'Azure DevOps organization') : host.split('.')[0]!;
+      let prNumber: number | undefined;
+      if (segments[gitIdx + 2] === 'pullrequest' && segments[gitIdx + 3]) {
+        if (!/^\d+$/.test(segments[gitIdx + 3]!)) throw new Error('Invalid Azure DevOps PR ID.');
+        prNumber = Number(segments[gitIdx + 3]);
+      }
+      const basePrefix = host === 'dev.azure.com' ? `${origin}/${org}/${project}/_git/${repo}` : `${origin}/${project}/_git/${repo}`;
+      return {
+        provider: 'azure-devops',
+        kind: prNumber ? 'pr' : 'repo',
+        owner: org,
+        project,
+        repo,
+        fullName: `${org}/${project}/${repo}`,
+        cloneUrl: basePrefix,
+        webUrl: prNumber ? `${basePrefix}/pullrequest/${prNumber}` : basePrefix,
+        host,
+        ...(prNumber ? { prNumber } : {}),
+        sourceType: 'azure-devops'
+      };
+    }
+  }
+
+  // Gitea / Forgejo / Codeberg: https://codeberg.org/<owner>/<repo>[/pulls/<id>]
+  const isGitea =
+    host === 'codeberg.org' ||
+    host === 'gitea.com' ||
+    (configuredGiteaHost !== null && host === configuredGiteaHost);
+  if (isGitea) {
+    if (segments.length < 2) {
+      throw new Error(`Invalid Gitea/Forgejo URL. Expected ${origin}/owner/repo.`);
+    }
+    const owner = validateSlug(segments[0]!, 'owner');
+    const repo = validateSlug(stripGitSuffix(segments[1]!), 'repository');
+    let prNumber: number | undefined;
+    if (segments[2] === 'pulls' && segments[3]) {
+      if (!/^\d+$/.test(segments[3]!)) throw new Error('Invalid Gitea/Forgejo pull request ID.');
+      prNumber = Number(segments[3]);
+    }
+    return {
+      provider: 'gitea',
+      kind: prNumber ? 'pr' : 'repo',
+      owner,
+      repo,
+      fullName: `${owner}/${repo}`,
+      cloneUrl: `${origin}/${owner}/${repo}.git`,
+      webUrl: prNumber ? `${origin}/${owner}/${repo}/pulls/${prNumber}` : `${origin}/${owner}/${repo}`,
+      host,
+      ...(prNumber ? { prNumber } : {}),
+      sourceType: 'gitea'
+    };
+  }
+
+  // Bitbucket (Cloud or Self-Hosted Data Center): https://bitbucket.org/<workspace>/<repo>[/pull-requests/<id>]
+  if (host === 'bitbucket.org' || (configuredBitbucketHost !== null && host === configuredBitbucketHost)) {
     if (segments.length < 2) {
       throw new Error('Invalid Bitbucket URL. Expected https://bitbucket.org/workspace/repo.');
     }
@@ -209,7 +293,6 @@ export function parsePublicRepoInput(
       if (!/^\d+$/.test(segments[3])) throw new Error('Invalid GitHub pull request number.');
       prNumber = Number(segments[3]);
     } else if (segments[2] && !['tree', 'blob', 'pulls', 'issues', 'releases', 'commits'].includes(segments[2])) {
-      // Reject ambiguous unexpected path endpoints
       validateSlug(segments[2], 'path segment');
     }
     return {
@@ -228,5 +311,24 @@ export function parsePublicRepoInput(
     };
   }
 
-  throw new Error(`Unsupported Git host "${host}". Supported hosts: github.com, gitlab.com, bitbucket.org (or configured GitLab host).`);
+  // Generic self-hosted Git HTTPS / localhost clone URL fallback when explicit URL has valid owner/repo path or .git
+  if (segments.length >= 2 && (raw.endsWith('.git') || isPrivateLan || allowedHttpHosts.has(host))) {
+    const owner = validateSlug(segments[0]!, 'owner');
+    const repo = validateSlug(stripGitSuffix(segments[segments.length - 1]!), 'repository');
+    return {
+      provider: 'generic-git',
+      kind: 'repo',
+      owner,
+      repo,
+      fullName: `${owner}/${repo}`,
+      cloneUrl: raw.endsWith('.git') ? raw : `${origin}/${segments.join('/')}.git`,
+      webUrl: raw.replace(/\.git$/, ''),
+      host,
+      sourceType: 'generic-git'
+    };
+  }
+
+  throw new Error(
+    `Unsupported Git host "${host}". Supported: github.com, gitlab.com, bitbucket.org, dev.azure.com, codeberg.org, gitea.com, or configured self-hosted instances.`
+  );
 }

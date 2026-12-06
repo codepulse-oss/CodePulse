@@ -59,7 +59,7 @@ export class JobQueueManager {
   constructor(
     public readonly db: CodePulseDatabase,
     public concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4),
-    public readonly appVersion: string = '3.2.0'
+    public readonly appVersion: string = '3.2.1'
   ) {
     this.engine = new CodePulseReviewEngine(db);
     this.telemetry = new TelemetryManager(db);
@@ -208,7 +208,14 @@ export class JobQueueManager {
     }
   }
 
-  private createAiClientFromSettings(): ByokAiClient {
+  private buildProfileAiConfig(
+    profileId: string | undefined,
+    shared: {
+      airGapMode: boolean;
+      proxyUrl?: string;
+      fallbackChain?: Array<Omit<ReturnType<typeof resolveAiConfigFromEnv>, 'fallbackProvider' | 'fallbackChain'>>;
+    }
+  ): ReturnType<typeof resolveAiConfigFromEnv> | undefined {
     const profiles = this.db.getSetting<Array<{
       id: string;
       provider: string;
@@ -220,60 +227,116 @@ export class JobQueueManager {
       timeoutSec?: number;
       privacyFirewall?: boolean;
     }>>('ai.profiles', []) ?? [];
-    const activeProfileId = this.db.getSetting<string>('ai.activeProfileId', '');
-    const activeProfile = profiles.find((p) => p.id === activeProfileId);
+    const profile = profileId ? profiles.find((p) => p.id === profileId) : undefined;
+    if (!profile) return undefined;
 
-    const savedProvider = activeProfile?.provider ?? this.db.getSetting<string>('ai.provider');
-    const savedModel = activeProfile?.model ?? this.db.getSetting<string>('ai.model');
-    const savedFastModel = activeProfile?.fastModel ?? this.db.getSetting<string>('ai.fastModel');
-    const savedBaseUrl = activeProfile?.baseUrl ?? this.db.getSetting<string>('ai.baseUrl');
-    const privacyFirewall = activeProfile?.privacyFirewall ?? (this.db.getSetting<boolean>('ai.privacyFirewall', true) !== false);
-    const timeoutSec = activeProfile?.timeoutSec ?? this.db.getSetting<number>('ai.timeoutSec', 90) ?? 90;
-    const airGapMode = this.db.getSetting<boolean>('network.airGapMode', false) === true;
-    const proxyUrl = this.db.getSetting<string>('network.proxyUrl', '') || undefined;
-    const savedFallbackProvider = this.db.getSetting<string>('ai.fallbackProvider');
-    const savedFallbackModel = this.db.getSetting<string>('ai.fallbackModel');
-
-    let profileApiKey: string | undefined;
+    const envPrefix = `CODEPULSE_PROFILE_${profile.id.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}`;
+    const profileApiKey = process.env[`${envPrefix}_KEY`] || undefined;
     let customHeaders: Record<string, string> | undefined;
-    if (activeProfile) {
-      const envPrefix = `CODEPULSE_PROFILE_${activeProfile.id.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}`;
-      profileApiKey = process.env[`${envPrefix}_KEY`] || undefined;
-      const rawHeaders = process.env[`${envPrefix}_HEADERS`];
-      if (rawHeaders) {
-        try {
-          customHeaders = JSON.parse(rawHeaders) as Record<string, string>;
-        } catch {
-          // Ignore malformed custom headers
-        }
+    const rawHeaders = process.env[`${envPrefix}_HEADERS`];
+    if (rawHeaders) {
+      try {
+        customHeaders = JSON.parse(rawHeaders) as Record<string, string>;
+      } catch {
+        // Ignore malformed headers
       }
     }
 
-    const config = resolveAiConfigFromEnv({
-      ...(savedProvider ? { provider: savedProvider as ReturnType<typeof resolveAiConfigFromEnv>['provider'] } : {}),
-      ...(savedModel ? { model: savedModel } : {}),
-      ...(savedFastModel ? { fastModel: savedFastModel } : {}),
-      ...(savedBaseUrl ? { baseUrl: savedBaseUrl } : {}),
+    return resolveAiConfigFromEnv({
+      provider: profile.provider as ReturnType<typeof resolveAiConfigFromEnv>['provider'],
+      model: profile.model,
+      ...(profile.fastModel ? { fastModel: profile.fastModel } : {}),
+      ...(profile.baseUrl ? { baseUrl: profile.baseUrl } : {}),
       ...(profileApiKey ? { apiKey: profileApiKey } : {}),
-      ...(activeProfile?.temperature !== undefined ? { temperature: activeProfile.temperature } : {}),
-      ...(activeProfile?.maxOutputTokens ? { maxOutputTokens: activeProfile.maxOutputTokens } : {}),
+      ...(profile.temperature !== undefined ? { temperature: profile.temperature } : {}),
+      ...(profile.maxOutputTokens ? { maxOutputTokens: profile.maxOutputTokens } : {}),
       ...(customHeaders ? { customHeaders } : {}),
-      timeoutMs: timeoutSec * 1000,
+      timeoutMs: (profile.timeoutSec ?? 90) * 1000,
+      airGapMode: shared.airGapMode,
+      proxyUrl: shared.proxyUrl,
+      privacyFirewall: profile.privacyFirewall !== false,
+      ...(shared.fallbackChain?.length ? { fallbackChain: shared.fallbackChain } : {})
+    });
+  }
+
+  private createAiClientsFromSettings(): {
+    primary: ByokAiClient;
+    byStage: { discovery: ByokAiClient; verifier: ByokAiClient; autofix: ByokAiClient };
+  } {
+    const airGapMode = this.db.getSetting<boolean>('network.airGapMode', false) === true;
+    const proxyUrl = this.db.getSetting<string>('network.proxyUrl', '') || undefined;
+    const privacyFirewall = this.db.getSetting<boolean>('ai.privacyFirewall', true) !== false;
+    const fallbackChainIds = this.db.getSetting<string[]>('ai.fallbackChain', []) ?? [];
+
+    const fallbackConfigs: Array<Omit<ReturnType<typeof resolveAiConfigFromEnv>, 'fallbackProvider' | 'fallbackChain'>> = [];
+    for (const fid of fallbackChainIds) {
+      const cfg = this.buildProfileAiConfig(fid, { airGapMode, proxyUrl });
+      if (cfg) {
+        const { fallbackProvider: _fp, fallbackChain: _fc, ...plain } = cfg;
+        fallbackConfigs.push(plain);
+      }
+    }
+
+    const activeProfileId = this.db.getSetting<string>('ai.activeProfileId', '');
+    const activeCfg = this.buildProfileAiConfig(activeProfileId, {
       airGapMode,
       proxyUrl,
-      privacyFirewall,
-      ...(savedFallbackProvider
-        ? {
-            fallbackProvider: {
-              provider: savedFallbackProvider as ReturnType<typeof resolveAiConfigFromEnv>['provider'],
-              model: savedFallbackModel ?? savedModel ?? 'gemini-2.5-flash',
-              privacyFirewall,
-              airGapMode
-            }
-          }
-        : {})
+      fallbackChain: fallbackConfigs
     });
-    return new ByokAiClient(config);
+
+    const savedProvider = this.db.getSetting<string>('ai.provider');
+    const savedModel = this.db.getSetting<string>('ai.model');
+    const savedFastModel = this.db.getSetting<string>('ai.fastModel');
+    const savedBaseUrl = this.db.getSetting<string>('ai.baseUrl');
+    const timeoutSec = this.db.getSetting<number>('ai.timeoutSec', 90) ?? 90;
+    const savedFallbackProvider = this.db.getSetting<string>('ai.fallbackProvider');
+    const savedFallbackModel = this.db.getSetting<string>('ai.fallbackModel');
+
+    const primaryConfig =
+      activeCfg ??
+      resolveAiConfigFromEnv({
+        ...(savedProvider ? { provider: savedProvider as ReturnType<typeof resolveAiConfigFromEnv>['provider'] } : {}),
+        ...(savedModel ? { model: savedModel } : {}),
+        ...(savedFastModel ? { fastModel: savedFastModel } : {}),
+        ...(savedBaseUrl ? { baseUrl: savedBaseUrl } : {}),
+        timeoutMs: timeoutSec * 1000,
+        airGapMode,
+        proxyUrl,
+        privacyFirewall,
+        ...(fallbackConfigs.length > 0 ? { fallbackChain: fallbackConfigs } : {}),
+        ...(savedFallbackProvider
+          ? {
+              fallbackProvider: {
+                provider: savedFallbackProvider as ReturnType<typeof resolveAiConfigFromEnv>['provider'],
+                model: savedFallbackModel ?? savedModel ?? 'gemini-2.5-flash',
+                privacyFirewall,
+                airGapMode
+              }
+            }
+          : {})
+      });
+
+    const primary = new ByokAiClient(primaryConfig);
+    const stageRouting = this.db.getSetting<{
+      discoveryProfileId?: string;
+      verifierProfileId?: string;
+      autofixProfileId?: string;
+    }>('ai.stageRouting', {}) ?? {};
+
+    const mkStageClient = (pid?: string): ByokAiClient => {
+      if (!pid || pid === activeProfileId) return primary;
+      const stageCfg = this.buildProfileAiConfig(pid, { airGapMode, proxyUrl, fallbackChain: fallbackConfigs });
+      return stageCfg ? new ByokAiClient(stageCfg, primary.budgeter) : primary;
+    };
+
+    return {
+      primary,
+      byStage: {
+        discovery: mkStageClient(stageRouting.discoveryProfileId),
+        verifier: mkStageClient(stageRouting.verifierProfileId),
+        autofix: mkStageClient(stageRouting.autofixProfileId)
+      }
+    };
   }
 
   private async executeJob(jobId: string, input: EnqueueScanInput): Promise<void> {
@@ -294,7 +357,8 @@ export class JobQueueManager {
       });
       if (started) this.emitEvent({ type: 'job_updated', jobId, job: started });
 
-      const aiClient = this.createAiClientFromSettings();
+      const aiClients = this.createAiClientsFromSettings();
+      const aiClient = aiClients.primary;
       const explicitUserCap = this.db.getSetting<number>('ai.maxTokensPerJob');
       const enableOsv = this.db.getSetting<boolean>('scan.enableOsv', true) !== false;
       const enableRadar = this.db.getSetting<boolean>('scan.enableRadar', true) !== false;
@@ -316,6 +380,7 @@ export class JobQueueManager {
           includeSeoGeo,
           ...(typeof explicitUserCap === 'number' && explicitUserCap > 0 ? { explicitUserCap } : {}),
           aiClient,
+          aiClientsByStage: aiClients.byStage,
           signal: controller.signal,
           onProgress: (progress, message) => {
             if (controller.signal.aborted || this.cancelledJobs.has(jobId)) return;
@@ -339,6 +404,7 @@ export class JobQueueManager {
           enableOsv,
           ...(typeof explicitUserCap === 'number' && explicitUserCap > 0 ? { explicitUserCap } : {}),
           aiClient,
+          aiClientsByStage: aiClients.byStage,
           signal: controller.signal,
           onEvent: (progressEvent) => {
             if (controller.signal.aborted || this.cancelledJobs.has(jobId)) return;

@@ -16,6 +16,10 @@ const g = globalThis as unknown as {
         modified: string;
         language?: string;
         theme?: string;
+        fontSize?: number;
+        tabSize?: number;
+        wordWrap?: boolean;
+        renderSideBySide?: boolean;
         marker?: { line: number; endLine?: number; severity?: string; message: string };
       }
     ) => { getModifiedValue: () => string; dispose: () => void };
@@ -44,20 +48,26 @@ function guessMonacoLang(fileOrLang?: string): string {
 g.CodePulseMonacoDiff = {
   mount(container, opts) {
     container.innerHTML = '';
+    const isLight = ['light', 'paper', 'blush', 'solarized'].includes(opts.theme || '');
     const diffEditor = monaco.editor.createDiffEditor(container, {
-      theme: opts.theme === 'light' || opts.theme === 'paper' ? 'vs' : 'vs-dark',
+      theme: isLight ? 'vs' : 'vs-dark',
       automaticLayout: true,
       readOnly: false,
       originalEditable: false,
-      renderSideBySide: true,
+      renderSideBySide: opts.renderSideBySide !== false,
+      wordWrap: opts.wordWrap ? 'on' : 'off',
       minimap: { enabled: false },
-      fontSize: 12,
+      fontSize: typeof opts.fontSize === 'number' ? opts.fontSize : 13,
       fontFamily: "'JetBrains Mono', monospace",
       scrollBeyondLastLine: false
     });
     const lang = guessMonacoLang(opts.language);
     const origModel = monaco.editor.createModel(opts.original, lang);
     const modModel = monaco.editor.createModel(opts.modified, lang);
+    if (typeof opts.tabSize === 'number') {
+      origModel.updateOptions({ tabSize: opts.tabSize });
+      modModel.updateOptions({ tabSize: opts.tabSize });
+    }
     diffEditor.setModel({ original: origModel, modified: modModel });
     if (opts.marker) {
       const sev =

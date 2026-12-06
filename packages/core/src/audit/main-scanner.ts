@@ -62,6 +62,11 @@ export interface MainScanOptions {
   includeSeoGeo?: boolean;
   explicitUserCap?: number;
   aiClient?: ByokAiClient;
+  aiClientsByStage?: {
+    discovery?: ByokAiClient;
+    verifier?: ByokAiClient;
+    autofix?: ByokAiClient;
+  };
   signal?: AbortSignal;
   onProgress?: (progress: number, message: string) => void;
 }
@@ -342,9 +347,12 @@ export async function scanMainBranch(
     }
 
     // Stage 2: Overlapping line-window chunked Dual-Persona AI discovery with SQLite Checkpoint/Resume
-    if (aiClient?.isConfigured() && slice.files.length > 0 && slice.domain !== 'tests' && !budgetStoppedEarly) {
+    const discoveryClient = options.aiClientsByStage?.discovery ?? aiClient;
+    if (discoveryClient?.isConfigured() && slice.files.length > 0 && slice.domain !== 'tests' && !budgetStoppedEarly) {
       const { batches, totalChunks: sliceChunks } = await partitionFilesIntoTokenBatches(repoPath, slice.files, rankedFiles, {
-        auditDepth
+        auditDepth,
+        provider: discoveryClient.config.provider,
+        model: discoveryClient.config.model
       });
       totalChunks += sliceChunks;
       const isFortress = auditDepth === 'exhaustive_fortress';
@@ -367,7 +375,7 @@ export async function scanMainBranch(
 
           try {
             const pRes = await runPersonaDiscoveryBatch({
-              aiClient,
+              aiClient: discoveryClient,
               persona,
               sliceDomain: slice.domain,
               batch,
@@ -419,12 +427,13 @@ export async function scanMainBranch(
   phasesExecuted += 2;
 
   // Stage 3: Global Cross-Module & Temporal Synthesis Pass (PageRank + Schema + git log --stat + slices)
-  let stagesCompleted = aiClient?.isConfigured() ? 2 : 1;
-  if (aiClient?.isConfigured() && !budgetStoppedEarly) {
+  const verifierClient = options.aiClientsByStage?.verifier ?? aiClient;
+  let stagesCompleted = (options.aiClientsByStage?.discovery ?? aiClient)?.isConfigured() ? 2 : 1;
+  if (verifierClient?.isConfigured() && !budgetStoppedEarly) {
     stagesCompleted = 3;
     onProgress?.(82, 'Stage 3 Global Cross-Module & Temporal Synthesis...');
     const synthRes = await runGlobalCrossModuleSynthesisPass({
-      aiClient,
+      aiClient: verifierClient,
       repoId,
       repoPath,
       repoName: db.getRepo(repoId)?.name ?? path.basename(repoPath),
@@ -486,11 +495,11 @@ export async function scanMainBranch(
   let agent2VerifiedCount = 0;
   let agent2ContestedCount = 0;
   let agent2RefutedCount = 0;
-  if (aiClient?.isConfigured() && !budgetStoppedEarly && postVerifyFindings.length > 0) {
+  if (verifierClient?.isConfigured() && !budgetStoppedEarly && postVerifyFindings.length > 0) {
     stagesCompleted = 4;
     onProgress?.(90, 'Stage 4 Agent-2 independent tool-assisted verification across all priority candidates...');
     const verifyRes = await runIndependentVerifierStage({
-      aiClient,
+      aiClient: verifierClient,
       repoPath,
       nodes,
       edges: astEdgesForRepo,

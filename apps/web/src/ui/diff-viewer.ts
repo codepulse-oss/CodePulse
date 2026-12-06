@@ -114,18 +114,35 @@ async function ensureMonacoScriptLoaded(): Promise<void> {
   });
 }
 
+function getDiffReadingComfort() {
+  const fontSize = Number((document.getElementById('settingsDiffFontSize') as HTMLInputElement | null)?.value || '13') || 13;
+  const tabSize = Number((document.getElementById('settingsDiffTabSize') as HTMLSelectElement | null)?.value || '2') || 2;
+  const wordWrap = Boolean((document.getElementById('settingsDiffWordWrap') as HTMLInputElement | null)?.checked);
+  const contextLines = Math.max(
+    1,
+    Math.min(20, Number((document.getElementById('settingsDiffContextLines') as HTMLInputElement | null)?.value || '4') || 4)
+  );
+  const defaultModeRaw = (document.getElementById('settingsDiffDefaultMode') as HTMLSelectElement | null)?.value;
+  const defaultMode: 'split' | 'unified' = defaultModeRaw === 'unified' ? 'unified' : 'split';
+  return { fontSize, tabSize, wordWrap, contextLines, defaultMode };
+}
+
 function mountPierreDiffWidget(host: HTMLElement, file: string, beforeText: string, afterText: string, viewType: 'split' | 'unified'): void {
   try {
     activeDiffWidget?.cleanUp();
+    const prefs = getDiffReadingComfort();
     const shikiTheme = CODEPULSE_TO_SHIKI_THEME[state.theme] || 'github-dark';
-    const isLight = state.theme === 'light' || state.theme === 'paper';
+    const isLight = ['light', 'paper', 'blush', 'solarized'].includes(state.theme);
+    host.style.setProperty('--diffs-font-size', `${prefs.fontSize}px`);
+    host.style.setProperty('--diffs-tab-size', String(prefs.tabSize));
     const diffMeta = parseDiffFromFile({ name: file, contents: beforeText }, { name: file, contents: afterText });
     const instance = new FileDiff({
       diffStyle: viewType === 'unified' ? 'unified' : 'split',
       theme: shikiTheme as never,
       themeType: isLight ? 'light' : 'dark',
-      overflow: 'wrap',
-      disableFileHeader: true
+      overflow: prefs.wordWrap ? 'wrap' : 'scroll',
+      disableFileHeader: true,
+      unsafeCSS: `:host { --diffs-font-size: ${prefs.fontSize}px; font-size: ${prefs.fontSize}px; tab-size: ${prefs.tabSize}; }`
     });
     activeDiffWidget = instance;
     instance.render({
@@ -168,17 +185,26 @@ function renderDiffBody(): void {
                   modified: string;
                   language?: string;
                   theme?: string;
+                  fontSize?: number;
+                  tabSize?: number;
+                  wordWrap?: boolean;
+                  renderSideBySide?: boolean;
                   marker?: { line: number; endLine?: number; severity?: string; message: string };
                 }
               ) => { getModifiedValue: () => string; dispose: () => void };
             };
           };
           if (g.CodePulseMonacoDiff) {
+            const prefs = getDiffReadingComfort();
             activeMonacoEditor = g.CodePulseMonacoDiff.mount(host, {
               original: origText,
               modified: modText,
               language: d.file,
               theme: state.theme,
+              fontSize: prefs.fontSize,
+              tabSize: prefs.tabSize,
+              wordWrap: prefs.wordWrap,
+              renderSideBySide: prefs.defaultMode !== 'unified',
               ...(d.finding
                 ? {
                     marker: {
@@ -296,9 +322,10 @@ function renderDiffBody(): void {
     return;
   }
 
+  const prefs = getDiffReadingComfort();
   const filterFn = (entry: DiffLineEntry) => {
     if (!collapseCleanLines) return true;
-    return Math.abs(entry.line - d.highlightStart) <= 3 || entry.highlight || entry.changed;
+    return Math.abs(entry.line - d.highlightStart) <= prefs.contextLines || entry.highlight || entry.changed;
   };
 
   if (diffModalMode === 'unified') {
@@ -461,7 +488,7 @@ export async function openSplitDiffModal(findingId: string): Promise<void> {
       : '';
   }
 
-  setSplitDiffMode('split');
+  setSplitDiffMode(getDiffReadingComfort().defaultMode);
 }
 
 export async function explainSimpleFromDiff(findingId: string, btnEl?: HTMLElement | null): Promise<void> {

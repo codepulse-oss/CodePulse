@@ -33,7 +33,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v3.2.0'));
+    assert.ok(res.stdout.includes('v3.2.1'));
   }
 });
 
@@ -171,4 +171,31 @@ test('Desktop v3.2.0 enforces Electron sandbox hardening, render-process-gone re
   assert.match(mainTs, /writeLocalCrashLogSync/);
   assert.match(workerTs, /report_crash/);
   assert.match(workerTs, /reportSanitizedCrash/);
+});
+
+test('Desktop menu actions have 100% parity with web Cockpit UI handlers and zero emojis in theme labels', async () => {
+  const mainTs = await fs.readFile(path.join(desktopRoot, 'src', 'main.ts'), 'utf8');
+  const mainUiTs = await fs.readFile(path.resolve(desktopRoot, '../web/src/ui/main.ts'), 'utf8');
+
+  assert.doesNotMatch(mainTs, /🌸|🌷/);
+  assert.match(mainTs, /pendingMenuActions/);
+  assert.match(mainTs, /help:spotlight-tour/);
+
+  const actionMatches = [...mainTs.matchAll(/dispatchMenuAction\('([^']+)'\)/g)].map((m) => m[1]);
+  assert.ok(actionMatches.length >= 25, 'Expected comprehensive menu actions in desktop main.ts');
+  const PREFIXES = ['tab:', 'settings:', 'switch-theme:', 'switch-lang:', 'open-job:'];
+  for (const act of actionMatches) {
+    const matchedPrefix = PREFIXES.find((p) => act.startsWith(p));
+    if (matchedPrefix) {
+      assert.ok(
+        mainUiTs.includes(`startsWith('${matchedPrefix}')`),
+        `Desktop prefix handler "${matchedPrefix}" missing in apps/web/src/ui/main.ts`
+      );
+      continue;
+    }
+    assert.ok(
+      mainUiTs.includes(`'${act}'`) || mainUiTs.includes(`"${act}"`),
+      `Desktop menu action "${act}" is missing a corresponding handler in apps/web/src/ui/main.ts`
+    );
+  }
 });

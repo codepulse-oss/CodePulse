@@ -399,13 +399,17 @@ export async function renderSelectedJob(): Promise<void> {
             typeof f.epssScore === 'number'
               ? `<span class="pill ${f.epssScore >= 0.35 ? 'pill-warn' : 'pill-muted'}" title="FIRST EPSS 30-day exploitation probability (percentile ${Math.round((f.epssPercentile ?? 0) * 100)}%)">EPSS ${(f.epssScore * 100).toFixed(1)}%</span>`
               : '';
+          const collapseLow =
+            (f.severity === 'low' || (f.severity as string) === 'info') &&
+            (document.getElementById('settingsCollapseLow') as HTMLInputElement | null)?.checked !== false;
           const autoExpand =
+            !collapseLow &&
             (f.severity === 'critical' || f.severity === 'high') &&
             (document.getElementById('settingsAutoExpandHigh') as HTMLInputElement | null)?.checked === true;
 
           const isChecked = state.selectedFindingIds.includes(f.id);
           return `
-      <details class="finding-acc sev-${f.severity} ${rowIdx === state.activeFindingIndex ? 'kbd-active' : ''}" data-fidx="${rowIdx}" data-fid="${escapeHtml(f.id)}" ${autoExpand ? 'open' : ''}>
+      <details class="finding-acc sev-${f.severity} ${collapseLow ? 'low-finding-muted' : ''} ${rowIdx === state.activeFindingIndex ? 'kbd-active' : ''}" data-fidx="${rowIdx}" data-fid="${escapeHtml(f.id)}" ${autoExpand ? 'open' : ''}>
         <summary class="finding-row">
           <input type="checkbox" class="finding-select-cb" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleFindingSelected('${escapeHtml(f.id)}', this.checked)" title="Select finding for PR Feedback / Contribution" />
           <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>

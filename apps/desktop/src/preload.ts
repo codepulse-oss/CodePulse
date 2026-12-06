@@ -39,5 +39,10 @@ contextBridge.exposeInMainWorld('codepulseDesktop', {
     return () => ipcRenderer.removeListener('codepulse:open-report-file', handler);
   },
   openSavedReportDialog: () =>
-    ipcRenderer.invoke('codepulse:open-saved-report') as Promise<{ filename: string; content: string; isPdf?: boolean; filePath?: string } | null>
+    ipcRenderer.invoke('codepulse:open-saved-report') as Promise<{ filename: string; content: string; isPdf?: boolean; filePath?: string } | null>,
+  notifyRendererReady: () => ipcRenderer.send('codepulse:renderer-ready'),
+  setZoomFactor: (factor: number) => ipcRenderer.invoke('codepulse:set-zoom-factor', factor) as Promise<void>,
+  flashFrame: (flag: boolean) => ipcRenderer.invoke('codepulse:flash-frame', flag) as Promise<void>,
+  showNotification: (title: string, body: string) =>
+    ipcRenderer.invoke('codepulse:show-notification', title, body) as Promise<boolean>
 });

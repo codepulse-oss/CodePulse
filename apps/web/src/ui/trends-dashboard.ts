@@ -297,11 +297,14 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
       ${baselineHtml}
     `;
 
+    const reducedMotion = document.documentElement.classList.contains('reduced-motion');
+
     // 1. Velocity Line Chart
     const velEl = document.getElementById('echartsVelocityBox');
     if (velEl) {
       const chart = echarts.init(velEl, undefined, { renderer: 'svg' });
       chart.setOption({
+        animation: !reducedMotion,
         backgroundColor: 'transparent',
         tooltip: {
           trigger: 'axis',
@@ -355,6 +358,7 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
       const cats = tr.topCategories.length > 0 ? tr.topCategories : [{ category: 'none', count: 0 }];
       const chart = echarts.init(catEl, undefined, { renderer: 'svg' });
       chart.setOption({
+        animation: !reducedMotion,
         backgroundColor: 'transparent',
         tooltip: { trigger: 'axis', confine: true },
         grid: { left: 95, right: 18, top: 12, bottom: 24 },
@@ -383,6 +387,7 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
       const bubbles = (data.hotspots || []).map((h) => [h.churn30d, h.complexity, Math.max(8, h.hotspotScore), h.file, h.busFactor]);
       const chart = echarts.init(hsEl, undefined, { renderer: 'svg' });
       chart.setOption({
+        animation: !reducedMotion,
         backgroundColor: 'transparent',
         tooltip: {
           confine: true,

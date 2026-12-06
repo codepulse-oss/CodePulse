@@ -42,13 +42,16 @@ import {
   filterSettingsUi,
   getSelectedModelValue,
   loadCreditsRegistryUi,
+  loadForgesRegistryUi,
   loadLegalDoc,
   loadSettings,
   loadTelemetryPreview,
   markSettingsDirty,
   onSelectAiProfileInSettings,
+  onSoundFxUiChanged,
   pollDeviceOnce,
   populateModelDropdown,
+  previewSoundFxUi,
   pruneStorageUi,
   renderAiProfileSelectors,
   restoreWorkspaceBackupUi,
@@ -57,11 +60,14 @@ import {
   setTheme,
   setThemeFilter,
   stopDevicePolling,
+  testForgeConnectionUi,
   testTelemetryConnectionUi,
   toggleCustomModel,
   togglePollinationsNoticeUi,
   vacuumStorageUi
 } from './settings';
+import { playSoundFx, triggerDesktopOrBrowserOutcomeFeedback } from './sound-fx';
+import { startSpotlightTour, stopSpotlightTour } from './spotlight-tour';
 import {
   bindTerminalPromptKeys,
   clearRunnerTerminal,
@@ -201,15 +207,18 @@ async function refreshJobs(): Promise<void> {
             : j.status === 'cancelled' || j.status === 'failed'
               ? 'pill-muted'
               : 'pill-accent';
+        const stepText = j.currentStep || '';
+        const needsDetails = stepText.length > 90;
         return `
         <div class="list-item ${j.id === state.selectedJobId ? 'active' : ''}" onclick="selectJob('${j.id}')">
           <div class="finding-top">
             <strong>${escapeHtml(repoLabel)}${escapeHtml(prLabel)} · ${escapeHtml(j.mode)}</strong>
             <span class="pill ${statusCls}">${j.status}</span>
           </div>
-          <div class="muted">${escapeHtml(j.target)} · ${escapeHtml(j.currentStep || '')} (${j.progress}%)</div>
+          <div class="muted job-step-clamp" title="${escapeHtml(stepText)}">${escapeHtml(j.target)} · ${escapeHtml(stepText)} (${j.progress}%)</div>
           <div class="progress-bar"><div class="progress-fill" style="width:${j.progress}%"></div></div>
           <div class="finding-actions" onclick="event.stopPropagation()">
+            ${needsDetails ? `<button class="btn btn-xs btn-ghost" onclick="showJobDetailsModal('${j.id}')">Details</button>` : ''}
             ${canCancel ? `<button class="btn btn-xs btn-danger" onclick="cancelJob('${j.id}', this)">Cancel</button>` : ''}
             ${canRetry ? `<button class="btn btn-xs btn-ghost" onclick="retryJob('${j.id}', this)">Retry</button>` : ''}
           </div>
@@ -308,13 +317,19 @@ async function refreshRepos(): Promise<void> {
             .map(
               (r) => {
                 const roleBadge =
-                  r.sourceType === 'external_public' || r.sourceType === 'gitlab' || r.sourceType === 'bitbucket'
-                    ? r.isOwnedByUser
-                      ? '<span class="pill pill-ok">Public · Owned</span>'
-                      : '<span class="pill pill-accent">External Public · Fork PR</span>'
-                    : r.githubOwner && r.githubRepo
-                      ? '<span class="pill pill-muted">GitHub</span>'
-                      : '';
+                  r.sourceType === 'azure-devops'
+                    ? '<span class="pill pill-accent">Azure DevOps</span>'
+                    : r.sourceType === 'gitea'
+                      ? '<span class="pill pill-accent">Gitea / Forgejo</span>'
+                      : r.sourceType === 'generic-git'
+                        ? '<span class="pill pill-muted">Git Remote</span>'
+                        : r.sourceType === 'external_public' || r.sourceType === 'gitlab' || r.sourceType === 'bitbucket'
+                          ? r.isOwnedByUser
+                            ? `<span class="pill pill-ok">${escapeHtml(r.sourceType)} · Owned</span>`
+                            : `<span class="pill pill-accent">${escapeHtml(r.sourceType)} · Public / PR</span>`
+                          : r.githubOwner && r.githubRepo
+                            ? '<span class="pill pill-muted">GitHub</span>'
+                            : '<span class="pill pill-muted">Local</span>';
                 return `
       <div class="list-item ${r.id === state.selectedRepoId ? 'active' : ''}" onclick="selectRepo('${r.id}')">
         <div class="finding-top">
@@ -338,6 +353,18 @@ async function refreshRepos(): Promise<void> {
         : activeRepo.localPath || 'Local Repo'
       : 'No active repo';
     wsBadge.className = activeRepo ? 'pill pill-accent' : 'pill pill-muted';
+  }
+  const postGhCb = document.getElementById('launchPostGh') as HTMLInputElement | null;
+  if (postGhCb) {
+    const canPostPr = Boolean(activeRepo && activeRepo.githubOwner && activeRepo.githubRepo && activeRepo.sourceType !== 'local');
+    postGhCb.disabled = !canPostPr;
+    if (!canPostPr) postGhCb.checked = false;
+    postGhCb.parentElement?.setAttribute(
+      'title',
+      canPostPr
+        ? 'Opt-in: post CodePulse Review & PR Guarantee Receipt to upstream PR/MR'
+        : 'Disabled for local-only workspaces without a connected GitHub/GitLab/Bitbucket/Azure/Gitea remote'
+    );
   }
   await Promise.all([win.refreshOpenPrs(), win.refreshPreFlightEstimate(), loadPulseAndSlices()]);
 }
@@ -797,6 +824,13 @@ function connectWs(): void {
       }
       if ((parsed.type === 'job_completed' || parsed.type === 'job_failed') && parsed.jobId) {
         delete state.fullJobCache[parsed.jobId];
+        const j = state.jobs.find((x) => x.id === parsed.jobId);
+        triggerDesktopOrBrowserOutcomeFeedback({
+          status: parsed.type === 'job_failed' ? 'failed' : 'completed',
+          repoName: j?.repoName || 'CodePulse',
+          mode: j?.mode || 'scan',
+          blockers: j?.resultJson?.merge_gate?.blockers_count ?? 0
+        });
         if (parsed.type === 'job_completed') {
           setTimeout(() => maybeShowFirstScanStarPrompt(), 900);
         }
@@ -1691,7 +1725,7 @@ win.finishOnboardingConsent = async (btnEl: HTMLElement | null) => {
   });
 };
 
-win.completeOnboardingTour = async (btnEl?: HTMLElement | null) => {
+win.completeOnboardingTour = async (btnEl?: HTMLElement | null, launchSpotlight = false) => {
   await withButtonLoading(btnEl ?? null, async () => {
     state.onboardingState.steps.tour = 'done';
     state.onboardingState.completed = true;
@@ -1700,6 +1734,7 @@ win.completeOnboardingTour = async (btnEl?: HTMLElement | null) => {
     (document.getElementById('onboardingModal') as HTMLDialogElement | null)?.close();
     showToast('ok', 'CodePulse setup complete! Workspace ready.');
     await loadSettings();
+    if (launchSpotlight) startSpotlightTour(0);
   });
 };
 
@@ -1836,12 +1871,13 @@ win.launchConfiguredScan = async (btnEl: HTMLElement | null) => {
         baseRef: selectedOpt?.dataset?.base,
         headRef: selectedOpt?.dataset?.head,
         directoryPath: target === 'directory' ? (document.getElementById('launchDirInput') as HTMLInputElement).value.trim() : undefined,
+        enableExternalSast: (document.getElementById('toggleSast') as HTMLInputElement | null)?.checked !== false,
         postToGithub: (document.getElementById('launchPostGh') as HTMLInputElement).checked,
         saveMarkdownOnce: (document.getElementById('launchSaveMd') as HTMLInputElement).checked
       })
     });
     if (res.error) return showToast('err', res.error);
-    if (res.job) { state.selectedJobId = res.job.id; showToast('ok', `Queued ${mode} scan (${target}).`); await refreshJobs(); }
+    if (res.job) { state.selectedJobId = res.job.id; playSoundFx('started'); showToast('ok', `Queued ${mode} scan (${target}).`); await refreshJobs(); }
   });
 };
 
@@ -1902,12 +1938,20 @@ win.previewGitUrlInput = () => {
     preview.textContent = 'Paste a URL to inspect provider, repository slug, or PR target.';
     return;
   }
-  const isPrUrl = /\/pull\/\d+|\/-\/merge_requests\/\d+|\/pull-requests\/\d+/i.test(raw);
-  const prMatch = raw.match(/\/(?:pull|-\/merge_requests|pull-requests)\/(\d+)/i);
+  const isPrUrl = /\/pull\/\d+|\/-\/merge_requests\/\d+|\/pull-requests\/\d+|\/pullrequest\/\d+|\/pulls\/\d+/i.test(raw);
+  const prMatch = raw.match(/\/(?:pull|-\/merge_requests|pull-requests|pullrequest|pulls)\/(\d+)/i);
   if (isPrUrl && modeSel && (modeSel.value === 'comprehensive' || modeSel.value === 'deep')) {
     modeSel.value = 'debate';
   }
-  const provider = raw.includes('gitlab.') ? 'GitLab' : raw.includes('bitbucket.org') ? 'Bitbucket' : 'GitHub';
+  const provider = raw.includes('gitlab.')
+    ? 'GitLab'
+    : raw.includes('bitbucket.org')
+      ? 'Bitbucket'
+      : /dev\.azure\.com|visualstudio\.com/i.test(raw)
+        ? 'Azure DevOps'
+        : /codeberg\.org|gitea\.|forgejo\./i.test(raw)
+          ? 'Gitea / Forgejo'
+          : 'GitHub';
   preview.innerHTML = isPrUrl
     ? `Detected <strong>${provider} Pull/Merge Request #${escapeHtml(prMatch?.[1] || '')}</strong> · Will shallow-clone public refs and review diff.`
     : `Detected <strong>${provider} Public Repository</strong> (${escapeHtml(raw)}) · Anonymous shallow clone ready.`;
@@ -2140,7 +2184,40 @@ win.confirmContributePr = async (btnEl?: HTMLElement | null) => {
     showToast('ok', `Opened PR #${res.prNumber}: ${res.prUrl}`, 8000);
   });
 };
-win.selectJob = async (id: string) => { state.findingsViewCleared = false; state.selectedJobId = id; await refreshJobs(); };
+win.selectJob = async (id: string) => {
+  state.findingsViewCleared = false;
+  state.selectedJobId = id;
+  const matchedJob = state.jobs.find((j) => j.id === id);
+  if (matchedJob?.repoId && matchedJob.repoId !== state.selectedRepoId && state.repos.some((r) => r.id === matchedJob.repoId)) {
+    state.selectedRepoId = matchedJob.repoId;
+  }
+  await refreshJobs();
+};
+
+win.showJobDetailsModal = (jobId: string) => {
+  const j = state.jobs.find((x) => x.id === jobId);
+  if (!j) return;
+  const modal = document.getElementById('savedReportModal') as HTMLDialogElement | null;
+  const title = document.getElementById('savedReportTitle');
+  const meta = document.getElementById('savedReportMeta');
+  const body = document.getElementById('savedReportBody');
+  if (modal && title && meta && body) {
+    title.textContent = `Job Details · ${j.repoName || 'Repository'} (${j.mode})`;
+    meta.textContent = `Status: ${j.status.toUpperCase()} · Progress: ${j.progress}% · Target: ${j.target}`;
+    body.innerHTML = `<pre class="code-block" style="white-space:pre-wrap">${escapeHtml(j.currentStep || j.summary || 'No extra status message recorded.')}</pre>`;
+    modal.showModal();
+  }
+};
+
+win.toggleSidebarAccordion = (sectionId: string) => {
+  const sec = document.getElementById(sectionId);
+  if (!sec) return;
+  const collapsed = sec.classList.toggle('collapsed');
+  const btn = sec.querySelector<HTMLButtonElement>('.sidebar-collapse-btn');
+  const caret = sec.querySelector('.acc-caret');
+  if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
+  if (caret) caret.textContent = collapsed ? '▸' : '▾';
+};
 win.cancelJob = async (jobId: string, btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { await api(`/api/jobs/${jobId}/cancel`, { method: 'POST', body: '{}' }); showToast('info', `Cancelled job ${jobId.slice(0, 8)}.`); await refreshJobs(); }); };
 win.retryJob = async (jobId: string, btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { state.findingsViewCleared = false; const res = await api(`/api/jobs/${jobId}/retry`, { method: 'POST', body: '{}' }); if (res.job) state.selectedJobId = res.job.id; showToast('ok', 'Re-queued scan job.'); await refreshJobs(); }); };
 
@@ -2181,12 +2258,13 @@ win.runAction = async (target: string, defaultMode: string, btnEl?: HTMLElement 
         repoId: state.selectedRepoId,
         target,
         mode,
+        enableExternalSast: (document.getElementById('toggleSast') as HTMLInputElement | null)?.checked !== false,
         ...(auditDepth ? { auditDepth } : {}),
         saveMarkdownOnce: (document.getElementById('toggleSaveOnce') as HTMLInputElement).checked
       })
     });
     if (res.error) return showToast('err', res.error);
-    if (res.job) { state.selectedJobId = res.job.id; showToast('ok', `Started ${mode} scan.`); await refreshJobs(); }
+    if (res.job) { state.selectedJobId = res.job.id; playSoundFx('started'); showToast('ok', `Started ${mode} scan.`); await refreshJobs(); }
   });
 };
 
@@ -2622,11 +2700,30 @@ win.saveMultiHostTokens = async (btnEl: HTMLElement | null) => {
   await withButtonLoading(btnEl, async () => {
     const gitlabBaseUrl = (document.getElementById('settingsGitlabUrl') as HTMLInputElement | null)?.value.trim() || 'https://gitlab.com';
     const gitlabToken = (document.getElementById('settingsGitlabToken') as HTMLInputElement | null)?.value.trim() || undefined;
+    const bitbucketBaseUrl = (document.getElementById('settingsBitbucketUrl') as HTMLInputElement | null)?.value.trim() || 'https://api.bitbucket.org/2.0';
     const bitbucketUsername = (document.getElementById('settingsBitbucketUser') as HTMLInputElement | null)?.value.trim() || undefined;
     const bitbucketToken = (document.getElementById('settingsBitbucketToken') as HTMLInputElement | null)?.value.trim() || undefined;
-    const res = await api('/api/settings/secrets', { method: 'POST', body: JSON.stringify({ gitlabBaseUrl, gitlabToken, bitbucketUsername, bitbucketToken }) });
+    const azureDevOpsBaseUrl = (document.getElementById('settingsAzureUrl') as HTMLInputElement | null)?.value.trim() || 'https://dev.azure.com';
+    const azureDevOpsToken = (document.getElementById('settingsAzureToken') as HTMLInputElement | null)?.value.trim() || undefined;
+    const giteaBaseUrl = (document.getElementById('settingsGiteaUrl') as HTMLInputElement | null)?.value.trim() || 'https://codeberg.org';
+    const giteaToken = (document.getElementById('settingsGiteaToken') as HTMLInputElement | null)?.value.trim() || undefined;
+    const res = await api('/api/settings/secrets', {
+      method: 'POST',
+      body: JSON.stringify({
+        gitlabBaseUrl,
+        gitlabToken,
+        bitbucketBaseUrl,
+        bitbucketUsername,
+        bitbucketToken,
+        azureDevOpsBaseUrl,
+        azureDevOpsToken,
+        giteaBaseUrl,
+        giteaToken
+      })
+    });
     if (res.error) return showToast('err', res.error);
-    showToast('ok', 'GitLab / Bitbucket credentials stored locally in .env Vault.');
+    showToast('ok', 'All Git Forge credentials stored locally in .env Vault.');
+    void loadForgesRegistryUi();
   });
 };
 
@@ -3141,9 +3238,16 @@ if (win.codepulseDesktop?.onMenuAction) {
       return void win.renderSelectedJob();
     }
     switch (action) {
+      case 'open-settings':
+        void win.openSettingsModal('general');
+        break;
+      case 'open-backup':
+        void win.openSettingsModal('privacy');
+        break;
       case 'open-local-repo':
         document.getElementById('addRepoBtn')?.click();
         break;
+      case 'open-git-url':
       case 'git-url':
         win.openGitUrlModal();
         break;
@@ -3187,6 +3291,17 @@ if (win.codepulseDesktop?.onMenuAction) {
         win.switchTab('rules');
         void win.installGitHookUi();
         break;
+      case 'find-in-view': {
+        const graphActive = document.getElementById('tab-graph')?.classList.contains('active');
+        const targetSearch = document.getElementById(graphActive ? 'graphSearchInput' : 'findingsSearchInput') as HTMLInputElement | null;
+        if (targetSearch && targetSearch.offsetParent !== null) {
+          targetSearch.focus();
+          targetSearch.select();
+        } else {
+          win.openCommandPalette();
+        }
+        break;
+      }
       case 'cmd-palette':
         win.openCommandPalette();
         break;
@@ -3202,20 +3317,37 @@ if (win.codepulseDesktop?.onMenuAction) {
       case 'toggle-runner':
         toggleRunnerDrawer();
         break;
+      case 'export-md':
+        if (!state.selectedJobId) showToast('warn', 'Run or select a scan first.');
+        else void win.exportJobMd(state.selectedJobId, null);
+        break;
+      case 'export-pdf':
+        if (!state.selectedJobId) showToast('warn', 'Run or select a scan first.');
+        else void win.exportJobPdf(state.selectedJobId, null);
+        break;
       case 'export-sarif':
-        if (state.selectedJobId) void downloadSarif(state.selectedJobId);
+        if (!state.selectedJobId) showToast('warn', 'Run or select a scan first.');
+        else void downloadSarif(state.selectedJobId);
         break;
       case 'export-html':
         void win.exportJobHtml(null, null);
         break;
       case 'export-sbom':
-        void exportSbomFromTrendsUi();
+      case 'export-sbom-cdx':
+        void exportSbomFromTrendsUi(null, 'cyclonedx');
+        break;
+      case 'export-sbom-spdx':
+        void exportSbomFromTrendsUi(null, 'spdx');
+        break;
+      case 'help:spotlight-tour':
+        startSpotlightTour(0);
         break;
       case 'check-updates':
         void win.openSettingsModal('updates');
         break;
     }
   });
+  win.codepulseDesktop.notifyRendererReady?.();
 }
 
 registerKeyboardShortcuts({
@@ -3240,6 +3372,12 @@ win.runVerifyRuntimeUi = runVerifyRuntimeUi;
 win.openPrReceiptModal = openPrReceiptModal;
 win.submitTerminalPrompt = submitTerminalPrompt;
 win.runTerminalCommandChip = runTerminalCommandChip;
+win.onSoundFxUiChanged = onSoundFxUiChanged;
+win.previewSoundFxUi = previewSoundFxUi;
+win.loadForgesRegistryUi = loadForgesRegistryUi;
+win.testForgeConnectionUi = testForgeConnectionUi;
+win.startSpotlightTour = startSpotlightTour;
+win.stopSpotlightTour = stopSpotlightTour;
 
 applyTheme(state.theme);
 applyLang(renderUpdateState);

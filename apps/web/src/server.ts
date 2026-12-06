@@ -187,12 +187,23 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       return;
     }
     pendingPrNotices.delete(key);
-    let repo = db.listRepos().find((r) => r.githubOwner === trigger.owner && r.githubRepo === trigger.repo) ?? db.upsertRepo({ name: `${trigger.owner}/${trigger.repo}`, githubOwner: trigger.owner, githubRepo: trigger.repo, defaultBranch: trigger.baseRef || 'main', authMode: 'pat' });
-    const ghClient = await resolveRepoOctokit(trigger.installationId);
+    const provider = trigger.provider ?? 'github';
+    let repo = db.listRepos().find((r) => r.githubOwner === trigger.owner && r.githubRepo === trigger.repo) ?? db.upsertRepo({ name: `${trigger.owner}/${trigger.repo}`, githubOwner: trigger.owner, githubRepo: trigger.repo, defaultBranch: trigger.baseRef || 'main', sourceType: provider, authMode: 'pat' });
+    const ghClient = provider === 'github' ? await resolveRepoOctokit(trigger.installationId) : null;
+    const forgeToken =
+      provider === 'gitlab'
+        ? process.env.GITLAB_TOKEN
+        : provider === 'bitbucket'
+          ? process.env.BITBUCKET_TOKEN
+          : provider === 'azure-devops'
+            ? process.env.AZURE_DEVOPS_TOKEN
+            : provider === 'gitea'
+              ? process.env.GITEA_TOKEN
+              : ghClient?.token;
     if (!repo.localPath && !options.skipRemoteSync && !isClosing) {
       try {
-        const cloned = await ensureManagedRepoClone({ reposCacheRoot, owner: trigger.owner, repo: trigger.repo, token: ghClient?.token, prNumber: trigger.prNumber, baseRef: trigger.baseRef });
-        repo = db.upsertRepo({ id: repo.id, name: repo.name, localPath: cloned, githubOwner: repo.githubOwner, githubRepo: repo.githubRepo, defaultBranch: repo.defaultBranch, authMode: repo.authMode, autofixEnabled: repo.autofixEnabled });
+        const cloned = await ensureManagedRepoClone({ reposCacheRoot, provider, owner: trigger.owner, repo: trigger.repo, token: forgeToken, prNumber: trigger.prNumber, baseRef: trigger.baseRef });
+        repo = db.upsertRepo({ id: repo.id, name: repo.name, localPath: cloned, githubOwner: repo.githubOwner, githubRepo: repo.githubRepo, defaultBranch: repo.defaultBranch, authMode: repo.authMode, sourceType: repo.sourceType, autofixEnabled: repo.autofixEnabled });
       } catch { return; }
     }
     if (!repo.localPath) return;
@@ -290,7 +301,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     if (!authToken) return;
     const rawPath = request.url.split('?')[0] ?? request.url;
     const isProtected = rawPath.startsWith('/api/') || rawPath === '/mcp' || rawPath.startsWith('/mcp/') || rawPath === '/ws';
-    if (!isProtected || rawPath === '/api/health' || rawPath === '/api/webhooks/github') return;
+    if (!isProtected || rawPath === '/api/health' || rawPath === '/api/webhooks/github' || rawPath.startsWith('/api/webhooks/forge/')) return;
     const bearer = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '').trim();
     const candidate = bearer || ((request.query as { token?: string } | undefined)?.token ?? '');
     if (!verifyAuthToken(candidate, authToken)) {

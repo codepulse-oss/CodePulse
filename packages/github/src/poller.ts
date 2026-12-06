@@ -2,11 +2,21 @@ import { Webhooks } from '@octokit/webhooks';
 import type { Octokit } from '@octokit/rest';
 import type { CodePulseDatabase } from '@codepulse-oss/core';
 import { parsePrCommentCommand, type ParsedPrCommand } from './commands.js';
+import { getForgeProvider } from './providers/registry.js';
+import type {
+  ForgeGateStatus,
+  ForgeInlineFinding,
+  ForgeRepoRef,
+  GitForgeConfig,
+  GitForgeId
+} from './providers/types.js';
 
 export interface PrEventTrigger {
   type: 'pull_request' | 'pr_comment' | 'pr_review_comment';
+  provider?: GitForgeId;
   owner: string;
   repo: string;
+  project?: string;
   prNumber: number;
   headSha: string;
   baseRef: string;
@@ -207,4 +217,68 @@ export function createWebhookRouter(
   });
 
   return webhooks;
+}
+
+/**
+ * Universal Local-First Forge Bot & Poller supporting ALL 5 API forges
+ * (GitHub, GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo) using the user's
+ * own Project Bot Token / PAT — zero central servers required.
+ */
+export class UniversalForgePoller {
+  private readonly seenShas = new Map<string, string>();
+
+  constructor(
+    private readonly db: CodePulseDatabase,
+    private readonly onTrigger: (trigger: PrEventTrigger) => Promise<void> | void
+  ) {}
+
+  async pollRepoOnce(cfg: GitForgeConfig, repoRef: ForgeRepoRef): Promise<PrEventTrigger[]> {
+    const adapter = getForgeProvider(cfg.provider);
+    const prs = await adapter.listOpenPullRequests(cfg, repoRef);
+    const triggers: PrEventTrigger[] = [];
+
+    for (const pr of prs) {
+      const key = `${cfg.provider}:${repoRef.project ? `${repoRef.project}/` : ''}${repoRef.owner}/${repoRef.repo}#${pr.id}`;
+      const sha = pr.headSha || `${pr.sourceBranch}:${pr.id}`;
+      const prevSha = this.seenShas.get(key) ?? this.db.getSetting<string>(`forge:pr_sha:${key}`);
+      if (prevSha !== sha) {
+        this.seenShas.set(key, sha);
+        this.db.setSetting(`forge:pr_sha:${key}`, sha);
+        const trig: PrEventTrigger = {
+          type: 'pull_request',
+          provider: cfg.provider,
+          owner: repoRef.owner,
+          repo: repoRef.repo,
+          project: repoRef.project,
+          prNumber: pr.id,
+          headSha: sha,
+          baseRef: pr.targetBranch,
+          headRef: pr.sourceBranch,
+          prTitle: pr.title
+        };
+        triggers.push(trig);
+        await this.onTrigger(trig);
+      }
+    }
+    return triggers;
+  }
+
+  async publishReviewAndGate(
+    cfg: GitForgeConfig,
+    repoRef: ForgeRepoRef,
+    prId: number,
+    headSha: string,
+    findings: ForgeInlineFinding[],
+    summaryMarkdown: string,
+    gateStatus: ForgeGateStatus
+  ): Promise<{ postedCount: number; summaryId?: string | number; statusOk: boolean }> {
+    const adapter = getForgeProvider(cfg.provider);
+    const review = await adapter.postInlineReviewComments(cfg, repoRef, prId, findings, summaryMarkdown);
+    let statusOk = true;
+    if (headSha) {
+      const st = await adapter.updateCommitStatus(cfg, repoRef, headSha, gateStatus).catch(() => ({ ok: false }));
+      statusOk = st.ok;
+    }
+    return { ...review, statusOk };
+  }
 }

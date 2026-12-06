@@ -1,36 +1,36 @@
-# Installation & Setup (`v3.2.0`)
+# Installation & Setup (`v3.2.1`)
 
 ## 1. Desktop Installers (Windows, macOS & Linux)
-Download official installers directly from [**GitHub Releases (`v3.2.0`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.2.0):
+Download official installers directly from [**GitHub Releases (`v3.2.1`)**](https://github.com/ymorningstar/CodePulse/releases/tag/v3.2.1):
 
 ### Windows (`x64`)
-- `CodePulse-Setup-3.2.0-x64.exe` (NSIS installer, clean `asInvoker` PE metadata, System Tray, Auto-Updater via `latest.yml`, native `nsDialogs` Uninstaller checkbox, **SHA256SUMS.txt + SLSA Build Provenance v2 + VirusTotal API v3** verification in [RELEASE_SIGNING.md](https://github.com/ymorningstar/CodePulse/blob/main/docs/RELEASE_SIGNING.md)).
-- `CodePulse-Portable-3.2.0-x64.exe`
+- `CodePulse-Setup-3.2.1-x64.exe` (NSIS installer, clean `asInvoker` PE metadata, System Tray, Auto-Updater via `latest.yml`, native `nsDialogs` Uninstaller checkbox, **SHA256SUMS.txt + SLSA Build Provenance v2 + VirusTotal API v3** verification in [RELEASE_SIGNING.md](https://github.com/ymorningstar/CodePulse/blob/main/docs/RELEASE_SIGNING.md)).
+- `CodePulse-Portable-3.2.1-x64.exe`
 ```powershell
 scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json
 winget install CodePulse.CodePulse
 ```
 
 ### macOS (`arm64` Apple Silicon & `x64` Intel)
-- `CodePulse-3.2.0-arm64.dmg` / `CodePulse-3.2.0-arm64.zip` (Apple Silicon)
-- `CodePulse-3.2.0-x64.dmg` / `CodePulse-3.2.0-x64.zip` (Intel)
-- Homebrew Cask formula generated alongside every tagged release (`packaging/homebrew/Casks/codepulse.rb` + attached `codepulse.rb` asset on GitHub Releases):
+- `CodePulse-3.2.1-arm64.dmg` / `CodePulse-3.2.1-arm64.zip` (Apple Silicon)
+- `CodePulse-3.2.1-x64.dmg` / `CodePulse-3.2.1-x64.zip` (Intel)
+- Homebrew Cask & CLI Formula (`packaging/homebrew/Casks/codepulse.rb` + `packaging/homebrew/Formula/codepulse-cli.rb`):
 ```bash
 brew install --cask ./codepulse.rb --no-quarantine
 ```
 - Updates notify you cleanly with a direct **Download .dmg Release** link.
 
 ### Linux (`x64` All Major Distributions)
-- **Debian / Ubuntu / Mint / Pop!_OS:** `sudo apt install ./CodePulse-3.2.0-amd64.deb`
-- **Fedora / RHEL / openSUSE:** `sudo dnf install ./CodePulse-3.2.0-x86_64.rpm`
-- **Universal AppImage / Arch / Portable:** `CodePulse-3.2.0-x86_64.AppImage` (`latest-linux.yml`) or `CodePulse-3.2.0-x64.tar.gz`
+- **Debian / Ubuntu / Mint / Pop!_OS:** `sudo apt install ./CodePulse-3.2.1-amd64.deb`
+- **Fedora / RHEL / openSUSE:** `sudo dnf install ./CodePulse-3.2.1-x86_64.rpm`
+- **Universal AppImage / AUR / Snap / Portable:** `CodePulse-3.2.1-x86_64.AppImage`, `packaging/linux/PKGBUILD`, `snapcraft.yaml`, or `CodePulse-3.2.1-x64.tar.gz`
 
 ---
 
-## 2. Guided Setup, 20 Themes, 9 Languages, Local Models & Backup (`Ctrl+,`)
-1. First launch guides you through AI Provider & Single Key (`safeStorage` encrypted or 1-click **Detect Local Models** for **Ollama `11434`** / **LM Studio `1234`**), GitHub Device Flow (`CodePulsebot`), Repository Selection, and Privacy/Terms Consent (with strictly opt-in Telemetry disabled by default).
-2. Re-open setup anytime via **Settings → General & Appearance → Re-run Guided Onboarding**.
-3. Customize **9 Complete Languages** (`English`, `العربية (Cairo RTL)`, `Español`, `Français`, `Deutsch`, `中文`, `日本語`, `Português`, `한국어`), **20 curated swatch themes** (`All / Dark / Light` filter grid incl. **Sakura Pink 🌸** & **Blush Rose Light 🌷**), **Settings → Credits & Contributors** (`Oldest -> Newest`), Close-to-Tray vs. Quit, `1–16` parallel workers, **Sanitized Workspace & SQLite Backup / Restore**, and **Native File/Edit/Scan/View/Window/Help Menus**.
+## 2. Guided Setup, 20 Themes, 9 Languages, Sound FX, Spotlight Tour & Backup (`Ctrl+,`)
+1. First launch guides you through AI Provider & Single Key (`safeStorage` encrypted or 1-click **Detect Local Models** for **Ollama `11434`** / **LM Studio `1234`**), Universal Git Forges (**GitHub, GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo**), Repository Selection, and Privacy/Terms Consent, followed by the **Interactive 9-Step Spotlight Tour**.
+2. Re-open setup anytime via **Settings → General & Appearance → Re-run Guided Onboarding**, or trigger **Help → Interactive Button Tour** anytime.
+3. Customize **9 Complete Languages**, **20 curated swatch themes** (`All / Dark / Light` filter grid incl. **Sakura Pink** & **Blush Rose Light**), live **UI Scale (`setZoomFactor`) & Diff Reading Comfort**, **Web Audio Sound FX Studio**, **Settings → Credits & Contributors**, and **Native File/Edit/Scan/View/Window/Help Menus**.
 
 ---
 

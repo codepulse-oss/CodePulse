@@ -1,0 +1,44 @@
+spec:
+  inputs:
+    mode:
+      default: debate
+      description: "Audit mode: fast | deep | debate | adversarial | security | seo-geo | ultrareview | test-suite | comprehensive"
+    target:
+      default: branch_diff
+      description: "Scan target: branch_diff | main_full | directory"
+    ai_provider:
+      default: pollinations-free
+      description: "AI provider: pollinations-free | gemini | openai | anthropic | openrouter | ollama"
+    ai_model:
+      default: ""
+      description: "Optional model override"
+    fail_on_blocker:
+      type: boolean
+      default: true
+      description: "Fail pipeline if Critical or High blockers remain open"
+    stage:
+      default: test
+      description: "GitLab CI stage to run in"
+---
+codepulse-review:
+  stage: $[[ inputs.stage ]]
+  image: node:22-bookworm-slim
+  variables:
+    CODEPULSE_AI_PROVIDER: $[[ inputs.ai_provider ]]
+    CODEPULSE_AI_MODEL: $[[ inputs.ai_model ]]
+  script:
+    - apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+    - npx -y @codepulse-oss/cli@3.2.1 review --from "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-origin/main}" --to "HEAD" --mode "$[[ inputs.mode ]]" --format sarif --out codepulse.sarif || true
+    - |
+      if [ "$[[ inputs.fail_on_blocker ]]" = "true" ]; then
+        npx -y @codepulse-oss/cli@3.2.1 review --from "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-origin/main}" --to "HEAD" --mode "$[[ inputs.mode ]]" --wait --json > codepulse-result.json
+      else
+        npx -y @codepulse-oss/cli@3.2.1 review --from "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-origin/main}" --to "HEAD" --mode "$[[ inputs.mode ]]" --json > codepulse-result.json || true
+      fi
+  artifacts:
+    when: always
+    paths:
+      - codepulse.sarif
+      - codepulse-result.json
+    reports:
+      sast: codepulse.sarif

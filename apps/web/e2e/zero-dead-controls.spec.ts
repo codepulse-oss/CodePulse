@@ -1,0 +1,188 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { test, expect } from '@playwright/test';
+import { createCodePulseServer } from '../dist/server.js';
+
+let serverUrl = '';
+let closeServer: (() => Promise<void>) | null = null;
+let tmpDir = '';
+
+test.beforeAll(async () => {
+  tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cp-v321-e2e-'));
+  const repoDir = path.join(tmpDir, 'sample-local-app');
+  await fs.mkdir(path.join(repoDir, 'src'), { recursive: true });
+  await fs.writeFile(path.join(repoDir, 'src', 'app.ts'), 'export const answer = 42;\n', 'utf8');
+
+  const srv = await createCodePulseServer({
+    port: 0,
+    host: '127.0.0.1',
+    dbPath: path.join(tmpDir, 'cp.db'),
+    envPath: path.join(tmpDir, '.env'),
+    pollIntervalSeconds: 0,
+    skipRemoteSync: true
+  });
+  serverUrl = srv.url;
+  closeServer = srv.close;
+
+  const repoRes = await srv.app.inject({
+    method: 'POST',
+    url: '/api/repos',
+    payload: { name: 'sample-local-app', localPath: repoDir }
+  });
+  const repoId = (repoRes.json() as { repo: { id: string } }).repo.id;
+
+  const findings = [
+    {
+      id: 'zdc-high',
+      severity: 'high' as const,
+      confidence: 0.9,
+      category: 'security' as const,
+      title: 'High finding for autoExpandHigh test',
+      body: 'High finding detail.',
+      file: 'src/app.ts',
+      line_start: 1,
+      line_end: 1,
+      rule_id: 'CP-ZDC-HIGH',
+      source: 'sast' as const,
+      blast_radius: { risk_score: 70, direct_callers: [], affected_tests: [], impacted_files: [] },
+      recommendation: 'Sanitize input.',
+      status: 'open' as const
+    },
+    {
+      id: 'zdc-low',
+      severity: 'low' as const,
+      confidence: 0.6,
+      category: 'maintainability' as const,
+      title: 'Low finding for collapseLow test',
+      body: 'Low finding detail.',
+      file: 'src/app.ts',
+      line_start: 1,
+      line_end: 1,
+      rule_id: 'CP-ZDC-LOW',
+      source: 'sast' as const,
+      blast_radius: { risk_score: 10, direct_callers: [], affected_tests: [], impacted_files: [] },
+      recommendation: 'Clean style.',
+      status: 'open' as const
+    }
+  ];
+
+  const completed = srv.db.createJob({ repoId, target: 'directory', mode: 'security' });
+  srv.db.saveFindings(completed.id, repoId, findings);
+  srv.db.recordPulseScore({ repoId, jobId: completed.id, findings });
+  srv.db.updateJobProgress(completed.id, {
+    status: 'completed',
+    progress: 100,
+    verdict: 'needs-attention',
+    mergeGatePassed: false,
+    summary: 'Seeded findings for zero-dead-controls verification.',
+    result: {
+      verdict: 'needs-attention',
+      summary: 'Seeded findings for zero-dead-controls verification.',
+      merge_gate: { passed: false, blockers_count: 1, high_count: 1, reason: 'Blockers present' },
+      findings,
+      next_steps: []
+    }
+  });
+});
+
+test.afterAll(async () => {
+  await closeServer?.();
+  if (tmpDir) await fs.rm(tmpDir, { recursive: true, force: true });
+});
+
+test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort, Sound FX, Multi-Forge UI, Header AI Switcher & Theme Emoji Cleanup', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.goto(serverUrl, { waitUntil: 'networkidle' });
+
+  // 1. Fresh onboarding wizard shows crisp top skip button & theme buttons without emojis
+  const onboarding = page.locator('#onboardingModal');
+  await expect(onboarding).toBeVisible();
+  await expect(page.locator('#wizSkipTopBtn')).toBeVisible();
+  const bodyHtml = await page.content();
+  expect(bodyHtml).not.toContain('🌸');
+  expect(bodyHtml).not.toContain('🌷');
+
+  // Step through Onboarding to Step 5 and launch 9-Step Interactive Spotlight Tour
+  await page.click('#wizTab5');
+  await expect(page.locator('#wizSpotlightTourBtn')).toBeVisible();
+  await page.click('#wizSpotlightTourBtn');
+
+  const spotlight = page.locator('#spotlightTourPopover');
+  await expect(spotlight).toBeVisible();
+  await expect(spotlight).toContainText('1/9');
+  await page.click('#tourNextBtn');
+  await expect(spotlight).toContainText('2/9');
+  await page.click('#tourSkipBtn');
+  await expect(spotlight).toBeHidden();
+
+  // 2. Sidebar accordions collapse & expand cleanly
+  await page.click('#toggleReposAccordionBtn');
+  await expect(page.locator('#sidebarReposSection')).toHaveClass(/collapsed/);
+  await page.click('#toggleReposAccordionBtn');
+  await expect(page.locator('#sidebarReposSection')).not.toHaveClass(/collapsed/);
+
+  // 3. Header 1-Click AI Profile Switcher exists & local-only repo auto-disables #launchPostGh
+  await expect(page.locator('#headerAiQuickSelect')).toBeVisible();
+  await page.click('#scanConfigToggleBtn');
+  const postGh = page.locator('#launchPostGh');
+  await expect(postGh).not.toBeChecked();
+  await expect(postGh).toBeDisabled();
+
+  // 4. Settings -> General -> Reading Comfort controls apply live
+  await page.click('#settingsBtn');
+  await expect(page.locator('#settingsModal')).toBeVisible();
+
+  await page.selectOption('#settingsUiScale', '1.1');
+  await page.fill('#settingsDiffFontSize', '15');
+  await page.selectOption('#settingsDiffTabSize', '4');
+  await page.selectOption('#settingsDiffDefaultMode', 'unified');
+  await page.fill('#settingsDiffContextLines', '8');
+  await page.check('#settingsReducedMotion');
+  await page.check('#settingsDiffWordWrap');
+  await page.check('#settingsAutoExpandHigh');
+  await page.check('#settingsCollapseLow');
+
+  await expect(page.locator('#diffViewMode')).toHaveValue('unified');
+
+  const cssVars = await page.evaluate(() => ({
+    scale: document.documentElement.style.getPropertyValue('--ui-scale'),
+    font: document.documentElement.style.getPropertyValue('--diff-font-size'),
+    tab: document.documentElement.style.getPropertyValue('--diff-tab-size'),
+    reduced: document.documentElement.classList.contains('reduced-motion'),
+    wrap: document.documentElement.classList.contains('diff-wrap')
+  }));
+  expect(cssVars.scale).toBe('1.1');
+  expect(cssVars.font).toBe('15px');
+  expect(cssVars.tab).toBe('4');
+  expect(cssVars.reduced).toBe(true);
+  expect(cssVars.wrap).toBe(true);
+
+  // Verify autoExpandHigh & collapseLow applied in Findings DOM
+  await page.click('#settingsModal button:has-text("Close")');
+  await expect(page.locator('details.finding-acc.sev-high')).toHaveAttribute('open', '');
+  await expect(page.locator('details.finding-acc.sev-low')).toHaveClass(/low-finding-muted/);
+
+  // 5. Sound FX Studio, Multi-Forge Vault & Free Marketplaces Hub visible in Settings
+  await page.click('#settingsBtn');
+  await page.click('.settings-nav-btn[data-spane="desktop"]');
+  await expect(page.locator('#settingsSoundFxPreset')).toBeVisible();
+  await page.selectOption('#settingsSoundFxPreset', 'glass');
+  await page.click('#previewSoundDoneBtn');
+
+  await page.click('.settings-nav-btn[data-spane="github"]');
+  await expect(page.locator('#forgeStatusGrid')).toContainText('Azure DevOps');
+  await expect(page.locator('#forgeStatusGrid')).toContainText('Gitea');
+
+  await page.click('.settings-nav-btn[data-spane="legal"]');
+  await expect(page.locator('#spane-legal')).toContainText('WinGet');
+
+  expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});

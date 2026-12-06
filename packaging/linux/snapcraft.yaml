@@ -1,0 +1,26 @@
+name: codepulse
+base: core22
+version: '3.2.1'
+summary: Local-first AI Code Intelligence, AST Security & Verification Cockpit
+description: |
+  CodePulse combines 36-language Tree-sitter AST call graphs, taint reachability,
+  SAST scanning, exhaustive main-branch & test-suite auditing, and an 18-tool
+  closed-loop MCP server with full offline privacy.
+grade: stable
+confinement: strict
+license: AGPL-3.0
+
+apps:
+  codepulse:
+    command: npx @codepulse-oss/cli status
+    plugs:
+      - home
+      - network
+
+parts:
+  codepulse-cli:
+    plugin: npm
+    npm-node-version: "22.12.0"
+    source: .
+    npm-include-global:
+      - packages/cli

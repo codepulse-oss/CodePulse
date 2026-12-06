@@ -36,6 +36,14 @@ export interface AiProfileRecord {
   updatedAt: string;
 }
 
+export type AiStageRole = 'discovery' | 'verifier' | 'autofix';
+
+export interface AiStageRoutingConfig {
+  discoveryProfileId?: string;
+  verifierProfileId?: string;
+  autofixProfileId?: string;
+}
+
 export interface AiProviderConfig {
   provider: AiProviderKind;
   apiKey?: string;
@@ -52,8 +60,42 @@ export interface AiProviderConfig {
   maxTokensPerJob?: number;
   paceIntervalMs?: number;
   privacyFirewall?: boolean;
-  fallbackProvider?: Omit<AiProviderConfig, 'fallbackProvider'>;
+  fallbackProvider?: Omit<AiProviderConfig, 'fallbackProvider' | 'fallbackChain'>;
+  fallbackChain?: Array<Omit<AiProviderConfig, 'fallbackProvider' | 'fallbackChain'>>;
   fetchImpl?: typeof fetch;
+}
+
+/**
+ * Resolve safe maximum character payload per prompt batch for a given provider/model.
+ * Enforces `11,500`-char ceiling for `pollinations-free` (under gateway 16k hard limit)
+ * so 100% of files review cleanly without HTTP 413 PAYLOAD_TOO_LARGE drops.
+ */
+export function getProviderMaxBatchChars(provider: AiProviderKind, _model?: string): number {
+  switch (provider) {
+    case 'pollinations-free':
+      return 11_500;
+    case 'groq':
+    case 'cerebras':
+      return 32_000;
+    case 'gemini':
+    case 'anthropic':
+    case 'openrouter':
+      return 90_000;
+    default:
+      return 48_000;
+  }
+}
+
+export function resolveAiClientForStage(
+  role: AiStageRole,
+  defaultClient: ByokAiClient | undefined,
+  roleConfigs?: Partial<Record<AiStageRole, AiProviderConfig | undefined>>
+): ByokAiClient | undefined {
+  const override = roleConfigs?.[role];
+  if (override) {
+    return new ByokAiClient(override, defaultClient?.budgeter);
+  }
+  return defaultClient;
 }
 
 export interface AiCompletionRequest {
@@ -471,6 +513,95 @@ export class ByokAiClient {
     }
   }
 
+  private splitPromptHalf(text: string): [string, string] | null {
+    if (text.length <= 1_800) return null;
+    const mid = Math.floor(text.length / 2);
+    // Prefer splitting cleanly along file header markers (`\n### `) or paragraph breaks (`\n\n`) near midpoint
+    let splitIdx = text.indexOf('\n### ', mid);
+    if (splitIdx < 0 || splitIdx > text.length - 300) {
+      const rev = text.lastIndexOf('\n### ', mid);
+      if (rev > 300) splitIdx = rev;
+    }
+    if (splitIdx < 0) {
+      splitIdx = text.indexOf('\n\n', mid);
+      if (splitIdx < 0 || splitIdx > text.length - 200) {
+        splitIdx = text.lastIndexOf('\n', mid);
+      }
+    }
+    if (splitIdx <= 200 || splitIdx >= text.length - 200) {
+      splitIdx = mid;
+    }
+    const left = text.slice(0, splitIdx).trim();
+    const right = text.slice(splitIdx).trim();
+    if (!left || !right) return null;
+    return [left, right];
+  }
+
+  private mergeJsonOrTextResponses(responses: AiCompletionResponse[], primaryModel: string, provider: AiProviderKind): AiCompletionResponse {
+    if (responses.length === 1) return responses[0]!;
+    const mergedFindings: unknown[] = [];
+    const mergedAgreed: unknown[] = [];
+    const mergedContested: unknown[] = [];
+    const mergedRefuted: unknown[] = [];
+    let parsedAnyJson = false;
+
+    for (const r of responses) {
+      const cleaned = r.text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+      try {
+        const obj = JSON.parse(cleaned) as Record<string, unknown>;
+        parsedAnyJson = true;
+        if (Array.isArray(obj.findings)) mergedFindings.push(...obj.findings);
+        if (Array.isArray(obj.agreed)) mergedAgreed.push(...obj.agreed);
+        if (Array.isArray(obj.contested)) mergedContested.push(...obj.contested);
+        if (Array.isArray(obj.refuted_ids)) mergedRefuted.push(...obj.refuted_ids);
+      } catch {
+        // non-JSON chunk
+      }
+    }
+
+    const combinedText = parsedAnyJson
+      ? JSON.stringify({
+          ...(mergedFindings.length > 0 || (mergedAgreed.length === 0 && mergedContested.length === 0)
+            ? { findings: mergedFindings }
+            : {}),
+          ...(mergedAgreed.length > 0 ? { agreed: mergedAgreed } : {}),
+          ...(mergedContested.length > 0 ? { contested: mergedContested } : {}),
+          ...(mergedRefuted.length > 0 ? { refuted_ids: mergedRefuted } : {})
+        })
+      : responses.map((r) => r.text).filter(Boolean).join('\n\n');
+
+    return {
+      text: combinedText,
+      promptTokens: responses.reduce((s, r) => s + r.promptTokens, 0),
+      completionTokens: responses.reduce((s, r) => s + r.completionTokens, 0),
+      totalTokens: responses.reduce((s, r) => s + r.totalTokens, 0),
+      model: responses[0]?.model ?? primaryModel,
+      provider: responses[0]?.provider ?? provider
+    };
+  }
+
+  private async dispatchWith413Bisect(
+    cfg: AiProviderConfig,
+    req: AiCompletionRequest,
+    model: string,
+    depth = 0
+  ): Promise<AiCompletionResponse> {
+    try {
+      return await this.withRateLimitRetry(() => this.dispatchRequest(cfg, req, model));
+    } catch (err) {
+      const status = (err as { status?: number })?.status;
+      if (status === 413 && depth < 3) {
+        const halves = this.splitPromptHalf(req.userPrompt);
+        if (halves) {
+          const leftRes = await this.dispatchWith413Bisect(cfg, { ...req, userPrompt: halves[0] }, model, depth + 1);
+          const rightRes = await this.dispatchWith413Bisect(cfg, { ...req, userPrompt: halves[1] }, model, depth + 1);
+          return this.mergeJsonOrTextResponses([leftRes, rightRes], model, cfg.provider);
+        }
+      }
+      throw err;
+    }
+  }
+
   async complete(req: AiCompletionRequest): Promise<AiCompletionResponse> {
     if (!this.isConfigured()) {
       throw new Error(
@@ -496,26 +627,35 @@ export class ByokAiClient {
     };
 
     try {
-      const response = await this.withRateLimitRetry(() =>
-        this.dispatchRequest(this.config, sanitizedReq, model)
-      );
+      const response = await this.dispatchWith413Bisect(this.config, sanitizedReq, model, 0);
       this.budgeter.recordUsage(response.totalTokens || estimatedInput + TokenBudgeter.estimateTokens(response.text));
       return { ...response, redactedItemsCount: redactedCount, usedFallback: false };
     } catch (primaryErr) {
       const status = (primaryErr as { status?: number })?.status;
+      const fallbacks = [
+        ...(this.config.fallbackChain ?? []),
+        ...(this.config.fallbackProvider ? [this.config.fallbackProvider] : [])
+      ];
       const shouldFailover =
-        Boolean(this.config.fallbackProvider) &&
-        (status === 429 || status === 502 || status === 503 || status === 504 || status === undefined);
+        fallbacks.length > 0 &&
+        (status === 413 || status === 429 || status === 502 || status === 503 || status === 504 || status === undefined);
 
-      if (!shouldFailover || !this.config.fallbackProvider) {
+      if (!shouldFailover) {
         throw primaryErr;
       }
 
-      const fb = this.config.fallbackProvider;
-      const fbModel = req.useFastModel && fb.fastModel ? fb.fastModel : fb.model;
-      const fbRes = await this.dispatchRequest(fb, sanitizedReq, fbModel);
-      this.budgeter.recordUsage(fbRes.totalTokens || estimatedInput + TokenBudgeter.estimateTokens(fbRes.text));
-      return { ...fbRes, redactedItemsCount: redactedCount, usedFallback: true };
+      let lastErr: unknown = primaryErr;
+      for (const fb of fallbacks) {
+        try {
+          const fbModel = req.useFastModel && fb.fastModel ? fb.fastModel : fb.model;
+          const fbRes = await this.dispatchWith413Bisect(fb, sanitizedReq, fbModel, 0);
+          this.budgeter.recordUsage(fbRes.totalTokens || estimatedInput + TokenBudgeter.estimateTokens(fbRes.text));
+          return { ...fbRes, redactedItemsCount: redactedCount, usedFallback: true };
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr;
     }
   }
 

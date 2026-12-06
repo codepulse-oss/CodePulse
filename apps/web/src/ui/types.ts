@@ -121,7 +121,7 @@ export interface RepoItem {
   githubOwner?: string | null;
   githubRepo?: string | null;
   defaultBranch?: string;
-  sourceType?: 'local' | 'github' | 'external_public' | 'gitlab' | 'bitbucket';
+  sourceType?: 'local' | 'github' | 'external_public' | 'gitlab' | 'bitbucket' | 'azure-devops' | 'gitea' | 'generic-git';
   isOwnedByUser?: boolean;
   providerUrl?: string | null;
 }

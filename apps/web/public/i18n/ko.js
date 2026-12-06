@@ -226,8 +226,8 @@
   "themeModeAll": "전체",
   "themeModeDark": "다크",
   "themeModeLight": "라이트",
-  "themeLabelPink": "사쿠라 핑크 🌸",
-  "themeLabelBlush": "블러시 로즈 라이트 🌷",
+  "themeLabelPink": "사쿠라 핑크",
+  "themeLabelBlush": "블러시 로즈 라이트",
   "btnExplainSimply": "? 쉽게 설명",
   "btnExportHtmlReport": "대화형 HTML 내보내기 (.html)",
   "btnAiDrawer": "AI 어시스턴트",
@@ -300,6 +300,18 @@
   "creditsSubtitle": "중복 제거된 정규 기여자 목록을 가장 오래된 순 -> 최신 순으로 오픈소스 기반과 함께 표시합니다.",
   "creditsOrderBadge": "시간순 정렬: 가장 오래된 순 -> 최신 순",
   "creditsEcosystemsTitle": "허용적 오픈소스 생태계 (MIT / Apache-2.0 / ISC / BSD)",
-  "authCloseHint": "서버 베어러 토큰이 필요 없나요? 안전하게 창을 닫으세요."
+  "authCloseHint": "서버 베어러 토큰이 필요 없나요? 안전하게 창을 닫으세요.",
+  "setSecSoundFx": "Web Audio 사운드 FX 및 스마트 알림",
+  "lblSoundFxEnabled": "외부 파일 없는 Web Audio 합성 효과음 활성화",
+  "descSoundFxEnabled": "스캔 시작, 정상 완료, 치명적 블로커 또는 오류 시 부드러운 알림음을 재생합니다 (100% 오프라인).",
+  "lblSoundPreset": "사운드 프리셋",
+  "lblSoundVolume": "마스터 볼륨",
+  "lblSoundFocusGuard": "CodePulse 창이 백그라운드에 있을 때만 재생",
+  "btnPreviewChime": "완료음 미리듣기",
+  "btnPreviewAlert": "경고음 미리듣기",
+  "setSecStageRouting": "스마트 하이브리드 단계별 라우팅 (고속 탐색 vs 고정밀 검증)",
+  "setSecMarketplaces": "100% 무료 ($0) 배포 및 마켓플레이스 허브",
+  "btnSkipSetupTop": "설정 건너뛰기",
+  "btnStartSpotlightTour": "버튼별 대화형 투어 (9단계)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

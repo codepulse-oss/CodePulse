@@ -12,7 +12,15 @@ import type {
 } from '../types/review.js';
 import { maskSecrets } from '../utils/platform.js';
 
-export type RepoSourceType = 'local' | 'github' | 'external_public' | 'gitlab' | 'bitbucket';
+export type RepoSourceType =
+  | 'local'
+  | 'github'
+  | 'external_public'
+  | 'gitlab'
+  | 'bitbucket'
+  | 'azure-devops'
+  | 'gitea'
+  | 'generic-git';
 
 export interface RepoRecord {
   id: string;

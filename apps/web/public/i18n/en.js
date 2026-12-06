@@ -226,8 +226,8 @@
   "themeModeAll": "All",
   "themeModeDark": "Dark",
   "themeModeLight": "Light",
-  "themeLabelPink": "Sakura Pink 🌸",
-  "themeLabelBlush": "Blush Rose Light 🌷",
+  "themeLabelPink": "Sakura Pink",
+  "themeLabelBlush": "Blush Rose Light",
   "btnExplainSimply": "? Explain Simply",
   "btnExportHtmlReport": "Export Interactive HTML (.html)",
   "btnAiDrawer": "AI Assistant",
@@ -300,6 +300,18 @@
   "creditsSubtitle": "Deduplicated contributor registry ordered chronologically Oldest -> Newest alongside permissive open-source foundations.",
   "creditsOrderBadge": "Chronological Order: Oldest -> Newest",
   "creditsEcosystemsTitle": "Permissive Open-Source Ecosystems (MIT / Apache-2.0 / ISC / BSD)",
-  "authCloseHint": "Not using a server bearer token? Close this dialog safely."
+  "authCloseHint": "Not using a server bearer token? Close this dialog safely.",
+  "setSecSoundFx": "Web Audio Sound FX & Smart Agent Alerts",
+  "lblSoundFxEnabled": "Enable zero-asset procedural Web Audio Sound FX",
+  "descSoundFxEnabled": "Plays gentle synthesized audio cues for scan start, clean pass, critical blockers, or errors (works 100% offline).",
+  "lblSoundPreset": "Audio Chime Preset",
+  "lblSoundVolume": "Master Volume",
+  "lblSoundFocusGuard": "Only chime when CodePulse window is in background",
+  "btnPreviewChime": "Preview Chime",
+  "btnPreviewAlert": "Preview Alert",
+  "setSecStageRouting": "Smart Hybrid Stage Routing (Speed Discovery vs High-Accuracy Verification)",
+  "setSecMarketplaces": "100% Free ($0) Distribution & Marketplaces Hub",
+  "btnSkipSetupTop": "Skip Setup",
+  "btnStartSpotlightTour": "Interactive Button Tour (9 Steps)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

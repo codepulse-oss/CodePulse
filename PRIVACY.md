@@ -1,6 +1,6 @@
 # CodePulse Privacy Policy
 
-_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.2.0` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Image, VS Code Extension, and `CodePulsebot`)_
+_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.2.1` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Image, VS Code / Open VSX / JetBrains Extensions, and `CodePulsebot`)_
 
 CodePulse (**"CodePulse"**, **"the Software"**, **"we"**, or **"our"**) is architected from the ground up as a **100% local-first, self-hostable developer platform**. Protecting your source code, proprietary intellectual property, API credentials, and audit records is the core engineering principle of CodePulse.
 
@@ -24,7 +24,7 @@ All operational state created by CodePulse stays strictly inside your OS user da
 | Artifact / Store | Typical Location (Windows / macOS / Linux) | Purpose & Contents |
 | --- | --- | --- |
 | **Main SQLite Database** | `%APPDATA%\CodePulse\codepulse.db` · `~/.codepulse/codepulse.db` · `.codepulse/codepulse.db` | Repositories metadata, scan job history, normalized findings, file SHA caches, AST nodes/edges, Pulse score trends, and output routing preferences. |
-| **Encrypted Secret Vault** | `%APPDATA%\CodePulse\secrets.enc.json` (Desktop) or local `.env` (`0600`) | Encrypted AI API keys, GitHub Device Flow / PAT tokens, and GitLab/Bitbucket tokens. In Desktop builds, encrypted via OS-native Electron `safeStorage` (**Windows DPAPI**, **macOS Keychain**, **Linux Secret Service / libsecret**). Tokens are **never stored in SQLite or `.git/config`**. |
+| **Encrypted Secret Vault** | `%APPDATA%\CodePulse\secrets.enc.json` (Desktop) or local `.env` (`0600`) | Encrypted AI API keys, GitHub Device Flow / PAT tokens, and GitLab, Bitbucket, Azure DevOps & Gitea/Forgejo tokens. In Desktop builds, encrypted via OS-native Electron `safeStorage` (**Windows DPAPI**, **macOS Keychain**, **Linux Secret Service / libsecret**). Tokens are **never stored in SQLite or `.git/config`**. |
 | **Desktop Preferences** | `%APPDATA%\CodePulse\desktop-prefs.json` | Window/Tray behavior (`closeAction`), startup auto-update check preference, and onboarding state. |
 | **Managed Shallow Clones** | `%APPDATA%\CodePulse\repos\<owner>\<repo>` · `~/.codepulse/repos/` | Shallow (`--depth 50`) local clones fetched cleanly via HTTPS for repositories imported from GitHub/GitLab/Bitbucket or `+ Git URL` / `codepulse scan <url>`. Credentials are injected transiently per `git` invocation and never saved to disk inside the clone. |
 | **Team Suppression Baseline** | `<repo>/.codepulse/baseline.json` & `<repo>/.codepulse/memory.json` | HMAC/SHA-verified team suppressions and false-positive rule patterns committed inside your own repository if you choose to track them. |

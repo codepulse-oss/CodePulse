@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CodePulse
+Comment=Local-first AI Code Intelligence, AST Security, Reachability & Verification Cockpit
+Exec=codepulse %U
+Icon=io.github.ymorningstar.CodePulse
+Categories=Development;IDE;Security;
+Terminal=false
+StartupWMClass=CodePulse
+Keywords=code-review;sast;ast;mcp;security;ai;

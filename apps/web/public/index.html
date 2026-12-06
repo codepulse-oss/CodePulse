@@ -27,6 +27,9 @@
       </div>
     </div>
     <div class="topbar-actions">
+      <select id="headerAiQuickSelect" class="header-ai-select" title="Active AI Profile (1-Click Switch)" aria-label="Active AI Profile" onchange="activateAiProfileUi(this.value)">
+        <option value="">AI: Default Vault</option>
+      </select>
       <button id="cmdPaletteBtn" class="btn btn-sm btn-ghost" onclick="openCommandPalette()">
         <span data-i18n="btnCmdPalette">Search / Commands</span>
         <span class="kbd-hint">Ctrl+K</span>
@@ -36,7 +39,7 @@
         <span data-i18n="btnAiDrawer">AI Assistant</span>
         <span class="kbd-hint">Ctrl+L</span>
       </button>
-      <button id="versionPill" class="pill pill-version clickable" title="Check for updates">v3.2.0</button>
+      <button id="versionPill" class="pill pill-version clickable" title="Check for updates">v3.2.1</button>
       <button id="settingsBtn" class="btn btn-sm btn-secondary" onclick="openSettingsModal('general')">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
@@ -62,15 +65,18 @@
   <main class="cockpit-shell">
     <!-- Zone 1: Calm Collapsible Left Sidebar (Repositories, 8 Vertical Tabs & Quiet Queue) -->
     <aside class="left-sidebar" id="leftSidebar">
-      <div class="sidebar-section">
+      <div class="sidebar-section" id="sidebarReposSection">
         <div class="sidebar-section-hdr">
-          <span data-i18n="projects">Repositories</span>
+          <button type="button" id="toggleReposAccordionBtn" class="sidebar-collapse-btn" onclick="toggleSidebarAccordion('sidebarReposSection')" aria-expanded="true">
+            <span class="acc-caret">▾</span>
+            <span data-i18n="projects">Repositories</span>
+          </button>
           <div class="dropdown-wrap">
             <button type="button" id="connectMenuBtn" class="btn btn-xs btn-primary" onclick="toggleDropdownMenu('connectDropdown')" data-i18n="btnConnectMenu">+ Connect ▾</button>
             <div id="connectDropdown" class="dropdown-menu hidden">
               <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); document.getElementById('addRepoBtn').click()">Local Folder...</button>
               <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openOnboardingWizard(3)">GitHub Repository</button>
-              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSettingsModal('github')">GitLab / Bitbucket</button>
+              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSettingsModal('github')">All Git Forges (GitHub / GitLab / Azure / Gitea)</button>
               <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openGitUrlModal()">Paste Public Git / PR URL</button>
               <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('seoGeo'); setSeoStudioSubMode('live')">Scan Any Live Website URL...</button>
               <div class="dropdown-sep"></div>
@@ -78,18 +84,26 @@
             </div>
           </div>
         </div>
-        <div class="row-gap">
-          <button id="addRepoBtn" class="btn btn-xs btn-secondary" data-i18n="btnLocalRepo">+ Local</button>
-          <button id="pickRepoBtn" class="btn btn-xs btn-ghost" onclick="openOnboardingWizard(3)" data-i18n="btnGithubRepo">GitHub</button>
-          <button id="importGitUrlBtn" class="btn btn-xs btn-ghost" onclick="openGitUrlModal()" data-i18n="btnGitUrl">+ Git URL</button>
+        <div class="sidebar-section-body form-stack">
+          <div class="row-gap">
+            <button id="addRepoBtn" class="btn btn-xs btn-secondary" data-i18n="btnLocalRepo">+ Local</button>
+            <button id="pickRepoBtn" class="btn btn-xs btn-ghost" onclick="openOnboardingWizard(3)" data-i18n="btnGithubRepo">GitHub</button>
+            <button id="importGitUrlBtn" class="btn btn-xs btn-ghost" onclick="openGitUrlModal()" data-i18n="btnGitUrl">+ Git URL</button>
+          </div>
+          <div id="repoList" class="list" style="max-height:115px"></div>
+          <div class="sidebar-drop-hint">Drop local folder here to add &amp; scan</div>
         </div>
-        <div id="repoList" class="list" style="max-height:115px"></div>
-        <div class="sidebar-drop-hint">Drop local folder here to add &amp; scan</div>
       </div>
 
-      <div class="sidebar-section">
-        <div class="sidebar-section-hdr"><span>Workbench</span><span class="kbd-hint">Ctrl+1..8</span></div>
-        <nav class="nav-list" id="mainTabs">
+      <div class="sidebar-section" id="sidebarWorkbenchSection">
+        <div class="sidebar-section-hdr">
+          <button type="button" id="toggleWorkbenchAccordionBtn" class="sidebar-collapse-btn" onclick="toggleSidebarAccordion('sidebarWorkbenchSection')" aria-expanded="true">
+            <span class="acc-caret">▾</span>
+            <span>Workbench</span>
+          </button>
+          <span class="kbd-hint">Ctrl+1..8</span>
+        </div>
+        <nav class="nav-list sidebar-section-body" id="mainTabs">
           <button class="tab nav-item-btn active" data-tab="findings" onclick="switchTab('findings')">
             <span class="nav-item-left"><span data-i18n="tabFindings">Findings &amp; Code</span></span>
             <span class="kbd-hint">1</span>
@@ -213,7 +227,7 @@
         <div class="launcher-footer">
           <div class="pill-toggles">
             <label class="toggle-pill"><input type="checkbox" checked disabled /> <span data-i18n="lblShowInApp">Show in App</span></label>
-            <label class="toggle-pill"><input type="checkbox" id="launchPostGh" checked /> <span data-i18n="lblPostGhPr">Post Review Comments to GitHub PR</span></label>
+            <label class="toggle-pill"><input type="checkbox" id="launchPostGh" /> <span data-i18n="lblPostGhPr">Post Review Comments to GitHub PR</span></label>
             <label class="toggle-pill"><input type="checkbox" id="launchSaveMd" /> <span data-i18n="lblSaveMdReport">Save .md Report</span></label>
             <button type="button" class="btn btn-xs btn-ghost" onclick="runAction('branch_diff', 'adversarial', this)" data-i18n="btnAdversarial">Adversarial</button>
             <button type="button" class="btn btn-xs btn-ghost" onclick="runAction('main_full', 'deep', this)" data-i18n="btnScanMain">Scan Main</button>
@@ -720,8 +734,8 @@
                 <option value="amber">Solar Amber</option>
                 <option value="light" data-i18n="themeLight">Clean Light</option>
                 <option value="paper">Warm Paper</option>
-                <option value="pink" data-i18n="themeLabelPink">Sakura Pink 🌸</option>
-                <option value="blush" data-i18n="themeLabelBlush">Blush Rose Light 🌷</option>
+                <option value="pink" data-i18n="themeLabelPink">Sakura Pink</option>
+                <option value="blush" data-i18n="themeLabelBlush">Blush Rose Light</option>
                 <option value="catppuccin">Catppuccin Mocha</option>
                 <option value="gruvbox">Gruvbox Warm</option>
                 <option value="synthwave">Synthwave Night</option>
@@ -763,13 +777,13 @@
                 </select>
               </label>
               <label><span>Default Diff Layout</span>
-                <select id="settingsDiffDefaultMode" onchange="markSettingsDirty()">
+                <select id="settingsDiffDefaultMode" onchange="markSettingsDirty(); applyAppearancePrefs(); renderSelectedJob()">
                   <option value="split" selected>Side-by-Side (Split)</option>
                   <option value="unified">Unified Patch</option>
                 </select>
               </label>
               <label><span>Diff Context Lines (1–15)</span>
-                <input type="number" id="settingsDiffContextLines" min="1" max="15" value="4" oninput="markSettingsDirty()" />
+                <input type="number" id="settingsDiffContextLines" min="1" max="15" value="4" oninput="markSettingsDirty(); applyAppearancePrefs(); renderSelectedJob()" />
               </label>
             </div>
             <label class="switch-row">
@@ -782,11 +796,11 @@
             </label>
             <label class="switch-row">
               <span class="switch-meta"><span class="switch-title">Auto-expand Critical &amp; High findings on load</span></span>
-              <span class="switch-control"><input type="checkbox" id="settingsAutoExpandHigh" onchange="markSettingsDirty()" /><span class="switch-slider"></span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsAutoExpandHigh" onchange="markSettingsDirty(); renderSelectedJob()" /><span class="switch-slider"></span></span>
             </label>
             <label class="switch-row">
               <span class="switch-meta"><span class="switch-title">Auto-collapse Low &amp; Info findings</span></span>
-              <span class="switch-control"><input type="checkbox" id="settingsCollapseLow" checked onchange="markSettingsDirty()" /><span class="switch-slider"></span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsCollapseLow" checked onchange="markSettingsDirty(); renderSelectedJob()" /><span class="switch-slider"></span></span>
             </label>
           </div>
           <div class="setting-section">
@@ -851,6 +865,42 @@
             </div>
           </div>
           <div class="setting-section">
+            <h4 class="setting-section-title" data-i18n="setSecSoundFx">Web Audio Sound FX &amp; Smart Agent Alerts</h4>
+            <label class="switch-row">
+              <span class="switch-meta">
+                <span class="switch-title" data-i18n="lblSoundFxEnabled">Enable zero-asset procedural Web Audio Sound FX</span>
+                <span class="switch-desc" data-i18n="descSoundFxEnabled">Plays gentle synthesized audio cues for scan start, clean pass, critical blockers, or errors (works 100% offline).</span>
+              </span>
+              <span class="switch-control"><input type="checkbox" id="settingsSoundFxEnabled" checked onchange="onSoundFxUiChanged()" /><span class="switch-slider"></span></span>
+            </label>
+            <div class="grid2" style="gap:10px">
+              <label><span data-i18n="lblSoundPreset">Audio Chime Preset</span>
+                <select id="settingsSoundFxPreset" onchange="onSoundFxUiChanged()">
+                  <option value="chime">Crisp Triangle Chime (Default)</option>
+                  <option value="glass">Crystal Glass Harp</option>
+                  <option value="sonar">Deep Ocean Sonar</option>
+                  <option value="studio">Warm Analog Studio</option>
+                  <option value="arcade">8-Bit Retro Synth</option>
+                </select>
+              </label>
+              <label><span data-i18n="lblSoundVolume">Master Volume (<span id="soundFxVolLabel">65%</span>)</span>
+                <input type="range" id="settingsSoundFxVolume" min="0" max="100" value="65" oninput="onSoundFxUiChanged()" />
+              </label>
+            </div>
+            <label class="switch-row">
+              <span class="switch-meta"><span class="switch-title" data-i18n="lblSoundFocusGuard">Only chime when CodePulse window is in background</span></span>
+              <span class="switch-control"><input type="checkbox" id="settingsSoundFxFocusGuard" onchange="onSoundFxUiChanged()" /><span class="switch-slider"></span></span>
+            </label>
+            <div class="row-gap">
+              <label class="toggle-pill"><input type="checkbox" id="settingsSoundEvtStarted" checked onchange="onSoundFxUiChanged()" /> <span>Scan Start</span></label>
+              <label class="toggle-pill"><input type="checkbox" id="settingsSoundEvtDone" checked onchange="onSoundFxUiChanged()" /> <span>Clean Pass</span></label>
+              <label class="toggle-pill"><input type="checkbox" id="settingsSoundEvtIssue" checked onchange="onSoundFxUiChanged()" /> <span>Blockers Found</span></label>
+              <label class="toggle-pill"><input type="checkbox" id="settingsSoundEvtError" checked onchange="onSoundFxUiChanged()" /> <span>Scan Error</span></label>
+              <button type="button" id="previewSoundDoneBtn" class="btn btn-xs btn-secondary" onclick="previewSoundFxUi('done')" data-i18n="btnPreviewChime">Preview Chime</button>
+              <button type="button" id="previewSoundIssueBtn" class="btn btn-xs btn-ghost" onclick="previewSoundFxUi('issue')" data-i18n="btnPreviewAlert">Preview Alert</button>
+            </div>
+          </div>
+          <div class="setting-section">
             <h4 class="setting-section-title">Network Proxy, Timeout &amp; Strict Air-Gap Mode</h4>
             <div class="grid2" style="gap:10px">
               <label><span>HTTP / SOCKS Proxy URL (Optional)</span>
@@ -885,7 +935,7 @@
               <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
             </label>
-            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.2.0</div>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.2.1</div>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow">Check Now</button>
@@ -969,6 +1019,29 @@
             <label><span>Custom HTTP Headers JSON (Optional Enterprise Proxy Headers, Encrypted)</span>
               <input type="text" id="dialCustomHeaders" class="mono" placeholder='{"X-Org-Gateway":"team-sec"}' />
             </label>
+            <div class="setting-section" style="margin:6px 0">
+              <h5 class="setting-section-title" style="margin:0 0 6px" data-i18n="setSecStageRouting">Smart Hybrid Stage Routing (Speed Discovery vs High-Accuracy Verification)</h5>
+              <div class="grid3" style="gap:8px">
+                <label><span>Bulk Discovery (Stage 2)</span>
+                  <select id="settingsRouteDiscovery" class="stage-routing-select" onchange="markSettingsDirty()">
+                    <option value="">Use Active Profile</option>
+                  </select>
+                </label>
+                <label><span>Deep Verifier (Stage 3–4)</span>
+                  <select id="settingsRouteVerifier" class="stage-routing-select" onchange="markSettingsDirty()">
+                    <option value="">Use Active Profile</option>
+                  </select>
+                </label>
+                <label><span>Auto-Fix &amp; Tests</span>
+                  <select id="settingsRouteAutofix" class="stage-routing-select" onchange="markSettingsDirty()">
+                    <option value="">Use Active Profile</option>
+                  </select>
+                </label>
+              </div>
+              <label style="margin-top:6px"><span>Ordered Failover Profile Chain (comma-separated Profile IDs, handles HTTP 413/429/5xx automatically)</span>
+                <input type="text" id="settingsFallbackChain" class="mono" placeholder="e.g. prof-gemini, prof-pollinations-free" oninput="markSettingsDirty()" />
+              </label>
+            </div>
             <label><span>Fallback Provider (Optional 429/5xx Auto-Failover)</span>
               <div class="row-gap">
                 <select id="settingsFallbackProvider" style="flex:1">
@@ -1041,15 +1114,46 @@
             </div>
           </div>
           <div class="setting-section">
-            <h4 class="setting-section-title" data-i18n="lblMultiHostProviders">GitLab &amp; Bitbucket (Optional)</h4>
-            <div class="row-gap">
-              <input type="text" id="settingsGitlabUrl" placeholder="https://gitlab.com" style="flex:1" />
-              <input type="password" id="settingsGitlabToken" placeholder="GitLab PAT (glpat-...)" style="flex:1" />
+            <div class="card-header">
+              <h4 class="setting-section-title" data-i18n="lblMultiHostProviders">Universal Git Forges &amp; Self-Hosted Bot Setup (Zero Central Server)</h4>
+              <button type="button" id="refreshForgesBtn" class="btn btn-xs btn-ghost" onclick="loadForgesRegistryUi(this)">Refresh Forge Status</button>
             </div>
-            <div class="row-gap">
-              <input type="text" id="settingsBitbucketUser" placeholder="Bitbucket username (optional)" style="flex:1" />
-              <input type="password" id="settingsBitbucketToken" placeholder="Bitbucket App Password / Token" style="flex:1" />
-              <button type="button" class="btn btn-sm btn-secondary" onclick="saveMultiHostTokens(this)" data-i18n="btnSaveTokens">Save Tokens</button>
+            <div id="forgeStatusGrid" class="forge-card-grid"></div>
+            <div class="grid2" style="gap:8px;margin-top:8px">
+              <label><span>GitLab URL (Cloud or Self-Hosted)</span>
+                <input type="text" id="settingsGitlabUrl" placeholder="https://gitlab.com" />
+              </label>
+              <label><span>GitLab PAT / Bot Token (<code>api</code>)</span>
+                <input type="password" id="settingsGitlabToken" placeholder="glpat-..." />
+              </label>
+              <label><span>Bitbucket API Base URL &amp; Username</span>
+                <div class="row-gap">
+                  <input type="text" id="settingsBitbucketUrl" placeholder="https://api.bitbucket.org/2.0" style="flex:1" />
+                  <input type="text" id="settingsBitbucketUser" placeholder="Atlassian username" style="flex:1" />
+                </div>
+              </label>
+              <label><span>Bitbucket App Password / Token</span>
+                <input type="password" id="settingsBitbucketToken" placeholder="Bitbucket App Password / HTTP Token" />
+              </label>
+              <label><span>Azure DevOps Org URL</span>
+                <input type="text" id="settingsAzureUrl" placeholder="https://dev.azure.com/my-org" />
+              </label>
+              <label><span>Azure DevOps PAT (Code &amp; PR Threads)</span>
+                <input type="password" id="settingsAzureToken" placeholder="Azure DevOps PAT" />
+              </label>
+              <label><span>Gitea / Forgejo / Codeberg Base URL</span>
+                <input type="text" id="settingsGiteaUrl" placeholder="https://codeberg.org" />
+              </label>
+              <label><span>Gitea / Forgejo / Codeberg Token</span>
+                <input type="password" id="settingsGiteaToken" placeholder="Gitea / Forgejo Access Token" />
+              </label>
+            </div>
+            <div class="row-gap" style="margin-top:8px">
+              <button type="button" id="saveMultiHostBtn" class="btn btn-sm btn-primary" onclick="saveMultiHostTokens(this)" data-i18n="btnSaveTokens">Save Forge Credentials Locally</button>
+              <button type="button" class="btn btn-sm btn-secondary" onclick="testForgeConnectionUi('gitlab', this)">Test GitLab</button>
+              <button type="button" class="btn btn-sm btn-secondary" onclick="testForgeConnectionUi('bitbucket', this)">Test Bitbucket</button>
+              <button type="button" class="btn btn-sm btn-secondary" onclick="testForgeConnectionUi('azure-devops', this)">Test Azure</button>
+              <button type="button" class="btn btn-sm btn-secondary" onclick="testForgeConnectionUi('gitea', this)">Test Gitea</button>
             </div>
           </div>
           <div class="modal-actions">
@@ -1117,6 +1221,32 @@
               <a class="btn btn-sm btn-ghost" href="https://github.com/ymorningstar/CodePulse/releases/latest" onclick="openExternalDoc(event, this.href)">Releases</a>
             </div>
           </div>
+          <div class="setting-section">
+            <h4 class="setting-section-title" data-i18n="setSecMarketplaces">100% Free ($0) Distribution &amp; Marketplaces Hub</h4>
+            <p class="muted" style="margin:0 0 8px">Install or automate CodePulse for $0 across IDEs, MCP catalogs, package managers, containers &amp; CI/CD pipelines:</p>
+            <div class="marketplace-pill-grid">
+              <div class="forge-card">
+                <strong>IDEs (VS Code / Open VSX / JetBrains)</strong>
+                <span class="muted"><code>extensions/vscode-codepulse</code> &amp; <code>jetbrains-codepulse</code></span>
+                <button type="button" class="btn btn-xs btn-ghost" onclick="copyText('code --install-extension codepulse-companion-3.2.1.vsix', 'Copied VSIX command')">Copy Install Cmd</button>
+              </div>
+              <div class="forge-card">
+                <strong>MCP Registries (Official / Smithery / Glama)</strong>
+                <span class="muted"><code>server.json</code> &bull; <code>smithery.yaml</code> &bull; <code>glama.json</code></span>
+                <button type="button" class="btn btn-xs btn-ghost" onclick="copyText('npx -y @codepulse-oss/cli mcp --stdio', 'Copied MCP stdio command')">Copy MCP Cmd</button>
+              </div>
+              <div class="forge-card">
+                <strong>OS Package Managers (winget / scoop / brew / AUR)</strong>
+                <span class="muted"><code>packaging/winget</code>, <code>scoop</code>, <code>homebrew</code>, <code>linux</code></span>
+                <button type="button" class="btn btn-xs btn-ghost" onclick="copyText('winget install CodePulse.CodePulse', 'Copied WinGet command')">Copy WinGet</button>
+              </div>
+              <div class="forge-card">
+                <strong>CI/CD &amp; Docker (GH Actions / GitLab / Azure / Bitbucket)</strong>
+                <span class="muted"><code>action.yml</code> &bull; <code>templates/codepulse.yml</code> &bull; <code>ghcr.io</code></span>
+                <button type="button" class="btn btn-xs btn-ghost" onclick="copyText('docker pull ghcr.io/ymorningstar/codepulse:latest', 'Copied Docker pull')">Copy Docker</button>
+              </div>
+            </div>
+          </div>
           <pre id="legalDocViewer" class="code-block" style="max-height:330px"></pre>
         </div>
 
@@ -1147,7 +1277,7 @@
           <h3 id="wizTitleHdr" data-i18n="wizTitle">Welcome to CodePulse — Guided Setup</h3>
           <div id="wizProgressText" class="muted" style="font-size:12px">Step 1 of 6 · Welcome</div>
         </div>
-        <button type="button" id="wizFinishLaterTopBtn" class="btn btn-sm btn-ghost" onclick="finishOnboardingLater()" data-i18n="btnFinishLater">Finish Later</button>
+        <button type="button" id="wizSkipTopBtn" class="btn btn-sm btn-ghost" onclick="finishOnboardingLater()" data-i18n="btnSkipSetupTop">Skip Setup</button>
       </div>
       <div class="wizard-steps" role="tablist" aria-label="Onboarding Steps">
         <button type="button" class="tab active" id="wizTab0" onclick="showWizardStep(0)" data-i18n="wizTabWelcome">Welcome</button>
@@ -1161,7 +1291,7 @@
       <!-- Stage 0: Flagship Welcome Screen -->
       <div id="wizStep0" class="form-stack">
         <div class="wizard-hero">
-          <div class="wizard-hero-badge">v3.2.0 · Local-First AI Intelligence</div>
+          <div class="wizard-hero-badge">v3.2.1 · Local-First AI Intelligence</div>
           <h2 style="margin:6px 0 4px" data-i18n="wizHeroTitle">Ship Safer Code, Docs &amp; Visibility — Privately on Your Machine</h2>
           <p class="muted" style="margin:0" data-i18n="wizHeroSub">Zero cloud lock-in. Tree-sitter AST graphs across 36+ languages, multi-agent SAST review, and Dual SEO/GEO/Core Web Vitals in one calm cockpit.</p>
           <div class="wizard-trust-strip">
@@ -1188,8 +1318,8 @@
             <div class="muted" style="font-size:12px;margin-bottom:6px" data-i18n="wizQuickThemeLbl">Quick Starter Theme</div>
             <div class="row-gap">
               <button type="button" class="btn btn-xs btn-secondary" onclick="setTheme('obsidian')">Obsidian</button>
-              <button type="button" class="btn btn-xs btn-secondary" onclick="setTheme('pink')">Sakura 🌸</button>
-              <button type="button" class="btn btn-xs btn-secondary" onclick="setTheme('blush')">Blush 🌷</button>
+              <button type="button" class="btn btn-xs btn-secondary" onclick="setTheme('pink')">Sakura</button>
+              <button type="button" class="btn btn-xs btn-secondary" onclick="setTheme('blush')">Blush</button>
               <button type="button" class="btn btn-xs btn-secondary" onclick="setTheme('light')">Light</button>
             </div>
           </div>
@@ -1235,12 +1365,12 @@
         </label>
         <div id="wizAiStatus" class="muted"></div>
         <div class="wizard-footer">
+          <button type="button" class="btn btn-ghost" onclick="showWizardStep(0)" data-i18n="btnBack">← Back</button>
           <div class="row-gap">
-            <button type="button" class="btn btn-ghost" onclick="showWizardStep(0)" data-i18n="btnBack">← Back</button>
             <button type="button" class="btn btn-ghost" onclick="skipCurrentOnboardingStep(1, 2)" data-i18n="btnSkipStep">Skip This Step →</button>
-            <button type="button" class="btn btn-ghost" onclick="finishOnboardingLater()" data-i18n="btnFinishLater">Finish Later</button>
+            <button type="button" class="btn btn-secondary" onclick="finishOnboardingLater()" data-i18n="btnFinishLater">Finish Later</button>
+            <button type="button" class="btn btn-primary" onclick="wizardSaveAndTestAi(this)" data-i18n="btnWizSaveTest">Save &amp; Test Connection →</button>
           </div>
-          <button type="button" class="btn btn-primary" onclick="wizardSaveAndTestAi(this)" data-i18n="btnWizSaveTest">Save &amp; Test Connection →</button>
         </div>
       </div>
 
@@ -1258,12 +1388,12 @@
           <button type="button" class="btn btn-secondary" onclick="savePatFromInput('wizPatInput', this)" data-i18n="btnSavePat">Save PAT</button>
         </div>
         <div class="wizard-footer">
+          <button type="button" class="btn btn-ghost" onclick="showWizardStep(1)" data-i18n="btnBack">← Back</button>
           <div class="row-gap">
-            <button type="button" class="btn btn-ghost" onclick="showWizardStep(1)" data-i18n="btnBack">← Back</button>
             <button type="button" class="btn btn-ghost" onclick="skipCurrentOnboardingStep(2, 3)" data-i18n="btnSkipStep">Skip This Step →</button>
-            <button type="button" class="btn btn-ghost" onclick="finishOnboardingLater()" data-i18n="btnFinishLater">Finish Later</button>
+            <button type="button" class="btn btn-secondary" onclick="finishOnboardingLater()" data-i18n="btnFinishLater">Finish Later</button>
+            <button type="button" class="btn btn-primary" onclick="markWizardStepAndGo(2, 'done', 3)" data-i18n="btnNextRepo">Save &amp; Continue →</button>
           </div>
-          <button type="button" class="btn btn-primary" onclick="markWizardStepAndGo(2, 'done', 3)" data-i18n="btnNextRepo">Save &amp; Continue →</button>
         </div>
       </div>
 
@@ -1281,12 +1411,12 @@
         </div>
         <div id="wizRepoResults" class="list" style="max-height:220px"></div>
         <div class="wizard-footer">
+          <button type="button" class="btn btn-ghost" onclick="showWizardStep(2)" data-i18n="btnBack">← Back</button>
           <div class="row-gap">
-            <button type="button" class="btn btn-ghost" onclick="showWizardStep(2)" data-i18n="btnBack">← Back</button>
             <button type="button" class="btn btn-ghost" onclick="skipCurrentOnboardingStep(3, 4)" data-i18n="btnSkipStep">Skip This Step →</button>
-            <button type="button" class="btn btn-ghost" onclick="finishOnboardingLater()" data-i18n="btnFinishLater">Finish Later</button>
+            <button type="button" class="btn btn-secondary" onclick="finishOnboardingLater()" data-i18n="btnFinishLater">Finish Later</button>
+            <button type="button" class="btn btn-primary" onclick="markWizardStepAndGo(3, 'done', 4)" data-i18n="btnNextTerms">Continue to Privacy →</button>
           </div>
-          <button type="button" class="btn btn-primary" onclick="markWizardStepAndGo(3, 'done', 4)" data-i18n="btnNextTerms">Continue to Privacy →</button>
         </div>
       </div>
 
@@ -1310,12 +1440,12 @@
           <pre id="wizTelemetryPreviewBox" class="code-block" style="max-height:130px;margin-top:8px"></pre>
         </details>
         <div class="wizard-footer">
+          <button type="button" class="btn btn-ghost" onclick="showWizardStep(3)" data-i18n="btnBack">← Back</button>
           <div class="row-gap">
-            <button type="button" class="btn btn-ghost" onclick="showWizardStep(3)" data-i18n="btnBack">← Back</button>
             <button type="button" class="btn btn-ghost" onclick="skipCurrentOnboardingStep(4, 5)" data-i18n="btnSkipStep">Skip This Step →</button>
-            <button type="button" class="btn btn-ghost" onclick="finishOnboardingLater()" data-i18n="btnFinishLater">Finish Later</button>
+            <button type="button" class="btn btn-secondary" onclick="finishOnboardingLater()" data-i18n="btnFinishLater">Finish Later</button>
+            <button type="button" class="btn btn-primary" onclick="finishOnboardingConsent(this)" data-i18n="btnSavePrivacyTour">Save &amp; Continue to Tour →</button>
           </div>
-          <button type="button" class="btn btn-primary" onclick="finishOnboardingConsent(this)" data-i18n="btnSavePrivacyTour">Save &amp; Continue to Tour →</button>
         </div>
       </div>
 
@@ -1346,7 +1476,10 @@
         </div>
         <div class="wizard-footer">
           <button type="button" class="btn btn-ghost" onclick="showWizardStep(4)" data-i18n="btnBack">← Back</button>
-          <button type="button" id="wizLaunchWorkspaceBtn" class="btn btn-primary" onclick="completeOnboardingTour(this)" data-i18n="btnFinishSetup">Launch CodePulse Workspace ✓</button>
+          <div class="row-gap">
+            <button type="button" id="wizSpotlightTourBtn" class="btn btn-secondary" onclick="completeOnboardingTour(this, true)" data-i18n="btnStartSpotlightTour">Interactive Button Tour (9 Steps)</button>
+            <button type="button" id="wizLaunchWorkspaceBtn" class="btn btn-primary" onclick="completeOnboardingTour(this)" data-i18n="btnFinishSetup">Launch CodePulse Workspace ✓</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1470,9 +1603,9 @@
         <h3>Scan Any Public Repository or Pull Request URL</h3>
         <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('gitUrlModal').close()" data-i18n="btnClose">Close</button>
       </div>
-      <p class="muted">Paste any public GitHub, GitLab, or Bitbucket repository or PR/MR URL — or shorthand <code>owner/repo</code>. Works even before connecting a GitHub account (anonymous shallow clone).</p>
+      <p class="muted">Paste any GitHub, GitLab, Bitbucket, Azure DevOps, Gitea / Forgejo / Codeberg repository or PR/MR URL — or shorthand <code>owner/repo</code>. Works cleanly for public or private token-configured repos.</p>
       <label><span>Repository or Pull Request URL</span>
-        <input type="text" id="gitUrlInput" placeholder="https://github.com/owner/repo or https://github.com/owner/repo/pull/123" oninput="previewGitUrlInput()" required />
+        <input type="text" id="gitUrlInput" placeholder="https://github.com/owner/repo · https://gitlab.com/group/repo · https://codeberg.org/org/repo" oninput="previewGitUrlInput()" required />
       </label>
       <div id="gitUrlParsedPreview" class="banner muted-banner">Paste a URL to inspect provider, repository slug, or PR target.</div>
       <div class="launcher-grid">

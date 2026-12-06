@@ -224,8 +224,8 @@
   "themeModeAll": "الكل",
   "themeModeDark": "داكنة",
   "themeModeLight": "فاتحة",
-  "themeLabelPink": "ساكورا الوردي 🌸",
-  "themeLabelBlush": "وردي خفيف فاتح 🌷",
+  "themeLabelPink": "ساكورا الوردي",
+  "themeLabelBlush": "وردي خفيف فاتح",
   "btnZenMode": "وضع التركيز (Ctrl+Shift+Z)",
   "btnZenFocus": "وضع التركيز",
   "btnExportHtml": "تصدير HTML تفاعلي (.html)",
@@ -300,6 +300,18 @@
   "creditsSubtitle": "سجل مساهمين منزوع التكرار مرتب زمنياً من الأقدم إلى الأحدث مع المكتبات مفتوحة المصدر المرنة.",
   "creditsOrderBadge": "الترتيب الزمني: الأقدم ← الأحدث",
   "creditsEcosystemsTitle": "المكتبات المفتوحة الداعمة (MIT / Apache-2.0 / ISC / BSD)",
-  "authCloseHint": "لا تستخدم رمز خادم محمي؟ يمكنك إغلاق هذه النافذة بأمان."
+  "authCloseHint": "لا تستخدم رمز خادم محمي؟ يمكنك إغلاق هذه النافذة بأمان.",
+  "setSecSoundFx": "المؤثرات الصوتية Web Audio وتنبيهات الوكيل الذكية",
+  "lblSoundFxEnabled": "تفعيل المؤثرات الصوتية التركيبية بدون ملفات خارجية",
+  "descSoundFxEnabled": "يشغّل نغمات هادئة عند بدء الفحص أو اكتماله بنجاح أو رصد أخطاء حرجة (يعمل 100% دون إنترنت).",
+  "lblSoundPreset": "نمط النغمة الصوتية",
+  "lblSoundVolume": "مستوى الصوت الرئيسي",
+  "lblSoundFocusGuard": "التنبيه الصوتي فقط عندما تكون نافذة CodePulse في الخلفية",
+  "btnPreviewChime": "معاينة النغمة",
+  "btnPreviewAlert": "معاينة التنبيه",
+  "setSecStageRouting": "التوجيه الهجين الذكي للمراحل (السرعة للاكتشاف والدقة العالية للتحقق)",
+  "setSecMarketplaces": "مركز النشر والمتاجر المجاني بالكامل ($0)",
+  "btnSkipSetupTop": "تخطي الإعداد",
+  "btnStartSpotlightTour": "جولة الأزرار التفاعلية (9 خطوات)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

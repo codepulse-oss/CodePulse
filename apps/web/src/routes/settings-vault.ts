@@ -257,6 +257,26 @@ export function registerSettingsVaultRoutes(
       hasGitlabToken: Boolean(process.env.GITLAB_TOKEN),
       gitlabBaseUrl: process.env.GITLAB_BASE_URL || db.getSetting<string>('gitHosting.gitlabBaseUrl') || 'https://gitlab.com',
       hasBitbucketToken: Boolean(process.env.BITBUCKET_TOKEN),
+      bitbucketBaseUrl: process.env.BITBUCKET_BASE_URL || db.getSetting<string>('gitHosting.bitbucketBaseUrl') || 'https://api.bitbucket.org/2.0',
+      hasAzureDevOpsToken: Boolean(process.env.AZURE_DEVOPS_TOKEN),
+      azureDevOpsBaseUrl: process.env.AZURE_DEVOPS_BASE_URL || db.getSetting<string>('gitHosting.azureDevOpsBaseUrl') || 'https://dev.azure.com',
+      hasGiteaToken: Boolean(process.env.GITEA_TOKEN),
+      giteaBaseUrl: process.env.GITEA_BASE_URL || db.getSetting<string>('gitHosting.giteaBaseUrl') || 'https://codeberg.org',
+      stageRouting: db.getSetting<{ discoveryProfileId?: string; verifierProfileId?: string; autofixProfileId?: string }>('ai.stageRouting', {}) ?? {},
+      fallbackChain: db.getSetting<string[]>('ai.fallbackChain', []) ?? [],
+      soundFx: db.getSetting<{
+        enabled?: boolean;
+        preset?: string;
+        volume?: number;
+        focusGuard?: boolean;
+        events?: Record<string, boolean>;
+      }>('ui.soundFx', {
+        enabled: true,
+        preset: 'chime',
+        volume: 65,
+        focusGuard: false,
+        events: { started: true, done: true, issue: true, error: true, tour: true }
+      }),
       compliancePacks: db.getSetting<CompliancePackId[]>('audit.compliancePacks', []) ?? [],
       availableCompliancePacks: COMPLIANCE_PACKS,
       starPromptDismissed: db.getSetting<boolean>('ui.starPromptDismissed', false) === true,
@@ -338,6 +358,22 @@ export function registerSettingsVaultRoutes(
       compliancePacks?: string[];
       starPromptDismissed?: boolean;
       gitlabBaseUrl?: string;
+      bitbucketBaseUrl?: string;
+      azureDevOpsBaseUrl?: string;
+      giteaBaseUrl?: string;
+      stageRouting?: {
+        discoveryProfileId?: string;
+        verifierProfileId?: string;
+        autofixProfileId?: string;
+      };
+      fallbackChain?: string[];
+      soundFx?: {
+        enabled?: boolean;
+        preset?: string;
+        volume?: number;
+        focusGuard?: boolean;
+        events?: Record<string, boolean>;
+      };
       closeAction?: 'tray' | 'quit';
       openAtLogin?: boolean;
       checkUpdatesOnStartup?: boolean;
@@ -348,6 +384,25 @@ export function registerSettingsVaultRoutes(
     if (body.model) db.setSetting('ai.model', body.model);
     if (body.baseUrl !== undefined) db.setSetting('ai.baseUrl', body.baseUrl);
     if (body.gitlabBaseUrl !== undefined) db.setSetting('gitHosting.gitlabBaseUrl', body.gitlabBaseUrl);
+    if (body.bitbucketBaseUrl !== undefined) db.setSetting('gitHosting.bitbucketBaseUrl', body.bitbucketBaseUrl);
+    if (body.azureDevOpsBaseUrl !== undefined) db.setSetting('gitHosting.azureDevOpsBaseUrl', body.azureDevOpsBaseUrl);
+    if (body.giteaBaseUrl !== undefined) db.setSetting('gitHosting.giteaBaseUrl', body.giteaBaseUrl);
+    if (body.stageRouting && typeof body.stageRouting === 'object') {
+      db.setSetting('ai.stageRouting', {
+        discoveryProfileId: String(body.stageRouting.discoveryProfileId || '').slice(0, 80),
+        verifierProfileId: String(body.stageRouting.verifierProfileId || '').slice(0, 80),
+        autofixProfileId: String(body.stageRouting.autofixProfileId || '').slice(0, 80)
+      });
+    }
+    if (Array.isArray(body.fallbackChain)) {
+      db.setSetting(
+        'ai.fallbackChain',
+        body.fallbackChain.map((id) => String(id).trim()).filter(Boolean).slice(0, 8)
+      );
+    }
+    if (body.soundFx && typeof body.soundFx === 'object') {
+      db.setSetting('ui.soundFx', body.soundFx);
+    }
     if (typeof body.uiScale === 'number' && body.uiScale >= 0.85 && body.uiScale <= 1.25) {
       db.setSetting('ui.scale', Number(body.uiScale.toFixed(2)));
     }
@@ -571,12 +626,24 @@ export function registerSettingsVaultRoutes(
       gitlabBaseUrl?: string;
       bitbucketToken?: string;
       bitbucketUsername?: string;
+      bitbucketBaseUrl?: string;
+      azureDevOpsToken?: string;
+      azureDevOpsBaseUrl?: string;
+      giteaToken?: string;
+      giteaBaseUrl?: string;
+      gitlabWebhookSecret?: string;
+      bitbucketWebhookSecret?: string;
+      azureDevOpsWebhookSecret?: string;
+      giteaWebhookSecret?: string;
     };
 
     if (body.provider) db.setSetting('ai.provider', body.provider);
     if (body.model) db.setSetting('ai.model', body.model);
     if (body.baseUrl !== undefined) db.setSetting('ai.baseUrl', body.baseUrl);
     if (body.gitlabBaseUrl !== undefined) db.setSetting('gitHosting.gitlabBaseUrl', body.gitlabBaseUrl);
+    if (body.bitbucketBaseUrl !== undefined) db.setSetting('gitHosting.bitbucketBaseUrl', body.bitbucketBaseUrl);
+    if (body.azureDevOpsBaseUrl !== undefined) db.setSetting('gitHosting.azureDevOpsBaseUrl', body.azureDevOpsBaseUrl);
+    if (body.giteaBaseUrl !== undefined) db.setSetting('gitHosting.giteaBaseUrl', body.giteaBaseUrl);
 
     const activeProvider =
       body.provider ?? db.getSetting<AiProviderKind>('ai.provider') ?? (process.env.CODEPULSE_AI_PROVIDER as AiProviderKind) ?? 'gemini';
@@ -606,6 +673,33 @@ export function registerSettingsVaultRoutes(
     }
     if (body.bitbucketUsername && body.bitbucketUsername.trim()) {
       envUpdates.BITBUCKET_USERNAME = body.bitbucketUsername.trim();
+    }
+    if (body.bitbucketBaseUrl && body.bitbucketBaseUrl.trim()) {
+      envUpdates.BITBUCKET_BASE_URL = body.bitbucketBaseUrl.trim();
+    }
+    if (body.azureDevOpsToken && body.azureDevOpsToken.trim()) {
+      envUpdates.AZURE_DEVOPS_TOKEN = body.azureDevOpsToken.trim();
+    }
+    if (body.azureDevOpsBaseUrl && body.azureDevOpsBaseUrl.trim()) {
+      envUpdates.AZURE_DEVOPS_BASE_URL = body.azureDevOpsBaseUrl.trim();
+    }
+    if (body.giteaToken && body.giteaToken.trim()) {
+      envUpdates.GITEA_TOKEN = body.giteaToken.trim();
+    }
+    if (body.giteaBaseUrl && body.giteaBaseUrl.trim()) {
+      envUpdates.GITEA_BASE_URL = body.giteaBaseUrl.trim();
+    }
+    if (body.gitlabWebhookSecret && body.gitlabWebhookSecret.trim()) {
+      envUpdates.GITLAB_WEBHOOK_SECRET = body.gitlabWebhookSecret.trim();
+    }
+    if (body.bitbucketWebhookSecret && body.bitbucketWebhookSecret.trim()) {
+      envUpdates.BITBUCKET_WEBHOOK_SECRET = body.bitbucketWebhookSecret.trim();
+    }
+    if (body.azureDevOpsWebhookSecret && body.azureDevOpsWebhookSecret.trim()) {
+      envUpdates.AZURE_DEVOPS_WEBHOOK_SECRET = body.azureDevOpsWebhookSecret.trim();
+    }
+    if (body.giteaWebhookSecret && body.giteaWebhookSecret.trim()) {
+      envUpdates.GITEA_WEBHOOK_SECRET = body.giteaWebhookSecret.trim();
     }
 
     if (Object.keys(envUpdates).length > 0) {

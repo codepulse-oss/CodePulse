@@ -29,6 +29,8 @@ let isQuitting = false;
 let queueStats = { active: 0, pending: 0, concurrency: 4 };
 let recentScanEntries: Array<{ id: string; label: string }> = [];
 let pendingDeepLinkUrl: string | null = null;
+let rendererReady = false;
+const pendingMenuActions: string[] = [];
 
 const DESKTOP_THEMES_MENU = [
   { id: 'obsidian', label: 'Obsidian Dark' },
@@ -53,12 +55,26 @@ const DESKTOP_THEMES_MENU = [
   { id: 'contrast', label: 'High-Contrast OLED' }
 ];
 
+function flushPendingMenuActions(): void {
+  if (!rendererReady || !mainWindow || mainWindow.isDestroyed()) return;
+  while (pendingMenuActions.length > 0) {
+    const nextAction = pendingMenuActions.shift()!;
+    mainWindow.webContents.send('codepulse:menu-action', nextAction);
+  }
+}
+
 function dispatchMenuAction(action: string): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
+    if (!rendererReady) {
+      pendingMenuActions.push(action);
+      return;
+    }
     mainWindow.webContents.send('codepulse:menu-action', action);
+  } else {
+    pendingMenuActions.push(action);
   }
 }
 
@@ -235,6 +251,7 @@ function buildApplicationMenu(): void {
     {
       label: 'Help',
       submenu: [
+        { label: 'Interactive Button Tour', click: () => dispatchMenuAction('help:spotlight-tour') },
         { label: 'Documentation Wiki', click: () => void shell.openExternal('https://github.com/ymorningstar/CodePulse/wiki') },
         { label: 'Check for Updates...', click: () => dispatchMenuAction('check-updates') },
         { label: 'Privacy Policy', click: () => void shell.openExternal('https://github.com/ymorningstar/CodePulse/blob/main/PRIVACY.md') },
@@ -702,6 +719,36 @@ async function boot(): Promise<void> {
       await shell.openExternal(targetUrl);
     }
   });
+  ipcMain.on('codepulse:renderer-ready', () => {
+    rendererReady = true;
+    flushPendingMenuActions();
+  });
+  ipcMain.handle('codepulse:set-zoom-factor', (_ev, factor: number) => {
+    if (mainWindow && !mainWindow.isDestroyed() && typeof factor === 'number' && Number.isFinite(factor)) {
+      mainWindow.webContents.setZoomFactor(Math.max(0.75, Math.min(1.5, factor)));
+    }
+  });
+  ipcMain.handle('codepulse:flash-frame', (_ev, flag: boolean) => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFocused()) {
+      mainWindow.flashFrame(Boolean(flag));
+    }
+  });
+  ipcMain.handle('codepulse:show-notification', (_ev, title: string, body: string) => {
+    if (desktopPrefs.muteNotifications || !Notification.isSupported()) return false;
+    const note = new Notification({
+      title: String(title || 'CodePulse').slice(0, 120),
+      body: String(body || '').slice(0, 300)
+    });
+    note.on('click', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    });
+    note.show();
+    return true;
+  });
 
   // Launch dedicated backend UtilityProcess (keeps Electron UI thread 100% responsive!)
   const workerPath = path.join(__dirname, 'worker.cjs');
@@ -781,7 +828,12 @@ async function boot(): Promise<void> {
     if (msg.type === 'ready' && msg.url) {
       mainWindow = createWindow(msg.url);
       buildApplicationMenu();
+      mainWindow.webContents.on('did-start-loading', () => {
+        rendererReady = false;
+      });
       mainWindow.webContents.once('did-finish-load', () => {
+        rendererReady = true;
+        flushPendingMenuActions();
         if (pendingDeepLinkUrl) {
           const pending = pendingDeepLinkUrl;
           pendingDeepLinkUrl = null;

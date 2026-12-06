@@ -1,0 +1,60 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Microsoft/azure-pipelines-task-lib/master/tasks.schema.json",
+  "id": "a7e2c110-3b2a-4c11-9a10-321000003210",
+  "name": "CodePulseReview",
+  "friendlyName": "CodePulse AI Code Review & SAST",
+  "description": "Run local/BYOK AST+SAST+AI review and publish PR feedback & SARIF reports in Azure Pipelines.",
+  "helpMarkDown": "[More Information](https://github.com/ymorningstar/CodePulse)",
+  "category": "Utility",
+  "author": "CodePulse OSS",
+  "version": {
+    "Major": 3,
+    "Minor": 2,
+    "Patch": 1
+  },
+  "instanceNameFormat": "CodePulse Review ($(mode))",
+  "inputs": [
+    {
+      "name": "mode",
+      "type": "pickList",
+      "label": "Audit Mode",
+      "defaultValue": "debate",
+      "required": false,
+      "options": {
+        "fast": "fast",
+        "deep": "deep",
+        "debate": "debate",
+        "adversarial": "adversarial",
+        "security": "security",
+        "test-suite": "test-suite",
+        "comprehensive": "comprehensive"
+      }
+    },
+    {
+      "name": "aiProvider",
+      "type": "string",
+      "label": "AI Provider",
+      "defaultValue": "pollinations-free",
+      "required": false
+    },
+    {
+      "name": "aiApiKey",
+      "type": "string",
+      "label": "AI API Key (optional for pollinations-free / ollama)",
+      "defaultValue": "",
+      "required": false
+    },
+    {
+      "name": "failOnBlocker",
+      "type": "boolean",
+      "label": "Fail on Critical/High Blocker",
+      "defaultValue": "true",
+      "required": false
+    }
+  ],
+  "execution": {
+    "Node20_1": {
+      "target": "index.js"
+    }
+  }
+}

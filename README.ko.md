@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="96" alt="CodePulse Logo" />
 
-<h1>CodePulse <code>v3.2.0</code></h1>
+<h1>CodePulse <code>v3.2.1</code></h1>
 
 <p><strong>Exhaustive Fortress 심층 엔진 · 18개 MCP 도구 · 9개 완전 언어 · 안전한 대화형 터미널 · SQL/RLS 및 7대 사각지대 스캐너 · 15개 AI 볼트 + 무료 Pollinations.ai · 7개 무료 공개 API · SEO/GEO 및 Passive DAST 스튜디오</strong></p>
 <p>10k/30 제한 없는 [Lnnn] 중첩 윈도우 청킹 · 듀얼 페르소나 2A/2B 탐색 · Agent-2 독립 검증 · Stage-5 변종 버그 헌터 · 통합 test-suite 모드 + 런타임 검증 루프 + PR 보증 영수증 · 36 Tree-sitter WASM · 20 테마 · SLSA + VirusTotal</p>
@@ -33,7 +33,7 @@
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/ymorningstar/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.2.0-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.2.1-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-18%20Tools%20(Stdio%20%2B%20HTTP)-0ea5e9" alt="18 MCP Tools" /></a>
   <img src="https://img.shields.io/badge/9%20Languages-EN%20%7C%20AR%20%7C%20ES%20%7C%20FR%20%7C%20DE%20%7C%20ZH%20%7C%20JA%20%7C%20PT%20%7C%20KO-7c3aed" alt="9 Languages" />
 </p>
@@ -55,15 +55,15 @@
   <a href="https://github.com/ymorningstar/CodePulse"><strong>GitHub 스타</strong></a>
 </p>
 <br />
-<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.2.0 Live Walkthrough" />
+<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.2.1 Live Walkthrough" />
 <p><em>실제 Cockpit 데모: 온보딩 -> Split Diff -> ECharts 트렌드 -> SEO/GEO & Passive DAST -> 대화형 터미널 -> Sakura Pink -> 크레딧</em> · <a href="./docs/sample-report/index.html"><strong>대화형 샘플 감사 보고서 열기 (docs/sample-report/index.html)</strong></a></p>
 </div>
 
 ---
 
-## CodePulse `v3.2.0` 새로운 기능 — 궁극의 마일스톤
+## CodePulse `v3.2.1` 새로운 기능 — 궁극의 마일스톤
 
-**CodePulse `v3.2.0`**은 기존의 모든 잘림(truncation) 한계를 없애고 심층 모듈 간 정적/AI 추론, 런타임 검증, 안전한 내장 터미널, 그리고 9개 언어 완전 지원을 결합한 로컬 우선 DevSecOps 워크벤치를 제공합니다:
+**CodePulse `v3.2.1`**은 기존의 모든 잘림(truncation) 한계를 없애고 심층 모듈 간 정적/AI 추론, 런타임 검증, 안전한 내장 터미널, 그리고 9개 언어 완전 지원을 결합한 로컬 우선 DevSecOps 워크벤치를 제공합니다:
 
 1. **잘림 없는 `Exhaustive Fortress` 심층 엔진:**
    파일당 `10,000`자 제한과 Stage-4 `30`개 후보 상한을 제거했습니다. `250`줄 중첩 윈도우 청킹(`20`줄 겹침, `[Lnnn]` 정확한 줄 번호), 최대 `4`회 AST 도구 호출 기반 `2A/2B` 탐색, 배치 검증(`25/배치`), Stage-5 변종 버그 헌터, SQLite `scan_checkpoints` 이어하기 및 무제한(`0` / `1M+`) 예산을 지원합니다.
@@ -110,7 +110,7 @@
 
 대부분의 AI 코드 리뷰 도구는 대용량 파일을 `10,000`자에서 조용히 자르고, 소스를 외부 클라우드로 전송하며, AST 호출 그래프가 부족합니다.
 
-**CodePulse `v3.2.0`**은 로컬 PC 또는 자체 서버에서 완전히 독립 실행되며 **Tree-sitter WASM + SQL + PageRank** 그래프를 구축하고 **Zero-Leak Privacy Firewall**로 시크릿을 보호한 뒤 멀티에이전트 검증과 **PR 보증 영수증**을 생성합니다.
+**CodePulse `v3.2.1`**은 로컬 PC 또는 자체 서버에서 완전히 독립 실행되며 **Tree-sitter WASM + SQL + PageRank** 그래프를 구축하고 **Zero-Leak Privacy Firewall**로 시크릿을 보호한 뒤 멀티에이전트 검증과 **PR 보증 영수증**을 생성합니다.
 
 ### Quickstart (60 Seconds)
 
@@ -136,11 +136,11 @@ npx -y @codepulse-oss/cli@3 verify-runtime --url http://127.0.0.1:4310
 npx -y @codepulse-oss/cli@3 ui
 ```
 
-### Release Timeline Summary (`v1.0.0` → `v3.2.0`)
+### Release Timeline Summary (`v1.0.0` → `v3.2.1`)
 
 | Release | Core Milestone Highlights |
 | --- | --- |
-| `v3.2.0` | Exhaustive Fortress (zero `10k`/`30`-cap cutoffs), SQL/RLS & 7 Blind-Spot Engines, `test-suite` Mode, Ephemeral Runtime Loop, PR Guarantee Receipt, Safe Interactive Terminal (`@xterm/xterm`), `#authModal` Separation, 18 MCP Tools, 9 Languages, Deduplicated `Credits & Contributors` (`Oldest -> Newest`), Honest `85.7% F1` Real-World Corpus |
+| `v3.2.1` | Exhaustive Fortress (zero `10k`/`30`-cap cutoffs), SQL/RLS & 7 Blind-Spot Engines, `test-suite` Mode, Ephemeral Runtime Loop, PR Guarantee Receipt, Safe Interactive Terminal (`@xterm/xterm`), `#authModal` Separation, 18 MCP Tools, 9 Languages, Deduplicated `Credits & Contributors` (`Oldest -> Newest`), Honest `85.7% F1` Real-World Corpus |
 | `v3.1.7` | Multi-Profile Encrypted AI Vault (15 providers + keyless `Pollinations.ai`), 7 Zero-Key Public APIs (EPSS/KEV/CVE.org/`deps.dev`/OpenSSF/DoH/RDAP/W3C), SLSA Build Provenance, VirusTotal API v3 Scanner, Strict Air-Gap Mode & SQLite Storage Health |
 | `v3.1.6` | 6-Stage Guided Onboarding Studio, Privacy-First Sanitized Telemetry + `~/.codepulse/crash.log` & `/dashboard`, Layout Polish & Zero-Error E2E Hardening |
 | `v3.1.5` | Calm 2-Column Studio, 20 Designer Themes (`Sakura Pink` & `Blush Rose Light`), Dual SEO/GEO/Page Vitals Studio, Standalone `.html` Reports, CI Medic, Watch Mode |
@@ -158,7 +158,7 @@ npx -y @codepulse-oss/cli@3 ui
 
 CodePulse는 Electron, Fastify, SQLite 기반의 완전 로컬 환경에서 동작하며 Exhaustive Fortress 청킹으로 컨텍스트 잘림을 원천 차단합니다.
 
-`v3.2.0`의 모든 심층 스캔은 SQLite 체크포인트(`scan_checkpoints`)를 기반으로 중단 없는 다단계 파이프라인을 수행합니다:
+`v3.2.1`의 모든 심층 스캔은 SQLite 체크포인트(`scan_checkpoints`)를 기반으로 중단 없는 다단계 파이프라인을 수행합니다:
 
 ```mermaid
 flowchart TD
@@ -172,9 +172,9 @@ flowchart TD
   H --> I["Unified test-suite + Diff Selective Retest + Runtime Loop + PR Guarantee Receipt"]
 ```
 
-### Anti-Truncation Technical Specifications (`v3.2.0`)
+### Anti-Truncation Technical Specifications (`v3.2.1`)
 
-| Parameter / Mechanism | Legacy (`<=3.1.x`) | `v3.2.0` Exhaustive Fortress | Source Location |
+| Parameter / Mechanism | Legacy (`<=3.1.x`) | `v3.2.1` Exhaustive Fortress | Source Location |
 | --- | --- | --- | --- |
 | Per-file text budget | `10,000` chars cutoff | **Zero truncation:** Overlapping `250`-line chunks (`20` overlap, `[Lnnn]`) | `packages/core/src/review/pipeline-stages.ts` |
 | Stage-2 AI exploration | Single batched prompt | **Dual Persona (`2A` Security + `2B` Integrity)** up to `4` AST tool turns | `packages/core/src/review/pipeline-stages.ts` |
@@ -187,9 +187,9 @@ flowchart TD
 
 ## 3. 다차원 기능 비교 매트릭스
 
-프라이버시, 비절단 심층 분석, 런타임 검증, 개발자 주도 워크플로 측면의 CodePulse v3.2.0 다차원 비교:
+프라이버시, 비절단 심층 분석, 런타임 검증, 개발자 주도 워크플로 측면의 CodePulse v3.2.1 다차원 비교:
 
-| Capability Axis | Cloud SaaS Reviewers | Basic Local Linters | CodePulse `v3.2.0` |
+| Capability Axis | Cloud SaaS Reviewers | Basic Local Linters | CodePulse `v3.2.1` |
 | --- | --- | --- | --- |
 | Source Code Privacy | Uploaded to external vendor servers | Local only (no cross-module reasoning) | **100% Local-First + Zero-Leak Privacy Firewall + Strict Air-Gap Mode** |
 | Large File Handling | Truncates or skips large PR diffs | File-by-file only | **Full-File `[Lnnn]` Overlapping Windows + SQLite Checkpoints** |
@@ -210,8 +210,8 @@ Windows, macOS, Linux 데스크톱 설치 파일을 내려받거나 npx CLI 실�
 
 ### Windows (`x64`)
 
-- Installer (NSIS, tray integration, auto-updater, uninstaller data option): `CodePulse-Setup-3.2.0-x64.exe`
-- Portable Binary: `CodePulse-Portable-3.2.0-x64.exe`
+- Installer (NSIS, tray integration, auto-updater, uninstaller data option): `CodePulse-Setup-3.2.1-x64.exe`
+- Portable Binary: `CodePulse-Portable-3.2.1-x64.exe`
 ```powershell
 scoop install https://raw.githubusercontent.com/ymorningstar/CodePulse/main/packaging/scoop/codepulse.json
 winget install CodePulse.CodePulse
@@ -219,8 +219,8 @@ winget install CodePulse.CodePulse
 
 ### macOS (`arm64` Apple Silicon & `x64` Intel)
 
-- Apple Silicon: `CodePulse-3.2.0-arm64.dmg` / `CodePulse-3.2.0-arm64.zip`
-- Intel: `CodePulse-3.2.0-x64.dmg` / `CodePulse-3.2.0-x64.zip`
+- Apple Silicon: `CodePulse-3.2.1-arm64.dmg` / `CodePulse-3.2.1-arm64.zip`
+- Intel: `CodePulse-3.2.1-x64.dmg` / `CodePulse-3.2.1-x64.zip`
 ```bash
 brew install --cask ./codepulse.rb --no-quarantine
 ```
@@ -228,26 +228,26 @@ brew install --cask ./codepulse.rb --no-quarantine
 ### Linux (`x64` All Major Distros)
 
 ```bash
-sudo apt install ./CodePulse-3.2.0-amd64.deb       # Debian / Ubuntu
-sudo dnf install ./CodePulse-3.2.0-x86_64.rpm      # Fedora / RHEL
-chmod +x CodePulse-3.2.0-x86_64.AppImage && ./CodePulse-3.2.0-x86_64.AppImage
+sudo apt install ./CodePulse-3.2.1-amd64.deb       # Debian / Ubuntu
+sudo dnf install ./CodePulse-3.2.1-x86_64.rpm      # Fedora / RHEL
+chmod +x CodePulse-3.2.1-x86_64.AppImage && ./CodePulse-3.2.1-x86_64.AppImage
 ```
 
 ### Global CLI & Zero-Install `npx`
 
 ```bash
-npm install -g @codepulse-oss/cli@3.2.0
-npx -y @codepulse-oss/cli@3.2.0 doctor
+npm install -g @codepulse-oss/cli@3.2.1
+npx -y @codepulse-oss/cli@3.2.1 doctor
 ```
 
 ### Self-Hosted Docker Container (`USER node` Hardened)
 
 ```bash
-docker pull ghcr.io/ymorningstar/codepulse:v3.2.0
+docker pull ghcr.io/ymorningstar/codepulse:v3.2.1
 docker run -d --name codepulse -p 4310:4310 \
   -e CODEPULSE_AUTH_TOKEN=replace-with-strong-token \
   -v codepulse-data:/data -v $(pwd):/workspace:ro \
-  ghcr.io/ymorningstar/codepulse:v3.2.0
+  ghcr.io/ymorningstar/codepulse:v3.2.1
 ```
 
 ---
@@ -282,7 +282,7 @@ docker run -d --name codepulse -p 4310:4310 \
 | `rose` | Dark | Deep Burgundy Rose | Warm muted rose highlights on dark navy |
 | `dracula` | Dark | Purple & Cyan | Classic high-legibility developer theme |
 | `amber` | Dark | Warm Amber Gold | Terminal warmth for low-light focus |
-| `pink` | Dark | Sakura Pink 🌸 | Cherry blossom pastel pink on obsidian plum |
+| `pink` | Dark | Sakura Pink | Cherry blossom pastel pink on obsidian plum |
 | `catppuccin` | Dark | Mocha Lavender | Balanced pastel warmth and contrast |
 | `gruvbox` | Dark | Warm Earth Retro | Classic warm retro contrast |
 | `synthwave` | Dark | Electric Magenta/Cyan | Vibrant neon aesthetic |
@@ -293,7 +293,7 @@ docker run -d --name codepulse -p 4310:4310 \
 | `contrast` | Dark | High-Contrast Accessible | WCAG AAA enhanced outlines & edges |
 | `light` | Light | Clean Crisp Daylight | High-brightness modern workspace |
 | `paper` | Light | Warm Editorial Paper | Soft cream background eliminating glare |
-| `blush` | Light | Blush Rose Light 🌷 | Soft airy rose daylight studio |
+| `blush` | Light | Blush Rose Light | Soft airy rose daylight studio |
 
 ---
 
@@ -305,7 +305,7 @@ docker run -d --name codepulse -p 4310:4310 \
 | --- | --- | --- | --- |
 | `comprehensive` | `standard` / `exhaustive_fortress` | Adaptive (`1M+` Fortress) | All 18 unified phases: 36-Grammar AST + `.scm` + `@ast-grep/napi` + `oxlint` + 155+ Secrets + SQL/RLS + Data Integrity + Taint + OWASP LLM Top 10 + Race/IDOR + ReDoS/N+1/Leak + Coupling `Auto-Split Plan` + OSV/EPSS/KEV + IaC + Compliance + SEO/GEO + Dual-Persona `2A`/`2B` + Stage-3 Synthesis + Chunked Stage-4 Verifier + Stage-5 Variant Hunter + Unified `test-suite` + Checkpoints |
 | `exhaustive_fortress` (`--depth`) | Maximum Deep Sweep | Unlimited (`0`) / `1M+` | Disables slice cache bypass, enforces overlapping `[Lnnn]` windows over 100% of source lines, 4 AST tool turns per slice, unlimited Stage-4 batches (`25/batch`), Stage-5 clone sweep |
-| `test-suite` *(New v3.2.0)* | `standard` | 0–Low | Suite discovery across Vitest/Jest/`node:test`/Pytest/Go, `CP-TEST-GAP` untested risk map, weak-assertion checks, optional execution & `retest` integration |
+| `test-suite` *(New v3.2.1)* | `standard` | 0–Low | Suite discovery across Vitest/Jest/`node:test`/Pytest/Go, `CP-TEST-GAP` untested risk map, weak-assertion checks, optional execution & `retest` integration |
 | `ultrareview` | `standard` / Deep | Med–High | Autonomous multi-turn read-only agent loop (`read_file_lines`, `get_symbol_definition`, `find_callers`, `inspect_db_schema`, `get_git_history`) + Agent-2 verifier |
 | `debate` | `standard` | Medium | Smart AST slices + SAST + Two-Persona Debate (`Finder` vs. `Skeptic` + Judge) + Position-Drift Validator |
 | `adversarial` | `standard` | Med–High | Red-team hostile exploit probes, TOCTOU races, fail-open authorization bypasses |
@@ -325,7 +325,7 @@ docker run -d --name codepulse -p 4310:4310 \
 
 TypeScript, TSX, JavaScript, Python, Go, Rust, Java, C#, C, C++, Ruby, PHP, Kotlin, Swift, Dart, Scala, Elixir, Lua, Bash, SQL, HTML, CSS, SCSS, JSON, YAML, TOML, Markdown, HCL/Terraform, Dockerfile, GraphQL, Solid/Solidity, OCaml, Elm, Zig, Vue, Svelte.
 
-### New `v3.2.0` Blind-Spot & Contract Security Modules (`packages/core/src/audit/`)
+### New `v3.2.1` Blind-Spot & Contract Security Modules (`packages/core/src/audit/`)
 
 | Module | Rules Prefixes | What It Audits & Outputs |
 | --- | --- | --- |
@@ -364,9 +364,9 @@ TypeScript, TSX, JavaScript, Python, Go, Rust, Java, C#, C, C++, Ruby, PHP, Kotl
 | `codepulse init` | `--non-interactive`, `--dir <path>` | Generate `.codepulse.yml`, GitHub workflow, signed baseline & hook |
 | `codepulse scan [urlOrPath]` | `--target`, `--mode`, `--depth exhaustive_fortress`, `--format`, `--fail-on-blocker` | Run any scan mode including `comprehensive`, `test-suite`, or public PR/Repo URLs |
 | `codepulse review` | `--base`, `--head`, `--mode debate` | Review PR/branch diff locally or in CI |
-| `codepulse retest` *(v3.2.0)* | `--dir <path>` | Diff-Aware Selective Retest across only AST-impacted tests |
-| `codepulse verify-runtime` *(v3.2.0)* | `--url <url>`, `--dir <path>` | Ephemeral Runtime Verification Loop (Tests + Health + Passive DAST) |
-| `codepulse receipt <jobId>` *(v3.2.0)* | `--format json|md` | Print SHA-256 PR Guarantee Receipt for a completed scan |
+| `codepulse retest` *(v3.2.1)* | `--dir <path>` | Diff-Aware Selective Retest across only AST-impacted tests |
+| `codepulse verify-runtime` *(v3.2.1)* | `--url <url>`, `--dir <path>` | Ephemeral Runtime Verification Loop (Tests + Health + Passive DAST) |
+| `codepulse receipt <jobId>` *(v3.2.1)* | `--format json|md` | Print SHA-256 PR Guarantee Receipt for a completed scan |
 | `codepulse seo-geo` | `--live-url <url>`, `--sitemap`, `--w3c` | Source SEO/GEO + Live Desktop/Mobile Vitals + Passive DAST |
 | `codepulse autofix` | `--job <id>`, `--finding <id>` | Opt-in isolated git worktree fix with fix-review patch guard |
 | `codepulse sbom` | `--format cyclonedx|spdx`, `--out <file>` | Generate CycloneDX v1.5 or SPDX SBOM + copyleft conflict check |
@@ -397,7 +397,7 @@ TypeScript, TSX, JavaScript, Python, Go, Rust, Java, C#, C, C++, Ruby, PHP, Kotl
 | 15 | `generate_sbom` | `repoPath`, `format` (`cyclonedx`\|`spdx`) | Component inventory + OSV CVEs + copyleft conflicts |
 | 16 | `get_repo_pagerank_map` | `repoPath`, `topN` | Ranked key architectural hub symbols & token budget guide |
 | 17 | `find_hotspots` | `repoPath`, `topN` | Cyclomatic & Cognitive AST complexity hotspots + churn score |
-| 18 | `verify_runtime_and_tests` | `repoPath`, `targetUrl`, `jobId`, `selectiveRetestOnly` | **`v3.2.0`:** Ephemeral Runtime Verification Loop, Selective Retest, Passive DAST & PR Guarantee Receipt |
+| 18 | `verify_runtime_and_tests` | `repoPath`, `targetUrl`, `jobId`, `selectiveRetestOnly` | **`v3.2.1`:** Ephemeral Runtime Verification Loop, Selective Retest, Passive DAST & PR Guarantee Receipt |
 
 ### Universal MCP Client Config (`mcp_config.json`)
 
@@ -408,7 +408,7 @@ TypeScript, TSX, JavaScript, Python, Go, Rust, Java, C#, C, C++, Ruby, PHP, Kotl
       "command": "npx",
       "args": [
         "-y",
-        "@codepulse-oss/cli@3.2.0",
+        "@codepulse-oss/cli@3.2.1",
         "mcp",
         "--stdio"
       ]
@@ -514,7 +514,7 @@ compliance:
 pr_review:
   auto_post_comments: false
   enable_pr_guarantee_receipt: true
-  attribution: "Reviewed by CodePulse v3.2.0"
+  attribution: "Reviewed by CodePulse v3.2.1"
 ```
 
 ### Custom `.ast-rules/*.yml` Zero-Token Auto-Fix Rule Example
@@ -572,7 +572,7 @@ jobs:
           node-version: "22"
       - name: Run CodePulse Hybrid AST + SAST + SARIF
         run: |
-          npx -y @codepulse-oss/cli@3.2.0 scan --target branch_diff --mode comprehensive --depth exhaustive_fortress --format sarif --out codepulse.sarif --fail-on-blocker
+          npx -y @codepulse-oss/cli@3.2.1 scan --target branch_diff --mode comprehensive --depth exhaustive_fortress --format sarif --out codepulse.sarif --fail-on-blocker
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Upload SARIF to GitHub Code Scanning
@@ -589,8 +589,8 @@ codepulse_mr_audit:
   image: node:22-alpine
   stage: test
   script:
-    - npx -y @codepulse-oss/cli@3.2.0 scan --target branch_diff --mode security --fail-on-blocker
-    - npx -y @codepulse-oss/cli@3.2.0 retest
+    - npx -y @codepulse-oss/cli@3.2.1 scan --target branch_diff --mode security --fail-on-blocker
+    - npx -y @codepulse-oss/cli@3.2.1 retest
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
@@ -600,7 +600,7 @@ codepulse_mr_audit:
 ```yaml
 services:
   codepulse:
-    image: ghcr.io/ymorningstar/codepulse:v3.2.0
+    image: ghcr.io/ymorningstar/codepulse:v3.2.1
     restart: unless-stopped
     ports:
       - "127.0.0.1:4310:4310"
@@ -673,7 +673,7 @@ volumes:
 
 | Method & Path | Category | Key Request / Response Contract |
 | --- | --- | --- |
-| `GET /api/health` | System | Returns server readiness, `queuePaused`, DB status, Air-Gap state, version `3.2.0` |
+| `GET /api/health` | System | Returns server readiness, `queuePaused`, DB status, Air-Gap state, version `3.2.1` |
 | `GET /api/repos` · `POST /api/repos` | Repos | Register local git repositories cleanly with symlink-safe `realpath` check |
 | `POST /api/repos/import-url` | Public URL | Safely shallow-clone validated public GitHub/GitLab/Bitbucket repos or PR refs |
 | `POST /api/jobs` · `GET /api/jobs` | Scans | Launch scan with `target`, `mode` (incl. `test-suite`), `auditDepth` (`standard`\|`exhaustive_fortress`) |
@@ -692,7 +692,7 @@ volumes:
 | `POST /mcp` · `GET /mcp` | MCP HTTP | Streamable HTTP transport serving all 18 CodePulse MCP tools |
 | `GET /ws` | WebSocket | Streams `queue_update`, `terminal_output`, `trends_updated` frames |
 
-### `#authModal` Dual-Error Separation (`v3.2.0`)
+### `#authModal` Dual-Error Separation (`v3.2.1`)
 
 - Internal CodePulse server Bearer token rejection returns HTTP `401` with `errorCode: "CODEPULSE_AUTH_REQUIRED"` (opening `#authModal` ONLY for true local-server token mismatches).
 - Upstream GitHub / GitLab API `401` responses return HTTP `502` or `errorCode: "GITHUB_AUTH_REQUIRED"` and prompt GitHub reconnection cleanly without ever falsely locking the Cockpit behind `#authModal`.
@@ -712,7 +712,7 @@ volumes:
 | `findings` | Structured diagnostics with `cwe`, `cveId`, `epssScore`, `cisaKev`, `taint_path`, `architecture_split_plan` |
 | `semantic_slices` | SHA-cached semantic repo feature slices (`auth`, `db-migrations`, `routes`, `core`, `ui`, `tests`) |
 | `ast_nodes` · `ast_edges` | Tree-sitter WASM symbol definitions, cyclomatic/cognitive complexity & call/import edges |
-| `scan_checkpoints` *(v3.2.0)* | Resumable per-chunk deep-scan completion records keyed by `(repo_id, mode, audit_depth, chunk_key)` |
+| `scan_checkpoints` *(v3.2.1)* | Resumable per-chunk deep-scan completion records keyed by `(repo_id, mode, audit_depth, chunk_key)` |
 | `pulse_scores` | Historical code health `0–100` velocity points powering Apache ECharts |
 | `api_cache` | 24h local cache for OSV, EPSS, CISA KEV, `deps.dev`, Scorecard & CVE.org |
 | `seo_geo_runs` | Historical Dual SEO/GEO/Desktop+Mobile Core Web Vitals snapshots |
@@ -739,7 +739,7 @@ volumes:
 | **Public CVE & OWASP Juice Shop (28 Cases)** | `npm run benchmark:public` | 100.0% | 100.0% | 100.0% | CWE-22/78/79/89/95/208/347/502/601/682/798/918/1321 + safe controls across `fast`, `comprehensive`, `ultrareview` |
 | **AACR Context Evaluation (18 Cases)** | `npm run benchmark` | 91.7% | 100.0% | 95.7% | Measures AST Blast-Radius token savings (`556` vs `9,563` raw tokens = **94% saved**) |
 
-### Verified `v3.2.0` Self-Dogfooding Fixes Caught by Running CodePulse on CodePulse
+### Verified `v3.2.1` Self-Dogfooding Fixes Caught by Running CodePulse on CodePulse
 
 Running CodePulse `comprehensive` audit across its own 295-file monorepo discovered and fixed four real production defects immediately:
 1. **300× Faster `extendedDetectors` Phase:** Whole-file `CP-SEC-REDOS-001` & `CP-PERF-001B` scans in `extended-detectors.ts` were nested inside the per-line loop and `scanMainBranch` called uncached `queryBlastRadius()` per diagnostic (taking `66s+` at 30%). Hoisting + per-scan `blastCache` reduced phase 30% runtime from **`>66s` down to `1.1s`**!
@@ -770,7 +770,7 @@ Electron, Playwright, SQLite, 인증 모달, 프록시 오류 해결법과 단�
 
 | Issue | Solution |
 | --- | --- |
-| `#authModal` appeared unnecessarily | `v3.2.0` cleanly separates GitHub `401` (`GITHUB_AUTH_REQUIRED`) from local Bearer auth (`CODEPULSE_AUTH_TOKEN`); click **Close** / **Cancel** safely or unset `CODEPULSE_AUTH_TOKEN` locally. |
+| `#authModal` appeared unnecessarily | `v3.2.1` cleanly separates GitHub `401` (`GITHUB_AUTH_REQUIRED`) from local Bearer auth (`CODEPULSE_AUTH_TOKEN`); click **Close** / **Cancel** safely or unset `CODEPULSE_AUTH_TOKEN` locally. |
 | Playwright live Vitals skipped | Run `npx playwright install chromium` once cleanly inside `apps/web` or run `codepulse doctor` to inspect browser paths. |
 | Large monorepo audit stopped early | Set `Audit Depth` to `exhaustive_fortress` (`maxTokensPerJob = 0` unlimited) and `scan_checkpoints` resumes automatically if interrupted. |
 | Air-Gap blocking local Ollama | Keep `http://127.0.0.1:11434` (`ollama` / `lmstudio` / `openai-compatible`); Air-Gap explicitly allows loopback & RFC1918 LAN models! |
@@ -1116,7 +1116,7 @@ codepulse sbom --format cyclonedx --out sbom.cdx.json
 
 ### A.5 Complete Permissive Open-Source Stack Attribution (`MIT / Apache-2.0 / ISC / BSD`)
 
-| Library / Inspiration | License | Integration Role in CodePulse `v3.2.0` |
+| Library / Inspiration | License | Integration Role in CodePulse `v3.2.1` |
 | --- | --- | --- |
 | `web-tree-sitter` & `tree-sitter-wasms` | MIT | Offline 36-grammar incremental AST parsing, complexity metrics & call-graph indexing |
 | `@ast-grep/napi` | MIT | Zero-token structural AST pattern matching and YAML autofix rewrites |
@@ -1227,7 +1227,7 @@ server {
 sha256sum -c SHA256SUMS.txt --ignore-missing
 
 # 2. Verify SLSA v2 GitHub Build Provenance attestation
-gh attestation verify CodePulse-Setup-3.2.0-x64.exe --owner ymorningstar
+gh attestation verify CodePulse-Setup-3.2.1-x64.exe --owner ymorningstar
 ```
 
 ### A.8 Multi-Stage Exhaustive Fortress Tuning Guide (Zero-Cutoff Playbook)
@@ -1246,175 +1246,175 @@ gh attestation verify CodePulse-Setup-3.2.0-x64.exe --owner ymorningstar
 #### 1. First-Time Setup Without Any AI Key (0-Token Deterministic Gate)
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 scan --target local_uncommitted --mode fast
+npx -y @codepulse-oss/cli@3.2.1 scan --target local_uncommitted --mode fast
 ```
 
 #### 2. Auditing a Public GitHub PR URL Before Reviewing
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 scan https://github.com/owner/repo/pull/123 --mode debate
+npx -y @codepulse-oss/cli@3.2.1 scan https://github.com/owner/repo/pull/123 --mode debate
 ```
 
 #### 3. Scanning Public GitLab Merge Request URL
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 scan https://gitlab.com/group/project/-/merge_requests/45 --mode security
+npx -y @codepulse-oss/cli@3.2.1 scan https://gitlab.com/group/project/-/merge_requests/45 --mode security
 ```
 
 #### 4. Scanning Public Bitbucket Pull Request URL
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 scan https://bitbucket.org/workspace/repo/pull-requests/12 --mode debate
+npx -y @codepulse-oss/cli@3.2.1 scan https://bitbucket.org/workspace/repo/pull-requests/12 --mode debate
 ```
 
 #### 5. Exhaustive Fortress Whole-Repo Deep Sweep
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 scan --target main_full --mode comprehensive --depth exhaustive_fortress
+npx -y @codepulse-oss/cli@3.2.1 scan --target main_full --mode comprehensive --depth exhaustive_fortress
 ```
 
 #### 6. Using Free Built-In Pollinations.ai With Strict Firewall Redaction
 
 ```bash
-CODEPULSE_AI_PROVIDER=pollinations-free npx -y @codepulse-oss/cli@3.2.0 scan --mode debate
+CODEPULSE_AI_PROVIDER=pollinations-free npx -y @codepulse-oss/cli@3.2.1 scan --mode debate
 ```
 
 #### 7. Strictly Offline Air-Gap Audit With Ollama Local Models
 
 ```bash
-CODEPULSE_AI_PROVIDER=ollama CODEPULSE_AI_MODEL=qwen2.5-coder:14b npx -y @codepulse-oss/cli@3.2.0 scan --mode comprehensive
+CODEPULSE_AI_PROVIDER=ollama CODEPULSE_AI_MODEL=qwen2.5-coder:14b npx -y @codepulse-oss/cli@3.2.1 scan --mode comprehensive
 ```
 
 #### 8. Connecting LM Studio Local Server on Port 1234
 
 ```bash
-CODEPULSE_AI_PROVIDER=lmstudio CODEPULSE_AI_BASE_URL=http://127.0.0.1:1234/v1 npx -y @codepulse-oss/cli@3.2.0 ui
+CODEPULSE_AI_PROVIDER=lmstudio CODEPULSE_AI_BASE_URL=http://127.0.0.1:1234/v1 npx -y @codepulse-oss/cli@3.2.1 ui
 ```
 
 #### 9. Running Diff-Aware Selective Retest on Modified Modules
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 retest
+npx -y @codepulse-oss/cli@3.2.1 retest
 ```
 
 #### 10. Running Ephemeral Runtime Verification Loop + Passive DAST
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 verify-runtime --url http://127.0.0.1:3000
+npx -y @codepulse-oss/cli@3.2.1 verify-runtime --url http://127.0.0.1:3000
 ```
 
 #### 11. Generating Verified PR Guarantee Receipt Markdown
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 receipt latest --format md
+npx -y @codepulse-oss/cli@3.2.1 receipt latest --format md
 ```
 
 #### 12. Auditing Unified Automated Test Suite Gaps (CP-TEST-GAP)
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 scan --mode test-suite
+npx -y @codepulse-oss/cli@3.2.1 scan --mode test-suite
 ```
 
 #### 13. Checking SQL/Supabase Row-Level Security & RPC Search Paths
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 scan --target main_full --mode security
+npx -y @codepulse-oss/cli@3.2.1 scan --target main_full --mode security
 ```
 
 #### 14. Auditing OWASP LLM Top 10 Prompts & Agent Tool Safety
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 scan --mode security --target directory
+npx -y @codepulse-oss/cli@3.2.1 scan --mode security --target directory
 ```
 
 #### 15. Live Website URL SEO, GEO AI & Desktop+Mobile Vitals
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 seo-geo --live-url https://example.com --sitemap
+npx -y @codepulse-oss/cli@3.2.1 seo-geo --live-url https://example.com --sitemap
 ```
 
 #### 16. Static SEO/GEO Check on Next.js / React / Astro Repo
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 scan --mode seo-geo
+npx -y @codepulse-oss/cli@3.2.1 scan --mode seo-geo
 ```
 
 #### 17. Generating CycloneDX v1.5 SBOM With License Audit
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 sbom --format cyclonedx --out sbom.cdx.json
+npx -y @codepulse-oss/cli@3.2.1 sbom --format cyclonedx --out sbom.cdx.json
 ```
 
 #### 18. Generating SPDX v2.3 SBOM for Enterprise Legal Teams
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 sbom --format spdx --out sbom.spdx.json
+npx -y @codepulse-oss/cli@3.2.1 sbom --format spdx --out sbom.spdx.json
 ```
 
 #### 19. Exporting GitHub Code Scanning SARIF v2.1.0 Report
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 scan --mode comprehensive --format sarif --out codepulse.sarif
+npx -y @codepulse-oss/cli@3.2.1 scan --mode comprehensive --format sarif --out codepulse.sarif
 ```
 
 #### 20. Exporting Standalone Offline Interactive HTML Report
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 scan --mode comprehensive --format md --out reports
+npx -y @codepulse-oss/cli@3.2.1 scan --mode comprehensive --format md --out reports
 ```
 
 #### 21. Generating Full 5-Diagram Project Docs + Mermaid SVGs
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 docs --dir .
+npx -y @codepulse-oss/cli@3.2.1 docs --dir .
 ```
 
 #### 22. Installing 0-Token Staged Pre-Commit Git Hook
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 hook install
+npx -y @codepulse-oss/cli@3.2.1 hook install
 ```
 
 #### 23. Removing CodePulse Git Hook Cleanly
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 hook uninstall
+npx -y @codepulse-oss/cli@3.2.1 hook uninstall
 ```
 
 #### 24. Adding a Finding to HMAC/SHA-256 Signed Team Baseline
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 baseline add CP-PERF-004
+npx -y @codepulse-oss/cli@3.2.1 baseline add CP-PERF-004
 ```
 
 #### 25. Verifying Team Suppression Baseline Integrity in CI
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 baseline verify
+npx -y @codepulse-oss/cli@3.2.1 baseline verify
 ```
 
 #### 26. Proposing Opt-In Isolated Git Worktree Auto-Fix
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 autofix --job latest --finding f1
+npx -y @codepulse-oss/cli@3.2.1 autofix --job latest --finding f1
 ```
 
 #### 27. Running CodePulse Headless MCP Server for Antigravity / Cursor
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 mcp --stdio
+npx -y @codepulse-oss/cli@3.2.1 mcp --stdio
 ```
 
 #### 28. Binding Cockpit Securely on Private Server With Bearer Auth
 
 ```bash
-CODEPULSE_HOST=0.0.0.0 CODEPULSE_AUTH_TOKEN=strong-secret npx -y @codepulse-oss/cli@3.2.0 ui
+CODEPULSE_HOST=0.0.0.0 CODEPULSE_AUTH_TOKEN=strong-secret npx -y @codepulse-oss/cli@3.2.1 ui
 ```
 
 #### 29. Inspecting 36 WASMs, Playwright Chromium & Node Diagnostics
 
 ```bash
-npx -y @codepulse-oss/cli@3.2.0 doctor
+npx -y @codepulse-oss/cli@3.2.1 doctor
 ```
 
 #### 30. Rebuilding & Syncing Chronological Contributors Registry
@@ -1560,7 +1560,7 @@ Worker Concurrency (`1–16`), Max File Size KB, **Strict Air-Gap Mode**, Outbou
 
 Zero-Leak Privacy Firewall Status, Sanitized SQLite Workspace Backup/Restore (secrets excluded), `PRIVACY.md` & `TERMS.md` links, Opt-In Anonymous Telemetry (`OFF` by default) + Live Payload Preview + Crash Diagnostics (`~/.codepulse/crash.log`)
 
-#### 8. Pane 8: Credits & Contributors (`v3.2.0`)
+#### 8. Pane 8: Credits & Contributors (`v3.2.1`)
 
 Auto-updated chronological contributor timeline (`Oldest -> Newest`, deduplicated via `.mailmap` & `CONTRIBUTORS.json`) alongside full `MIT`/`Apache-2.0`/`ISC`/`BSD` open-source foundations from `NOTICE`
 
@@ -1774,7 +1774,7 @@ async function enforceMergeGate(repoPath: string) {
 | `Scan` | Full Spectrum Audit (`comprehensive`), Exhaustive Fortress Deep Audit, Test Suite & Untested Risk Audit, Review Local Uncommitted Changes, Scan Main Branch, Live Website URL SEO/GEO + Vitals + Passive DAST, Generate Project Docs |
 | `View` | Reload, Toggle DevTools, Actual Size / Zoom In / Out, Toggle Calm Sidebar, Zen Mode, Theme Selector (20 Themes), **Language Selector (All 9 Languages: EN / AR / ES / FR / DE / ZH / JA / PT / KO)** |
 | `Window` | Minimize, Maximize / Restore, Close to Tray |
-| `Help` | Documentation Wiki, Check for Updates, Open Crash Log (`~/.codepulse/crash.log`), Privacy Policy, Terms of Use, Credits & Contributors, About CodePulse `v3.2.0` |
+| `Help` | Documentation Wiki, Check for Updates, Open Crash Log (`~/.codepulse/crash.log`), Privacy Policy, Terms of Use, Credits & Contributors, About CodePulse `v3.2.1` |
 
 ### A.21 Supported Dependency Manifests & OSV Ecosystems
 
@@ -1857,11 +1857,11 @@ async function enforceMergeGate(repoPath: string) {
 
 | OS / Target | Artifacts Generated (`release.yml`) | Trust Verification |
 | --- | --- | --- |
-| Windows `x64` | `CodePulse-Setup-3.2.0-x64.exe`, `CodePulse-Portable-3.2.0-x64.exe`, `latest.yml`, `codepulse-cli-win-x64.zip` | `SHA256SUMS.txt` + SLSA v2 Provenance + VirusTotal API v3 badge + WinGet / Scoop |
-| macOS `arm64` & `x64` | `CodePulse-3.2.0-arm64.dmg/.zip`, `CodePulse-3.2.0-x64.dmg/.zip`, `codepulse.rb` | `SHA256SUMS.txt` + SLSA Build Provenance + Homebrew Cask |
-| Linux `x64` | `CodePulse-3.2.0-amd64.deb`, `CodePulse-3.2.0-x86_64.rpm`, `CodePulse-3.2.0-x86_64.AppImage`, `latest-linux.yml` | `SHA256SUMS.txt` + SLSA Build Provenance |
-| Containers | `ghcr.io/ymorningstar/codepulse:v3.2.0` + `:latest` (`linux/amd64`, `linux/arm64`) | Non-root `USER node` + SLSA Attestation |
-| npm Registry | `@codepulse-oss/{core,github,mcp,mcp-client-sdk,cli,web}@3.2.0` | `npm provenance` (`--provenance` OIDC trusted publishing) |
+| Windows `x64` | `CodePulse-Setup-3.2.1-x64.exe`, `CodePulse-Portable-3.2.1-x64.exe`, `latest.yml`, `codepulse-cli-win-x64.zip` | `SHA256SUMS.txt` + SLSA v2 Provenance + VirusTotal API v3 badge + WinGet / Scoop |
+| macOS `arm64` & `x64` | `CodePulse-3.2.1-arm64.dmg/.zip`, `CodePulse-3.2.1-x64.dmg/.zip`, `codepulse.rb` | `SHA256SUMS.txt` + SLSA Build Provenance + Homebrew Cask |
+| Linux `x64` | `CodePulse-3.2.1-amd64.deb`, `CodePulse-3.2.1-x86_64.rpm`, `CodePulse-3.2.1-x86_64.AppImage`, `latest-linux.yml` | `SHA256SUMS.txt` + SLSA Build Provenance |
+| Containers | `ghcr.io/ymorningstar/codepulse:v3.2.1` + `:latest` (`linux/amd64`, `linux/arm64`) | Non-root `USER node` + SLSA Attestation |
+| npm Registry | `@codepulse-oss/{core,github,mcp,mcp-client-sdk,cli,web}@3.2.1` | `npm provenance` (`--provenance` OIDC trusted publishing) |
 
 ### A.26 Multi-Tool Ecosystem Integration Snippets
 
@@ -1905,7 +1905,7 @@ async function enforceMergeGate(repoPath: string) {
 }
 ```
 
-### A.27 Comprehensive Verification & QA Sign-Off Matrix (`v3.2.0`)
+### A.27 Comprehensive Verification & QA Sign-Off Matrix (`v3.2.1`)
 
 | Verification Suite | Target Packages / Scope | Verified Assertions |
 | --- | --- | --- |
@@ -1944,7 +1944,7 @@ async function enforceMergeGate(repoPath: string) {
 | `--dir <path>` | All workspace commands | Directory path | `.` | Target repository root validated safely |
 | `--target <target>` | `scan`, `review` | `local_uncommitted`, `branch_diff`, `pr`, `main_full`, `directory`, `docs` | `local_uncommitted` | Scope of code indexed and audited |
 | `--mode <mode>` | `scan`, `review` | `fast`, `deep`, `debate`, `adversarial`, `security`, `seo-geo`, `ultrareview`, `test-suite`, `comprehensive` | `debate` | Select zero-token or multi-stage AI pipeline |
-| `--depth <depth>` | `scan` (`v3.2.0`) | `standard` \| `exhaustive_fortress` | `standard` | Enable zero-truncation `[Lnnn]` windows & 1M+ Fortress budget |
+| `--depth <depth>` | `scan` (`v3.2.1`) | `standard` \| `exhaustive_fortress` | `standard` | Enable zero-truncation `[Lnnn]` windows & 1M+ Fortress budget |
 | `--base <ref>` | `review`, `scan` | Git ref | `origin/main` | Comparison base git ref |
 | `--head <ref>` | `review`, `scan` | Git ref | `HEAD` | Comparison head git ref |
 | `--pr <number>` | `scan`, `review` | Integer | — | Target Pull Request number on connected GitHub repo |
@@ -2104,9 +2104,9 @@ async function enforceMergeGate(repoPath: string) {
 - [x] **Check 19:** Confirm Stage-4 Agent-2 verifier processes >30 candidates via chunked `25/batch` loops with zero `30`-cap
 - [x] **Check 20:** Confirm `Dockerfile` runtime stage drops root privileges and runs as `USER node`
 
-### A.33 Detailed Release Notes Archive (`v3.1.0` — `v3.2.0`)
+### A.33 Detailed Release Notes Archive (`v3.1.0` — `v3.2.1`)
 
-#### `v3.2.0` (December 6, 2026) — Ultimate Milestone Release
+#### `v3.2.1` (December 6, 2026) — Ultimate Milestone Release
 - **Exhaustive Fortress Engine:** Overlapping `250`-line (`20`-overlap) `[Lnnn]` chunking, Dual-Persona `2A`/`2B` Stage-2, zero `30`-cap Stage-4 batching (`25/batch`), Stage-5 Bug Variant Hunter, SQLite `scan_checkpoints` resume, unlimited (`0` / `1M+`) budget floor.
 - **Blind-Spot & Contract Security Suite:** `sql-rls-auditor.ts`, `data-integrity-scanner.ts`, `taint-tracker.ts`, `llm-security-scanner.ts` (OWASP LLM Top 10 2025), `logic-race-idor-scanner.ts`, `architecture-i18n-auditor.ts` (`Auto-Split Plan`), ReDoS/N+1/Leak/Sharp-Edges, Fix-Review Patch Guard, Passive DAST & Client JS Lib Audit.
 - **Unified Testing & Runtime Verification:** `test-suite` mode (`CP-TEST-GAP`), `codepulse retest` (AST-targeted), `codepulse verify-runtime`, **MCP Tool #18 `verify_runtime_and_tests`**, and SHA-256 **PR Guarantee Receipts**.
@@ -2143,39 +2143,39 @@ async function enforceMergeGate(repoPath: string) {
 #### 1. Antigravity IDE (`mcp_config.json`)
 
 ```json
-{"mcpServers":{"codepulse":{"command":"npx","args":["-y","@codepulse-oss/cli@3.2.0","mcp","--stdio"]}}}
+{"mcpServers":{"codepulse":{"command":"npx","args":["-y","@codepulse-oss/cli@3.2.1","mcp","--stdio"]}}}
 ```
 #### 2. Cursor IDE (`.cursor/mcp.json`)
 
 ```json
-{"mcpServers":{"codepulse":{"command":"npx","args":["-y","@codepulse-oss/cli@3.2.0","mcp","--stdio"]}}}
+{"mcpServers":{"codepulse":{"command":"npx","args":["-y","@codepulse-oss/cli@3.2.1","mcp","--stdio"]}}}
 ```
 #### 3. Claude Code (`~/.claude.json`)
 
 ```bash
-claude mcp add codepulse -- npx -y @codepulse-oss/cli@3.2.0 mcp --stdio
+claude mcp add codepulse -- npx -y @codepulse-oss/cli@3.2.1 mcp --stdio
 ```
 #### 4. Codex CLI (`~/.codex/config.toml`)
 
 ```toml
 [mcp_servers.codepulse]
 command = "npx"
-args = ["-y", "@codepulse-oss/cli@3.2.0", "mcp", "--stdio"]
+args = ["-y", "@codepulse-oss/cli@3.2.1", "mcp", "--stdio"]
 ```
 #### 5. Windsurf (`~/.codeium/windsurf/mcp_config.json`)
 
 ```json
-{"mcpServers":{"codepulse":{"command":"npx","args":["-y","@codepulse-oss/cli@3.2.0","mcp","--stdio"]}}}
+{"mcpServers":{"codepulse":{"command":"npx","args":["-y","@codepulse-oss/cli@3.2.1","mcp","--stdio"]}}}
 ```
 #### 6. OpenCode (`opencode.json`)
 
 ```json
-{"mcp":{"codepulse":{"type":"local","command":["npx","-y","@codepulse-oss/cli@3.2.0","mcp","--stdio"]}}}
+{"mcp":{"codepulse":{"type":"local","command":["npx","-y","@codepulse-oss/cli@3.2.1","mcp","--stdio"]}}}
 ```
 #### 7. Gemini CLI (`~/.gemini/settings.json`)
 
 ```json
-{"mcpServers":{"codepulse":{"command":"npx","args":["-y","@codepulse-oss/cli@3.2.0","mcp","--stdio"]}}}
+{"mcpServers":{"codepulse":{"command":"npx","args":["-y","@codepulse-oss/cli@3.2.1","mcp","--stdio"]}}}
 ```
 #### 8. Remote Streamable HTTP (`/mcp` behind TLS)
 
@@ -2401,7 +2401,7 @@ args = ["-y", "@codepulse-oss/cli@3.2.0", "mcp", "--stdio"]
 ```json
 {
   "event": "heartbeat",
-  "appVersion": "3.2.0",
+  "appVersion": "3.2.1",
   "os": "win32",
   "nodeMajor": 22,
   "zeroPii": true
@@ -2429,7 +2429,7 @@ args = ["-y", "@codepulse-oss/cli@3.2.0", "mcp", "--stdio"]
 }
 ```
 
-### A.38 Complete `v3.2.0` File-by-File Feature Audit & Test Verification Reference
+### A.38 Complete `v3.2.1` File-by-File Feature Audit & Test Verification Reference
 
 - `packages/core/src/db/schema.ts` — Defines `scan_checkpoints` DDL + compound index for sub-millisecond resume queries
 - `packages/core/src/ai/provider.ts` — Supports unlimited (`maxTokensPerJob === 0`) mode, `paceIntervalMs`, and 15 AI provider adapters
@@ -2480,7 +2480,7 @@ WantedBy=multi-user.target
 ```powershell
 $env:CODEPULSE_HOST = "127.0.0.1"
 $env:CODEPULSE_PORT = "4310"
-Start-Process -NoNewWindow -FilePath "npx" -ArgumentList "-y", "@codepulse-oss/cli@3.2.0", "ui", "--host", "127.0.0.1", "--port", "4310"
+Start-Process -NoNewWindow -FilePath "npx" -ArgumentList "-y", "@codepulse-oss/cli@3.2.1", "ui", "--host", "127.0.0.1", "--port", "4310"
 ```
 
 #### macOS `launchd` User Agent (`~/Library/LaunchAgents/io.codepulse.cockpit.plist`)
@@ -2531,7 +2531,7 @@ Start-Process -NoNewWindow -FilePath "npx" -ArgumentList "-y", "@codepulse-oss/c
       "tool": {
         "driver": {
           "name": "CodePulse",
-          "version": "3.2.0",
+          "version": "3.2.1",
           "informationUri": "https://github.com/ymorningstar/CodePulse"
         }
       },
@@ -2566,6 +2566,20 @@ Start-Process -NoNewWindow -FilePath "npx" -ArgumentList "-y", "@codepulse-oss/c
   ]
 }
 ```
+
+### A.44 Universal Git Forges, Smart Hybrid AI Routing, Web Audio Sound FX & Free ($0) Marketplaces
+
+| Forge / Channel | Capabilities | Manifest / Endpoint | Cost |
+| --- | --- | --- | --- |
+| GitHub Cloud & Enterprise | Inline PR reviews, PR Guarantee Receipt, Check Runs, Device Flow, Webhooks | `/api/forges`, `action.yml` | $0 |
+| GitLab Cloud & Self-Hosted | MR Discussions, Commit Status Gate, GitLab CI Component | `/api/webhooks/forge/gitlab`, `templates/codepulse.yml` | $0 |
+| Bitbucket Cloud & Data Center | PR Inline Comments, Build Status Gate, Bitbucket Pipe | `/api/webhooks/forge/bitbucket`, `templates/bitbucket-pipe/` | $0 |
+| Azure DevOps Cloud & Server | PR Threads (`api-version=7.1`), PR Status, Pipeline Task | `/api/webhooks/forge/azure-devops`, `extensions/azure-devops-codepulse/` | $0 |
+| Gitea / Forgejo / Codeberg | PR Reviews, Commit Status, Timing-Safe Webhooks | `/api/webhooks/forge/gitea` | $0 |
+| IDEs & MCP Registries | VS Code / Open VSX (`.vsix`), JetBrains Plugin, Official MCP / Smithery / Glama | `extensions/`, `server.json`, `smithery.yaml`, `glama.json` | $0 |
+
+- **Smart Hybrid AI Routing & HTTP 413 Fix:** `pollinations-free` enforces an `11,500`-char ceiling with automatic recursive prompt bisecting (`dispatchWith413Bisect`), ordered `fallbackChain` failover, and per-stage routing (`Discovery` vs `Verifier` vs `Auto-Fix`).
+- **Zero-Dead-Controls UI & Feedback:** Procedural offline Web Audio Sound FX Studio (5 presets), 9-Step localized Spotlight Coachmark Tour, live Electron zoom (`setZoomFactor`), `@pierre/diffs` & Monaco live Reading Comfort controls, and 100% tested Desktop menu IPC parity.
 
 ### A.43 Public Repo & PR URL Security Parser Guardrails (`parsePublicRepoInput`)
 

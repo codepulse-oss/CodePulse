@@ -1,0 +1,46 @@
+{
+  "manifestVersion": 1,
+  "id": "codepulse-review",
+  "name": "CodePulse AI Code Review & SAST",
+  "version": "3.2.1",
+  "publisher": "codepulse-oss",
+  "public": true,
+  "targets": [
+    {
+      "id": "Microsoft.VisualStudio.Services"
+    }
+  ],
+  "description": "Hybrid 36-language Tree-sitter AST blast-radius, SAST, AI multi-agent review & SARIF security gate for Azure Pipelines & Azure Repos.",
+  "categories": [
+    "Azure Pipelines"
+  ],
+  "icons": {
+    "default": "icon.png"
+  },
+  "content": {
+    "details": {
+      "path": "README.md"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "uri": "https://github.com/ymorningstar/CodePulse"
+  },
+  "files": [
+    {
+      "path": "CodePulseReview"
+    }
+  ],
+  "contributions": [
+    {
+      "id": "codepulse-review-task",
+      "type": "ms.vss-distributed-task.task",
+      "targets": [
+        "ms.vss-distributed-task.tasks"
+      ],
+      "properties": {
+        "name": "CodePulseReview"
+      }
+    }
+  ]
+}

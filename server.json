@@ -1,18 +1,18 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
   "name": "io.github.ymorningstar/codepulse",
-  "description": "Closed-loop AI code review, Tree-sitter AST blast-radius graph, multi-language SAST, main-branch audit, and worktree verification MCP server.",
+  "description": "Closed-loop AI code review, 36-language Tree-sitter AST blast-radius graph, multi-language SAST, 18 MCP tools, main-branch & test-suite audit, and ephemeral worktree verification server.",
   "status": "active",
   "repository": {
     "url": "https://github.com/ymorningstar/CodePulse",
     "source": "github"
   },
-  "version": "3.2.0",
+  "version": "3.2.1",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@codepulse-oss/cli",
-      "version": "3.2.0",
+      "version": "3.2.1",
       "transport": {
         "type": "stdio"
       },
@@ -29,7 +29,7 @@
       "environmentVariables": [
         {
           "name": "GEMINI_API_KEY",
-          "description": "Optional single BYOK AI API key (Gemini, OpenAI, Anthropic, OpenRouter, or Ollama)",
+          "description": "Optional single BYOK AI API key (Gemini, OpenAI, Anthropic, OpenRouter, Ollama, or keyless Pollinations)",
           "isSecret": true
         }
       ]

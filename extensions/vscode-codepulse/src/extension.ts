@@ -149,6 +149,89 @@ export function activate(context: vscode.ExtensionContext): void {
       } catch (err) {
         void vscode.window.showErrorMessage(`CodePulse test generation failed: ${(err as Error).message}`);
       }
+    }),
+    vscode.commands.registerCommand('codepulse.testSuiteAudit', async () => {
+      const folder = vscode.workspace.workspaceFolders?.[0];
+      if (!folder) return;
+      try {
+        const reg = await apiFetch<{ repo: { id: string } }>('/api/repos', {
+          method: 'POST',
+          body: JSON.stringify({ name: folder.name, localPath: folder.uri.fsPath })
+        });
+        await apiFetch('/api/jobs', {
+          method: 'POST',
+          body: JSON.stringify({ repoId: reg.repo.id, target: 'local_uncommitted', mode: 'test-suite' })
+        });
+        void vscode.window.showInformationMessage('CodePulse Test Suite & Coverage Audit queued.');
+        setTimeout(() => void refreshDiagnostics(), 4000);
+      } catch (err) {
+        void vscode.window.showErrorMessage(`CodePulse Test Suite Audit failed: ${(err as Error).message}`);
+      }
+    }),
+    vscode.commands.registerCommand('codepulse.inspectBlastRadius', async () => {
+      const folder = vscode.workspace.workspaceFolders?.[0];
+      const editor = vscode.window.activeTextEditor;
+      if (!folder) return;
+      const rel = editor ? path.relative(folder.uri.fsPath, editor.document.uri.fsPath).replace(/\\/g, '/') : '';
+      try {
+        const reposRes = await apiFetch<{ repos: Array<{ id: string; localPath?: string }> }>('/api/repos');
+        const wsPath = path.resolve(folder.uri.fsPath).toLowerCase();
+        const repo = reposRes.repos.find((r) => r.localPath && path.resolve(r.localPath).toLowerCase() === wsPath);
+        if (!repo) {
+          void vscode.window.showWarningMessage('Workspace is not yet registered in CodePulse. Run "Scan Workspace" first.');
+          return;
+        }
+        const graphRes = await apiFetch<{
+          nodes?: Array<{ id: string; file?: string; label?: string }>;
+          edges?: Array<{ from: string; to: string; kind?: string }>;
+        }>(`/api/repos/${encodeURIComponent(repo.id)}/graph`);
+        const fileNodes = (graphRes.nodes ?? []).filter((n) => !rel || n.file === rel || n.id.includes(rel));
+        const output = vscode.window.createOutputChannel('CodePulse Blast Radius');
+        output.clear();
+        output.appendLine(`CodePulse AST Blast Radius (${rel || folder.name})`);
+        output.appendLine(`Matched symbols: ${fileNodes.length} | Graph edges: ${(graphRes.edges ?? []).length}`);
+        for (const node of fileNodes.slice(0, 40)) {
+          const outbound = (graphRes.edges ?? []).filter((e) => e.from === node.id).length;
+          const inbound = (graphRes.edges ?? []).filter((e) => e.to === node.id).length;
+          output.appendLine(` - ${node.label ?? node.id} (${node.file ?? 'repo'}): in=${inbound}, out=${outbound}`);
+        }
+        output.show(true);
+      } catch (err) {
+        void vscode.window.showErrorMessage(`CodePulse Blast Radius lookup failed: ${(err as Error).message}`);
+      }
+    }),
+    vscode.commands.registerCommand('codepulse.openTerminal', () => {
+      const term = vscode.window.createTerminal({ name: 'CodePulse Cockpit CLI' });
+      term.show();
+      term.sendText('npx @codepulse-oss/cli status');
+    }),
+    vscode.commands.registerCommand('codepulse.explainFinding', async () => {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor) {
+        void vscode.window.showInformationMessage('Open a file with CodePulse diagnostics first.');
+        return;
+      }
+      const diags = diagnostics.get(editor.document.uri) ?? [];
+      if (diags.length === 0) {
+        void vscode.window.showInformationMessage('No active CodePulse diagnostics on this file.');
+        return;
+      }
+      const picked = await vscode.window.showQuickPick(
+        diags.map((d) => ({
+          label: `Line ${d.range.start.line + 1}: ${d.message.slice(0, 90)}`,
+          description: String(d.code ?? 'codepulse'),
+          detail: d.message
+        })),
+        { placeHolder: 'Select a CodePulse finding to inspect' }
+      );
+      if (picked) {
+        const output = vscode.window.createOutputChannel('CodePulse Finding Details');
+        output.clear();
+        output.appendLine(picked.label);
+        output.appendLine(`Rule/Finding ID: ${picked.description}`);
+        output.appendLine(picked.detail ?? '');
+        output.show(true);
+      }
     })
   );
 

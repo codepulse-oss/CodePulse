@@ -81,6 +81,7 @@ import {
 import type { Octokit } from '@octokit/rest';
 import {
   GitHubRepoPoller,
+  UniversalForgePoller,
   answerNaturalLanguagePrQuestion,
   babysitPrThreads,
   autoResolveRevalidatedThreads,
@@ -96,6 +97,7 @@ import {
   exchangeGitHubAppManifestCode,
   fetchPublicPrMetadata,
   forkFixAndOpenContributionPr,
+  getForgeProvider,
   listAccessibleBitbucketRepos,
   listAccessibleGitHubRepos,
   listAccessibleGitLabProjects,
@@ -111,6 +113,7 @@ import {
   startGitHubDeviceFlow,
   submitHumanReviewedPrFeedback,
   verifyGitHubWebhookSignature,
+  type GitForgeId,
   type PrEventTrigger
 } from '@codepulse-oss/github';
 import {
@@ -184,17 +187,23 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     return { repo };
   });
 
-  // 1-Click Import Public Repo / PR URL (GitHub, GitLab, Bitbucket; anonymous or authenticated)
+  // 1-Click Import Public Repo / PR URL (GitHub, GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo, Generic Git)
   app.post('/api/repos/import-url', async (request, reply) => {
     const body = (request.body ?? {}) as { url?: string; defaultBranch?: string };
     if (!body.url?.trim()) {
       return reply.code(400).send({ error: 'Public repository or PR URL is required.' });
     }
 
-    const gitLabBaseUrl = db.getSetting<string>('provider.gitlab.baseUrl') ?? process.env.GITLAB_BASE_URL;
+    const gitLabBaseUrl = db.getSetting<string>('provider.gitlab.baseUrl') ?? db.getSetting<string>('gitHosting.gitlabBaseUrl') ?? process.env.GITLAB_BASE_URL;
+    const giteaBaseUrl = db.getSetting<string>('gitHosting.giteaBaseUrl') ?? process.env.GITEA_BASE_URL;
+    const azureBaseUrl = db.getSetting<string>('gitHosting.azureDevOpsBaseUrl') ?? process.env.AZURE_DEVOPS_BASE_URL;
     let parsed;
     try {
-      parsed = parsePublicRepoInput(body.url, { gitLabBaseUrl: gitLabBaseUrl || undefined });
+      parsed = parsePublicRepoInput(body.url, {
+        gitLabBaseUrl: gitLabBaseUrl || undefined,
+        giteaBaseUrl: giteaBaseUrl || undefined,
+        azureBaseUrl: azureBaseUrl || undefined
+      });
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
@@ -202,12 +211,18 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     const ghClient = await resolveRepoOctokit().catch(() => null);
     const glToken = db.getSetting<string>('provider.gitlab.token') || process.env.GITLAB_TOKEN || '';
     const bbToken = db.getSetting<string>('provider.bitbucket.token') || process.env.BITBUCKET_TOKEN || '';
+    const azToken = process.env.AZURE_DEVOPS_TOKEN || '';
+    const gtToken = process.env.GITEA_TOKEN || '';
     const cloneToken =
       parsed.provider === 'gitlab'
         ? glToken || undefined
         : parsed.provider === 'bitbucket'
           ? bbToken || undefined
-          : ghClient?.token;
+          : parsed.provider === 'azure-devops'
+            ? azToken || undefined
+            : parsed.provider === 'gitea'
+              ? gtToken || undefined
+              : ghClient?.token;
 
     let defaultBranch = body.defaultBranch?.trim() || 'main';
     let isOwnedByUser = false;
@@ -323,8 +338,14 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
 
     if (!repoPath && repo?.githubOwner && repo?.githubRepo && !options.skipRemoteSync) {
       const ghClient = await resolveRepoOctokit();
-      const repoProvider =
-        repo.sourceType === 'gitlab' ? 'gitlab' : repo.sourceType === 'bitbucket' ? 'bitbucket' : 'github';
+      const repoProvider: GitForgeId =
+        repo.sourceType === 'gitlab' ||
+        repo.sourceType === 'bitbucket' ||
+        repo.sourceType === 'azure-devops' ||
+        repo.sourceType === 'gitea' ||
+        repo.sourceType === 'generic-git'
+          ? repo.sourceType
+          : 'github';
       repoPath = await ensureManagedRepoClone({
         reposCacheRoot,
         provider: repoProvider,
@@ -350,8 +371,14 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       });
     } else if (repoPath && repo?.githubOwner && repo?.githubRepo && body.target === 'pr' && body.prNumber && !options.skipRemoteSync) {
       const ghClient = await resolveRepoOctokit();
-      const repoProvider =
-        repo.sourceType === 'gitlab' ? 'gitlab' : repo.sourceType === 'bitbucket' ? 'bitbucket' : 'github';
+      const repoProvider: GitForgeId =
+        repo.sourceType === 'gitlab' ||
+        repo.sourceType === 'bitbucket' ||
+        repo.sourceType === 'azure-devops' ||
+        repo.sourceType === 'gitea' ||
+        repo.sourceType === 'generic-git'
+          ? repo.sourceType
+          : 'github';
       await ensureManagedRepoClone({
         reposCacheRoot,
         provider: repoProvider,

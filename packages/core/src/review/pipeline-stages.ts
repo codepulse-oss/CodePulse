@@ -5,7 +5,9 @@ import {
   ByokAiClient,
   TokenBudgetExceededError,
   TokenBudgeter,
-  estimateScanBudget
+  estimateScanBudget,
+  getProviderMaxBatchChars,
+  type AiProviderKind
 } from '../ai/provider.js';
 import { renderRepoPageRankMap, type RankedFileEntry } from '../graph/pagerank-map.js';
 import {
@@ -61,34 +63,55 @@ export interface FileLineChunk {
 export function chunkFileWithLineWindows(
   relPath: string,
   rawContent: string,
-  options: { windowLines?: number; overlapLines?: number } = {}
+  options: { windowLines?: number; overlapLines?: number; maxChunkChars?: number } = {}
 ): FileLineChunk[] {
   const posix = toPosixPath(relPath);
-  const windowLines = Math.max(40, options.windowLines ?? 250);
+  const windowLines = Math.max(30, options.windowLines ?? 250);
   const overlapLines = Math.max(0, Math.min(windowLines - 10, options.overlapLines ?? 20));
-  const step = Math.max(20, windowLines - overlapLines);
+  const maxChunkChars = Math.max(2500, options.maxChunkChars ?? 40_000);
+  const step = Math.max(15, windowLines - overlapLines);
   const allLines = rawContent.split(/\r?\n/);
 
   if (allLines.length === 0) return [];
   const chunks: FileLineChunk[] = [];
-  for (let startIdx = 0; startIdx < allLines.length; startIdx += step) {
-    const endIdx = Math.min(allLines.length, startIdx + windowLines);
-    const startLine = startIdx + 1;
-    const endLine = Math.max(startLine, endIdx);
-    const numbered = allLines
-      .slice(startIdx, endIdx)
-      .map((line, i) => `[L${String(startLine + i).padStart(4, '0')}] ${maskSecrets(line)}`)
-      .join('\n');
-    const snippet = `### ${posix} (lines ${startLine}-${endLine}/${allLines.length})\n${numbered}`;
+  let startIdx = 0;
+  while (startIdx < allLines.length) {
+    let endIdx = Math.min(allLines.length, startIdx + windowLines);
+    const buildWindow = (s: number, e: number) => {
+      const sl = s + 1;
+      const el = Math.max(sl, e);
+      const numbered = allLines
+        .slice(s, e)
+        .map((line, i) => `[L${String(sl + i).padStart(4, '0')}] ${maskSecrets(line)}`)
+        .join('\n');
+      return {
+        startLine: sl,
+        endLine: el,
+        snippet: `### ${posix} (lines ${sl}-${el}/${allLines.length})\n${numbered}`
+      };
+    };
+
+    let win = buildWindow(startIdx, endIdx);
+    // Shrink window dynamically if a long minified/dense file exceeds maxChunkChars (e.g., Pollinations 11.5k cap)
+    while (win.snippet.length > maxChunkChars && endIdx - startIdx > 15) {
+      endIdx = startIdx + Math.max(15, Math.floor((endIdx - startIdx) * 0.65));
+      win = buildWindow(startIdx, endIdx);
+    }
+    if (win.snippet.length > maxChunkChars) {
+      win.snippet = win.snippet.slice(0, maxChunkChars);
+    }
+
     chunks.push({
-      chunkKey: `${posix}:${startLine}-${endLine}`,
+      chunkKey: `${posix}:${win.startLine}-${win.endLine}`,
       file: posix,
-      startLine,
-      endLine,
-      snippet,
-      tokens: Math.max(80, TokenBudgeter.estimateTokens(snippet))
+      startLine: win.startLine,
+      endLine: win.endLine,
+      snippet: win.snippet,
+      tokens: Math.max(80, TokenBudgeter.estimateTokens(win.snippet))
     });
     if (endIdx >= allLines.length) break;
+    const nextStart = endIdx - overlapLines;
+    startIdx = nextStart > startIdx ? nextStart : endIdx;
   }
   return chunks;
 }
@@ -167,16 +190,26 @@ export async function partitionFilesIntoTokenBatches(
   options: {
     targetBatchTokens?: number;
     maxFilesPerBatch?: number;
+    maxBatchChars?: number;
+    provider?: AiProviderKind;
+    model?: string;
     auditDepth?: AuditDepth;
     windowLines?: number;
     overlapLines?: number;
   } = {}
 ): Promise<{ batches: SubBatchChunk[]; eligibleFilesCount: number; totalChunks: number }> {
   const auditDepth = options.auditDepth ?? 'standard';
-  const targetBatchTokens = options.targetBatchTokens ?? (auditDepth === 'exhaustive_fortress' ? 9_500 : 11_500);
+  const providerCeiling = options.maxBatchChars ?? (options.provider ? getProviderMaxBatchChars(options.provider, options.model) : 48_000);
+  // Reserve 2,300 chars headroom for system directives & JSON format wrapper
+  const effectiveCodeBudgetChars = Math.max(2_400, providerCeiling - 2_300);
+  const tokenCapFromChars = Math.max(1_800, Math.floor(effectiveCodeBudgetChars / 3.8));
+  const targetBatchTokens = Math.min(
+    tokenCapFromChars,
+    options.targetBatchTokens ?? (auditDepth === 'exhaustive_fortress' ? 9_500 : 11_500)
+  );
   const maxFilesPerBatch = options.maxFilesPerBatch ?? (auditDepth === 'exhaustive_fortress' ? 4 : 9);
-  const windowLines = options.windowLines ?? (auditDepth === 'exhaustive_fortress' ? 250 : 320);
-  const overlapLines = options.overlapLines ?? 20;
+  const windowLines = options.windowLines ?? (providerCeiling <= 12_000 ? 110 : auditDepth === 'exhaustive_fortress' ? 250 : 320);
+  const overlapLines = options.overlapLines ?? (providerCeiling <= 12_000 ? 12 : 20);
 
   const rankScore = new Map(rankedEntries.map((r) => [toPosixPath(r.file), r.normalizedScore]));
   const eligible = Array.from(new Set(files.map(toPosixPath)))
@@ -193,6 +226,7 @@ export async function partitionFilesIntoTokenBatches(
     endLine?: number;
   }> = [];
   let currentTokens = 0;
+  let currentChars = 0;
   let totalChunks = 0;
 
   const safeRoot = resolveSafeDirectory(repoPath);
@@ -208,12 +242,19 @@ export async function partitionFilesIntoTokenBatches(
       continue;
     }
 
-    const fileChunks = chunkFileWithLineWindows(rel, raw, { windowLines, overlapLines });
+    const fileChunks = chunkFileWithLineWindows(rel, raw, {
+      windowLines,
+      overlapLines,
+      maxChunkChars: effectiveCodeBudgetChars
+    });
     for (const chunk of fileChunks) {
       totalChunks++;
+      const chunkChars = chunk.snippet.length + 2;
       if (
         currentFiles.length > 0 &&
-        (currentFiles.length >= maxFilesPerBatch || currentTokens + chunk.tokens > targetBatchTokens)
+        (currentFiles.length >= maxFilesPerBatch ||
+          currentTokens + chunk.tokens > targetBatchTokens ||
+          currentChars + chunkChars > effectiveCodeBudgetChars)
       ) {
         batches.push({
           batchIndex: batches.length + 1,
@@ -222,6 +263,7 @@ export async function partitionFilesIntoTokenBatches(
         });
         currentFiles = [];
         currentTokens = 0;
+        currentChars = 0;
       }
       currentFiles.push({
         file: chunk.file,
@@ -232,6 +274,7 @@ export async function partitionFilesIntoTokenBatches(
         endLine: chunk.endLine
       });
       currentTokens += chunk.tokens;
+      currentChars += chunkChars;
     }
   }
 

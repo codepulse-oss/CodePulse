@@ -224,8 +224,8 @@
   "themeModeAll": "Tous",
   "themeModeDark": "Sombres",
   "themeModeLight": "Clairs",
-  "themeLabelPink": "Sakura Rose 🌸",
-  "themeLabelBlush": "Rose Poudré Clair 🌷",
+  "themeLabelPink": "Sakura Rose",
+  "themeLabelBlush": "Rose Poudré Clair",
   "btnZenMode": "Mode Zen (Ctrl+Shift+Z)",
   "btnZenFocus": "Mode Zen",
   "btnExportHtml": "Exporter HTML interactif (.html)",
@@ -300,6 +300,18 @@
   "creditsSubtitle": "Registre dédupliqué trié chronologiquement du Plus Ancien au Plus Récent avec nos fondations open source.",
   "creditsOrderBadge": "Ordre Chronologique : Plus Ancien -> Plus Récent",
   "creditsEcosystemsTitle": "Écosystèmes Open Source Permissifs (MIT / Apache-2.0 / ISC / BSD)",
-  "authCloseHint": "Pas de jeton serveur requis ? Fermez cette fenêtre en toute sécurité."
+  "authCloseHint": "Pas de jeton serveur requis ? Fermez cette fenêtre en toute sécurité.",
+  "setSecSoundFx": "Effets Sonores Web Audio & Alertes Intelligentes",
+  "lblSoundFxEnabled": "Activer les sons synthétisés Web Audio (0 fichier externe)",
+  "descSoundFxEnabled": "Joue des signaux audio discrets au démarrage, à la réussite ou sur blocage critique (100% hors ligne).",
+  "lblSoundPreset": "Préréglage Audio",
+  "lblSoundVolume": "Volume Principal",
+  "lblSoundFocusGuard": "Sonner uniquement lorsque CodePulse est en arrière-plan",
+  "btnPreviewChime": "Tester Carillon",
+  "btnPreviewAlert": "Tester Alerte",
+  "setSecStageRouting": "Routage Hybride Intelligent par Étape (Vitesse Découverte vs Vérification Précise)",
+  "setSecMarketplaces": "Hub Distribution & Marketplaces 100% Gratuit ($0)",
+  "btnSkipSetupTop": "Ignorer Configuration",
+  "btnStartSpotlightTour": "Visite Interactive Bouton par Bouton (9 Étapes)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

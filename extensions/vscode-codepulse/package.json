@@ -2,9 +2,29 @@
   "name": "codepulse-companion",
   "displayName": "CodePulse — AI Code Review, AST & SAST",
   "description": "Zero-leakage local AI code review, AST blast radius, diff coverage, inline findings diagnostics, unit test generation, and 1-click worktree autofix powered by local CodePulse Cockpit.",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "publisher": "codepulse-oss",
   "license": "AGPL-3.0-only",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#0b1020",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/ymorningstar/CodePulse",
+  "bugs": {
+    "url": "https://github.com/ymorningstar/CodePulse/issues"
+  },
+  "qna": "marketplace",
+  "keywords": [
+    "ai-code-review",
+    "static-analysis",
+    "sast",
+    "tree-sitter",
+    "mcp",
+    "security",
+    "blast-radius",
+    "test-suite"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/ymorningstar/CodePulse.git"
@@ -28,8 +48,20 @@
         "title": "CodePulse: Scan Workspace (Comprehensive)"
       },
       {
+        "command": "codepulse.testSuiteAudit",
+        "title": "CodePulse: Test Suite & Coverage Audit"
+      },
+      {
         "command": "codepulse.refreshDiagnostics",
         "title": "CodePulse: Refresh Inline Diagnostics"
+      },
+      {
+        "command": "codepulse.inspectBlastRadius",
+        "title": "CodePulse: Inspect AST Blast Radius"
+      },
+      {
+        "command": "codepulse.explainFinding",
+        "title": "CodePulse: Explain Active File Finding"
       },
       {
         "command": "codepulse.generateUnitTests",
@@ -38,6 +70,10 @@
       {
         "command": "codepulse.openCockpit",
         "title": "CodePulse: Open Cockpit UI"
+      },
+      {
+        "command": "codepulse.openTerminal",
+        "title": "CodePulse: Open Cockpit CLI Terminal"
       }
     ],
     "configuration": {
@@ -57,7 +93,8 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "package": "npx -y @vscode/vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",

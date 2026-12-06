@@ -176,7 +176,7 @@ jobs:
           path: dist-linux/*
 
   push-docker-image:
-    name: Push GHCR Docker Image
+    name: Push GHCR & Docker Hub Images
     needs: verify
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
@@ -188,23 +188,35 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/metadata-action@v5
-        id: meta
+      - uses: docker/login-action@v3
+        if: secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != ''
         with:
-          images: ghcr.io/ymorningstar/codepulse
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Build Image Tag List
+        id: tags
+        shell: bash
+        run: |
+          TAG="${{ github.ref_name }}"
+          VER="${TAG#v}"
+          LIST="ghcr.io/ymorningstar/codepulse:${VER},ghcr.io/ymorningstar/codepulse:latest"
+          if [ -n "${{ secrets.DOCKERHUB_USERNAME }}" ]; then
+            HUB_USER="${{ secrets.DOCKERHUB_USERNAME }}"
+            LIST="${LIST},docker.io/${HUB_USER}/codepulse:${VER},docker.io/${HUB_USER}/codepulse:latest"
+          fi
+          echo "list=${LIST}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: ${{ steps.tags.outputs.list }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
   release:
     name: Publish Multi-OS GitHub Release
-    needs: [build-windows, build-linux-desktop, build-macos-desktop]
-    if: always() && needs.build-windows.result == 'success' && needs.build-linux-desktop.result == 'success' && needs.build-macos-desktop.result == 'success'
+    needs: [build-windows, build-linux-desktop, build-macos-desktop, publish-ide-extensions]
+    if: always() && needs.build-windows.result == 'success' && needs.build-linux-desktop.result == 'success' && needs.build-macos-desktop.result == 'success' && needs.publish-ide-extensions.result == 'success'
     runs-on: ubuntu-latest
     env:
       VT_KEY: ${{ secrets.VT_API_KEY || secrets.VIRUSTOTAL_API_KEY }}
@@ -420,3 +432,51 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           echo "NPM_TOKEN repository secret not configured yet; skipping npm publish cleanly."
+
+  publish-ide-extensions:
+    name: Package & Publish VS Code / Open VSX Extensions
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: |
+          cd extensions/vscode-codepulse
+          npm install
+          npm run build
+          npx -y @vscode/vsce package --no-dependencies
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ide-artifacts
+          path: extensions/vscode-codepulse/*.vsix
+      - name: Publish to Open VSX (when OVSX_PAT configured)
+        if: startsWith(github.ref, 'refs/tags/') && env.OVSX_PAT != ''
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx -y ovsx publish extensions/vscode-codepulse/*.vsix
+      - name: Publish to VS Code Marketplace (when VSCE_PAT configured)
+        if: startsWith(github.ref, 'refs/tags/') && env.VSCE_PAT != ''
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx -y @vscode/vsce publish -p "$VSCE_PAT" --packagePath extensions/vscode-codepulse/*.vsix
+
+  publish-package-managers:
+    name: Stage Winget, Scoop & Homebrew Packaging Manifests
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate & Sync Marketplace Manifests
+        run: node scripts/sync-marketplaces.mjs --verify
+      - name: Submit WinGet PR via vedantmgoyal9/winget-releaser (when WINGET_TOKEN configured)
+        if: env.WINGET_TOKEN != ''
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: CodePulse.CodePulse
+          version: ${{ github.ref_name }}
+          installers-regex: 'Setup.*x64\.exe$'
+          token: ${{ secrets.WINGET_TOKEN }}

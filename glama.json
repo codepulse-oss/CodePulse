@@ -1,0 +1,30 @@
+{
+  "$schema": "https://glama.ai/mcp/schemas/server.json",
+  "name": "CodePulse MCP Server",
+  "description": "18-tool closed-loop AI code review, 36-language Tree-sitter AST blast-radius graph, multi-language SAST, main-branch & test-suite audit, and ephemeral worktree verification server.",
+  "license": "AGPL-3.0-only",
+  "maintainer": "ymorningstar",
+  "repository": "https://github.com/ymorningstar/CodePulse",
+  "homepage": "https://ymorningstar.github.io/CodePulse/",
+  "toolsCount": 18,
+  "transport": [
+    "stdio",
+    "streamable-http"
+  ],
+  "install": {
+    "npm": "@codepulse-oss/cli",
+    "command": "npx -y @codepulse-oss/cli mcp --stdio",
+    "docker": "ghcr.io/ymorningstar/codepulse:latest"
+  },
+  "environmentVariables": {
+    "CODEPULSE_AI_PROVIDER": {
+      "required": false,
+      "default": "pollinations-free",
+      "description": "pollinations-free (keyless free), gemini, openai, anthropic, openrouter, or ollama"
+    },
+    "CODEPULSE_AI_API_KEY": {
+      "required": false,
+      "description": "Optional single BYOK AI API key"
+    }
+  }
+}

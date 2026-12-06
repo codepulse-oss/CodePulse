@@ -1,0 +1,29 @@
+# Smithery.ai MCP Server Configuration for CodePulse
+# Docs: https://smithery.ai/docs/config
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    required: []
+    properties:
+      codepulseAiProvider:
+        type: string
+        default: pollinations-free
+        description: "AI provider: pollinations-free (keyless $0), gemini, openai, anthropic, openrouter, or ollama"
+      codepulseAiApiKey:
+        type: string
+        description: "Optional BYOK AI API key (not needed for pollinations-free or local ollama)"
+      codepulseRepoRoot:
+        type: string
+        default: "."
+        description: "Absolute or relative workspace directory to analyze"
+  commandFunction: |-
+    (config) => ({
+      command: 'npx',
+      args: ['-y', '@codepulse-oss/cli@3.2.1', 'mcp', '--stdio'],
+      env: {
+        ...(config.codepulseAiProvider ? { CODEPULSE_AI_PROVIDER: config.codepulseAiProvider } : {}),
+        ...(config.codepulseAiApiKey ? { CODEPULSE_AI_API_KEY: config.codepulseAiApiKey } : {}),
+        ...(config.codepulseRepoRoot ? { CODEPULSE_WORKSPACE: config.codepulseRepoRoot } : {})
+      }
+    })
