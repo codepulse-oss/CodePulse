@@ -164,7 +164,7 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
     // Tracked secret / environment / private key files committed in repo tree (CP-SEC-TRACKED-ENV-001)
     if (
       !isTest &&
-      /(?:^|\/)(?:\.env(?:\.(?!example$|sample$|template$)[a-z0-9_-]+)?|id_rsa|id_ed25519|.+\.(?:pem|p12|pfx|key))$/i.test(relFile) &&
+      /(?:^|\/)(?:\.env(?:\.(?!example$|sample$|template$)[a-z0-9_-]+)?|id_rsa|id_ed25519|[^/]+\.(?:pem|p12|pfx|key))$/i.test(relFile) &&
       !/node_modules|fixtures?|certs\/public/i.test(relFile)
     ) {
       diagnostics.push(
