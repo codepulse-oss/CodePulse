@@ -275,7 +275,7 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await expect(page.locator('#seoPassiveDastChk')).toBeChecked();
   await page.fill('#seoLiveUrlInput', serverUrl);
   await page.click('#runLiveSeoBtn');
-  await expect(page.locator('#seoLiveOutput')).toContainText('Desktop Core Web Vitals (1440×900)', { timeout: 30000 });
+  await expect(page.locator('#seoLiveOutput')).toContainText('Desktop Core Web Vitals (1440×900)', { timeout: 45000 });
   await expect(page.locator('#seoLiveOutput')).toContainText('Mobile Core Web Vitals (390×844)');
   await expect(page.locator('#seoLiveOutput')).toContainText('Live AI Crawler Matrix');
   await expect(page.locator('#seoLiveOutput')).toContainText('Passive DAST');

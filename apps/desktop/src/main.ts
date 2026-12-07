@@ -1106,6 +1106,10 @@ async function boot(): Promise<void> {
 }
 
 const isSmokeMode = process.argv.includes('--smoke-test') || process.env.CODEPULSE_DESKTOP_SMOKE === '1';
+app.setName('CodePulse');
+if (process.platform === 'win32') {
+  app.setAppUserModelId('dev.codepulse.desktop');
+}
 if (isSmokeMode) {
   app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'codepulse-smoke-')));
 } else {

@@ -39,15 +39,21 @@ Web Cockpit UI Bundles (`apps/web/public/dist/` & offline assets):
 - Mermaid (MIT) — Interactive clickable architecture, sequence & ERD diagrams
 - @fontsource/cairo, @fontsource/plus-jakarta-sans, @fontsource/jetbrains-mono (SIL OFL / MIT)
 
-Bundled UI Notification Audio (`apps/web/public/sounds/*.mp3`, Creative Commons 0 / Public Domain):
+Bundled UI Notification Audio (`apps/web/public/sounds/*.mp3`, Creative Commons 0 / Public Domain via rse/soundfx):
 - `chime.mp3`: His Self @ SoundBible (`A-Tone`, CC-0)
-- `pop.mp3`: Breviceps @ Freesound 448080 (CC-0)
-- `bell.mp3`: kickhat @ Freesound 264446 (CC-0)
-- `ping.mp3`: KevanGC @ SoundBible (`Pling`, CC-0)
 - `drop.mp3`: swordofkings128 @ Freesound 398032 (CC-0)
-- `glass.mp3`: Soundwarf @ Freesound 387532 (CC-0)
-- `alert.mp3`: Splashdust @ Freesound 67454 (CC-0)
-- `tour.mp3`: waveplay. @ Freesound 201766 (CC-0)
+- `bell.mp3`: kickhat @ Freesound 264446 (CC-0)
+- `pop.mp3`: Soundwarf @ Freesound 387532 (CC-0)
+- `ping.mp3`: KevanGC @ SoundBible (`Pling`, CC-0)
+- `music-box.mp3`: Big Daddy @ SoundBible (`Music-Box`, CC-0)
+- `power-up.mp3`: KP @ SoundBible (`Power-Up`, CC-0)
+- `slide.mp3`: lmbubec @ Freesound 118792 (CC-0)
+- `comedy-whack.mp3`: Vladimir @ SoundBible (`Punch-Or-Whack`, CC-0)
+- `dramatic-boom.mp3`: nps.gov @ SoundBible (`Cannon`, CC-0)
+- `evil-laugh.mp3`: Himan @ SoundBible (`Evil-Laugh`, CC-0)
+- `sci-fi-comet.mp3`: SoundBible 1141 (`Comet`, CC-0)
+- `alert.mp3`: Leszek_Szary @ Freesound 171493 (CC-0)
+- `tour.mp3`: Anonymous @ rse/soundfx (`click4`, CC-0)
 
 Concept & Standard Inspirations (clean original TypeScript implementations only;
 NO GPL/LGPL/AGPL/MPL external code copied):

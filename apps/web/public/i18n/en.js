@@ -296,17 +296,17 @@
   "btnPrReceipt": "PR Guarantee Receipt",
   "termPromptPh": "Type safe dev command (git status -s, npm test, tsc --noEmit)...",
   "termRunBtn": "Run",
-  "creditsTitle": "Open-Source Credits & Contributors",
-  "creditsSubtitle": "Deduplicated contributor registry ordered chronologically Oldest -> Newest alongside permissive open-source foundations.",
-  "creditsOrderBadge": "Chronological Order: Oldest -> Newest",
+  "creditsTitle": "Contributors & Maintainers",
+  "creditsSubtitle": "CodePulse contributors and permissive open-source foundations.",
+  "creditsOrderBadge": "Verified Registry",
   "creditsEcosystemsTitle": "Permissive Open-Source Ecosystems (MIT / Apache-2.0 / ISC / BSD)",
   "authCloseHint": "Not using a server bearer token? Close this dialog safely.",
   "setSecSoundFx": "Notification Sounds",
-  "lblSoundFxEnabled": "Enable notification sounds",
-  "descSoundFxEnabled": "Plays clean local .mp3 chimes when scans start, finish cleanly, find blockers, or fail.",
+  "lblSoundFxEnabled": "Enable audio notifications",
+  "descSoundFxEnabled": "Plays your chosen alert cue locally when scans start, finish cleanly, find blockers, or detect PRs.",
   "lblSoundPreset": "Notification Sound",
   "lblSoundVolume": "Volume",
-  "lblSoundFocusGuard": "Only chime when CodePulse window is in background",
+  "lblSoundFocusGuard": "Only notify when CodePulse window is minimized or in background",
   "btnPreviewChime": "Preview Chime",
   "btnPreviewAlert": "Preview Alert",
   "setSecStageRouting": "Smart Hybrid Stage Routing (Speed Discovery vs High-Accuracy Verification)",
@@ -328,6 +328,8 @@
   "menuAudit": "Audit",
   "setTabScans": "Scan & Rules",
   "setTabSounds": "Sounds",
-  "setTabAdvanced": "Data & Advanced"
+  "setTabAdvanced": "Data & Advanced",
+  "setTabNotifications": "Notifications",
+  "setSecNotifications": "Notification Sounds & Alerts"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

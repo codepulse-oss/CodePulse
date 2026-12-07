@@ -78,7 +78,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       : path.join(path.dirname(path.resolve(dbPath)), 'repos');
   const authToken = options.authToken ?? (process.env.CODEPULSE_AUTH_TOKEN || undefined);
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
-  const appVer = options.appVersion ?? '3.2.7';
+  const appVer = options.appVersion ?? '3.3.0';
 
   const db = new CodePulseDatabase(dbPath);
   const queue = new JobQueueManager(db, options.concurrency, appVer);

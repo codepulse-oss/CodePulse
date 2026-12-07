@@ -15,6 +15,34 @@ export interface GeneratedProjectDocs {
   writtenFiles: string[];
 }
 
+function sanitizeMermaidId(raw: string): string {
+  const cleaned = String(raw || '').replace(/[^A-Za-z0-9_]/g, '_');
+  return /^[A-Za-z_]/.test(cleaned) ? cleaned : `n_${cleaned || 'node'}`;
+}
+
+function sanitizeMermaidLabel(raw: string): string {
+  return String(raw || '')
+    .replace(/\r?\n/g, ' ')
+    .replace(/"/g, "'")
+    .replace(/`/g, "'")
+    .replace(/\[/g, '&#91;')
+    .replace(/\]/g, '&#93;')
+    .replace(/\(/g, '&#40;')
+    .replace(/\)/g, '&#41;')
+    .replace(/;/g, ',')
+    .trim();
+}
+
+function sanitizeMermaidSeqText(raw: string): string {
+  return (
+    String(raw || '')
+      .replace(/\r?\n/g, ' ')
+      .replace(/[[\](){};`<>#"]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'step'
+  );
+}
+
 /**
  * Generate full project documentation (`ARCHITECTURE.md`, API endpoint catalog,
  * Database ERD/table matrix, Auth/RBAC permission matrix, and Mermaid diagrams)
@@ -79,15 +107,16 @@ export async function generateProjectDocs(options: {
     '```mermaid',
     'flowchart TD',
     ...slices.map((s) => {
-      const nid = s.domain.replace(/[^a-z0-9]/gi, '_');
-      return `  ${nid}["${s.domain} (${s.files.length} files)"]`;
+      const nid = sanitizeMermaidId(s.domain);
+      return `  ${nid}["${sanitizeMermaidLabel(`${s.domain} (${s.files.length} files)`)}"]`;
     }),
     ...slices
       .filter((s) => s.files.length > 0)
       .map((s) => {
-        const nid = s.domain.replace(/[^a-z0-9]/gi, '_');
-        const target = (s.files[0] ?? '').replace(/"/g, '');
-        return `  click ${nid} call codepulseOpenFromDiagram("${target}") "Jump to ${s.domain}"`;
+        const nid = sanitizeMermaidId(s.domain);
+        const target = sanitizeMermaidLabel(s.files[0] ?? '');
+        const domTip = sanitizeMermaidLabel(`Jump to ${s.domain}`);
+        return `  click ${nid} call codepulseOpenFromDiagram("${target}") "${domTip}"`;
       })
   ];
 
@@ -108,7 +137,7 @@ export async function generateProjectDocs(options: {
         const key = `${srcDom}->${tgtDom}`;
         if (!seenSliceEdges.has(key)) {
           seenSliceEdges.add(key);
-          archLines.push(`  ${srcDom.replace(/[^a-z0-9]/gi, '_')} --> ${tgtDom.replace(/[^a-z0-9]/gi, '_')}`);
+          archLines.push(`  ${sanitizeMermaidId(srcDom)} --> ${sanitizeMermaidId(tgtDom)}`);
         }
       }
     }
@@ -142,7 +171,7 @@ export async function generateProjectDocs(options: {
   if (tables.length > 0) {
     dbLines.push('```mermaid', 'erDiagram');
     for (const t of tables.slice(0, 25)) {
-      dbLines.push(`  ${t.name.replace(/[^A-Za-z0-9_]/g, '_')} {`);
+      dbLines.push(`  ${sanitizeMermaidId(t.name)} {`);
       dbLines.push('    string id PK');
       dbLines.push('  }');
     }
@@ -175,9 +204,9 @@ export async function generateProjectDocs(options: {
       const callees = (callsByFile.get(r.file) ?? []).slice(0, 3);
       const svc = callees.find((c) => !/(query|execute|select|insert|update|delete|db|sql)/i.test(c)) ?? path.basename(r.file, path.extname(r.file));
       const storeCall = callees.find((c) => /(query|execute|select|insert|update|delete|db|sql|save|find)/i.test(c)) ?? (tables[0]?.name ? `sql:${tables[0].name}` : 'Database');
-      seqLines.push(`  Client->>Route: ${r.name.replace(/[^\w /:-]/g, '')}`);
-      seqLines.push(`  Route->>Service: ${svc.replace(/[^\w.:-]/g, '')}()`);
-      seqLines.push(`  Service->>Store: ${storeCall.replace(/[^\w.:-]/g, '')}()`);
+      seqLines.push(`  Client->>Route: ${sanitizeMermaidSeqText(r.name)}`);
+      seqLines.push(`  Route->>Service: ${sanitizeMermaidSeqText(svc)}`);
+      seqLines.push(`  Service->>Store: ${sanitizeMermaidSeqText(storeCall)}`);
       seqLines.push(`  Store-->>Service: Result rows`);
       seqLines.push(`  Service-->>Client: JSON response`);
     }
@@ -186,9 +215,9 @@ export async function generateProjectDocs(options: {
     for (const f of entryFiles) {
       const syms = nodes.filter((n) => n.file === f && n.kind !== 'module').slice(0, 2);
       const firstCall = (callsByFile.get(f) ?? [])[0] ?? 'process';
-      seqLines.push(`  Client->>Route: ${path.basename(f)}`);
-      seqLines.push(`  Route->>Service: ${syms[0]?.name ?? 'run'}()`);
-      seqLines.push(`  Service->>Store: ${firstCall.replace(/[^\w.:-]/g, '')}()`);
+      seqLines.push(`  Client->>Route: ${sanitizeMermaidSeqText(path.basename(f))}`);
+      seqLines.push(`  Route->>Service: ${sanitizeMermaidSeqText(syms[0]?.name ?? 'run')}`);
+      seqLines.push(`  Service->>Store: ${sanitizeMermaidSeqText(firstCall)}`);
     }
   }
   seqLines.push('```', '');

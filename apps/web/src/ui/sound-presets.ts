@@ -1,6 +1,19 @@
-export type SoundFxPreset = 'chime' | 'pop' | 'bell' | 'ping' | 'drop' | 'glass' | 'alert';
+export type SoundFxPreset =
+  | 'chime'
+  | 'drop'
+  | 'bell'
+  | 'pop'
+  | 'ping'
+  | 'music-box'
+  | 'power-up'
+  | 'slide'
+  | 'comedy-whack'
+  | 'dramatic-boom'
+  | 'evil-laugh'
+  | 'sci-fi-comet'
+  | 'alert';
 
-export type SoundFxEvent = 'started' | 'done' | 'issue' | 'error' | 'tour';
+export type SoundFxEvent = 'started' | 'done' | 'issue' | 'error' | 'pr_detected' | 'autofix_ready' | 'tour';
 
 export interface SoundFxPresetMeta {
   id: SoundFxPreset;
@@ -10,29 +23,36 @@ export interface SoundFxPresetMeta {
 }
 
 export const SOUND_FX_PRESETS: SoundFxPresetMeta[] = [
-  { id: 'chime', label: 'Chime', file: 'sounds/chime.mp3', previewEvent: 'done' },
-  { id: 'pop', label: 'Pop', file: 'sounds/pop.mp3', previewEvent: 'done' },
-  { id: 'bell', label: 'Bell', file: 'sounds/bell.mp3', previewEvent: 'done' },
-  { id: 'ping', label: 'Ping', file: 'sounds/ping.mp3', previewEvent: 'done' },
-  { id: 'drop', label: 'Drop', file: 'sounds/drop.mp3', previewEvent: 'done' },
-  { id: 'glass', label: 'Glass', file: 'sounds/glass.mp3', previewEvent: 'done' },
-  { id: 'alert', label: 'Alert', file: 'sounds/alert.mp3', previewEvent: 'issue' }
+  { id: 'chime', label: 'Studio Chime', file: 'sounds/chime.mp3', previewEvent: 'done' },
+  { id: 'drop', label: 'Crystal Drop', file: 'sounds/drop.mp3', previewEvent: 'done' },
+  { id: 'bell', label: 'Glass Bell', file: 'sounds/bell.mp3', previewEvent: 'done' },
+  { id: 'pop', label: 'Warm Pop', file: 'sounds/pop.mp3', previewEvent: 'done' },
+  { id: 'ping', label: 'Subtle Pling', file: 'sounds/ping.mp3', previewEvent: 'done' },
+  { id: 'music-box', label: 'Music Box', file: 'sounds/music-box.mp3', previewEvent: 'done' },
+  { id: 'power-up', label: 'Power Up', file: 'sounds/power-up.mp3', previewEvent: 'done' },
+  { id: 'slide', label: 'Playful Slide', file: 'sounds/slide.mp3', previewEvent: 'done' },
+  { id: 'comedy-whack', label: 'Comedy Whack', file: 'sounds/comedy-whack.mp3', previewEvent: 'issue' },
+  { id: 'dramatic-boom', label: 'Dramatic Boom', file: 'sounds/dramatic-boom.mp3', previewEvent: 'issue' },
+  { id: 'evil-laugh', label: 'Evil Laugh', file: 'sounds/evil-laugh.mp3', previewEvent: 'issue' },
+  { id: 'sci-fi-comet', label: 'Sci-Fi Sweep', file: 'sounds/sci-fi-comet.mp3', previewEvent: 'started' },
+  { id: 'alert', label: 'Urgent Alert', file: 'sounds/alert.mp3', previewEvent: 'issue' }
 ];
 
 const LEGACY_ALIAS_MAP: Record<string, SoundFxPreset> = {
+  glass: 'bell',
   raindrop: 'drop',
   tactile: 'pop',
   analog: 'chime',
   sonar: 'ping',
   studio: 'chime',
-  arcade: 'pop',
+  arcade: 'power-up',
   marimba: 'chime',
-  'clown-wah': 'alert',
-  'rubber-duck': 'pop',
-  'cringe-boom': 'alert',
-  'ghost-theremin': 'ping',
+  'clown-wah': 'comedy-whack',
+  'rubber-duck': 'slide',
+  'cringe-boom': 'dramatic-boom',
+  'ghost-theremin': 'evil-laugh',
   'horror-sting': 'alert',
-  'ufo-warp': 'ping'
+  'ufo-warp': 'sci-fi-comet'
 };
 
 export function normalizeSoundPreset(raw?: string): SoundFxPreset {

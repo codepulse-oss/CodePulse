@@ -296,17 +296,17 @@
   "btnPrReceipt": "Recibo de Garantía PR",
   "termPromptPh": "Comando dev seguro (git status -s, npm test, tsc --noEmit)...",
   "termRunBtn": "Ejecutar",
-  "creditsTitle": "Créditos Open Source y Colaboradores",
-  "creditsSubtitle": "Registro deduplicado ordenado cronológicamente de Más Antiguo -> Más Reciente junto a bases open source permisivas.",
-  "creditsOrderBadge": "Orden Cronológico: Más Antiguo -> Más Reciente",
+  "creditsTitle": "Colaboradores y Mantenedores",
+  "creditsSubtitle": "Colaboradores de CodePulse y librerías abiertas permisivas.",
+  "creditsOrderBadge": "Registro Verificado",
   "creditsEcosystemsTitle": "Ecosistemas Open Source Permisivos (MIT / Apache-2.0 / ISC / BSD)",
   "authCloseHint": "¿No usas token de servidor? Cierra este diálogo con seguridad.",
   "setSecSoundFx": "Sonidos de Notificación",
-  "lblSoundFxEnabled": "Activar sonidos de notificación",
-  "descSoundFxEnabled": "Reproduce tonos .mp3 locales limpios al iniciar, aprobar o detectar bloqueadores.",
+  "lblSoundFxEnabled": "Enable audio notifications",
+  "descSoundFxEnabled": "Reproduce tu alerta seleccionada localmente al iniciar, completar, encontrar bloqueos o detectar PRs.",
   "lblSoundPreset": "Sonido",
   "lblSoundVolume": "Volumen",
-  "lblSoundFocusGuard": "Sonar solo cuando CodePulse esté en segundo plano",
+  "lblSoundFocusGuard": "Only notify when CodePulse window is minimized or in background",
   "btnPreviewChime": "Probar Timbre",
   "btnPreviewAlert": "Probar Alerta",
   "setSecStageRouting": "Enrutamiento Híbrido por Etapa (Velocidad en Descubrimiento vs Verificación Profunda)",
@@ -328,6 +328,8 @@
   "menuAudit": "Auditoría",
   "setTabScans": "Análisis y Reglas",
   "setTabSounds": "Sonidos",
-  "setTabAdvanced": "Datos y Avanzado"
+  "setTabAdvanced": "Datos y Avanzado",
+  "setTabNotifications": "Notificaciones",
+  "setSecNotifications": "Sonidos y Alertas de Escritorio"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

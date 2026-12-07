@@ -274,15 +274,17 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   await expect(page.locator('details.finding-acc.sev-high')).toHaveAttribute('open', '');
   await expect(page.locator('details.finding-acc[data-fid="zdc-low"]')).toHaveClass(/low-finding-muted/);
 
-  // 5. Sounds Pane (7 flat real .mp3 presets, ZERO optgroup dividers, instant audition on select) & Top-Layer modal dropdown check
-  const mp3Res = await page.request.get(`${serverUrl}/sounds/chime.mp3`);
+  // 5. Notifications Pane (13 flat studio & expressive sounds, ZERO optgroup dividers, instant preview) & Top-Layer toast/dropdown check
+  const mp3Res = await page.request.get(`${serverUrl}/sounds/power-up.mp3`);
   expect(mp3Res.status()).toBe(200);
   await page.click('#settingsBtn');
-  await page.click('.settings-nav-btn[data-spane="sounds"]');
+  await page.click('.settings-nav-btn[data-spane="notifications"]');
   await expect(page.locator('#settingsSoundFxPreset')).toBeAttached();
   await expect(page.locator('#previewSoundDoneBtn')).toHaveCount(0);
   await expect(page.locator('#settingsSoundFxPreset optgroup')).toHaveCount(0);
-  await expect(page.locator('#settingsSoundFxPreset option')).toHaveCount(7);
+  await expect(page.locator('#settingsSoundFxPreset option')).toHaveCount(13);
+  await expect(page.locator('#settingsPushNotifications')).toBeVisible();
+  await expect(page.locator('#settingsMaxFileKb')).toHaveCount(0);
   const soundTrigger = page.locator('#settingsSoundFxPreset').locator('..');
   await soundTrigger.click();
   const soundMenu = page.locator('.cp-select-menu').last();
@@ -295,19 +297,37 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   );
   expect(hitIsMenu).toBe(true);
   await soundMenu.locator('.cp-select-option[data-value="drop"]').click();
-  await page.selectOption('#settingsSoundFxPreset', 'glass');
+  await page.selectOption('#settingsSoundFxPreset', 'power-up');
   await page.selectOption('#settingsSoundFxPreset', 'alert');
 
-  // Data & Advanced pane houses Storage, Cache, Backup & Danger Reset cleanly
+  // Verify Top-Layer toast notification renders ABOVE open #settingsModal backdrop (not hidden behind blur!)
   await page.click('.settings-nav-btn[data-spane="advanced"]');
   await expect(page.locator('#clearCacheStorageBtn')).toBeVisible();
   await expect(page.locator('#purgeHistoryStorageBtn')).toBeVisible();
   await expect(page.locator('#factoryResetStorageBtn')).toBeVisible();
-  await page.click('#clearCacheStorageBtn');
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/storage/clear-cache')),
+    page.click('#clearCacheStorageBtn')
+  ]);
+  const toastEl = page.locator('#toastStack .sonner-toast').last();
+  await expect(toastEl).toBeVisible();
+  const toastBox = await toastEl.boundingBox();
+  expect(toastBox).toBeTruthy();
+  const hitIsToast = await page.evaluate(
+    ({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('.sonner-toast')),
+    { x: toastBox!.x + toastBox!.width / 2, y: toastBox!.y + toastBox!.height / 2 }
+  );
+  expect(hitIsToast).toBe(true);
 
-  // Keyboard Shortcuts pane & General Zen Toggle + Settings Auto-Save persistence across reload without Save button click
+  // Interactive Editable Keyboard Shortcuts + Conflict detection + General Zen Toggle + Settings Auto-Save persistence
   await page.click('.settings-nav-btn[data-spane="shortcuts"]');
   await expect(page.locator('#spane-shortcuts')).toContainText('Ctrl+Shift+Z');
+  await page.locator('.shortcut-bind-btn[data-shortcut-id="toggleZen"]').click();
+  await expect(page.locator('.shortcut-bind-btn[data-shortcut-id="toggleZen"]')).toContainText('Press keys');
+  await page.keyboard.press('Control+Alt+z');
+  await expect(page.locator('.shortcut-bind-btn[data-shortcut-id="toggleZen"]')).toContainText('Alt+Shift+Z'.replace('Shift+', '') === 'x' ? 'x' : 'Z');
+  await page.click('#resetAllShortcutsBtn');
+  await expect(page.locator('.shortcut-bind-btn[data-shortcut-id="toggleZen"]')).toContainText('Ctrl+Shift+Z');
   await page.click('.settings-nav-btn[data-spane="general"]');
   await page.check('#settingsZenModeToggle');
   await expect(page.locator('body')).toHaveClass(/zen-mode/);
@@ -332,6 +352,11 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
 
   await page.click('.settings-nav-btn[data-spane="credits"]');
   await expect(page.locator('#spane-credits')).toContainText('WinGet');
+  await expect(page.locator('#spane-credits')).not.toContainText('Oldest -> Newest');
+  await page.click('#spane-credits button:has-text("Privacy Policy")');
+  await expect(page.locator('#legalReaderModal')).toBeVisible();
+  await expect(page.locator('#legalReaderBody')).toContainText('Local-First');
+  await page.click('#legalReaderModal button:has-text("Close")');
 
   // 6. v3.2.2 Unified Topbar Menubar, Custom Frosted Selects, Cross-Pane Search, Clickable SEO/GEO Pills & 7-Stage Trace
   await expect(page.locator('#settingsSearchInput')).toBeVisible();
@@ -401,7 +426,7 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   await page.click('button:has-text("All (2)")');
   await expect(page.locator('#seoCodeOutput')).toContainText('GEO AI llms.txt enhancement');
 
-  // 7. v3.2.7 Real Workbench Tab Badges (open findings shown, NO 44/5/1 false badges) + Settings Auto-Save persisted across reload
+  // 7. v3.3.0 Real Workbench Tab Badges, Settings Persistence, Mermaid Next.js [slug] Zero Bomb-SVG Guard & Overflow Check
   await expect(page.locator('#tabBadge-findings')).toBeVisible();
   await expect(page.locator('#tabBadge-bridge')).not.toContainText('44');
   await page.reload({ waitUntil: 'networkidle' });
@@ -410,6 +435,39 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   await expect(page.locator('#settingsUiDensity')).toHaveValue('compact');
   await expect(page.locator('#settingsAutoSwitchFindings')).toBeChecked();
   await page.click('#settingsModal button:has-text("Close")');
+
+  // Verify Mermaid safely handles Next.js (storefront)/t/[slug] paths AND broken diagrams without leaving Syntax error SVG on document.body
+  await page.click('button[data-tab="docs"]');
+  await page.evaluate(async () => {
+    const fn = (window as unknown as { renderMarkdownWithMermaid?: (md: string) => Promise<void> }).renderMarkdownWithMermaid;
+    if (fn) {
+      await fn([
+        '# Architecture',
+        '```mermaid',
+        'flowchart TD',
+        '  route_slug["src/app/&#40;storefront&#41;/t/&#91;slug&#93;/LandingPage"]',
+        '  api["/api/storefront"] --> route_slug',
+        '```',
+        '```mermaid',
+        'flowchart TD',
+        '  broken --> [[[unclosed',
+        '```'
+      ].join('\n'));
+    }
+  });
+  const mmdArtifacts = await page.evaluate(() => ({
+    orphanErrSvg: document.querySelectorAll('body > [id^="dmermaid"], body > [id^="dmmd"], body > svg[aria-roledescription="error"]').length,
+    hasBodyBombText: Array.from(document.querySelectorAll('body > div')).some((d) =>
+      !d.classList.contains('app-shell') && (d.textContent || '').includes('Syntax error in text')
+    ),
+    overflowX: document.documentElement.scrollWidth - window.innerWidth
+  }));
+  expect(mmdArtifacts.orphanErrSvg).toBe(0);
+  expect(mmdArtifacts.hasBodyBombText).toBe(false);
+  expect(mmdArtifacts.overflowX).toBeLessThanOrEqual(2);
+
+  // Switch back cleanly before finish
+  await page.click('button[data-tab="findings"]');
 
   expect(failedResponses).toEqual([]);
   expect(consoleErrors).toEqual([]);

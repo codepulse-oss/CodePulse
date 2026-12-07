@@ -519,15 +519,18 @@ html[lang="ar"] body {
 
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-mark {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
+  color: var(--accent);
   flex-shrink: 0;
+  transition: transform 0.14s ease, opacity 0.14s ease;
 }
+.brand-mark:hover { transform: scale(1.06); opacity: 0.92; }
 .brand-title { font-size: 14px; font-weight: 700; letter-spacing: -0.015em; display: block; line-height: 1.15; }
 .subtitle { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; letter-spacing: 0.005em; }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
@@ -1073,10 +1076,27 @@ pre.code-block {
 .status-dot.ok { background: var(--green); }
 .status-dot.warn { background: var(--amber); }
 
-/* Toast Notification Stack */
-.toast-stack {
-  position: fixed; bottom: 38px; inset-inline-end: 16px; z-index: 9999;
-  display: flex; flex-direction: column; gap: 8px; max-width: 360px; pointer-events: none;
+/* Toast Notification Stack (Top-Layer popover above modal blur) */
+.toast-stack,
+.toast-stack[popover] {
+  position: fixed;
+  inset: auto;
+  bottom: 40px;
+  inset-inline-end: 16px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: visible;
+  z-index: 2147483647;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 360px;
+  pointer-events: none;
+}
+.toast-stack[popover]:not(:popover-open) {
+  display: none;
 }
 .toast {
   pointer-events: auto;
@@ -3035,6 +3055,77 @@ dialog.modal[open]::backdrop {
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
+}
+.notif-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.notif-matrix th,
+.notif-matrix td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+}
+.notif-matrix th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.notif-matrix td:not(:first-child),
+.notif-matrix th:not(:first-child) {
+  text-align: center;
+  width: 120px;
+}
+.legal-doc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: start;
+  padding: 11px 13px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.legal-doc-card:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.legal-reader-body {
+  max-height: 64vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  line-height: 1.65;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.legal-md-prose h1,
+.legal-md-prose h2,
+.legal-md-prose h3 {
+  margin-top: 14px;
+  margin-bottom: 6px;
+}
+.legal-md-prose ul,
+.legal-md-prose ol {
+  padding-inline-start: 20px;
+}
+.legal-license-prose {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.shortcut-bind-btn {
+  min-width: 110px;
+  justify-content: center;
+  font-family: var(--mono);
 }
 html.reduced-motion *,
 html.reduced-motion *::before,

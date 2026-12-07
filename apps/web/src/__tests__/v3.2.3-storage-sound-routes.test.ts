@@ -18,16 +18,21 @@ test('v3.2.3 settings auto-save fields, acoustic sound presets, cache clear, pur
   });
 
   try {
-    // 1. Real CC0 .mp3 Sound presets are flat (no family groups), 7 crisp options + legacy aliases
+    // 1. Curated studio & expressive audio presets (clean flat list, valid audio files + legacy aliases)
     assert.deepEqual(
       SOUND_FX_PRESETS.map((p) => p.id),
-      ['chime', 'pop', 'bell', 'ping', 'drop', 'glass', 'alert']
+      [
+        'chime', 'drop', 'bell', 'pop', 'ping', 'music-box',
+        'power-up', 'slide', 'comedy-whack', 'dramatic-boom', 'evil-laugh', 'sci-fi-comet', 'alert'
+      ]
     );
     assert.equal(SOUND_FX_PRESETS.every((p) => p.file.endsWith('.mp3')), true);
     assert.equal(normalizeSoundPreset('chime'), 'chime');
+    assert.equal(normalizeSoundPreset('glass'), 'bell');
     assert.equal(normalizeSoundPreset('marimba'), 'chime');
     assert.equal(normalizeSoundPreset('raindrop'), 'drop');
-    assert.equal(normalizeSoundPreset('clown-wah'), 'alert');
+    assert.equal(normalizeSoundPreset('clown-wah'), 'comedy-whack');
+    assert.equal(normalizeSoundPreset('cringe-boom'), 'dramatic-boom');
     assert.equal(normalizeSoundPreset('horror-sting'), 'alert');
     const chimeMp3Res = await srv.app.inject({ method: 'GET', url: '/sounds/chime.mp3' });
     assert.equal(chimeMp3Res.statusCode, 200);

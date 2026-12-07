@@ -296,17 +296,17 @@
   "btnPrReceipt": "PR 보증 영수증",
   "termPromptPh": "안전한 개발 명령 입력 (git status -s, npm test, tsc --noEmit)...",
   "termRunBtn": "실행",
-  "creditsTitle": "오픈소스 크레딧 & 기여자",
-  "creditsSubtitle": "중복 제거된 정규 기여자 목록을 가장 오래된 순 -> 최신 순으로 오픈소스 기반과 함께 표시합니다.",
-  "creditsOrderBadge": "시간순 정렬: 가장 오래된 순 -> 최신 순",
+  "creditsTitle": "기여자 및 관리자",
+  "creditsSubtitle": "CodePulse 기여자 및 허용적 오픈소스 기반 라이브러리.",
+  "creditsOrderBadge": "검증된 목록",
   "creditsEcosystemsTitle": "허용적 오픈소스 생태계 (MIT / Apache-2.0 / ISC / BSD)",
   "authCloseHint": "서버 베어러 토큰이 필요 없나요? 안전하게 창을 닫으세요.",
   "setSecSoundFx": "알림 사운드",
-  "lblSoundFxEnabled": "알림 사운드 사용",
-  "descSoundFxEnabled": "스캔 시작, 완료, 차단 항목 발견 또는 오류 시 깔끔한 로컬 .mp3 사운드를 재생합니다.",
+  "lblSoundFxEnabled": "Enable audio notifications",
+  "descSoundFxEnabled": "스캔 시작, 완료, 차단 요소 발견 또는 PR 감지 시 선택한 알림음을 로컬로 재생합니다.",
   "lblSoundPreset": "알림음",
   "lblSoundVolume": "볼륨",
-  "lblSoundFocusGuard": "CodePulse 창이 백그라운드에 있을 때만 재생",
+  "lblSoundFocusGuard": "Only notify when CodePulse window is minimized or in background",
   "btnPreviewChime": "완료음 미리듣기",
   "btnPreviewAlert": "경고음 미리듣기",
   "setSecStageRouting": "스마트 하이브리드 단계별 라우팅 (고속 탐색 vs 고정밀 검증)",
@@ -328,6 +328,8 @@
   "menuAudit": "감사",
   "setTabScans": "스캔 및 규칙",
   "setTabSounds": "사운드",
-  "setTabAdvanced": "데이터 및 고급"
+  "setTabAdvanced": "데이터 및 고급",
+  "setTabNotifications": "알림 설정",
+  "setSecNotifications": "알림음 및 데스크톱 팝업"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

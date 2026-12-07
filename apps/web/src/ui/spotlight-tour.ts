@@ -197,15 +197,15 @@ const TOUR_STEPS: TourStepDef[] = [
       ko: '8. 설정 스튜디오, 사운드 FX 및 배포 허브'
     },
     body: {
-      en: 'Customize 20 themes, live zoom & diff reading comfort, Web Audio Sound FX presets, 6 Git Forges & Hybrid Stage AI routing.',
-      ar: 'خصّص 20 سمة، حجم الخط وتكبير الواجهة، مؤثرات صوتية مدمجة، وتوجيه مراحل الذكاء الاصطناعي ومنصات Git الست.',
-      es: 'Personaliza 20 temas, zoom de lectura, sonidos Web Audio FX, 6 forges Git y enrutamiento híbrido.',
-      fr: 'Personnalisez 20 thèmes, zoom/confort, sons Web Audio FX, 6 forges Git et routage IA par étape.',
-      de: 'Passen Sie 20 Themes, Lese-Zoom, Web Audio FX, 6 Git-Forges und Hybrid-Routing an.',
-      zh: '自定义 20 种主题、阅读缩放与 Diff 排版、Web Audio 音效、6 大 Git 平台密钥及分阶段模型路由。',
-      ja: '20種のテーマ、拡大/差分快適設定、Web Audio効果音、6つのGit Forge設定、ハイブリッドAIルーティングを管理します。',
-      pt: 'Personalize 20 temas, zoom de leitura, sons Web Audio FX, 6 forges Git e roteamento por estágio.',
-      ko: '20가지 테마, 가독성 줌, Web Audio 사운드 FX, 6개 Git 포지 및 하이브리드 스테이지 라우팅을 구성하세요.'
+      en: 'Customize 20 themes, live zoom & diff reading comfort, expressive notifications & desktop popups, 6 Git Forges & Hybrid AI routing.',
+      ar: 'خصّص 20 سمة، حجم الخط وتكبير الواجهة، التنبيهات الصوتية والمنبثقة، وتوجيه مراحل الذكاء الاصطناعي ومنصات Git الست.',
+      es: 'Personaliza 20 temas, zoom de lectura, alertas sonoras y emergentes, 6 forges Git y enrutamiento híbrido.',
+      fr: 'Personnalisez 20 thèmes, zoom/confort, alertes audio et bureau, 6 forges Git et routage IA par étape.',
+      de: 'Passen Sie 20 Themes, Lese-Zoom, Audio- & Desktop-Benachrichtigungen, 6 Git-Forges und Hybrid-Routing an.',
+      zh: '自定义 20 种主题、阅读缩放与 Diff 排版、通知音效与桌面弹窗、6 大 Git 平台密钥及分阶段模型路由。',
+      ja: '20種のテーマ、拡大/差分快適設定、通知サウンド・デスクトップ通知、6つのGit Forge設定、ハイブリッドAIルーティングを管理します。',
+      pt: 'Personalize 20 temas, zoom de leitura, notificações sonoras e popup, 6 forges Git e roteamento por estágio.',
+      ko: '20가지 테마, 가독성 줌, 알림 사운드 및 팝업, 6개 Git 포지 및 하이브리드 스테이지 라우팅을 구성하세요.'
     }
   },
   {

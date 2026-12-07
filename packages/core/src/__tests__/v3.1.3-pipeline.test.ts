@@ -214,6 +214,23 @@ test('v3.1.3 Pipeline Stages: sub-batching >8 files, dynamic comprehensive budge
     assert.equal(reloaded!.sequenceDiagramMd, docs.sequenceDiagramMd);
     assert.equal(reloaded!.architectureMd, docs.architectureMd);
 
+    // 5b. Next.js (group)/[slug] routes never emit unescaped []() inside Mermaid diagrams
+    await fs.mkdir(path.join(tmpRepo, 'src', 'app', '(storefront)', 't', '[slug]'), { recursive: true });
+    await fs.writeFile(
+      path.join(tmpRepo, 'src', 'app', '(storefront)', 't', '[slug]', 'page.tsx'),
+      'export default function Page() { return <main>Tenant</main>; }\n',
+      'utf8'
+    );
+    await new TreeSitterGraphIndexer(db).indexRepository(repo.id, tmpRepo);
+    const nextDocs = await generateProjectDocs({
+      db,
+      repoId: repo.id,
+      repoPath: tmpRepo,
+      repoName: 'next-storefront'
+    });
+    assert.equal(/\[slug\]|\(storefront\)/.test(nextDocs.sequenceDiagramMd), false);
+    assert.equal(/call codepulseOpenFromDiagram\("[^"]*\[/.test(nextDocs.architectureMd), false);
+
     // 6. Git Hook Manager install / inspect / uninstall
     const before = await getRepoHookStatus(tmpRepo);
     assert.equal(before.hasGitDir, true);

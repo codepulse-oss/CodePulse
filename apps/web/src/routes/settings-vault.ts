@@ -272,17 +272,23 @@ export function registerSettingsVaultRoutes(
       fallbackChain: db.getSetting<string[]>('ai.fallbackChain', []) ?? [],
       soundFx: db.getSetting<{
         enabled?: boolean;
+        desktopNotifications?: boolean;
         preset?: string;
         volume?: number;
         focusGuard?: boolean;
+        muteTourClicks?: boolean;
         events?: Record<string, boolean>;
+        popupEvents?: Record<string, boolean>;
       }>('ui.soundFx', {
         enabled: true,
+        desktopNotifications: true,
         preset: 'chime',
         volume: 65,
         focusGuard: false,
-        events: { started: true, done: true, issue: true, error: true, tour: true }
+        events: { started: true, done: true, issue: true, error: true, pr_detected: true, autofix_ready: true, tour: true },
+        popupEvents: { started: false, done: true, issue: true, error: true, pr_detected: true, autofix_ready: true }
       }),
+      shortcuts: db.getSetting<Record<string, string>>('ui.shortcuts', {}) ?? {},
       compliancePacks: db.getSetting<CompliancePackId[]>('audit.compliancePacks', []) ?? [],
       availableCompliancePacks: COMPLIANCE_PACKS,
       starPromptDismissed: db.getSetting<boolean>('ui.starPromptDismissed', false) === true,
@@ -381,11 +387,15 @@ export function registerSettingsVaultRoutes(
       fallbackChain?: string[];
       soundFx?: {
         enabled?: boolean;
+        desktopNotifications?: boolean;
         preset?: string;
         volume?: number;
         focusGuard?: boolean;
+        muteTourClicks?: boolean;
         events?: Record<string, boolean>;
+        popupEvents?: Record<string, boolean>;
       };
+      shortcuts?: Record<string, string>;
       closeAction?: 'tray' | 'quit';
       openAtLogin?: boolean;
       checkUpdatesOnStartup?: boolean;
@@ -414,6 +424,18 @@ export function registerSettingsVaultRoutes(
     }
     if (body.soundFx && typeof body.soundFx === 'object') {
       db.setSetting('ui.soundFx', body.soundFx);
+      if (body.soundFx.desktopNotifications !== undefined) {
+        db.setSetting('desktop.muteNotifications', !body.soundFx.desktopNotifications);
+      }
+    }
+    if (body.shortcuts && typeof body.shortcuts === 'object') {
+      const cleanShortcuts: Record<string, string> = {};
+      for (const [k, v] of Object.entries(body.shortcuts)) {
+        if (typeof v === 'string' && v.trim()) {
+          cleanShortcuts[String(k).slice(0, 40)] = v.trim().slice(0, 32);
+        }
+      }
+      db.setSetting('ui.shortcuts', cleanShortcuts);
     }
     if (typeof body.uiScale === 'number' && body.uiScale >= 0.85 && body.uiScale <= 1.25) {
       db.setSetting('ui.scale', Number(body.uiScale.toFixed(2)));
@@ -626,12 +648,13 @@ export function registerSettingsVaultRoutes(
       }
       return fallback;
     };
-    const [termsMd, privacyMd, licenseTxt] = await Promise.all([
+    const [termsMd, privacyMd, licenseTxt, changelogMd] = await Promise.all([
       readDoc('TERMS.md', '# Terms of Service\nAGPL-3.0-only core / MIT SDK & templates. Visit https://github.com/codepulse-oss/CodePulse/blob/main/TERMS.md'),
-      readDoc('PRIVACY.md', '# Privacy Policy\nLocal-first BYOK execution. Telemetry is opt-in only and never collects code or keys. Visit https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md'),
-      readDoc('LICENSE', 'GNU AFFERO GENERAL PUBLIC LICENSE Version 3 (AGPL-3.0-only)')
+      readDoc('PRIVACY.md', '# Privacy Policy\nLocal-first BYOK execution. Telemetry is enabled anonymously only when opted in and never collects code or keys. Visit https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md'),
+      readDoc('LICENSE', 'GNU AFFERO GENERAL PUBLIC LICENSE Version 3 (AGPL-3.0-only)'),
+      readDoc('CHANGELOG.md', '# CodePulse Release Highlights\nSee https://github.com/codepulse-oss/CodePulse/releases for full release notes.')
     ]);
-    return { termsMd, privacyMd, licenseTxt };
+    return { termsMd, privacyMd, licenseTxt, changelogMd };
   });
 
   /**

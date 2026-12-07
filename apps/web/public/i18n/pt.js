@@ -296,17 +296,17 @@
   "btnPrReceipt": "Recibo de Garantia PR",
   "termPromptPh": "Comando seguro (git status -s, npm test, tsc --noEmit)...",
   "termRunBtn": "Executar",
-  "creditsTitle": "Créditos Open Source & Contribuidores",
-  "creditsSubtitle": "Registro sem duplicatas em ordem cronológica Mais Antigo -> Mais Recente junto às bases open source.",
-  "creditsOrderBadge": "Ordem Cronológica: Mais Antigo -> Mais Recente",
+  "creditsTitle": "Contribuidores e Mantenedores",
+  "creditsSubtitle": "Contribuidores do CodePulse e bibliotecas de código aberto permissivas.",
+  "creditsOrderBadge": "Registro Verificado",
   "creditsEcosystemsTitle": "Ecossistemas Open Source Permissivos (MIT / Apache-2.0 / ISC / BSD)",
   "authCloseHint": "Não utiliza token de acesso neste servidor? Feche com segurança.",
   "setSecSoundFx": "Sons de Notificação",
-  "lblSoundFxEnabled": "Ativar sons de notificação",
-  "descSoundFxEnabled": "Toca toques .mp3 locais limpos ao iniciar, concluir ou detectar bloqueios.",
+  "lblSoundFxEnabled": "Enable audio notifications",
+  "descSoundFxEnabled": "Toca o som escolhido localmente ao iniciar, concluir, encontrar bloqueios ou detectar PRs.",
   "lblSoundPreset": "Som",
   "lblSoundVolume": "Volume",
-  "lblSoundFocusGuard": "Tocar somente quando o CodePulse estiver em segundo plano",
+  "lblSoundFocusGuard": "Only notify when CodePulse window is minimized or in background",
   "btnPreviewChime": "Testar Toque",
   "btnPreviewAlert": "Testar Alerta",
   "setSecStageRouting": "Roteamento Híbrido por Estágio (Descoberta Rápida vs Verificação Profunda)",
@@ -328,6 +328,8 @@
   "menuAudit": "Auditoria",
   "setTabScans": "Análise e Regras",
   "setTabSounds": "Sons",
-  "setTabAdvanced": "Dados e Avançado"
+  "setTabAdvanced": "Dados e Avançado",
+  "setTabNotifications": "Notificações",
+  "setSecNotifications": "Sons e Alertas da Área de Trabalho"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

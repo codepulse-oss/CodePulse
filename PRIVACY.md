@@ -1,6 +1,6 @@
 # CodePulse Privacy Policy
 
-_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.2.7` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Image, VS Code / Open VSX / JetBrains Extensions, and `CodePulsebot`)_
+_Effective Date: December 6, 2026_ · _Applies to CodePulse `v3.3.0` (Desktop App, Web Cockpit, CLI, MCP Server, Docker Image, VS Code / Open VSX / JetBrains Extensions, and `CodePulsebot`)_
 
 CodePulse (**"CodePulse"**, **"the Software"**, **"we"**, or **"our"**) is architected from the ground up as a **100% local-first, self-hostable developer platform**. Protecting your source code, proprietary intellectual property, API credentials, and audit records is the core engineering principle of CodePulse.
 
@@ -59,11 +59,11 @@ CodePulse only initiates outbound network requests to external endpoints when yo
 
 ---
 
-## 4. Optional Opt-In Anonymous Telemetry (`default: OFF`)
+## 4. Anonymous Usage Telemetry & 1-Click Opt-Out (`default: ON`)
 
-By default cleanly out of the box, **telemetry is strictly disabled (`telemetryOptIn: false`)**, and **zero packets** leave your workstation to CodePulse telemetry infrastructure.
+To help CodePulse maintainers measure reliability, platform adoption, and crash fingerprints without SaaS accounts, anonymous aggregate telemetry is **enabled by default (`telemetryOptIn: true`)** with a clear **1-click opt-out** during **Guided Onboarding Step 4** and inside **Settings → Data & Advanced**. Whenever **Strict Air-Gap Mode (`network.airGapMode`)** is active, telemetry transmission is also strictly blocked.
 
-If — and only if — you explicitly enable telemetry during Guided Onboarding Step 4 or inside **Settings → Privacy & Telemetry**, CodePulse sends a compact aggregate payload (`<= 8 KB`) validated against an explicit strict schema:
+When enabled, CodePulse sends only a compact aggregate payload (`<= 8 KB`) validated against an explicit strict schema (`infra/telemetry-worker/`):
 
 - **Included fields (Auditable in [`infra/telemetry-worker/`](./infra/telemetry-worker/) & Settings Preview):**
   - Random anonymous `installId` UUID (stored locally solely to count unique opt-in installations without linking identity)

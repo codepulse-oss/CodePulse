@@ -296,17 +296,17 @@
   "btnPrReceipt": "إيصال ضمان طلب الدمج (PR)",
   "termPromptPh": "أدخل أمر تطوير آمن (git status -s, npm test, tsc --noEmit)...",
   "termRunBtn": "تشغيل",
-  "creditsTitle": "المساهمون والمصادر المفتوحة",
-  "creditsSubtitle": "سجل مساهمين منزوع التكرار مرتب زمنياً من الأقدم إلى الأحدث مع المكتبات مفتوحة المصدر المرنة.",
-  "creditsOrderBadge": "الترتيب الزمني: الأقدم ← الأحدث",
+  "creditsTitle": "المساهمون والمشرفون",
+  "creditsSubtitle": "مساهمو CodePulse والأسس البرمجية مفتوحة المصدر.",
+  "creditsOrderBadge": "سجل موثق",
   "creditsEcosystemsTitle": "المكتبات المفتوحة الداعمة (MIT / Apache-2.0 / ISC / BSD)",
   "authCloseHint": "لا تستخدم رمز خادم محمي؟ يمكنك إغلاق هذه النافذة بأمان.",
   "setSecSoundFx": "أصوات التنبيهات",
-  "lblSoundFxEnabled": "تفعيل أصوات التنبيهات",
-  "descSoundFxEnabled": "يشغّل نغمات .mp3 محلية صافية عند بدء الفحص أو اكتماله أو العثور على مشاكل.",
+  "lblSoundFxEnabled": "Enable audio notifications",
+  "descSoundFxEnabled": "تشغيل نغمات التنبيه المختارة محلياً عند بدء الفحص أو اكتماله أو العثور على ثغرات أو PR جديد.",
   "lblSoundPreset": "نغمة التنبيه",
   "lblSoundVolume": "مستوى الصوت",
-  "lblSoundFocusGuard": "التنبيه الصوتي فقط عندما تكون نافذة CodePulse في الخلفية",
+  "lblSoundFocusGuard": "Only notify when CodePulse window is minimized or in background",
   "btnPreviewChime": "معاينة النغمة",
   "btnPreviewAlert": "معاينة التنبيه",
   "setSecStageRouting": "التوجيه الهجين الذكي للمراحل (السرعة للاكتشاف والدقة العالية للتحقق)",
@@ -328,6 +328,8 @@
   "menuAudit": "التدقيق",
   "setTabScans": "الفحص والقواعد",
   "setTabSounds": "الأصوات",
-  "setTabAdvanced": "البيانات والمتقدمة"
+  "setTabAdvanced": "البيانات والمتقدمة",
+  "setTabNotifications": "الإشعارات",
+  "setSecNotifications": "الأصوات وتنبيهات سطح المكتب"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

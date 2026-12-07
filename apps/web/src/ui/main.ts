@@ -23,7 +23,7 @@ import {
   toggleAutofixHunk,
   toggleCollapseCleanLines
 } from './diff-viewer';
-import { registerKeyboardShortcuts } from './keyboard';
+import { registerKeyboardShortcuts, renderShortcutsSettingsUi, resetAllShortcutsUi } from './keyboard';
 import {
   filterCodeSeoGeoCategory,
   hydrateSeoGeoFromJob,
@@ -52,6 +52,7 @@ import {
   loadForgesRegistryUi,
   loadLegalDoc,
   loadSettings,
+  openLegalReaderModal,
   loadTelemetryPreview,
   markSettingsDirty,
   onQuickAiProviderChanged,
@@ -84,7 +85,7 @@ import {
   toggleQuickSoundFx,
   vacuumStorageUi
 } from './settings';
-import { playSoundFx, triggerDesktopOrBrowserOutcomeFeedback } from './sound-fx';
+import { notifyWorkspaceEvent, playSoundFx, triggerDesktopOrBrowserOutcomeFeedback } from './sound-fx';
 import { startSpotlightTour, stopSpotlightTour } from './spotlight-tour';
 import {
   bindTerminalPromptKeys,
@@ -635,6 +636,16 @@ function syncLaunchPostGhVisibility(): void {
     btnRefreshPrs.classList.toggle('hidden', isLocalOnly);
     btnRefreshPrs.disabled = isLocalOnly;
   }
+  const btnReviewLocal = document.getElementById('btnReviewLocal') as HTMLButtonElement | null;
+  if (btnReviewLocal) {
+    btnReviewLocal.textContent = isLocalOnly ? 'Quick Changes' : 'Open PRs';
+    btnReviewLocal.setAttribute(
+      'data-tip',
+      isLocalOnly
+        ? 'Review uncommitted local changes in your working tree'
+        : 'Open scan options to pick an open Pull Request from this repository'
+    );
+  }
   const btnPollGithub = document.getElementById('btnPollGithub') as HTMLButtonElement | null;
   if (btnPollGithub) {
     btnPollGithub.classList.toggle('hidden', isLocalOnly);
@@ -657,6 +668,26 @@ function syncLaunchPostGhVisibility(): void {
     cb.checked = canPostPr;
   }
 }
+
+win.runSecondaryWorkspaceAction = async (btnEl?: HTMLElement | null) => {
+  const activeRepo = state.repos.find((r) => r.id === state.selectedRepoId) || null;
+  const isLocalOnly = !activeRepo || activeRepo.sourceType === 'local' || (!activeRepo.githubOwner && !activeRepo.providerUrl);
+  if (isLocalOnly) {
+    await win.runAction('local_uncommitted', 'debate', btnEl);
+    return;
+  }
+  const drawer = document.getElementById('scanConfigDrawer');
+  if (drawer && !drawer.classList.contains('is-open')) {
+    win.toggleScanConfigDrawer?.(true);
+  }
+  const targetSel = document.getElementById('launchTarget') as HTMLSelectElement | null;
+  if (targetSel) {
+    targetSel.value = 'pr';
+    syncCustomSelectFace(targetSel);
+    win.onLaunchTargetChange?.();
+  }
+  await win.refreshOpenPrs?.(btnEl);
+};
 
 function getMcpConfigs() {
   const origin = window.location.origin;
@@ -989,6 +1020,17 @@ function renderMarkdownChunkToHtml(chunk: string, searchQuery = ''): string {
   return `<div class="md-prose">${html.join('\n')}</div>`;
 }
 
+function cleanupOrphanMermaidBombs(): void {
+  document.querySelectorAll('body > [id^="dmermaid"], body > [id^="dmmd"], body > svg[aria-roledescription="error"]').forEach((el) => el.remove());
+  document.querySelectorAll('body > div').forEach((el) => {
+    if (el.id === 'toastStack' || el.classList.contains('app-shell') || el.classList.contains('cp-tooltip')) return;
+    const txt = el.textContent || '';
+    if (txt.includes('Syntax error in text') || el.querySelector('svg[aria-roledescription="error"]')) {
+      el.remove();
+    }
+  });
+}
+
 async function renderMarkdownWithMermaid(markdown: string, searchQuery = ''): Promise<void> {
   const outEl = document.getElementById('docsOutput');
   if (!outEl) return;
@@ -999,7 +1041,15 @@ async function renderMarkdownWithMermaid(markdown: string, searchQuery = ''): Pr
   }
   const parts = src.split(/```mermaid\s*\r?\n([\s\S]*?)```/g);
   outEl.innerHTML = '';
-  const mmd = (globalThis as unknown as { mermaid?: { initialize: (o: unknown) => void; render: (id: string, txt: string) => Promise<{ svg: string }> } }).mermaid;
+  const mmd = (
+    globalThis as unknown as {
+      mermaid?: {
+        initialize: (o: unknown) => void;
+        parse?: (txt: string, opts?: unknown) => Promise<unknown>;
+        render: (id: string, txt: string, container?: HTMLElement) => Promise<{ svg: string }>;
+      };
+    }
+  ).mermaid;
   for (let i = 0; i < parts.length; i++) {
     const chunk = parts[i] ?? '';
     if (!chunk.trim()) continue;
@@ -1017,25 +1067,35 @@ async function renderMarkdownWithMermaid(markdown: string, searchQuery = ''): Pr
       toolbar.innerHTML = `
         <span class="pill pill-accent">Interactive Architecture Diagram (Click nodes to jump)</span>
         <div class="row-gap">
-          <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('${boxId}', 0.85)" title="Zoom Out">-</button>
-          <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('${boxId}', 1)" title="Reset Zoom">Reset</button>
-          <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('${boxId}', 1.2)" title="Zoom In">+</button>
-          <button type="button" class="btn btn-xs btn-secondary" onclick="openMermaidLightbox('${boxId}')">Fullscreen</button>
-          <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'svg', '${enc}')">SVG</button>
-          <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'png', '${enc}')">PNG</button>
-          <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'mmd', '${enc}')">.mmd</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('${boxId}', 0.85)" data-tip="Zoom out diagram">-</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('${boxId}', 1)" data-tip="Reset diagram zoom">Reset</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('${boxId}', 1.2)" data-tip="Zoom in diagram">+</button>
+          <button type="button" class="btn btn-xs btn-secondary" onclick="openMermaidLightbox('${boxId}')" data-tip="Open diagram fullscreen">Fullscreen</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'svg', '${enc}')" data-tip="Download SVG vector">SVG</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'png', '${enc}')" data-tip="Download PNG image">PNG</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'mmd', '${enc}')" data-tip="Download Mermaid source">.mmd</button>
         </div>`;
       const box = document.createElement('div');
       box.id = boxId;
       box.className = 'mermaid-box';
+      const sandbox = document.createElement('div');
+      sandbox.style.cssText = 'position:fixed;left:-99999px;top:-99999px;width:960px;visibility:hidden;pointer-events:none';
+      document.body.appendChild(sandbox);
       if (mmd?.render) {
         try {
           mmd.initialize({
             startOnLoad: false,
             securityLevel: 'loose',
+            suppressErrorRendering: true,
             theme: state.theme === 'light' || state.theme === 'paper' ? 'default' : 'dark'
           });
-          const { svg } = await mmd.render(`mmd-${Date.now()}-${i}`, chunk.trim());
+          if (typeof mmd.parse === 'function') {
+            await mmd.parse(chunk.trim(), { suppressErrors: false });
+          }
+          const { svg } = await mmd.render(`mmd-${Date.now()}-${i}`, chunk.trim(), sandbox);
+          if (!svg || svg.includes('Syntax error in text') || svg.includes('aria-roledescription="error"')) {
+            throw new Error('Invalid Mermaid SVG output');
+          }
           box.innerHTML = svg;
           box.querySelectorAll<SVGElement>('g.node, g.actor, .nodeLabel').forEach((nodeEl) => {
             nodeEl.addEventListener('click', () => {
@@ -1045,8 +1105,12 @@ async function renderMarkdownWithMermaid(markdown: string, searchQuery = ''): Pr
           });
         } catch {
           box.innerHTML = `<pre class="code-block">${escapeHtml(chunk)}</pre>`;
+        } finally {
+          sandbox.remove();
+          cleanupOrphanMermaidBombs();
         }
       } else {
+        sandbox.remove();
         box.innerHTML = `<pre class="code-block">${escapeHtml(chunk)}</pre>`;
       }
       wrap.appendChild(toolbar);
@@ -1096,6 +1160,14 @@ function connectWs(): void {
       };
       if (parsed.type === 'pr_updates_detected') {
         renderPendingPrBanner(parsed.pendingPrs || []);
+        const count = Array.isArray(parsed.pendingPrs) ? parsed.pendingPrs.length : 0;
+        if (count > 0) {
+          notifyWorkspaceEvent({
+            event: 'pr_detected',
+            title: 'CodePulse: New PR Activity',
+            body: `${count} pull request update(s) ready for review.`
+          });
+        }
         return;
       }
       if (parsed.type === 'terminal_output') {
@@ -1146,6 +1218,9 @@ win.openExternalDoc = openExternalDoc;
 win.populateModelDropdown = populateModelDropdown;
 win.toggleCustomModel = toggleCustomModel;
 win.loadLegalDoc = loadLegalDoc;
+win.openLegalReaderModal = openLegalReaderModal;
+win.renderMarkdownWithMermaid = renderMarkdownWithMermaid;
+win.resetAllShortcutsUi = resetAllShortcutsUi;
 win.loadTelemetryPreview = loadTelemetryPreview;
 win.loadSettings = () => loadSettings();
 win.saveGeneralPreferences = (btnEl: HTMLElement | null) => saveGeneralPreferences(btnEl, async () => { await Promise.all([refreshHealth(), loadSettings()]); });
@@ -1425,7 +1500,8 @@ function normalizeSettingsPaneId(rawPane: string): string {
     privacy: 'advanced',
     legal: 'credits',
     git: 'github',
-    rules: 'scans'
+    rules: 'scans',
+    sounds: 'notifications'
   };
   return aliases[rawPane] || rawPane || 'general';
 }
@@ -1436,8 +1512,9 @@ win.openSettingsModal = async (paneName = 'general') => {
   (document.getElementById('settingsModal') as HTMLDialogElement).showModal();
   await loadSettings();
   if (resolvedPane === 'advanced') await loadTelemetryPreview();
+  if (resolvedPane === 'shortcuts') renderShortcutsSettingsUi();
   if (resolvedPane === 'credits') {
-    await Promise.all([loadLegalDoc('termsMd'), loadCreditsRegistryUi()]);
+    await loadCreditsRegistryUi();
   }
 };
 
@@ -1450,8 +1527,8 @@ win.showSettingsPane = (paneName: string) => {
     p.classList.toggle('hidden', p.id !== `spane-${resolvedPane}`);
   });
   if (resolvedPane === 'advanced') void loadTelemetryPreview();
+  if (resolvedPane === 'shortcuts') renderShortcutsSettingsUi();
   if (resolvedPane === 'credits') {
-    void loadLegalDoc('termsMd');
     void loadCreditsRegistryUi();
   }
 };
@@ -1734,8 +1811,9 @@ win.resetCurrentSettingsSection = () => {
     (document.getElementById('settingsAutoSwitchFindings') as HTMLInputElement).checked = false;
     (document.getElementById('settingsConfirmClearScans') as HTMLInputElement).checked = true;
     applyAppearancePrefs();
-  } else if (activePane === 'spane-sounds') {
+  } else if (activePane === 'spane-notifications') {
     (document.getElementById('settingsSoundFxEnabled') as HTMLInputElement).checked = true;
+    (document.getElementById('settingsPushNotifications') as HTMLInputElement).checked = true;
     (document.getElementById('settingsSoundFxPreset') as HTMLSelectElement).value = 'chime';
     (document.getElementById('settingsSoundFxVolume') as HTMLInputElement).value = '65';
     (document.getElementById('settingsSoundFxFocusGuard') as HTMLInputElement).checked = false;
@@ -1744,7 +1822,6 @@ win.resetCurrentSettingsSection = () => {
   } else if (activePane === 'spane-advanced') {
     (document.getElementById('settingsCloseAction') as HTMLSelectElement).value = 'tray';
     (document.getElementById('settingsConcurrency') as HTMLInputElement).value = '4';
-    (document.getElementById('settingsMaxFileKb') as HTMLInputElement).value = '512';
     (document.getElementById('settingsHwAccel') as HTMLInputElement).checked = true;
     (document.getElementById('settingsAutoCleanTemp') as HTMLInputElement).checked = true;
     (document.getElementById('settingsProxyUrl') as HTMLInputElement).value = '';
@@ -2902,6 +2979,13 @@ win.autofixFinding = async (findingId: string, btnEl?: HTMLElement | null) => {
     if (res.attempt?.checksOutput) {
       logToRunnerTerminal(`Auto-Fix (${res.attempt.branchName})`, res.attempt.checksOutput, !res.attempt.checksPassed);
     }
+    if (res.attempt) {
+      notifyWorkspaceEvent({
+        event: 'autofix_ready',
+        title: 'CodePulse: Auto-Fix Ready',
+        body: `Worktree patch ready on ${res.attempt.branchName}.`
+      });
+    }
     showToast(
       res.attempt ? 'ok' : 'err',
       res.attempt
@@ -2974,11 +3058,18 @@ win.selectDocSection = async (sec: string) => {
     if (outEl) outEl.innerHTML = '<div class="card muted">Select or connect a local repository first to inspect Project Docs.</div>';
     return;
   }
+  const activeRepo = state.repos.find((r) => r.id === state.selectedRepoId);
   if (!state.docsCache) {
     if (outEl) outEl.innerHTML = '<div class="card muted">Loading cached documentation from <code>.codepulse/docs</code>...</div>';
     const cachedRes = await api(`/api/docs/${state.selectedRepoId}`).catch(() => ({ docs: null }));
     if (cachedRes.docs) {
       state.docsCache = cachedRes.docs;
+    } else if (activeRepo && !activeRepo.localPath) {
+      if (outEl) {
+        outEl.innerHTML = '<div class="card muted">Clone or connect a local folder first to generate Tree-sitter Project Docs for this remote repository.</div>';
+      }
+      updateWorkbenchTabBadges();
+      return;
     } else {
       if (outEl) outEl.innerHTML = '<div class="card muted">Generating Tree-sitter architecture docs on demand...</div>';
       const generated = await api('/api/docs/generate', { method: 'POST', body: JSON.stringify({ repoId: state.selectedRepoId }) }).catch((err) => ({ error: String(err) }));
@@ -2993,6 +3084,15 @@ win.selectDocSection = async (sec: string) => {
 
 win.generateDocsAction = async (btnEl?: HTMLElement | null) => {
   if (!state.selectedRepoId) return win.openOnboardingWizard(3);
+  const activeRepo = state.repos.find((r) => r.id === state.selectedRepoId);
+  if (activeRepo && !activeRepo.localPath) {
+    win.switchTab('docs');
+    const outEl = document.getElementById('docsOutput');
+    if (outEl) {
+      outEl.innerHTML = '<div class="card muted">Clone or connect a local folder first to generate Tree-sitter Project Docs for this remote repository.</div>';
+    }
+    return showToast('info', 'Clone or connect a local folder first to generate Project Docs.');
+  }
   win.switchTab('docs');
   await withButtonLoading(btnEl, async () => {
     const docs = await api('/api/docs/generate', { method: 'POST', body: JSON.stringify({ repoId: state.selectedRepoId }) });
@@ -3971,6 +4071,7 @@ registerKeyboardShortcuts({
   toggleSidebar: () => win.toggleSidebar(),
   toggleZenMode: (force) => win.toggleZenMode(force),
   toggleAiDrawer: () => win.toggleAiDrawer(),
+  toggleTerminal: () => toggleRunnerDrawer(),
   openSavedReportUi: () => void win.openSavedReportUi(),
   openGitUrlModal: () => win.openGitUrlModal(),
   setSeoStudioSubMode: (mode) => setSeoStudioSubMode(mode),

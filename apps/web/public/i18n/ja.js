@@ -296,17 +296,17 @@
   "btnPrReceipt": "PR保証レシート",
   "termPromptPh": "安全な開発コマンドを入力 (git status -s, npm test, tsc --noEmit)...",
   "termRunBtn": "実行",
-  "creditsTitle": "オープンソースクレジット＆貢献者",
-  "creditsSubtitle": "重複排除済みの正規貢献者リストを最古 -> 最新順で表示し、許容型OSS基盤とともに掲載します。",
-  "creditsOrderBadge": "時系列順：最古 -> 最新",
+  "creditsTitle": "コントリビューター",
+  "creditsSubtitle": "CodePulse 貢献者とオープンソース基盤ライブラリ。",
+  "creditsOrderBadge": "登録済み",
   "creditsEcosystemsTitle": "許容型OSSエコシステム (MIT / Apache-2.0 / ISC / BSD)",
   "authCloseHint": "サーバートークンを使用しない場合は安全に閉じることができます。",
   "setSecSoundFx": "通知サウンド",
-  "lblSoundFxEnabled": "通知サウンドを有効にする",
-  "descSoundFxEnabled": "スキャン開始・完了・問題検出時にクリアなローカル .mp3 を再生します。",
+  "lblSoundFxEnabled": "Enable audio notifications",
+  "descSoundFxEnabled": "スキャン開始、完了、ブロッカー検出、新しいPR検知時に選択した通知音をローカル再生します。",
   "lblSoundPreset": "サウンド",
   "lblSoundVolume": "音量",
-  "lblSoundFocusGuard": "CodePulse がバックグラウンドの時のみ再生",
+  "lblSoundFocusGuard": "Only notify when CodePulse window is minimized or in background",
   "btnPreviewChime": "チャイム試聴",
   "btnPreviewAlert": "アラート試聴",
   "setSecStageRouting": "スマートハイブリッド段階ルーティング（高速探索 vs 高精度検証）",
@@ -328,6 +328,8 @@
   "menuAudit": "監査",
   "setTabScans": "スキャンとルール",
   "setTabSounds": "サウンド",
-  "setTabAdvanced": "データと詳細"
+  "setTabAdvanced": "データと詳細",
+  "setTabNotifications": "通知設定",
+  "setSecNotifications": "通知サウンドとデスクトップ通知"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

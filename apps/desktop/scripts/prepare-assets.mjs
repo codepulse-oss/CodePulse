@@ -308,11 +308,12 @@ async function main() {
     JSON.stringify(
       {
         name: 'codepulse',
+        productName: 'CodePulse',
         version: pkg.version,
         author: pkg.author || 'ymorningstar <ymorningstar@users.noreply.github.com>',
         homepage: pkg.homepage || 'https://github.com/codepulse-oss/CodePulse',
         license: pkg.license || 'AGPL-3.0-only',
-        description: pkg.description,
+        description: 'CodePulse',
         main: './dist/main.cjs'
       },
       null,

@@ -148,9 +148,19 @@ test('Cloudflare Telemetry Worker handles v3.1.6 events, rejects PII, and render
     {
       eventType: 'report_exported',
       installUuid: '11111111-1111-4111-8111-111111111111',
-      appVersion: '3.1.6',
+      appVersion: '3.3.0',
       osPlatform: 'win32',
       reportFormat: 'html'
+    },
+    {
+      eventType: 'scan_failed',
+      installUuid: '11111111-1111-4111-8111-111111111111',
+      appVersion: '3.3.0',
+      osPlatform: 'win32',
+      scanTarget: 'directory',
+      scanMode: 'comprehensive',
+      errorCode: 'SCAN_FAILED',
+      durationMs: 250
     }
   ];
 

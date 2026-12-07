@@ -1,11 +1,12 @@
 {
   "name": "@codepulse-oss/desktop",
-  "version": "3.2.7",
+  "productName": "CodePulse",
+  "version": "3.3.0",
   "private": true,
   "author": "ymorningstar <ymorningstar@users.noreply.github.com>",
   "homepage": "https://github.com/codepulse-oss/CodePulse",
   "license": "AGPL-3.0-only",
-  "description": "CodePulse Desktop App (Windows, macOS & Linux) with System Tray and embedded Cockpit UI",
+  "description": "CodePulse",
   "main": "./dist/main.cjs",
   "scripts": {
     "build": "node scripts/prepare-assets.mjs",
@@ -18,10 +19,10 @@
     "test": "node --test src/__tests__/*.test.mjs"
   },
   "dependencies": {
-    "@codepulse-oss/core": "^3.2.7",
-    "@codepulse-oss/github": "^3.2.7",
-    "@codepulse-oss/mcp": "^3.2.7",
-    "@codepulse-oss/web": "^3.2.7",
+    "@codepulse-oss/core": "^3.3.0",
+    "@codepulse-oss/github": "^3.3.0",
+    "@codepulse-oss/mcp": "^3.3.0",
+    "@codepulse-oss/web": "^3.3.0",
     "electron-updater": "^6.6.2"
   },
   "devDependencies": {

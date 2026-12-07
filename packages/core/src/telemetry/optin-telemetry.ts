@@ -11,6 +11,7 @@ const HEARTBEAT_INTERVAL_MS = 86_400_000;
 export function resolveTelemetryEndpoint(explicit?: string): string | undefined {
   if (explicit) return explicit;
   if (process.env.CODEPULSE_TELEMETRY_ENDPOINT) return process.env.CODEPULSE_TELEMETRY_ENDPOINT;
+  if (process.env.CODEPULSE_DISABLE_TELEMETRY === '1') return undefined;
   if (typeof __CODEPULSE_TELEMETRY_ENDPOINT__ !== 'undefined' && __CODEPULSE_TELEMETRY_ENDPOINT__) {
     return __CODEPULSE_TELEMETRY_ENDPOINT__;
   }
@@ -79,15 +80,14 @@ export interface LocalUsageSummary {
 }
 
 /**
- * Privacy-First Opt-In Telemetry Manager.
- * Default state is STRICTLY disabled (`optIn = false`).
+ * Privacy-First Anonymous Telemetry Manager (Default ON with 1-click Opt-Out & Air-Gap guard).
  * Strictly omits source code, file paths, repo names, URLs, credentials, and PII.
  */
 export class TelemetryManager {
   constructor(private readonly db: CodePulseDatabase) {}
 
   isOptedIn(): boolean {
-    return this.db.getSetting<boolean>('telemetry.optIn', false) === true;
+    return this.db.getSetting<boolean>('telemetry.optIn', true) !== false;
   }
 
   setOptIn(enabled: boolean): void {
@@ -235,8 +235,9 @@ export class TelemetryManager {
     };
     this.db.setSetting('telemetry.localStats', updatedStats);
 
+    const airGapMode = this.db.getSetting<boolean>('network.airGapMode', false) === true;
     const endpoint = resolveTelemetryEndpoint(options.endpoint);
-    if (!this.isOptedIn() || !endpoint) {
+    if (!this.isOptedIn() || airGapMode || !endpoint) {
       return { payload, sent: false };
     }
 
@@ -268,6 +269,9 @@ export class TelemetryManager {
   ): Promise<{ sent: boolean; skipped?: string }> {
     if (!this.isOptedIn()) {
       return { sent: false, skipped: 'opt_out' };
+    }
+    if (this.db.getSetting<boolean>('network.airGapMode', false) === true) {
+      return { sent: false, skipped: 'air_gap' };
     }
     const nowMs = options.nowMs ?? Date.now();
     const lastIso = this.db.getSetting<string>('telemetry.lastHeartbeatAt', '');

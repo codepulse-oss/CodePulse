@@ -1,4 +1,4 @@
-# MCP Bridge & Modular Agent Skills (`v3.2.7`)
+# MCP Bridge & Modular Agent Skills (`v3.3.0`)
 
 CodePulse pairs bi-directionally with Antigravity, Claude Code, Codex, Cursor, Windsurf, OpenCode, and Gemini CLI with **full 44-tool REST parity** so coding agents wait cleanly for scan results, run parallel multi-model comparisons, inspect dependency callers, verify tests/runtime, manage rules & repos, fix issues, and revalidate patches until `merge_gate.passed === true`.
 

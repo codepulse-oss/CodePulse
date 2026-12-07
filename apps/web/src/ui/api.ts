@@ -8,8 +8,52 @@ export interface ToastAction {
   onClick: () => void | Promise<void>;
 }
 
+function promoteToastStackTopLayer(stack: HTMLElement): void {
+  const openDialogs = Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open]'));
+  const targetParent = openDialogs[openDialogs.length - 1] ?? document.body;
+  const pop = stack as HTMLElement & { showPopover?: () => void; hidePopover?: () => void };
+  // Reparent #toastStack into the topmost open <dialog> so showModal() inertness never blocks pointer events
+  if (stack.parentElement !== targetParent) {
+    if (typeof pop.hidePopover === 'function' && stack.matches(':popover-open')) {
+      try {
+        pop.hidePopover();
+      } catch {
+        // ignore
+      }
+    }
+    targetParent.appendChild(stack);
+  }
+  if (typeof pop.showPopover === 'function') {
+    try {
+      if (stack.matches(':popover-open')) {
+        pop.hidePopover?.();
+      }
+      pop.showPopover();
+    } catch {
+      // Fallback CSS fixed positioning applies when popover API is unavailable
+    }
+  }
+}
+
+function removeToastElement(el: HTMLElement, stack: HTMLElement): void {
+  el.remove();
+  if (stack.childElementCount === 0) {
+    const pop = stack as HTMLElement & { hidePopover?: () => void };
+    if (typeof pop.hidePopover === 'function' && stack.matches(':popover-open')) {
+      try {
+        pop.hidePopover();
+      } catch {
+        // ignore
+      }
+    }
+    if (stack.parentElement !== document.body) {
+      document.body.appendChild(stack);
+    }
+  }
+}
+
 /**
- * Sonner-style stacked interactive toast cards with Lucide iconography & Undo/Action button support.
+ * Sonner-style stacked interactive toast cards rendered in the Top Layer above modals.
  */
 export function showToast(
   type: string,
@@ -52,7 +96,7 @@ export function showToast(
     actBtn.textContent = action.label;
     actBtn.addEventListener('click', () => {
       void action.onClick();
-      el.remove();
+      removeToastElement(el, stack);
     });
     controls.appendChild(actBtn);
   }
@@ -61,25 +105,34 @@ export function showToast(
   closeBtn.className = 'btn btn-xs btn-ghost';
   closeBtn.setAttribute('aria-label', 'Dismiss toast');
   closeBtn.innerHTML = iconSvg('x', 12);
-  closeBtn.addEventListener('click', () => el.remove());
+  closeBtn.addEventListener('click', () => removeToastElement(el, stack));
   controls.appendChild(closeBtn);
 
   el.appendChild(row);
   el.appendChild(controls);
   stack.appendChild(el);
+  promoteToastStackTopLayer(stack);
   if (timeoutMs > 0 && type !== 'loading') {
-    setTimeout(() => el.remove(), timeoutMs);
+    setTimeout(() => removeToastElement(el, stack), timeoutMs);
   }
   return id;
 }
 
 export function updateToast(id: string | null, type: string, message: string, timeoutMs = 4000): string | null {
   if (!id) return showToast(type, message, timeoutMs);
+  const stack = document.getElementById('toastStack');
   const el = document.getElementById(id);
-  if (!el) return showToast(type, message, timeoutMs);
-  el.className = `toast toast-${type}`;
-  el.innerHTML = `<span>${escapeHtml(message)}</span><button type="button" class="btn btn-xs btn-ghost" onclick="this.parentElement.remove()">×</button>`;
-  if (timeoutMs > 0) setTimeout(() => el.remove(), timeoutMs);
+  if (!el || !stack) return showToast(type, message, timeoutMs);
+  el.className = `toast toast-${type} sonner-toast`;
+  el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'btn btn-xs btn-ghost';
+  closeBtn.textContent = '×';
+  closeBtn.addEventListener('click', () => removeToastElement(el, stack));
+  el.appendChild(closeBtn);
+  promoteToastStackTopLayer(stack);
+  if (timeoutMs > 0) setTimeout(() => removeToastElement(el, stack), timeoutMs);
   return id;
 }
 

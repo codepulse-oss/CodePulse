@@ -6,7 +6,7 @@ Publish and reuse CodePulse inside **GitLab Cloud (`gitlab.com`)** or **Self-Hos
 
 ```yaml
 include:
-  - component: gitlab.com/codepulse-oss/codepulse/codepulse@3.2.7
+  - component: gitlab.com/codepulse-oss/codepulse/codepulse@3.3.0
     inputs:
       mode: debate
       ai_provider: pollinations-free

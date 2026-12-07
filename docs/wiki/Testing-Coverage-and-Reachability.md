@@ -1,6 +1,6 @@
-# Test Suite Mode, Selective Retest, Runtime Loop & Reachability (`v3.2.7`)
+# Test Suite Mode, Selective Retest, Runtime Loop & Reachability (`v3.3.0`)
 
-## 0. Unified `Test Suite` Mode & Ephemeral Runtime Loop (`v3.2.7`)
+## 0. Unified `Test Suite` Mode & Ephemeral Runtime Loop (`v3.3.0`)
 - **`test-suite` Scan Mode (`codepulse scan --mode test-suite`):** Discovers unit/integration suites across Node/Vitest/Jest/Pytest/Go, detects untested risky modules (`CP-TEST-GAP`), verifies assertions/flaky anti-patterns, and optionally executes tests directly. Also included automatically as a core phase inside `comprehensive` Full Spectrum Audit.
 - **Diff-Aware Selective Retest (`codepulse retest`):** Computes git diff -> maps AST blast radius dependents -> executes ONLY impacted test files inside a single fast feedback loop.
 - **Ephemeral Runtime Verification Loop (`codepulse verify-runtime` & MCP `verify_runtime_and_tests`):** Runs tests + runtime health / Passive DAST probe in sequence and emits a deterministic **`PR Guarantee Receipt`** (`codepulse receipt <jobId>`) with SHA-256 verification digest.

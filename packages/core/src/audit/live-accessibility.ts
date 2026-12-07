@@ -122,6 +122,7 @@ interface PlaywrightPageMinimal {
   on: (ev: string, fn: (arg: unknown) => void) => void;
   setViewportSize?: (size: { width: number; height: number }) => Promise<void>;
   goto: (url: string, opts?: Record<string, unknown>) => Promise<{ status?: () => number; headers?: () => Record<string, string> } | null>;
+  waitForLoadState?: (state?: string, opts?: { timeout?: number }) => Promise<void>;
   evaluate: <T>(fn: () => T | Promise<T>) => Promise<T>;
   addScriptTag?: (opts: { content: string }) => Promise<void>;
   close: () => Promise<void>;
@@ -538,7 +539,8 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
     ccHdr: string
   ) => {
     const t0 = Date.now();
-    await page.goto(parsedUrl.href, { waitUntil: 'networkidle', timeout: timeoutMs });
+    await page.goto(parsedUrl.href, { waitUntil: 'load', timeout: timeoutMs });
+    await page.waitForLoadState?.('networkidle', { timeout: 1500 }).catch(() => undefined);
     const navElapsed = Date.now() - t0;
 
     return page.evaluate(() => {
@@ -819,7 +821,7 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
     try {
       browser = await pw.chromium.launch({ headless: true });
       const desktopPage = await browser.newPage();
-      await desktopPage.setViewportSize?.({ width: 1440, height: 900 });
+      const mobilePage = await browser.newPage();
       desktopPage.on('console', (msg: unknown) => {
         const m = msg as { type?: () => string; text?: () => string };
         if (m.type?.() === 'error' && m.text) consoleErrors.push(maskSecrets(m.text().slice(0, 240)));
@@ -828,10 +830,19 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
         const r = req as { url?: () => string; failure?: () => { errorText?: string } | null };
         networkErrors.push(`${r.url?.() ?? 'asset'}: ${r.failure?.()?.errorText ?? 'failed'}`);
       });
-      const dRes = await collectViewportMetrics(desktopPage, 'desktop', compHdr, ccHdr);
+      await Promise.all([
+        desktopPage.setViewportSize?.({ width: 1440, height: 900 }),
+        mobilePage.setViewportSize?.({ width: 390, height: 844 })
+      ]);
+      const [dRes, mRes] = await Promise.all([
+        collectViewportMetrics(desktopPage, 'desktop', compHdr, ccHdr),
+        collectViewportMetrics(mobilePage, 'mobile', compHdr, ccHdr)
+      ]);
       desktopVitals = dRes.vitals;
+      mobileVitals = mRes.vitals;
       domAudit = { ...dRes.dom, url: parsedUrl.href };
       reachable = true;
+      await mobilePage.close();
 
       // Optional user-installed axe-core enhancement
       const userAxePath = resolveOptionalUserAxeScript();
@@ -876,12 +887,6 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
         }
       }
       await desktopPage.close();
-
-      const mobilePage = await browser.newPage();
-      await mobilePage.setViewportSize?.({ width: 390, height: 844 });
-      const mRes = await collectViewportMetrics(mobilePage, 'mobile', compHdr, ccHdr);
-      mobileVitals = mRes.vitals;
-      await mobilePage.close();
     } catch (err) {
       networkErrors.push((err as Error).message);
     } finally {

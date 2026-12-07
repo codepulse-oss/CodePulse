@@ -62,11 +62,11 @@ test('SEO & GEO scanner detects technical SEO issues, AI crawler blocks, CSR tra
   }
 });
 
-test('Opt-In Telemetry defaults OFF, strips all code/paths/repo PII, and posts ONLY when opted in', async () => {
+test('Telemetry defaults ON with Air-Gap guard & 1-click opt-out, strips all code/paths/repo PII', async () => {
   const db = new CodePulseDatabase(':memory:');
   try {
     const telemetry = new TelemetryManager(db);
-    assert.equal(telemetry.isOptedIn(), false);
+    assert.equal(telemetry.isOptedIn(), true);
     assert.equal(telemetry.hasCompletedConsent(), false);
 
     const sampleOutput: ReviewOutput = {
@@ -101,10 +101,28 @@ test('Opt-In Telemetry defaults OFF, strips all code/paths/repo PII, and posts O
       return new Response('ok', { status: 200 });
     }) as typeof fetch;
 
+    // 1. Strict Air-Gap Mode blocks outbound dispatch even when telemetry is ON
+    db.setSetting('network.airGapMode', true);
+    const whenAirGap = await telemetry.recordAndFlush(
+      {
+        eventType: 'scan_completed',
+        appVersion: '3.3.0',
+        scanTarget: 'branch_diff',
+        scanMode: 'debate',
+        output: sampleOutput
+      },
+      { endpoint: 'https://telemetry.example.com/ingest', fetchImpl: mockFetch }
+    );
+    assert.equal(whenAirGap.sent, false);
+    assert.equal(postCount, 0);
+    db.setSetting('network.airGapMode', false);
+
+    // 2. Explicit opt-out stops outbound dispatch
+    telemetry.setOptIn(false);
     const whenOff = await telemetry.recordAndFlush(
       {
         eventType: 'scan_completed',
-        appVersion: '1.1.0',
+        appVersion: '3.3.0',
         scanTarget: 'branch_diff',
         scanMode: 'debate',
         output: sampleOutput,
@@ -121,12 +139,13 @@ test('Opt-In Telemetry defaults OFF, strips all code/paths/repo PII, and posts O
     assert.ok(!serialized.includes('MySecretRepo'));
     assert.ok(!serialized.includes('Sensitive snippet'));
 
+    // 3. Enabled dispatches cleanly with sanitized schema
     telemetry.setOptIn(true);
     telemetry.setConsentCompleted(true);
     const whenOn = await telemetry.recordAndFlush(
       {
         eventType: 'scan_completed',
-        appVersion: '1.1.0',
+        appVersion: '3.3.0',
         scanTarget: 'main_full',
         scanMode: 'seo-geo',
         output: { ...sampleOutput, seoScore: 82, geoScore: 76 }
@@ -136,7 +155,7 @@ test('Opt-In Telemetry defaults OFF, strips all code/paths/repo PII, and posts O
     assert.equal(whenOn.sent, true);
     assert.equal(postCount, 1);
     assert.ok(postedBody.includes('"seoScore":82'));
-    assert.equal(telemetry.getLocalStats().totalScans, 2);
+    assert.equal(telemetry.getLocalStats().totalScans, 3);
   } finally {
     db.close();
   }

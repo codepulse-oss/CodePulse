@@ -33,7 +33,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v3.2.7'));
+    assert.ok(res.stdout.includes('v3.3.0'));
   }
 });
 
@@ -348,18 +348,18 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
     async () => ({
       ok: true,
       json: async () => ({
-        tag_name: 'v3.2.7',
+        tag_name: 'v3.3.0',
         body: 'Uploading',
-        html_url: 'https://github.com/codepulse-oss/CodePulse/releases/tag/v3.2.7',
-        assets: [{ name: 'CodePulse-Setup-3.2.7-x64.exe', browser_download_url: 'https://github.com/codepulse-oss/CodePulse/releases/download/v3.2.7/CodePulse-Setup-3.2.7-x64.exe' }]
+        html_url: 'https://github.com/codepulse-oss/CodePulse/releases/tag/v3.3.0',
+        assets: [{ name: 'CodePulse-Setup-3.3.0-x64.exe', browser_download_url: 'https://github.com/codepulse-oss/CodePulse/releases/download/v3.3.0/CodePulse-Setup-3.3.0-x64.exe' }]
       })
     })
   );
   const fallbackRes = await fallbackMgr.checkForUpdates();
   assert.equal(fallbackRes.status, 'available');
-  assert.equal(fallbackRes.latestVersion, '3.2.7');
+  assert.equal(fallbackRes.latestVersion, '3.3.0');
   assert.equal(fallbackRes.manualDownloadOnly, true);
-  assert.match(String(fallbackRes.releaseUrl), /CodePulse-Setup-3\.2\.7-x64\.exe/);
+  assert.match(String(fallbackRes.releaseUrl), /CodePulse-Setup-3\.3\.0-x64\.exe/);
 
   // Windows Portable executable must set isPortable + manualDownloadOnly
   const portableMgr = new DesktopUpdaterManager(
@@ -385,7 +385,7 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
   let quitCalled = false;
   let beforeInstallCalled = false;
   const speedFake = new LoopUpdater();
-  const speedMgr = new DesktopUpdaterManager('3.2.7', speedFake, true, 'win32', undefined, {
+  const speedMgr = new DesktopUpdaterManager('3.3.0', speedFake, true, 'win32', undefined, {
     stateFilePath: path.join(stateDir, 'speed-state.json'),
     onBeforeInstall: () => {
       beforeInstallCalled = true;
@@ -399,7 +399,7 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
   assert.equal(speedMgr.getStatus().downloadSpeedBps, 3_500_000);
   assert.equal(speedMgr.getStatus().transferredBytes, 20_000_000);
   assert.equal(speedMgr.getStatus().totalBytes, 48_000_000);
-  speedFake.emit('update-downloaded', { version: '3.2.7', downloadedFile: fakeExe });
+  speedFake.emit('update-downloaded', { version: '3.3.0', downloadedFile: fakeExe });
   speedMgr.installAndRestart();
   assert.equal(beforeInstallCalled, true);
   assert.equal(quitCalled, true);

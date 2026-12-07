@@ -1,5 +1,14 @@
 import { api, showToast, withButtonLoading } from './api';
-import { SOUND_FX_PRESETS, getSoundFxConfig, loadSoundFxConfig, normalizeSoundPreset, playSoundFx, setSoundFxConfig, type SoundFxEvent, type SoundFxPreset } from './sound-fx';
+import { setCustomShortcuts } from './keyboard';
+import {
+  SOUND_FX_PRESETS,
+  getSoundFxConfig,
+  loadSoundFxConfig,
+  normalizeSoundPreset,
+  playSoundFx,
+  setSoundFxConfig,
+  type SoundFxEvent
+} from './sound-fx';
 import { THEMES_CATALOG, escapeHtml, getI18nBundle, state, t } from './types';
 
 let themeFilterMode: 'all' | 'dark' | 'light' = 'all';
@@ -329,7 +338,6 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   setVal('settingsCloseAction', s.closeAction || 'tray');
   setChk('settingsOpenAtLogin', s.openAtLogin);
   setVal('settingsConcurrency', s.concurrency ?? 4);
-  setVal('settingsMaxFileKb', s.maxFileKb ?? 512);
   setChk('settingsHwAccel', s.hwAccel !== false);
   setChk('settingsAutoCleanTemp', s.autoCleanTempClones !== false);
   setVal('settingsProxyUrl', s.proxyUrl || '');
@@ -337,7 +345,7 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   setChk('settingsAirGapMode', s.airGapMode);
   setChk('settingsCheckUpdatesStartup', s.checkUpdatesOnStartup !== false);
   setChk('settingsAutoDownload', s.autoDownloadUpdates);
-  setChk('settingsMuteNotifications', Boolean(s.muteNotifications));
+  setChk('settingsPushNotifications', !Boolean(s.muteNotifications));
   setVal('settingsPollSeconds', s.pollSeconds ?? 60);
   const autoPrEnabled = s.autoScanOpenPrsOnPoll !== false;
   setChk('settingsAutoScanPrs', autoPrEnabled);
@@ -364,6 +372,7 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
 
   const sfx = s.soundFx && typeof s.soundFx === 'object' ? setSoundFxConfig(s.soundFx, true) : loadSoundFxConfig();
   setChk('settingsSoundFxEnabled', sfx.enabled);
+  setChk('settingsPushNotifications', sfx.desktopNotifications !== false && !Boolean(s.muteNotifications));
   setVal('settingsSoundFxPreset', normalizeSoundPreset(sfx.preset));
   setVal('settingsSoundFxVolume', sfx.volume);
   const volLbl = document.getElementById('soundFxVolLabel');
@@ -374,6 +383,17 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   setChk('settingsSoundEvtDone', sfx.events?.done !== false);
   setChk('settingsSoundEvtIssue', sfx.events?.issue !== false);
   setChk('settingsSoundEvtError', sfx.events?.error !== false);
+  setChk('settingsSoundEvtPr', sfx.events?.pr_detected !== false);
+  setChk('settingsSoundEvtFix', sfx.events?.autofix_ready !== false);
+  setChk('settingsPopupEvtStarted', Boolean(sfx.popupEvents?.started));
+  setChk('settingsPopupEvtDone', sfx.popupEvents?.done !== false);
+  setChk('settingsPopupEvtIssue', sfx.popupEvents?.issue !== false);
+  setChk('settingsPopupEvtError', sfx.popupEvents?.error !== false);
+  setChk('settingsPopupEvtPr', sfx.popupEvents?.pr_detected !== false);
+  setChk('settingsPopupEvtFix', sfx.popupEvents?.autofix_ready !== false);
+  if ((s as { shortcuts?: Record<string, string> }).shortcuts) {
+    setCustomShortcuts((s as { shortcuts?: Record<string, string> }).shortcuts, true);
+  }
 
   const activePacks = new Set(s.compliancePacks || []);
   document.querySelectorAll<HTMLInputElement>('.compliance-pack-chk').forEach((chk) => {
@@ -404,8 +424,13 @@ export function onSoundFxUiChanged(): void {
   const volLbl = document.getElementById('soundFxVolLabel');
   if (volLbl) volLbl.textContent = `${vol}%`;
   const muteTour = getChk('settingsSoundMuteTour', false);
+  const pushEnabled = getChk('settingsPushNotifications', true);
+  if (pushEnabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+    void Notification.requestPermission().catch(() => undefined);
+  }
   setSoundFxConfig({
     enabled: getChk('settingsSoundFxEnabled', true),
+    desktopNotifications: pushEnabled,
     preset,
     volume: vol,
     focusGuard: getChk('settingsSoundFxFocusGuard', false),
@@ -415,7 +440,17 @@ export function onSoundFxUiChanged(): void {
       done: getChk('settingsSoundEvtDone', true),
       issue: getChk('settingsSoundEvtIssue', true),
       error: getChk('settingsSoundEvtError', true),
+      pr_detected: getChk('settingsSoundEvtPr', true),
+      autofix_ready: getChk('settingsSoundEvtFix', true),
       tour: !muteTour
+    },
+    popupEvents: {
+      started: getChk('settingsPopupEvtStarted', false),
+      done: getChk('settingsPopupEvtDone', true),
+      issue: getChk('settingsPopupEvtIssue', true),
+      error: getChk('settingsPopupEvtError', true),
+      pr_detected: getChk('settingsPopupEvtPr', true),
+      autofix_ready: getChk('settingsPopupEvtFix', true)
     }
   });
   markSettingsDirty(true);
@@ -509,13 +544,22 @@ const NON_AUTOSAVE_IDS = new Set([
   'settingsZenModeToggle',
   'settingsSoundFxPreset',
   'settingsSoundFxEnabled',
+  'settingsPushNotifications',
   'settingsSoundFxVolume',
   'settingsSoundFxFocusGuard',
   'settingsSoundMuteTour',
   'settingsSoundEvtStarted',
   'settingsSoundEvtDone',
   'settingsSoundEvtIssue',
-  'settingsSoundEvtError'
+  'settingsSoundEvtError',
+  'settingsSoundEvtPr',
+  'settingsSoundEvtFix',
+  'settingsPopupEvtStarted',
+  'settingsPopupEvtDone',
+  'settingsPopupEvtIssue',
+  'settingsPopupEvtError',
+  'settingsPopupEvtPr',
+  'settingsPopupEvtFix'
 ]);
 
 function setSaveStatusPill(status: 'saving' | 'saved' | 'error'): void {
@@ -544,7 +588,6 @@ export function buildSettingsPayload(): Record<string, unknown> {
     diffDefaultMode: getVal('settingsDiffDefaultMode', 'split'),
     autoExpandHighFindings: getChk('settingsAutoExpandHigh'),
     collapseLowFindings: getChk('settingsCollapseLow'),
-    maxFileKb: Number(getVal('settingsMaxFileKb', '512')),
     hwAccel: getChk('settingsHwAccel'),
     autoCleanTempClones: getChk('settingsAutoCleanTemp'),
     proxyUrl: getVal('settingsProxyUrl', '').trim(),
@@ -557,7 +600,7 @@ export function buildSettingsPayload(): Record<string, unknown> {
     openAtLogin: getChk('settingsOpenAtLogin'),
     checkUpdatesOnStartup: getChk('settingsCheckUpdatesStartup'),
     autoDownloadUpdates: getChk('settingsAutoDownload'),
-    muteNotifications: getChk('settingsMuteNotifications'),
+    muteNotifications: (document.getElementById('settingsPushNotifications') as HTMLInputElement | null)?.checked === false,
     includeSeoGeo: getChk('settingsIncludeSeoGeo'),
     enableOsv: getChk('settingsEnableOsv'),
     enableRadar: getChk('settingsEnableRadar'),
@@ -758,11 +801,11 @@ const PANE_LABELS: Record<string, string> = {
   ai: 'AI Models',
   scans: 'Scan & Rules',
   github: 'Git & Integrations',
-  sounds: 'Sounds',
+  notifications: 'Notifications',
   updates: 'Updates',
   advanced: 'Data & Advanced',
-  shortcuts: 'Shortcuts',
-  credits: 'About & Credits'
+  shortcuts: 'Keyboard Shortcuts',
+  credits: 'About & Legal'
 };
 
 export function filterSettingsUi(rawQuery: string): void {
@@ -1012,12 +1055,81 @@ export async function testTelemetryConnectionUi(btnEl?: HTMLElement | null): Pro
   });
 }
 
+const LEGAL_META: Record<string, { title: string; url: string }> = {
+  privacyMd: { title: 'Privacy Policy', url: 'https://github.com/codepulse-oss/CodePulse/blob/main/PRIVACY.md' },
+  termsMd: { title: 'Terms of Use', url: 'https://github.com/codepulse-oss/CodePulse/blob/main/TERMS.md' },
+  licenseTxt: { title: 'Open-Source License (AGPL-3.0 / MIT)', url: 'https://github.com/codepulse-oss/CodePulse/blob/main/LICENSE' },
+  changelogMd: { title: 'Release Changelog', url: 'https://github.com/codepulse-oss/CodePulse/releases' }
+};
+
+function formatInlineLegalMd(raw: string): string {
+  return escapeHtml(raw)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+}
+
+function renderFormattedMarkdownHtml(md: string): string {
+  const lines = String(md || '').split(/\r?\n/);
+  const out: string[] = [];
+  let inList = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (inList) { out.push('</ul>'); inList = false; }
+      continue;
+    }
+    if (/^---+$/.test(trimmed)) {
+      if (inList) { out.push('</ul>'); inList = false; }
+      out.push('<hr />');
+      continue;
+    }
+    const hMatch = /^(#{1,3})\s+(.+)$/.exec(trimmed);
+    if (hMatch) {
+      if (inList) { out.push('</ul>'); inList = false; }
+      const lvl = hMatch[1]!.length;
+      out.push(`<h${lvl}>${formatInlineLegalMd(hMatch[2]!)}</h${lvl}>`);
+      continue;
+    }
+    const liMatch = /^(?:[-*]|\d+\.)\s+(.+)$/.exec(trimmed);
+    if (liMatch) {
+      if (!inList) { out.push('<ul>'); inList = true; }
+      out.push(`<li>${formatInlineLegalMd(liMatch[1]!)}</li>`);
+      continue;
+    }
+    if (inList) { out.push('</ul>'); inList = false; }
+    out.push(`<p>${formatInlineLegalMd(trimmed)}</p>`);
+  }
+  if (inList) out.push('</ul>');
+  return out.join('\n');
+}
+
 export async function loadLegalDoc(docKey: string): Promise<void> {
-  const viewer = document.getElementById('legalDocViewer');
   if (!state.legalCache) {
     state.legalCache = await api('/api/legal/docs').catch(() => ({}));
   }
-  if (viewer && state.legalCache) viewer.textContent = state.legalCache[docKey] || 'Document unavailable.';
+  const meta = LEGAL_META[docKey] || LEGAL_META.privacyMd!;
+  const titleEl = document.getElementById('legalReaderTitle');
+  if (titleEl) titleEl.textContent = meta.title;
+  const ghLink = document.getElementById('legalReaderGithubLink') as HTMLAnchorElement | null;
+  if (ghLink) ghLink.href = meta.url;
+  document.querySelectorAll<HTMLElement>('.legal-tab-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.legalKey === docKey);
+  });
+  const bodyEl = document.getElementById('legalReaderBody');
+  const raw = state.legalCache?.[docKey] || 'Document unavailable.';
+  if (bodyEl) {
+    bodyEl.innerHTML =
+      docKey === 'licenseTxt'
+        ? `<div class="legal-license-prose">${escapeHtml(raw).replace(/\n{2,}/g, '</p><p>').replace(/\n/g, '<br />')}</div>`
+        : `<div class="legal-md-prose">${renderFormattedMarkdownHtml(raw)}</div>`;
+  }
+}
+
+export async function openLegalReaderModal(docKey = 'privacyMd'): Promise<void> {
+  const modal = document.getElementById('legalReaderModal') as HTMLDialogElement | null;
+  await loadLegalDoc(docKey);
+  if (modal && !modal.open) modal.showModal();
 }
 
 export function stopDevicePolling(): void {

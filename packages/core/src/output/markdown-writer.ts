@@ -121,11 +121,20 @@ export function renderReviewMarkdown(
     lines.push('');
     lines.push('```mermaid');
     lines.push('flowchart LR');
+    const safeMmd = (s: string) =>
+      String(s || '')
+        .replace(/\r?\n/g, ' ')
+        .replace(/["`]/g, "'")
+        .replace(/\[/g, '&#91;')
+        .replace(/\]/g, '&#93;')
+        .replace(/\(/g, '&#40;')
+        .replace(/\)/g, '&#41;')
+        .replace(/;/g, ',');
     impactedEdges.forEach((f, idx) => {
       const srcId = `F${idx}`;
-      lines.push(`  ${srcId}["${f.file}"]`);
+      lines.push(`  ${srcId}["${safeMmd(f.file)}"]`);
       f.blast_radius.impacted_files.slice(0, 3).forEach((imp, j) => {
-        lines.push(`  ${srcId} --> D${idx}_${j}["${imp}"]`);
+        lines.push(`  ${srcId} --> D${idx}_${j}["${safeMmd(imp)}"]`);
       });
     });
     lines.push('```');

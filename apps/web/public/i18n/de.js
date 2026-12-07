@@ -296,17 +296,17 @@
   "btnPrReceipt": "PR-Garantie-Beleg",
   "termPromptPh": "Sicheren Dev-Befehl eingeben (git status -s, npm test, tsc --noEmit)...",
   "termRunBtn": "Ausführen",
-  "creditsTitle": "Open-Source-Credits & Mitwirkende",
-  "creditsSubtitle": "Deduplizierte Mitwirkendenliste chronologisch sortiert (Älteste -> Neueste) samt Open-Source-Grundlagen.",
-  "creditsOrderBadge": "Chronologische Reihenfolge: Älteste -> Neueste",
+  "creditsTitle": "Mitwirkende & Betreuer",
+  "creditsSubtitle": "CodePulse-Mitwirkende und offene Bibliotheken.",
+  "creditsOrderBadge": "Verifiziertes Register",
   "creditsEcosystemsTitle": "Permissive Open-Source-Ökosysteme (MIT / Apache-2.0 / ISC / BSD)",
   "authCloseHint": "Kein Server-Bearer-Token nötig? Dialog sicher schließen.",
   "setSecSoundFx": "Benachrichtigungstöne",
-  "lblSoundFxEnabled": "Benachrichtigungstöne aktivieren",
-  "descSoundFxEnabled": "Spielt saubere lokale .mp3-Klänge bei Scanstart, Erfolg oder Blockern ab.",
+  "lblSoundFxEnabled": "Enable audio notifications",
+  "descSoundFxEnabled": "Spielt den gewählten Signalton lokal bei Scan-Start, Abschluss, Blockern oder neuen PRs ab.",
   "lblSoundPreset": "Ton",
   "lblSoundVolume": "Lautstärke",
-  "lblSoundFocusGuard": "Nur abspielen, wenn CodePulse im Hintergrund ist",
+  "lblSoundFocusGuard": "Only notify when CodePulse window is minimized or in background",
   "btnPreviewChime": "Ton testen",
   "btnPreviewAlert": "Warnung testen",
   "setSecStageRouting": "Intelligentes Hybrid-Stufen-Routing (Schnelle Erkennung vs. tiefe Verifikation)",
@@ -328,6 +328,8 @@
   "menuAudit": "Audit",
   "setTabScans": "Scan & Regeln",
   "setTabSounds": "Töne",
-  "setTabAdvanced": "Daten & Erweitert"
+  "setTabAdvanced": "Daten & Erweitert",
+  "setTabNotifications": "Benachrichtigungen",
+  "setSecNotifications": "Benachrichtigungstöne & Popups"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

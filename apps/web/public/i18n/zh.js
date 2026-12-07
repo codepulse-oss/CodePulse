@@ -296,17 +296,17 @@
   "btnPrReceipt": "PR 质量保障凭证",
   "termPromptPh": "输入受限开发指令 (git status -s, npm test, tsc --noEmit)...",
   "termRunBtn": "执行",
-  "creditsTitle": "开源致谢与贡献者名录",
-  "creditsSubtitle": "经严格去重的贡献者列表，按时间顺序（最早 -> 最新）排列并附带宽松许可开源基础组件。",
-  "creditsOrderBadge": "时间顺序：最早 -> 最新",
+  "creditsTitle": "贡献者与维护者",
+  "creditsSubtitle": "CodePulse 贡献者与开源基础设施依赖。",
+  "creditsOrderBadge": "已验证名录",
   "creditsEcosystemsTitle": "宽松许可开源生态 (MIT / Apache-2.0 / ISC / BSD)",
   "authCloseHint": "未配置服务端访问令牌？可安全关闭此弹窗。",
   "setSecSoundFx": "通知声音",
-  "lblSoundFxEnabled": "启用通知声音",
-  "descSoundFxEnabled": "在扫描开始、通过、发现阻断问题或失败时播放清晰本地 .mp3 提示音。",
+  "lblSoundFxEnabled": "Enable audio notifications",
+  "descSoundFxEnabled": "在扫描开始、完成、发现阻断问题或检测到 PR 时在本地播放所选提示音。",
   "lblSoundPreset": "提示音",
   "lblSoundVolume": "音量",
-  "lblSoundFocusGuard": "仅当 CodePulse 窗口处于后台时播放提示音",
+  "lblSoundFocusGuard": "Only notify when CodePulse window is minimized or in background",
   "btnPreviewChime": "试听完成音",
   "btnPreviewAlert": "试听告警音",
   "setSecStageRouting": "智能混合分阶段路由（快速发现 vs 高精度验证）",
@@ -328,6 +328,8 @@
   "menuAudit": "审计",
   "setTabScans": "扫描与规则",
   "setTabSounds": "声音",
-  "setTabAdvanced": "数据与高级"
+  "setTabAdvanced": "数据与高级",
+  "setTabNotifications": "通知与音效",
+  "setSecNotifications": "通知提示音与桌面弹窗"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

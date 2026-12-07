@@ -296,17 +296,17 @@
   "btnPrReceipt": "Reçu de Garantie PR",
   "termPromptPh": "Commande dev sûre (git status -s, npm test, tsc --noEmit)...",
   "termRunBtn": "Exécuter",
-  "creditsTitle": "Crédits Open Source & Contributeurs",
-  "creditsSubtitle": "Registre dédupliqué trié chronologiquement du Plus Ancien au Plus Récent avec nos fondations open source.",
-  "creditsOrderBadge": "Ordre Chronologique : Plus Ancien -> Plus Récent",
+  "creditsTitle": "Contributeurs & Mainteneurs",
+  "creditsSubtitle": "Contributeurs CodePulse et bibliothèques open source permissives.",
+  "creditsOrderBadge": "Registre Vérifié",
   "creditsEcosystemsTitle": "Écosystèmes Open Source Permissifs (MIT / Apache-2.0 / ISC / BSD)",
   "authCloseHint": "Pas de jeton serveur requis ? Fermez cette fenêtre en toute sécurité.",
   "setSecSoundFx": "Sons de Notification",
-  "lblSoundFxEnabled": "Activer les sons de notification",
-  "descSoundFxEnabled": "Joue des sons .mp3 locaux soignés au démarrage, réussite ou blocage.",
+  "lblSoundFxEnabled": "Enable audio notifications",
+  "descSoundFxEnabled": "Joue votre signal choisi localement au démarrage, en fin d’analyse, en cas de blocage ou de PR.",
   "lblSoundPreset": "Son",
   "lblSoundVolume": "Volume",
-  "lblSoundFocusGuard": "Sonner uniquement lorsque CodePulse est en arrière-plan",
+  "lblSoundFocusGuard": "Only notify when CodePulse window is minimized or in background",
   "btnPreviewChime": "Tester Carillon",
   "btnPreviewAlert": "Tester Alerte",
   "setSecStageRouting": "Routage Hybride Intelligent par Étape (Vitesse Découverte vs Vérification Précise)",
@@ -328,6 +328,8 @@
   "menuAudit": "Audit",
   "setTabScans": "Analyse & Règles",
   "setTabSounds": "Sons",
-  "setTabAdvanced": "Données & Avancé"
+  "setTabAdvanced": "Données & Avancé",
+  "setTabNotifications": "Notifications",
+  "setSecNotifications": "Sons et Alertes Bureau"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

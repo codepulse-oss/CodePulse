@@ -90,7 +90,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
 
   const server = new McpServer({
     name: 'codepulse',
-    version: '3.2.7'
+    version: '3.3.0'
   });
 
   const warmIndexedAt = new Map<string, number>();
@@ -742,7 +742,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
         }
       }
       const headers: Record<string, string> = {
-        'User-Agent': 'CodePulse-MCP/3.2.7',
+        'User-Agent': 'CodePulse-MCP/3.3.0',
         Accept: 'application/vnd.github+json'
       };
       if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
@@ -830,7 +830,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-            'User-Agent': 'CodePulse-MCP/3.2.7',
+            'User-Agent': 'CodePulse-MCP/3.3.0',
             Accept: 'application/vnd.github+json',
             'Content-Type': 'application/json'
           },
@@ -1294,7 +1294,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
       if (!job?.resultJson) return mcpError(`Completed job "${jobId}" not found.`);
       const repo = db.getRepo(job.repoId);
       const sarif = renderSarifReport(job.resultJson, {
-        toolVersion: '3.2.7',
+        toolVersion: '3.3.0',
         repoUri: repo?.githubOwner && repo?.githubRepo ? `https://github.com/${repo.githubOwner}/${repo.githubRepo}` : undefined
       });
       return { content: [{ type: 'text', text: JSON.stringify(sarif, null, 2) }] };

@@ -49,25 +49,27 @@ test('v3.1.6 writeLocalCrashLog appends masked diagnostics and rotates at 2MB', 
   }
 });
 
-test('v3.1.6 TelemetryManager sends 24h heartbeat + crash_report ONLY when opted in', async () => {
+test('v3.1.6 TelemetryManager defaults ON, respects opt-out/Air-Gap, and sends 24h heartbeat + crash_report', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cp-tel-v316-'));
   const db = new CodePulseDatabase(':memory:');
   try {
     const mgr = new TelemetryManager(db);
+    assert.equal(mgr.isOptedIn(), true);
     let postCount = 0;
     const mockFetch = async () => {
       postCount++;
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     };
 
-    // Opt-out by default -> no heartbeat sent
-    const hbOut = await mgr.sendHeartbeatOncePerDay('3.1.6', { endpoint: 'https://t.example', fetchImpl: mockFetch });
+    // Opt-out explicitly -> no heartbeat or crash sent
+    mgr.setOptIn(false);
+    const hbOut = await mgr.sendHeartbeatOncePerDay('3.3.0', { endpoint: 'https://t.example', fetchImpl: mockFetch });
     assert.equal(hbOut.sent, false);
     assert.equal(postCount, 0);
 
     // Crash writes local log ALWAYS, never sends when opted out
     const crashOut = await mgr.reportSanitizedCrash(
-      { component: 'web-ui', error: new Error('Crash test'), appVersion: '3.1.6', logPath: path.join(tmpDir, 'c.log') },
+      { component: 'web-ui', error: new Error('Crash test'), appVersion: '3.3.0', logPath: path.join(tmpDir, 'c.log') },
       { endpoint: 'https://t.example', fetchImpl: mockFetch }
     );
     assert.equal(crashOut.sent, false);
@@ -76,14 +78,14 @@ test('v3.1.6 TelemetryManager sends 24h heartbeat + crash_report ONLY when opted
     // Opt-in ON -> 24h heartbeat deduplicates within window and crash_report sends cleanly
     mgr.setOptIn(true);
     const now = Date.now();
-    const hb1 = await mgr.sendHeartbeatOncePerDay('3.1.6', { endpoint: 'https://t.example', fetchImpl: mockFetch, nowMs: now });
+    const hb1 = await mgr.sendHeartbeatOncePerDay('3.3.0', { endpoint: 'https://t.example', fetchImpl: mockFetch, nowMs: now });
     assert.equal(hb1.sent, true);
-    const hb2 = await mgr.sendHeartbeatOncePerDay('3.1.6', { endpoint: 'https://t.example', fetchImpl: mockFetch, nowMs: now + 60_000 });
+    const hb2 = await mgr.sendHeartbeatOncePerDay('3.3.0', { endpoint: 'https://t.example', fetchImpl: mockFetch, nowMs: now + 60_000 });
     assert.equal(hb2.sent, false);
     assert.equal(hb2.skipped, 'recent_heartbeat');
 
     const crashIn = await mgr.reportSanitizedCrash(
-      { component: 'desktop-renderer', error: new Error('Renderer lost'), appVersion: '3.1.6', logPath: path.join(tmpDir, 'c.log') },
+      { component: 'desktop-renderer', error: new Error('Renderer lost'), appVersion: '3.3.0', logPath: path.join(tmpDir, 'c.log') },
       { endpoint: 'https://t.example', fetchImpl: mockFetch }
     );
     assert.equal(crashIn.sent, true);
