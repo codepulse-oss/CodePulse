@@ -29,7 +29,11 @@ interface SinkSpec {
   recommendation: string;
 }
 
-const TAINT_SOURCE_RE = /\b(req\.body|req\.query|req\.params|request\.json\(\)|searchParams\.get|url\.searchParams|ctx\.request\.body|event\.body|process\.argv)\b/;
+const TAINT_SOURCE_RE =
+  /\b(?:req\.(?:body|query|params)|request\.(?:args|form)|searchParams\.get|url\.searchParams|ctx\.request\.body|event\.body|process\.argv|c\.Query|c\.Param)\b|\b(?:req|request)\.(?:json|formData|text)\s*\(|\br\.URL\.Query\s*\(/;
+
+const SANITIZER_RE =
+  /\b(?:z\.[A-Za-z]+\([^)]*\)\.parse|safeParse|valibot|DOMPurify\.sanitize|escapeHtml|validator\.escape|resolveContainedPath|safeResolveInside)\b|\b(?:Number|parseInt|Boolean)\s*\(/;
 
 const SINKS: SinkSpec[] = [
   {
@@ -37,15 +41,17 @@ const SINKS: SinkSpec[] = [
     severity: 'critical',
     category: 'security',
     cwe: 'CWE-78',
-    regex: /(?:^|[^A-Za-z0-9_$.]|\b(?:child_process|cp)\.)(?:execSync|exec|execFile|spawnSync)\s*\(\s*([^)]+)\)/g,
-    recommendation: 'Avoid shell execution on user-derived values; use `execFile(bin, argsArray, { shell: false })` and strict allowlists.'
+    regex:
+      /(?:^|[^A-Za-z0-9_$.]|\b(?:child_process|cp|os|subprocess|Runtime)\.)(?:execSync|exec|execFile|spawnSync|system|popen|getRuntime\(\)\.exec)\s*\(\s*([^)]+)\)/g,
+    recommendation:
+      'Avoid shell execution on user-derived values; use `execFile(bin, argsArray, { shell: false })` and strict allowlists.'
   },
   {
     kind: 'SQL Query Sink',
     severity: 'critical',
     category: 'security',
     cwe: 'CWE-89',
-    regex: /\.(?:query|execute|raw|\$queryRawUnsafe)\s*\(\s*(`[^`]*\$\{[^}]+\}[^`]*`|[^)]*\+[^)]+)\)/g,
+    regex: /\.(?:query|execute|executeQuery|executeUpdate|raw|\$queryRawUnsafe)\s*\(\s*(`[^`]*\$\{[^}]+\}[^`]*`|[^)]*\+[^)]+|f["'][^"']*\{[^}]+\}[^"']*["'])\)/g,
     recommendation: 'Use parameterized prepared statements (`?` / `$1`) instead of string interpolation.'
   },
   {
@@ -53,7 +59,7 @@ const SINKS: SinkSpec[] = [
     severity: 'critical',
     category: 'security',
     cwe: 'CWE-94',
-    regex: /\b(?:eval|new\s+Function)\s*\(\s*([^)]+)\)/g,
+    regex: /\b(?:eval|exec|new\s+Function)\s*\(\s*([^)]+)\)/g,
     recommendation: 'Remove `eval`/`new Function` on untrusted data; parse structured JSON or allowlisted actions.'
   },
   {
@@ -61,7 +67,7 @@ const SINKS: SinkSpec[] = [
     severity: 'high',
     category: 'security',
     cwe: 'CWE-918',
-    regex: /\b(?:fetch|axios\.(?:get|post|request))\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*[,)]/g,
+    regex: /\b(?:fetch|axios\.(?:get|post|request)|requests\.(?:get|post)|http\.Get)\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*[,)]/g,
     recommendation: 'Validate external URLs against an explicit HTTPS hostname allowlist and reject private/loopback IP ranges.'
   },
   {
@@ -69,7 +75,7 @@ const SINKS: SinkSpec[] = [
     severity: 'high',
     category: 'security',
     cwe: 'CWE-22',
-    regex: /\b(?:fs\.(?:readFile|writeFile|createReadStream|rm|unlink)|path\.(?:join|resolve))\s*\([^)]*\)/g,
+    regex: /\b(?:fs\.(?:readFile|writeFile|createReadStream|rm|unlink)|path\.(?:join|resolve)|os\.path\.join)\s*\([^)]*\)/g,
     recommendation: 'Canonicalize paths with `path.resolve` and verify containment inside the sanctioned root directory.'
   }
 ];
@@ -82,10 +88,39 @@ function lineNumberAt(content: string, index: number): number {
   return line;
 }
 
+function extractFunctionSnippet(content: string, node: AstNodeRecord): string {
+  const lines = content.split(/\r?\n/);
+  return lines.slice(Math.max(0, node.lineStart - 1), Math.min(lines.length, node.lineEnd)).join('\n');
+}
+
+function extractParamNames(signature?: string, firstLine?: string): string[] {
+  const header = signature || firstLine || '';
+  const paren = /\(([^)]*)\)/.exec(header);
+  if (!paren?.[1]) return [];
+  return paren[1]
+    .split(',')
+    .map((p) => p.trim().split(/[:=\s]/)[0]?.replace(/^\.\.\./, '').trim() ?? '')
+    .filter((p) => Boolean(p && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(p)));
+}
+
+function resolveCanonicalEdgeTarget(
+  edge: AstEdgeRecord,
+  fnByQualified: Map<string, AstNodeRecord>,
+  fnByName: Map<string, AstNodeRecord>
+): AstNodeRecord | undefined {
+  if (edge.targetName.includes('::')) {
+    const exact = fnByQualified.get(edge.targetName);
+    if (exact) return exact;
+    const bare = edge.targetName.split('::').pop() ?? edge.targetName;
+    return fnByName.get(bare);
+  }
+  return fnByName.get(edge.targetName);
+}
+
 /**
- * Cross-File AST + Dataflow Taint Tracker (`Source -> Hop -> Sink`):
- * traces untrusted HTTP/CLI inputs across intra-file assignments AND AST `calls` edges
- * into downstream SQL/command/eval/SSRF/filesystem sinks, producing navigable `call_path` breadcrumbs.
+ * Pillar 3: Multi-Hop Parameter-Aware Cross-File Dataflow Taint Tracker (`Source -> Hop 1..4 -> Sink`).
+ * Propagates untrusted HTTP/CLI inputs across Controller -> Service -> Repository chains
+ * across JS/TS, Python, Go, & Java while honoring schema/validator sanitizers.
  */
 export async function runCrossFileTaintTracker(options: TaintTrackOptions): Promise<ReviewFinding[]> {
   const safeRoot = resolveSafeDirectory(options.repoPath);
@@ -93,9 +128,11 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
 
   for (const rel of options.files) {
     const posix = toPosixPath(rel);
-    if (/(?:^|\/)(?:node_modules|dist|build|__tests__|tests?|e2e|benchmarks?|fixtures?)\/|(?:\.test\.|\.spec\.)/i.test(posix)) continue;
+    if (/(?:^|\/)(?:node_modules|dist|build|__tests__|tests?|e2e|benchmarks?|fixtures?)\/|(?:\.test\.|\.spec\.|_test\.)/i.test(posix)) {
+      continue;
+    }
     const ext = path.posix.extname(posix).toLowerCase();
-    if (!['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts'].includes(ext)) continue;
+    if (!['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts', '.py', '.go', '.java'].includes(ext)) continue;
     try {
       const abs = safeResolveInside(safeRoot, posix);
       const st = await fs.stat(abs);
@@ -106,15 +143,16 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
     }
   }
 
-  // Index callable functions across repo for hop propagation: functionName -> { file, lineStart, body }
   const fnByName = new Map<string, AstNodeRecord>();
+  const fnByQualified = new Map<string, AstNodeRecord>();
   for (const n of options.nodes) {
-    if ((n.kind === 'function' || n.kind === 'method') && n.name && !fnByName.has(n.name)) {
-      fnByName.set(n.name, n);
+    if ((n.kind === 'function' || n.kind === 'method') && n.name) {
+      const cleanFile = toPosixPath(n.file);
+      fnByQualified.set(`${cleanFile}::${n.name}`, n);
+      if (!fnByName.has(n.name)) fnByName.set(n.name, n);
     }
   }
 
-  // Edges by source file for hop lookup
   const callsFromFile = new Map<string, AstEdgeRecord[]>();
   for (const e of options.edges) {
     if (e.kind !== 'calls') continue;
@@ -131,15 +169,17 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
     if (!TAINT_SOURCE_RE.test(content)) continue;
     const lines = content.split(/\r?\n/);
 
-    // Collect tainted variable names in source file
+    // Collect tainted variable names and track local sanitization
     const taintedVars = new Set<string>();
+    const sanitizedVars = new Set<string>();
     let firstSourceStep = `${srcFile}:1 (Input Source)`;
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i] ?? '';
       const srcMatch = TAINT_SOURCE_RE.exec(line);
       if (srcMatch) {
         firstSourceStep = `${srcFile}:${i + 1} (${srcMatch[1]})`;
-        const assign = /(?:const|let|var)\s+(?:\{\s*([^}]+)\s*\}|([A-Za-z_][A-Za-z0-9_]*))\s*=/.exec(line);
+        const assign = /(?:const|let|var|final\s+[A-Za-z<>]+\s+)?(?:\{\s*([^}]+)\s*\}|([A-Za-z_][A-Za-z0-9_]*))\s*:?=\s*/.exec(line);
         if (assign?.[1]) {
           for (const part of assign[1].split(',')) {
             const name = part.split(':')[0]?.trim().split('=')[0]?.trim();
@@ -149,16 +189,23 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
           taintedVars.add(assign[2]);
         }
       }
+      if (SANITIZER_RE.test(line)) {
+        const cleanAssign = /(?:const|let|var)\s+(?:\{\s*([^}]+)\s*\}|([A-Za-z_][A-Za-z0-9_]*))\s*=/.exec(line);
+        if (cleanAssign?.[2]) {
+          sanitizedVars.add(cleanAssign[2]);
+          taintedVars.delete(cleanAssign[2]);
+        }
+      }
     }
 
-    // Intra-file sink checks on tainted vars / direct req.body|query|params
+    // 1. Intra-file sinks
     for (const sink of SINKS) {
       sink.regex.lastIndex = 0;
       for (const m of content.matchAll(sink.regex)) {
         const callExpr = m[0] ?? '';
-        if (/shell\s*:\s*false/.test(callExpr)) continue;
+        if (/shell\s*:\s*false/.test(callExpr) || SANITIZER_RE.test(callExpr)) continue;
         const usesDirectSource = TAINT_SOURCE_RE.test(callExpr);
-        const matchedVar = Array.from(taintedVars).find((v) => new RegExp(`\\b${v}\\b`).test(callExpr));
+        const matchedVar = Array.from(taintedVars).find((v) => !sanitizedVars.has(v) && new RegExp(`\\b${v}\\b`).test(callExpr));
         if (!usesDirectSource && !matchedVar) continue;
 
         const sinkLine = lineNumberAt(content, m.index ?? 0);
@@ -176,10 +223,10 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
           id: `taint-${crypto.createHash('sha1').update(key).digest('hex').slice(0, 10)}`,
           severity: sink.severity,
           tier: mapSeverityToTier(sink.severity),
-          confidence: 0.87,
+          confidence: 0.88,
           category: sink.category,
           title: `[CP-TAINT-${sink.cwe}] Tainted input reaches ${sink.kind}`,
-          body: `Untrusted input flows through \`${callPath.join(' -> ')}\` without sanitization or parameterization.`,
+          body: `Untrusted input flows through \`${callPath.join(' -> ')}\` without validation or parameterization.`,
           file: srcFile,
           line_start: sinkLine,
           line_end: sinkLine,
@@ -201,54 +248,98 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
       }
     }
 
-    // Cross-file 1-hop propagation along AST `calls` edges when caller passes tainted var
+    // 2. Multi-hop BFS propagation (up to 4 hops across files & layers)
+    interface TaintHopState {
+      node: AstNodeRecord | null;
+      file: string;
+      lines: string[];
+      activeVars: Set<string>;
+      pathSteps: string[];
+      depth: number;
+    }
+
+    const bfsQueue: TaintHopState[] = [];
+    const visitedNodes = new Set<string>();
+
     for (const edge of callsFromFile.get(srcFile) ?? []) {
-      const targetNode = fnByName.get(edge.targetName);
-      if (!targetNode || toPosixPath(targetNode.file) === srcFile) continue;
+      const targetNode = resolveCanonicalEdgeTarget(edge, fnByQualified, fnByName);
+      if (!targetNode) continue;
+      const targetFile = toPosixPath(targetNode.file);
+      if (targetFile === srcFile) continue;
       const callLineText = lines[Math.max(0, edge.line - 1)] ?? '';
       const passedTaint =
         TAINT_SOURCE_RE.test(callLineText) ||
-        Array.from(taintedVars).some((v) => new RegExp(`\\b${v}\\b`).test(callLineText));
-      if (!passedTaint) continue;
+        Array.from(taintedVars).some((v) => !sanitizedVars.has(v) && new RegExp(`\\b${v}\\b`).test(callLineText));
+      if (!passedTaint || SANITIZER_RE.test(callLineText)) continue;
 
-      const targetFile = toPosixPath(targetNode.file);
       const targetContent = fileContents.get(targetFile);
       if (!targetContent) continue;
-      const fnSnippet = targetContent
-        .split(/\r?\n/)
-        .slice(Math.max(0, targetNode.lineStart - 1), Math.min(targetContent.split(/\r?\n/).length, targetNode.lineEnd))
-        .join('\n');
+      const targetLines = targetContent.split(/\r?\n/);
+      const params = extractParamNames(targetNode.signature, targetLines[targetNode.lineStart - 1]);
+      const nextVars = new Set<string>(params.length > 0 ? params : Array.from(taintedVars));
+      bfsQueue.push({
+        node: targetNode,
+        file: targetFile,
+        lines: targetLines,
+        activeVars: nextVars,
+        pathSteps: [firstSourceStep, `${srcFile}:${edge.line} -> calls ${targetNode.name}()`],
+        depth: 1
+      });
+    }
 
+    while (bfsQueue.length > 0) {
+      const cur = bfsQueue.shift()!;
+      if (!cur.node || cur.depth > 4) continue;
+      const visitKey = `${cur.file}::${cur.node.name}::${cur.node.lineStart}`;
+      if (visitedNodes.has(visitKey)) continue;
+      visitedNodes.add(visitKey);
+
+      const fnContent = extractFunctionSnippet(cur.lines.join('\n'), cur.node);
+      if (!fnContent) continue;
+
+      // Track sanitized params inside callee
+      const localVars = new Set(cur.activeVars);
+      for (const fl of fnContent.split(/\r?\n/)) {
+        const passAssign = /(?:const|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(fl);
+        if (passAssign?.[1]) {
+          if (SANITIZER_RE.test(fl)) {
+            localVars.delete(passAssign[1]);
+          } else if (Array.from(localVars).some((v) => new RegExp(`\\b${v}\\b`).test(fl))) {
+            localVars.add(passAssign[1]);
+          }
+        }
+      }
+
+      // Check sinks inside current hop function
       for (const sink of SINKS) {
         sink.regex.lastIndex = 0;
-        const sm = sink.regex.exec(fnSnippet);
-        if (!sm || /shell\s*:\s*false/.test(sm[0] ?? '')) continue;
-        // Skip safe constant-literal arguments (e.g. `db.exec('PRAGMA ...')` inside `close()`)
-        const argExpr = (sm[1] ?? '').trim();
-        if (!argExpr || (/^['"][^$`]*['"]$/.test(argExpr))) continue;
-        const sinkLine = targetNode.lineStart + lineNumberAt(fnSnippet, sm.index) - 1;
-        const callPath = [
-          firstSourceStep,
-          `${srcFile}:${edge.line} -> calls ${edge.targetName}()`,
-          `${targetFile}:${sinkLine} (${sink.kind})`
-        ];
-        const key = `${targetFile}:${sinkLine}:${sink.cwe}:hop`;
+        const sm = sink.regex.exec(fnContent);
+        if (!sm || /shell\s*:\s*false/.test(sm[0] ?? '') || SANITIZER_RE.test(sm[0] ?? '')) continue;
+        const callExpr = sm[0] ?? '';
+        const argExpr = (sm[1] ?? callExpr).trim();
+        if (!argExpr || /^['"][^$`{}]*['"]$/.test(argExpr)) continue;
+        const varHit = Array.from(localVars).find((v) => new RegExp(`\\b${v}\\b`).test(callExpr));
+        if (!varHit && localVars.size > 0) continue;
+
+        const sinkLine = cur.node.lineStart + lineNumberAt(fnContent, sm.index) - 1;
+        const callPath = [...cur.pathSteps, `${cur.file}:${sinkLine} (${sink.kind}${varHit ? ` via ${varHit}` : ''})`];
+        const key = `${cur.file}:${sinkLine}:${sink.cwe}:hop`;
         if (seen.has(key)) continue;
         seen.add(key);
 
-        const blast = options.blastLookup?.(targetFile);
+        const blast = options.blastLookup?.(cur.file);
         findings.push({
           id: `taint-${crypto.createHash('sha1').update(key).digest('hex').slice(0, 10)}`,
           severity: sink.severity,
           tier: mapSeverityToTier(sink.severity),
-          confidence: 0.84,
+          confidence: Math.max(0.75, 0.89 - (cur.depth - 1) * 0.04),
           category: sink.category,
-          title: `[CP-TAINT-${sink.cwe}] Cross-file tainted flow into ${edge.targetName}()`,
-          body: `Tainted data crosses from \`${srcFile}:${edge.line}\` into \`${targetFile}:${sinkLine}\` via \`${callPath.join(' -> ')}\`.`,
-          file: targetFile,
+          title: `[CP-TAINT-${sink.cwe}] ${cur.depth}-hop cross-file tainted flow into ${cur.node.name}()`,
+          body: `Tainted data propagates across ${cur.depth} module hop(s): \`${callPath.join(' -> ')}\`.`,
+          file: cur.file,
           line_start: sinkLine,
           line_end: sinkLine,
-          symbol: targetNode.name,
+          symbol: cur.node.name,
           source: 'ast',
           rule_id: `CP-TAINT-${sink.cwe}`,
           cwe: sink.cwe,
@@ -258,12 +349,38 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
             risk_score: Math.max(82, blast?.riskScore ?? 82),
             direct_callers: blast?.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`) ?? [],
             affected_tests: blast?.affectedTests ?? [],
-            impacted_files: Array.from(new Set([srcFile, ...(blast?.dependents ?? [])]))
+            impacted_files: Array.from(new Set([srcFile, cur.file, ...(blast?.dependents ?? [])]))
           },
           recommendation: sink.recommendation,
-          evidence: maskSecrets(sm[0].slice(0, 220)),
+          evidence: maskSecrets(callExpr.slice(0, 220)),
           status: 'open'
         });
+      }
+
+      // Enqueue downstream hops triggered inside current function body
+      if (cur.depth < 4) {
+        for (const nextEdge of callsFromFile.get(cur.file) ?? []) {
+          if (nextEdge.line < cur.node.lineStart || nextEdge.line > cur.node.lineEnd) continue;
+          const nextTarget = resolveCanonicalEdgeTarget(nextEdge, fnByQualified, fnByName);
+          if (!nextTarget) continue;
+          const nextFile = toPosixPath(nextTarget.file);
+          const nextLineText = cur.lines[Math.max(0, nextEdge.line - 1)] ?? '';
+          if (SANITIZER_RE.test(nextLineText)) continue;
+          const carriesTaint = Array.from(localVars).some((v) => new RegExp(`\\b${v}\\b`).test(nextLineText));
+          if (!carriesTaint) continue;
+          const nextContent = fileContents.get(nextFile);
+          if (!nextContent) continue;
+          const nextLines = nextContent.split(/\r?\n/);
+          const nextParams = extractParamNames(nextTarget.signature, nextLines[nextTarget.lineStart - 1]);
+          bfsQueue.push({
+            node: nextTarget,
+            file: nextFile,
+            lines: nextLines,
+            activeVars: new Set(nextParams.length > 0 ? nextParams : Array.from(localVars)),
+            pathSteps: [...cur.pathSteps, `${cur.file}:${nextEdge.line} -> calls ${nextTarget.name}()`],
+            depth: cur.depth + 1
+          });
+        }
       }
     }
   }

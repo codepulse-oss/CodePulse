@@ -2,5 +2,28 @@
   "id": "owasp-asvs",
   "name": "OWASP ASVS v4.0 Pack",
   "version": "2.0.0",
-  "controls": ["V2 Authentication", "V4 Access Control", "V5 Input Validation", "V6 Cryptography", "V9 Communications"]
+  "tier": "community",
+  "description": "OWASP ASVS authentication, access control, validation, cryptography, and TLS rules.",
+  "controls": ["V2 Authentication", "V4 Access Control", "V5 Input Validation", "V6 Cryptography", "V9 Communications"],
+  "rules": [
+    {
+      "id": "PACK-ASVS-WEAK-HASH",
+      "severity": "high",
+      "category": "security",
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".py", ".go", ".java", ".php"],
+      "pattern": "createHash\\s*\\(\\s*['\"](?:md5|sha1)['\"]|hashlib\\.(?:md5|sha1)\\s*\\(",
+      "excludePattern": "cache|etag|checksum|digest\\(['\"]hex['\"]\\)\\.slice",
+      "message": "OWASP ASVS V6.2: Legacy MD5/SHA-1 hash algorithm used; unsafe for credentials or signatures.",
+      "suggestion": "Use SHA-256/HMAC-SHA256 for integrity or Argon2id/scrypt/bcrypt for secrets."
+    },
+    {
+      "id": "PACK-ASVS-JWT-NONE",
+      "severity": "critical",
+      "category": "auth",
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".py"],
+      "pattern": "jwt\\.decode\\s*\\(|algorithms\\s*:\\s*\\[[^\\]]*['\"]none['\"]",
+      "message": "OWASP ASVS V3.5: Unverified jwt.decode() or 'none' algorithm allows signature forgery.",
+      "suggestion": "Enforce jwt.verify() with an explicit asymmetric or HMAC algorithm allowlist."
+    }
+  ]
 }

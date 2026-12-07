@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   PrivacyFirewall,
   detectAiSlopAndHallucinations,
+  evaluateConstitutionRules,
   filterFindingsByBaseline,
   installGitHooks,
   mapSeverityToTier,
@@ -61,6 +62,7 @@ export async function runStagedGitHook(repoPath: string): Promise<StagedHookResu
   let firewallSecretsDetected = 0;
   const diags: NormalizedDiagnostic[] = [];
 
+  const stagedContentMap = new Map<string, string>();
   for (const rel of stagedFiles) {
     const showRes = await runCommand('git', ['show', `:${rel}`], { cwd: safeRoot, timeoutMs: 4000 });
     let content = showRes.exitCode === 0 ? showRes.stdout : '';
@@ -72,6 +74,7 @@ export async function runStagedGitHook(repoPath: string): Promise<StagedHookResu
       }
     }
     if (content.length > 500_000) continue;
+    stagedContentMap.set(rel, content);
 
     // Check raw secrets in non-test staged files via Privacy Firewall
     if (!/(?:__tests__|tests?|\.test\.|\.spec\.|benchmarks\/)/i.test(rel)) {
@@ -124,7 +127,13 @@ export async function runStagedGitHook(repoPath: string): Promise<StagedHookResu
     status: 'open'
   }));
 
-  const baselined = await filterFindingsByBaseline(safeRoot, syntheticFindings);
+  const constRes = await evaluateConstitutionRules({
+    repoPath: safeRoot,
+    files: stagedFiles,
+    contentByFile: stagedContentMap
+  }).catch(() => ({ findings: [] as ReviewFinding[] }));
+
+  const baselined = await filterFindingsByBaseline(safeRoot, [...syntheticFindings, ...constRes.findings]);
   const blockers = baselined.findings
     .filter((f) => f.severity === 'critical' || f.severity === 'high')
     .map((f) => ({

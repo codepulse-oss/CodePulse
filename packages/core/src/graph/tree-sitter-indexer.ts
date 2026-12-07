@@ -328,6 +328,8 @@ export class TreeSitterGraphIndexer {
       if (entry.isDirectory()) {
         results.push(...(await this.walkSourceFiles(repoPath, ig, rel)));
       } else if (entry.isFile()) {
+        const lower = entry.name.toLowerCase();
+        if (/\.(min\.js|min\.css|bundle\.js|chunk\.js|sql\.bak)$/i.test(lower)) continue;
         const ext = path.extname(entry.name).toLowerCase();
         if (SKIP_EXTENSIONS.has(ext)) continue;
         if (EXT_TO_LANGUAGE[ext] || ext === '.prisma') {
@@ -418,10 +420,12 @@ export class TreeSitterGraphIndexer {
 
         const relFile = candidateFiles[i]!;
         let content: string;
+        let fileSizeBytes = 0;
         try {
           const absFile = safeResolveInside(safeRoot, relFile);
           const stat = await fs.stat(absFile);
           if (!stat.isFile() || stat.size > 4_000_000) continue;
+          fileSizeBytes = stat.size;
           content = await fs.readFile(absFile, 'utf8');
         } catch {
           if (cache.has(relFile)) {
@@ -431,6 +435,11 @@ export class TreeSitterGraphIndexer {
           continue;
         }
 
+        // Skip minified single-line bundles/dumps to keep memory & AST noise flat
+        const firstNewline = content.indexOf('\n');
+        const firstLineLen = firstNewline >= 0 ? firstNewline : content.length;
+        if (firstLineLen > 10_000) continue;
+
         const fileSha = sha256(content);
         if (cache.get(relFile) === fileSha) {
           skippedUnchanged++;
@@ -439,7 +448,9 @@ export class TreeSitterGraphIndexer {
 
         const ext = path.extname(relFile).toLowerCase();
         const langMeta = EXT_TO_LANGUAGE[ext] ?? { lang: 'generic', wasm: '' };
-        const language = langMeta.wasm ? await TreeSitterGraphIndexer.loadLanguage(langMeta.wasm) : null;
+        // Above 512 KB, prefer lightweight regex fallback over large WASM AST heap allocation
+        const useWasm = Boolean(langMeta.wasm) && fileSizeBytes <= 524_288;
+        const language = useWasm ? await TreeSitterGraphIndexer.loadLanguage(langMeta.wasm) : null;
 
         let nodes: AstNodeRecord[] = [];
         let edges: AstEdgeRecord[] = [];
@@ -781,7 +792,191 @@ export class TreeSitterGraphIndexer {
       nodes.push(...sqlNodes);
     }
 
+    const fwRoutes = this.extractFrameworkRoutes(repoId, file, language, content);
+    for (const r of fwRoutes) {
+      if (!nodes.some((n) => n.kind === 'route' && n.name === r.name && n.lineStart === r.lineStart)) {
+        nodes.push(r);
+      }
+    }
+
     return { nodes, edges };
+  }
+
+  private extractFrameworkRoutes(
+    repoId: string,
+    file: string,
+    language: string,
+    content: string
+  ): AstNodeRecord[] {
+    const routes: AstNodeRecord[] = [];
+    const posix = toPosixPath(file);
+    const lines = content.split(/\r?\n/);
+
+    // 1. Next.js App Router (`app/**/route.{ts,tsx,js,jsx}`)
+    const nextRouteMatch = /(?:^|\/)(?:src\/)?app\/(.+?)\/route\.(?:ts|tsx|js|jsx)$/i.exec(posix);
+    const isRootAppRoute = /^(?:src\/)?app\/route\.(?:ts|tsx|js|jsx)$/i.test(posix);
+    if (nextRouteMatch || isRootAppRoute) {
+      const rawSeg = nextRouteMatch?.[1] ?? '';
+      const cleanRoute =
+        '/' +
+        rawSeg
+          .split('/')
+          .filter((seg) => seg && !(seg.startsWith('(') && seg.endsWith(')')))
+          .map((seg) => seg.replace(/^\[{1,2}\.\.\.(.+?)\]{1,2}$/, ':$1').replace(/^\[(.+?)\]$/, ':$1'))
+          .join('/');
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i] ?? '';
+        const m = /^\s*export\s+(?:async\s+)?(?:function|const)\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b/.exec(line);
+        if (m?.[1]) {
+          const method = m[1].toUpperCase();
+          routes.push({
+            id: `${repoId}:${posix}:route:${method}:${cleanRoute}:${i + 1}`,
+            repoId,
+            file: posix,
+            kind: 'route',
+            name: `${method} ${cleanRoute}`,
+            qualifiedName: `${posix}#${method} ${cleanRoute}`,
+            lineStart: i + 1,
+            lineEnd: i + 1,
+            language
+          });
+        }
+      }
+    }
+
+    // 2. Next.js Server Actions (`'use server'`)
+    if (/['"]use server['"]/.test(content)) {
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i] ?? '';
+        const m = /^\s*export\s+(?:async\s+)?function\s+([A-Za-z0-9_]+)/.exec(line);
+        if (m?.[1]) {
+          routes.push({
+            id: `${repoId}:${posix}:route:ACTION:${m[1]}:${i + 1}`,
+            repoId,
+            file: posix,
+            kind: 'route',
+            name: `POST /action/${m[1]}`,
+            qualifiedName: `${posix}#ACTION ${m[1]}`,
+            lineStart: i + 1,
+            lineEnd: i + 1,
+            language
+          });
+        }
+      }
+    }
+
+    // 3. tRPC procedures (`.query(` / `.mutation(`)
+    if (/(?:Procedure|trpc|createTRPCRouter)/i.test(content)) {
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i] ?? '';
+        const trpcMatch = /^\s*([A-Za-z0-9_]+)\s*:\s*(?:public|protected|admin)?Procedure\b/.exec(line);
+        if (trpcMatch?.[1]) {
+          const block = lines.slice(i, Math.min(lines.length, i + 8)).join(' ');
+          const isMutation = /\.mutation\s*\(/.test(block);
+          const method = isMutation ? 'POST' : 'GET';
+          routes.push({
+            id: `${repoId}:${posix}:route:TRPC:${trpcMatch[1]}:${i + 1}`,
+            repoId,
+            file: posix,
+            kind: 'route',
+            name: `${method} /trpc/${trpcMatch[1]}`,
+            qualifiedName: `${posix}#TRPC ${trpcMatch[1]}`,
+            lineStart: i + 1,
+            lineEnd: i + 1,
+            language
+          });
+        }
+      }
+    }
+
+    // 4. NestJS (`@Controller('prefix')` + `@Post('sub')`)
+    const nestCtrl = /@Controller\s*\(\s*['"]([^'"]*)['"]\s*\)/.exec(content);
+    if (nestCtrl) {
+      const prefix = '/' + nestCtrl[1]!.replace(/^\/+|\/+$/g, '');
+      for (let i = 0; i < lines.length; i++) {
+        const dec = /@(Get|Post|Put|Patch|Delete)\s*\(\s*['"]?([^'")\s]*)['"]?\s*\)/.exec(lines[i] ?? '');
+        if (dec?.[1]) {
+          const sub = dec[2] ? '/' + dec[2].replace(/^\/+/, '') : '';
+          const full = `${prefix === '/' ? '' : prefix}${sub}` || '/';
+          const method = dec[1].toUpperCase();
+          routes.push({
+            id: `${repoId}:${posix}:route:${method}:${full}:${i + 1}`,
+            repoId,
+            file: posix,
+            kind: 'route',
+            name: `${method} ${full}`,
+            qualifiedName: `${posix}#${method} ${full}`,
+            lineStart: i + 1,
+            lineEnd: i + 1,
+            language
+          });
+        }
+      }
+    }
+
+    // 5. FastAPI / Flask / Django Python routes
+    if (language === 'python') {
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i] ?? '';
+        const fa = /@(?:app|router)\.(get|post|put|patch|delete)\s*\(\s*['"]([^'"]+)['"]/.exec(line);
+        if (fa?.[1] && fa[2]) {
+          routes.push({
+            id: `${repoId}:${posix}:route:${fa[1].toUpperCase()}:${fa[2]}:${i + 1}`,
+            repoId,
+            file: posix,
+            kind: 'route',
+            name: `${fa[1].toUpperCase()} ${fa[2]}`,
+            qualifiedName: `${posix}#${fa[1].toUpperCase()} ${fa[2]}`,
+            lineStart: i + 1,
+            lineEnd: i + 1,
+            language
+          });
+          continue;
+        }
+        const dj = /\bpath\s*\(\s*['"]([^'"]+)['"]\s*,/.exec(line);
+        if (dj?.[1]) {
+          const p = '/' + dj[1].replace(/^\/+/, '');
+          routes.push({
+            id: `${repoId}:${posix}:route:GET:${p}:${i + 1}`,
+            repoId,
+            file: posix,
+            kind: 'route',
+            name: `GET ${p}`,
+            qualifiedName: `${posix}#GET ${p}`,
+            lineStart: i + 1,
+            lineEnd: i + 1,
+            language
+          });
+        }
+      }
+    }
+
+    // 6. Spring Boot (`@GetMapping`, `@PostMapping`, etc.)
+    if (language === 'java' || language === 'kotlin') {
+      const baseMap = /@RequestMapping\s*\(\s*(?:value\s*=\s*)?['"]([^'"]+)['"]/.exec(content);
+      const base = baseMap?.[1] ? '/' + baseMap[1].replace(/^\/+|\/+$/g, '') : '';
+      for (let i = 0; i < lines.length; i++) {
+        const sp = /@(Get|Post|Put|Patch|Delete)Mapping\s*\(\s*(?:value\s*=\s*)?['"]?([^'")\s]*)['"]?\s*\)/.exec(lines[i] ?? '');
+        if (sp?.[1]) {
+          const method = sp[1].toUpperCase();
+          const sub = sp[2] ? '/' + sp[2].replace(/^\/+/, '') : '';
+          const full = `${base}${sub}` || '/';
+          routes.push({
+            id: `${repoId}:${posix}:route:${method}:${full}:${i + 1}`,
+            repoId,
+            file: posix,
+            kind: 'route',
+            name: `${method} ${full}`,
+            qualifiedName: `${posix}#${method} ${full}`,
+            lineStart: i + 1,
+            lineEnd: i + 1,
+            language
+          });
+        }
+      }
+    }
+
+    return routes;
   }
 
   private extractSqlTables(repoId: string, file: string, content: string): AstNodeRecord[] {

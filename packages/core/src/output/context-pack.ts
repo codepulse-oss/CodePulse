@@ -60,6 +60,7 @@ function isExcludedRelPath(rel: string): boolean {
   }
   const base = parts[parts.length - 1]!.toLowerCase();
   if (SKIP_LOCK_BASENAMES.has(base)) return true;
+  if (/\.(min\.js|min\.css|bundle\.js|chunk\.js|sql\.bak)$/i.test(base)) return true;
   const ext = path.posix.extname(base);
   return SKIP_BINARY_OR_LOCK_EXTS.has(ext);
 }

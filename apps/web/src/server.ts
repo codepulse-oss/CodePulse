@@ -12,11 +12,14 @@ import {
   ByokAiClient,
   CURATED_AI_MODELS,
   CodePulseDatabase,
+  TreeSitterGraphIndexer,
+  evaluateConstitutionRules,
   generateProjectDocs,
   generateUnitTestsForTarget,
   loadCodePulseRepoConfig,
   persistEnvVariables,
   resolveAiConfigFromEnv,
+  runBuiltinSastOnContent,
   scanSecretsWithRegistry,
   type AiProfileRecord,
   type AiProviderConfig,
@@ -67,6 +70,17 @@ export { CURATED_AI_MODELS };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+function readServerPackageVersion(): string {
+  try {
+    const raw = fsSync.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8');
+    const parsed = JSON.parse(raw) as { version?: string };
+    if (typeof parsed.version === 'string' && parsed.version.trim()) return parsed.version.trim();
+  } catch {
+    // Fallback cleanly if packaged standalone without adjacent package.json
+  }
+  return '3.3.1';
+}
+
 export async function createCodePulseServer(options: ServerOptions = {}): Promise<CodePulseAppInstance> {
   const port = options.port ?? Number(process.env.CODEPULSE_PORT ?? 4310);
   const host = options.host ?? process.env.CODEPULSE_HOST ?? '127.0.0.1';
@@ -78,7 +92,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       : path.join(path.dirname(path.resolve(dbPath)), 'repos');
   const authToken = options.authToken ?? (process.env.CODEPULSE_AUTH_TOKEN || undefined);
   const publicDir = options.publicDir ?? process.env.CODEPULSE_PUBLIC_DIR ?? path.resolve(__dirname, '../public');
-  const appVer = options.appVersion ?? '3.3.0';
+  const appVer = options.appVersion ?? readServerPackageVersion();
 
   const db = new CodePulseDatabase(dbPath);
   const queue = new JobQueueManager(db, options.concurrency, appVer);
@@ -282,6 +296,19 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     return { polledRepos: ghRepos.length, triggers, pendingPrs: Array.from(pendingPrNotices.values()) };
   }
 
+  const daemonMetrics: {
+    lastIncrementalMs: number | null;
+    lastFile: string | null;
+    lastUpdatedAt: string | null;
+    lastDiagnosticsCount: number;
+  } = {
+    lastIncrementalMs: null,
+    lastFile: null,
+    lastUpdatedAt: null,
+    lastDiagnosticsCount: 0
+  };
+  const daemonIndexer = new TreeSitterGraphIndexer(db);
+
   function applyRepoAutomationRuntime(repoId: string): void {
     repoWatchers.get(repoId)?.close(); repoWatchers.delete(repoId);
     if (repoWatchTimers.has(repoId)) { clearTimeout(repoWatchTimers.get(repoId)!); repoWatchTimers.delete(repoId); }
@@ -296,7 +323,46 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
           const rel = String(filename).replace(/\\/g, '/');
           if (/^(?:\.git|node_modules|\.codepulse|dist|out|release)\b/i.test(rel)) return;
           if (repoWatchTimers.has(repoId)) clearTimeout(repoWatchTimers.get(repoId)!);
-          const t = setTimeout(() => { repoWatchTimers.delete(repoId); void fs.readFile(path.join(repo.localPath!, rel), 'utf8').then((c) => { const hits = scanSecretsWithRegistry(rel, c); db.upsertRepoSchedule({ repoId, lastRunAt: new Date().toISOString() }); broadcastWsPayload({ type: 'terminal_output', repoId, heading: `Watch Guard (${rel})`, output: hits.length === 0 ? `0 secret leaks in ${rel}` : hits.map((h) => `[${h.severity}] ${h.message}`).join('\n'), isError: hits.length > 0 }); }).catch(() => undefined); }, 1500);
+          const t = setTimeout(() => {
+            repoWatchTimers.delete(repoId);
+            const t0 = Date.now();
+            void fs.readFile(path.join(repo.localPath!, rel), 'utf8').then(async (c) => {
+              await daemonIndexer.indexRepository(repoId, repo.localPath!, [rel]).catch(() => undefined);
+              const secretHits = scanSecretsWithRegistry(rel, c);
+              const sastHits = runBuiltinSastOnContent(rel, c);
+              const constRes = await evaluateConstitutionRules({
+                repoPath: repo.localPath!,
+                files: [rel],
+                contentByFile: new Map([[rel, c]])
+              }).catch(() => ({ findings: [] }));
+              const elapsedMs = Math.max(1, Date.now() - t0);
+              const totalHits = secretHits.length + sastHits.length + constRes.findings.length;
+              daemonMetrics.lastIncrementalMs = elapsedMs;
+              daemonMetrics.lastFile = rel;
+              daemonMetrics.lastUpdatedAt = new Date().toISOString();
+              daemonMetrics.lastDiagnosticsCount = totalHits;
+              db.upsertRepoSchedule({ repoId, lastRunAt: daemonMetrics.lastUpdatedAt });
+              const lines = [
+                ...secretHits.map((h) => `[${h.severity}] ${h.message}`),
+                ...sastHits.map((h) => `[${h.severity}] ${h.ruleId}: ${h.message}`),
+                ...constRes.findings.map((h) => `[${h.severity}] ${h.title}`)
+              ];
+              broadcastWsPayload({
+                type: 'daemon_update',
+                repoId,
+                file: rel,
+                elapsedMs,
+                diagnosticsCount: totalHits
+              });
+              broadcastWsPayload({
+                type: 'terminal_output',
+                repoId,
+                heading: `Watch Daemon (${rel} · ${elapsedMs}ms)`,
+                output: totalHits === 0 ? `0 issues in ${rel} (AST + Constitution + SAST in ${elapsedMs}ms)` : lines.join('\n'),
+                isError: totalHits > 0
+              });
+            }).catch(() => undefined);
+          }, 250);
           t.unref?.(); repoWatchTimers.set(repoId, t);
         }));
       } catch { /* ignore unsupported watch */ }
@@ -441,7 +507,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
       request.body
     );
   });
-  queue.subscribe((ev) => broadcastWsPayload(ev));
+  const unsubQueueWs = queue.subscribe((ev) => broadcastWsPayload(ev));
   app.get('/ws', { websocket: true }, (socket, request) => {
     if (authToken) {
       const candidate = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '').trim() || new URL(request.url, 'http://localhost').searchParams.get('token') || '';
@@ -449,13 +515,19 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
     }
     wsClients.add(socket);
     socket.on('close', () => wsClients.delete(socket));
+    socket.on('error', () => wsClients.delete(socket));
   });
 
   app.get('/api/health', async () => {
     const aiCfg = resolveActiveAiConfig();
     const activeProfile = (db.getSetting<AiProfileRecord[]>('ai.profiles', []) ?? []).find((p) => p.id === db.getSetting<string>('ai.activeProfileId', ''));
-    return { ok: true, version: appVer, platform: process.platform, node: process.version, concurrency: queue.concurrency, activeJobs: queue.getActiveCount(), pendingJobs: queue.getPendingCount(), aiProvider: aiCfg.provider, aiModel: aiCfg.model, aiConfigured: new ByokAiClient(aiCfg).isConfigured(), activeProfileId: activeProfile?.id ?? '', activeProfileName: activeProfile?.name ?? '', airGapMode: Boolean(aiCfg.airGapMode), githubConnected: Boolean((await resolveGitHubAuth()) || options.octokitOverride), reposCount: db.listRepos().length, isDesktop: Boolean(options.desktopBridge), authRequired: Boolean(authToken) };
+    return { ok: true, version: appVer, platform: process.platform, node: process.version, concurrency: queue.concurrency, activeJobs: queue.getActiveCount(), pendingJobs: queue.getPendingCount(), aiProvider: aiCfg.provider, aiModel: aiCfg.model, aiConfigured: new ByokAiClient(aiCfg).isConfigured(), activeProfileId: activeProfile?.id ?? '', activeProfileName: activeProfile?.name ?? '', airGapMode: Boolean(aiCfg.airGapMode), githubConnected: Boolean((await resolveGitHubAuth()) || options.octokitOverride), reposCount: db.listRepos().length, isDesktop: Boolean(options.desktopBridge), authRequired: Boolean(authToken), mcpToolCount: 52 };
   });
+
+  app.get('/api/daemon/status', async () => ({
+    watchingCount: repoWatchers.size,
+    ...daemonMetrics
+  }));
 
   const ctx: WebServerContext = {
     app, db, queue, options, appVer, host, port, envPath, reposCacheRoot, authToken, pendingPrNotices,
@@ -480,7 +552,7 @@ export async function createCodePulseServer(options: ServerOptions = {}): Promis
   return {
     app, db, queue, url, pollNow,
     close: async () => {
-      isClosing = true; activePoller?.stop(); activePoller = null;
+      isClosing = true; unsubQueueWs(); wsClients.clear(); activePoller?.stop(); activePoller = null;
       for (const w of repoWatchers.values()) w.close(); repoWatchers.clear();
       for (const t of repoWatchTimers.values()) clearTimeout(t); repoWatchTimers.clear();
       for (const iv of repoSweepTimers.values()) clearInterval(iv); repoSweepTimers.clear();

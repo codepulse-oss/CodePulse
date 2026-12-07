@@ -392,6 +392,8 @@
                     <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('branch_diff', 'adversarial', this)" data-i18n="btnAdversarial">Adversarial Branch Attack</button>
                     <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('main_full', 'deep', this)" data-i18n="btnScanMain">Scan Main Branch</button>
                     <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runAction('directory', 'test-suite', this)" data-i18n="optModeTestSuite">Test Suite &amp; Risk Audit</button>
+                    <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runPrePrFlightCheckUi(this)" data-i18n="btnPrePrCheck" data-tip="Run behavioral diff, graph delta, env parity, constitution & PR split check before pushing">Pre-PR Flight Check</button>
+                    <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openBehavioralDiffSummaryUi()" data-i18n="btnBehavioralDiff" data-tip="Inspect plain-English behavioral shifts across uncommitted changes">Analyze Behavioral Diff</button>
                     <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runSelectiveRetestUi(this)" data-i18n="btnSelectiveRetest">Selective Retest (AST)</button>
                     <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); runVerifyRuntimeUi(this)" data-i18n="btnVerifyRuntime">Verify Runtime Loop</button>
                     <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); generateDocsAction(this)" data-i18n="btnDocs">Generate Project Docs</button>
@@ -476,6 +478,7 @@
             <button type="button" class="btn btn-xs btn-ghost graph-filter-btn" data-gfilter="callers" onclick="setGraphEdgeFilter('callers')" data-tip="Highlight functions that call the selected symbol">Callers Only</button>
             <button type="button" class="btn btn-xs btn-ghost graph-filter-btn" data-gfilter="callees" onclick="setGraphEdgeFilter('callees')" data-tip="Highlight functions called by the selected symbol">Callees Only</button>
             <button type="button" class="btn btn-xs btn-ghost graph-filter-btn" data-gfilter="tests" onclick="setGraphEdgeFilter('tests')" data-tip="Show only test files covering the selected node">Affected Tests</button>
+            <button type="button" id="graphDeltaFilterBtn" class="btn btn-xs btn-ghost graph-filter-btn" data-gfilter="delta" onclick="setGraphEdgeFilter('delta')" data-i18n="btnGraphDelta" data-tip="Highlight broken callers in unedited files and newly changed cross-file edges">Graph Delta (Broken)</button>
           </div>
           <button class="btn btn-sm btn-ghost" onclick="zoomGraph(1.2)" data-tip="Zoom in graph">+</button>
           <button class="btn btn-sm btn-ghost" onclick="zoomGraph(0.8)" data-tip="Zoom out graph">-</button>
@@ -673,6 +676,17 @@
 
         <div class="card form-stack">
           <div class="card-header">
+            <div class="row-gap">
+              <h3 data-i18n="constitutionTitle">Repo Constitution (<code>.codepulse/constitution.yml</code>)</h3>
+              <span class="pill pill-ok" data-tip="Deterministic rule checks execute with zero LLM latency and zero tokens">0ms / 0 Tokens</span>
+            </div>
+            <button type="button" id="syncConstitutionBtn" class="btn btn-sm btn-primary" onclick="syncRepoConstitutionUi(this)" data-i18n="btnSyncConstitution" data-tip="Compile AGENTS.md, CLAUDE.md, and .cursorrules into deterministic CodePulse rules">Sync from AGENTS.md / CLAUDE.md</button>
+          </div>
+          <div id="constitutionRulesBox" class="list muted">Click "Sync from AGENTS.md / CLAUDE.md" to enforce project conventions deterministically.</div>
+        </div>
+
+        <div class="card form-stack">
+          <div class="card-header">
             <h3>Live Watch Mode &amp; Scheduled Local Security Sweeps</h3>
             <button type="button" id="refreshAutomationBtn" class="btn btn-sm btn-ghost" onclick="loadRepoAutomationUi(this)" data-tip="Refresh Watch Mode and scheduled sweep status">Refresh</button>
           </div>
@@ -713,9 +727,26 @@
       <div id="tab-bridge" class="tab-content">
         <div class="toolbar">
           <button class="btn btn-primary" onclick="installAllDetectedAgents(this)" data-i18n="connectAgents" data-tip="Automatically configure CodePulse MCP inside installed coding assistants (Cursor, Claude, VS Code, Windsurf, Codex)">Connect My Agents (1-Click)</button>
-          <button class="btn btn-secondary" onclick="testMcpHealth(this)" data-i18n="btnTestMcp" data-tip="Verify local MCP server readiness and inspect active tool count">Test MCP Health</button>
+          <button type="button" id="togglePreEditHooksBtn" class="btn btn-secondary" onclick="togglePreEditHooksUi(this)" data-i18n="btnInstallGuardHooks" data-tip="Install or remove PreToolUse/PostToolUse pre-edit AI Guardrail hooks for Claude Code, Cursor, Windsurf, and Antigravity">Install Pre-Edit AI Guardrail Hooks</button>
+          <button class="btn btn-secondary" onclick="testMcpHealth(this)" data-i18n="btnTestMcp" data-tip="Verify local MCP server readiness and inspect active tool count (52 tools)">Test MCP Health</button>
           <button class="btn btn-ghost" onclick="loadBridgePlatforms(this)" data-i18n="btnRescanAgents" data-tip="Re-scan this computer for installed IDEs and coding agents">Rescan Machine</button>
+          <span id="mcpToolsBadge" class="pill pill-accent" data-tip="Full-parity local & HTTP MCP tools available">52 MCP Tools</span>
           <span id="mcpHealthStatus" class="muted mono"></span>
+        </div>
+        <div class="card form-stack" style="margin-bottom:10px">
+          <div class="card-header">
+            <h3 data-i18n="projectBrainTitle">Persistent Project Brain (SQLite FTS5 ADRs &amp; Memory)</h3>
+            <div class="row-gap">
+              <input type="search" id="brainSearchInput" placeholder="Query ADRs, rejected patterns, modules..." style="min-width:220px" onkeydown="if(event.key==='Enter'){event.preventDefault();searchProjectBrainUi()}" />
+              <button type="button" class="btn btn-sm btn-secondary" onclick="searchProjectBrainUi(this)" data-tip="Search project architecture decisions and review learnings">Query Brain</button>
+            </div>
+          </div>
+          <div id="projectBrainBox" class="list muted">Stores Architectural Decision Records (ADRs) and review feedback learnings across agent sessions.</div>
+          <div class="row-gap" style="border-top:1px solid var(--border);padding-top:8px">
+            <input type="text" id="brainAdrTitleInput" placeholder="Decision title (e.g. Payments use paymob_payment_mode)" style="flex:1" />
+            <input type="text" id="brainAdrBodyInput" placeholder="Rationale / constraint detail..." style="flex:1" />
+            <button type="button" class="btn btn-sm btn-primary" onclick="recordBrainAdrUi(this)" data-tip="Save an architectural decision to the persistent SQLite FTS5 Project Brain">Record ADR</button>
+          </div>
         </div>
         <div class="card">
           <div class="card-header">
@@ -829,6 +860,10 @@
       <span id="queuePill" class="status-item" data-tip-key="queue" style="cursor:default">Queue: 0/4</span>
       <button type="button" id="runnerConsoleToggleBtn" class="status-item" data-tip-key="terminalLock" onclick="toggleRunnerDrawer()">
         <span>Terminal</span>
+      </button>
+      <button type="button" id="footerDaemonStatusPill" class="status-item" onclick="switchTab('rules')" data-tip="Incremental AST + Constitution watch daemon status (<15ms single-file updates)">
+        <span class="status-dot"></span>
+        <span id="footerDaemonStatusText" data-i18n="daemonIdle">Daemon: Standby</span>
       </button>
     </div>
     <div class="status-bar-group">
@@ -1949,11 +1984,13 @@
           <button type="button" class="btn btn-sm btn-ghost diff-mode-tab" data-diffmode="unified" onclick="setSplitDiffMode('unified')">Unified</button>
           <button type="button" class="btn btn-sm btn-ghost diff-mode-tab" data-diffmode="autofix" onclick="setSplitDiffMode('autofix')">Proposed Fix</button>
           <button type="button" class="btn btn-sm btn-ghost diff-mode-tab" data-diffmode="monaco" onclick="setSplitDiffMode('monaco')">Manual Edit (Monaco)</button>
+          <button type="button" id="splitDiffBehavioralBtn" class="btn btn-sm btn-ghost" onclick="toggleSplitDiffBehavioralSummary(this)" data-i18n="btnBehavioralSummary" data-tip="Show plain-English behavioral shifts (removed auth guards, complexity jumps, side effects)">Behavioral Summary</button>
           <button type="button" class="btn btn-sm btn-ghost" onclick="toggleCollapseCleanLines()">Collapse Context</button>
           <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('splitDiffModal').close()" data-i18n="btnClose">Close</button>
         </div>
       </div>
       <div id="splitDiffIdeLinks" class="row-gap"></div>
+      <div id="splitDiffBehavioralSlot" class="hidden"></div>
       <div id="splitDiffProofSlot"></div>
       <div id="splitDiffBody" style="max-height:62vh;overflow:auto"></div>
     </div>

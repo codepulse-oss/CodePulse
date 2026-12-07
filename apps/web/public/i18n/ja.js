@@ -330,6 +330,16 @@
   "setTabSounds": "サウンド",
   "setTabAdvanced": "データと詳細",
   "setTabNotifications": "通知設定",
-  "setSecNotifications": "通知サウンドとデスクトップ通知"
+  "setSecNotifications": "通知サウンドとデスクトップ通知",
+  "btnPrePrCheck": "PR前フライトチェック",
+  "btnBehavioralDiff": "振る舞い差分を分析",
+  "btnGraphDelta": "グラフ差分（破損）",
+  "constitutionTitle": "リポジトリ憲章 (.codepulse/constitution.yml)",
+  "btnSyncConstitution": "AGENTS.md / CLAUDE.md から同期",
+  "btnInstallGuardHooks": "編集前 AI ガードレールフックを導入",
+  "projectBrainTitle": "永続プロジェクトブレイン (SQLite FTS5)",
+  "daemonIdle": "デーモン: 待機中",
+  "btnBehavioralSummary": "振る舞いサマリー",
+  "btnProveFix": "証明と修正 (Red→Green)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

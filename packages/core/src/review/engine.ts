@@ -6,6 +6,9 @@ import { TokenBudgetExceededError, type ByokAiClient } from '../ai/provider.js';
 import type { CodePulseDatabase } from '../db/database.js';
 import { GitAdapter, type DiffFile } from '../git/git-adapter.js';
 import { TreeSitterGraphIndexer } from '../graph/tree-sitter-indexer.js';
+import { resolveSemanticCallEdges } from '../graph/semantic-resolver.js';
+import { computeGraphDelta } from '../graph/graph-delta.js';
+import { evaluateConstitutionRules } from '../constitution/constitution-compiler.js';
 import { filterDiagnosticsToDiff } from '../sast/normalizer.js';
 import { scanDependenciesWithOsv } from '../sast/osv-scanner.js';
 import { runSastSuite } from '../sast/runner.js';
@@ -24,6 +27,8 @@ import { runLlmSecurityScanner } from '../audit/llm-security-scanner.js';
 import { runLogicRaceIdorScanner } from '../audit/logic-race-idor-scanner.js';
 import { runBugVariantHunter } from '../audit/variant-hunter.js';
 import { runArchitectureAndI18nAudit } from '../audit/architecture-i18n-auditor.js';
+import { runMigrationReplayAudit } from '../audit/migration-replay.js';
+import { runEnvConfigParityAudit } from '../audit/env-parity.js';
 import { analyzeDiffCoverage } from '../testing/coverage-analyzer.js';
 import { runTestSuiteAudit } from '../testing/test-suite-runner.js';
 import { filterFindingsByMemory } from './memory.js';
@@ -205,12 +210,37 @@ export class CodePulseReviewEngine {
 
     const changedPaths = diffFiles.map((f) => toPosixPath(f.newPath));
 
-    // 1. Incremental Tree-sitter AST Graph Update & Blast Radius
+    // 1. Incremental Tree-sitter AST Graph Update & Semantic Resolution + Graph Delta
+    const isWholeRepoScope = req.target === 'directory' || req.target === 'main_full';
+    const beforeNodes = this.db.getAstNodesForRepo(req.repoId);
+    const beforeEdges = this.db.getAstEdgesForRepo(req.repoId);
     this.emit(req, 'ast', 'index_graph', 25, `Updating Tree-sitter AST graph for ${changedPaths.length} file(s)...`);
     await this.indexer.indexRepository(req.repoId, req.repoPath, undefined, req.signal);
     if (req.signal?.aborted) throw new DOMException('Review aborted', 'AbortError');
     const nodes = this.db.getAstNodesForRepo(req.repoId);
-    const edges = this.db.getAstEdgesForRepo(req.repoId);
+    const rawEdges = this.db.getAstEdgesForRepo(req.repoId);
+    const semRes = await resolveSemanticCallEdges({ repoId: req.repoId, repoPath: req.repoPath, nodes, edges: rawEdges }).catch(() => ({
+      edges: rawEdges,
+      resolvedTargetCount: 0
+    }));
+    const edges = semRes.edges;
+
+    const graphDelta =
+      beforeNodes.length > 0 && !isWholeRepoScope
+        ? computeGraphDelta({
+            changedFiles: changedPaths,
+            beforeNodes,
+            beforeEdges,
+            afterNodes: nodes,
+            afterEdges: edges
+          })
+        : {
+            brokenCallers: [],
+            newlyExposedRoutes: [],
+            newCrossFileEdgesCount: 0,
+            impactedUneditedFiles: [] as string[],
+            findings: []
+          };
 
     const blastByFile = new Map<string, BlastRadiusQueryResult>();
     for (const file of changedPaths) {
@@ -225,16 +255,20 @@ export class CodePulseReviewEngine {
       enableExternalTools: req.enableExternalSast ?? true
     });
 
-    const isWholeRepoScope = req.target === 'directory' || req.target === 'main_full';
     const filteredDiags =
       !isWholeRepoScope &&
       (req.target === 'local_uncommitted' || req.target === 'branch_diff' || req.target === 'pr')
         ? filterDiagnosticsToDiff(sastRes.diagnostics, diffFiles, 'diff_context')
         : sastRes.diagnostics;
 
-    const candidates: ReviewFinding[] = filteredDiags.map((d) =>
-      this.diagnosticToFinding(d, blastByFile.get(d.file))
-    );
+    const candidates: ReviewFinding[] = [
+      ...filteredDiags.map((d) => this.diagnosticToFinding(d, blastByFile.get(d.file))),
+      ...graphDelta.findings
+    ];
+
+    // 2a. Deterministic Repo Constitution Enforcement (0ms / 0 tokens)
+    const constRes = await evaluateConstitutionRules({ repoPath: req.repoPath, files: changedPaths });
+    candidates.push(...constRes.findings);
 
     // 2b. Extended 7-Family Detectors (A11y, Dead Code, Perf/N+1, Env, Reliability, i18n, Docker/CI)
     if (req.mode !== 'fast') {
@@ -268,15 +302,17 @@ export class CodePulseReviewEngine {
       const radarFindings = await runCrossLayerDriftRadar(req.repoPath, nodes);
       candidates.push(...radarFindings);
       const blastFn = (f: string) => blastByFile.get(toPosixPath(f)) ?? this.indexer.queryBlastRadius(req.repoId, [toPosixPath(f)]);
-      const [sqlFindings, diFindings, taintFindings, llmFindings, raceFindings, archI18n] = await Promise.all([
+      const [sqlFindings, diFindings, taintFindings, llmFindings, raceFindings, archI18n, migRes, envRes] = await Promise.all([
         runSqlAndRlsAudit({ repoPath: req.repoPath, files: changedPaths, astNodes: nodes, blastLookup: blastFn }),
         runDataIntegrityScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
         runCrossFileTaintTracker({ repoPath: req.repoPath, files: changedPaths, nodes, edges, blastLookup: blastFn }),
         runLlmSecurityScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
         runLogicRaceIdorScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
-        runArchitectureAndI18nAudit({ repoPath: req.repoPath, files: changedPaths, nodes, edges })
+        runArchitectureAndI18nAudit({ repoPath: req.repoPath, files: changedPaths, nodes, edges }),
+        runMigrationReplayAudit({ repoPath: req.repoPath, files: Array.from(new Set([...changedPaths, ...nodes.map((n) => n.file)])) }),
+        runEnvConfigParityAudit({ repoPath: req.repoPath, files: changedPaths })
       ]);
-      candidates.push(...sqlFindings, ...diFindings, ...taintFindings, ...llmFindings, ...raceFindings, ...archI18n.findings);
+      candidates.push(...sqlFindings, ...diFindings, ...taintFindings, ...llmFindings, ...raceFindings, ...archI18n.findings, ...migRes.findings, ...envRes.findings);
     }
 
     // 2d. AI Hallucination & Slop Detector (`CP-SLOP-*`)
@@ -387,10 +423,11 @@ export class CodePulseReviewEngine {
     // 4. Deterministic Position-Drift Validation, Memory Suppression & Stage 4 Agent-2 Tool-Using Verification
     this.emit(req, 'validator', 'position_validation', 84, 'Validating file coordinates, exploit reachability, and baseline filters...');
     const restrictToChangedFiles = !isWholeRepoScope;
+    const allowedDeltaFiles = new Set([...changedPaths, ...graphDelta.impactedUneditedFiles]);
     const { findings: validatedFindings, stats } = await validateAndFilterFindings(req.repoPath, candidates, {
       astNodes: nodes,
       minSeverity: req.minSeverity ?? 'low',
-      ...(restrictToChangedFiles ? { validFiles: new Set(changedPaths) } : {})
+      ...(restrictToChangedFiles ? { validFiles: allowedDeltaFiles } : {})
     });
     const memFiltered = await filterFindingsByMemory(req.repoPath, validatedFindings);
     const baselineFiltered = await filterFindingsByBaseline(req.repoPath, memFiltered.findings);

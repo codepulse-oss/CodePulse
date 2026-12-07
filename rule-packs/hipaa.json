@@ -2,5 +2,27 @@
   "id": "hipaa",
   "name": "HIPAA Security Rule ePHI Pack",
   "version": "2.0.0",
-  "controls": ["164.312(a) Access Control", "164.312(b) Audit Controls", "164.312(e) Transmission Security"]
+  "tier": "community",
+  "description": "HIPAA §164.312 ePHI audit trail, transmission encryption, and console redaction rules.",
+  "controls": ["164.312(a) Access Control", "164.312(b) Audit Controls", "164.312(e) Transmission Security"],
+  "rules": [
+    {
+      "id": "PACK-HIPAA-PHI-LOG",
+      "severity": "high",
+      "category": "security",
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".py", ".go", ".java", ".cs"],
+      "pattern": "(?:console\\.(?:log|info|debug)|logger\\.(?:info|debug)|print)\\s*\\([^)]*(?:patient|mrn|diagnosis|ssn|phi|dob|medicalRecord)",
+      "message": "HIPAA §164.312(b): Protected Health Information (ePHI) identifier written to plaintext logs.",
+      "suggestion": "Redact or tokenize patient/ePHI fields before emitting application logs."
+    },
+    {
+      "id": "PACK-HIPAA-TLS-OFF",
+      "severity": "critical",
+      "category": "security",
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".py", ".go"],
+      "pattern": "rejectUnauthorized\\s*:\\s*false|verify\\s*=\\s*False|InsecureSkipVerify\\s*:\\s*true",
+      "message": "HIPAA §164.312(e)(1): TLS certificate validation disabled on ePHI transport channel.",
+      "suggestion": "Enable strict TLS certificate verification on all endpoints transmitting ePHI."
+    }
+  ]
 }

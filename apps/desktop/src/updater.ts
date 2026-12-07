@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { EventEmitter } from 'node:events';
 import type { UpdateStatusPayload } from '@codepulse-oss/web';
@@ -15,6 +17,7 @@ export interface UpdaterLike extends EventEmitter {
 export interface PersistedUpdaterState {
   downloadedVersion?: string;
   downloadedFilePath?: string;
+  usedSha256Fallback?: boolean;
   lastInstallAttemptVersion?: string;
   lastInstallAttemptAt?: number;
   consecutiveFailures?: number;
@@ -35,7 +38,43 @@ export interface DesktopUpdaterOptions {
 
 type UpdateListener = (status: UpdateStatusPayload) => void;
 
-export type FetchLike = (url: string, init?: RequestInit) => Promise<{ ok: boolean; status?: number; json(): Promise<unknown> }>;
+export interface FetchResponseLike {
+  ok: boolean;
+  status?: number;
+  headers?: { get(name: string): string | null };
+  json(): Promise<unknown>;
+  text?(): Promise<string>;
+  arrayBuffer?(): Promise<ArrayBuffer>;
+  body?: ReadableStream<Uint8Array> | null;
+}
+
+export type FetchLike = (url: string, init?: RequestInit) => Promise<FetchResponseLike>;
+
+export function stripHtmlTagsForNotes(raw?: string | Array<{ note?: string }>): string | undefined {
+  if (!raw) return undefined;
+  const joined = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.map((r) => r.note ?? '').join('\n') : '';
+  const cleaned = joined
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return cleaned || undefined;
+}
+
+function isUnsignedPublisherError(msg: string): boolean {
+  return /not digitally signed|not signed by the application owner|publisherName|authenticode/i.test(msg);
+}
 
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/codepulse-oss/CodePulse/releases/latest';
 const GITHUB_RELEASES_URL = 'https://github.com/codepulse-oss/CodePulse/releases';
@@ -186,6 +225,7 @@ export class DesktopUpdaterManager {
       if (latest && compareSemver(latest, this.currentVersion) > 0) {
         const hasLatestYml = Array.isArray(json.assets) && json.assets.some((a) => /^latest(-linux|-mac)?\.yml$/i.test(String(a.name || '')));
         const releaseUrl = this.selectPlatformAssetUrl(json.assets, json.html_url || `${GITHUB_RELEASES_URL}/tag/v${latest}`);
+        const strippedBody = stripHtmlTagsForNotes(json.body);
         if (this.isPortable || this.platform === 'darwin' || (uploadingMissingLatestYml && !hasLatestYml)) {
           const reasonNote = this.isPortable
             ? 'Portable Windows build cannot self-overwrite in place. Download the latest release or use the NSIS installer.'
@@ -195,7 +235,7 @@ export class DesktopUpdaterManager {
           return this.update({
             status: 'available',
             latestVersion: latest,
-            releaseNotes: `${reasonNote}${json.body ? `\n\n${json.body.slice(0, 600)}` : ''}`,
+            releaseNotes: `${reasonNote}${strippedBody ? `\n\n${strippedBody.slice(0, 600)}` : ''}`,
             manualDownloadOnly: true,
             isPortable: this.isPortable ? true : undefined,
             releaseUrl,
@@ -205,7 +245,7 @@ export class DesktopUpdaterManager {
         return this.update({
           status: 'available',
           latestVersion: latest,
-          releaseNotes: json.body ? json.body.slice(0, 600) : undefined,
+          releaseNotes: strippedBody ? strippedBody.slice(0, 600) : undefined,
           releaseUrl,
           errorMessage: undefined
         });
@@ -260,12 +300,7 @@ export class DesktopUpdaterManager {
       if (this.activeDownloadPromise || (this.status.status === 'downloading' && this.status.latestVersion === latestVersion)) {
         return;
       }
-      const notes =
-        typeof info?.releaseNotes === 'string'
-          ? info.releaseNotes
-          : Array.isArray(info?.releaseNotes)
-            ? info.releaseNotes.map((r) => r.note ?? '').join('\n')
-            : undefined;
+      const notes = stripHtmlTagsForNotes(info?.releaseNotes);
       const loopDetected = Boolean(
         latestVersion &&
           this.persisted.lastInstallAttemptVersion === latestVersion &&
@@ -334,6 +369,10 @@ export class DesktopUpdaterManager {
       const msg = err?.message ?? 'Update error';
       const failedVer = this.status.latestVersion;
       const wasDownloading = this.status.status === 'downloading' || Boolean(this.activeDownloadPromise);
+      if (wasDownloading && isUnsignedPublisherError(msg)) {
+        // Handled cleanly inside downloadUpdate() SHA-256 verified installer fallback — do not flash transient error state
+        return;
+      }
       this.persisted = {
         ...this.persisted,
         lastError: msg,
@@ -452,6 +491,143 @@ export class DesktopUpdaterManager {
     });
   }
 
+  private async downloadVerifiedInstallerFallback(
+    targetVer: string,
+    cancelToken: { cancelled?: boolean }
+  ): Promise<UpdateStatusPayload> {
+    const verClean = targetVer.replace(/^v/i, '').trim();
+    const tag = `v${verClean}`;
+    const installerName = `CodePulse-Setup-${verClean}-x64.exe`;
+    const sumsUrl = `https://github.com/codepulse-oss/CodePulse/releases/download/${tag}/SHA256SUMS.txt`;
+    const installerUrl =
+      this.status.releaseUrl && /\.exe$/i.test(this.status.releaseUrl)
+        ? this.status.releaseUrl
+        : `https://github.com/codepulse-oss/CodePulse/releases/download/${tag}/${installerName}`;
+
+    // 1. Fetch cryptographic SHA256SUMS.txt before trusting unsigned installer bytes
+    const sumsRes = await this.fetchFn(sumsUrl, {
+      headers: { 'User-Agent': 'CodePulse-Desktop' },
+      signal: AbortSignal.timeout(15_000)
+    });
+    if (!sumsRes.ok) {
+      throw new Error(`Unable to fetch SHA256SUMS.txt for v${verClean} (HTTP ${sumsRes.status ?? 'error'}).`);
+    }
+    const sumsText = typeof sumsRes.text === 'function' ? await sumsRes.text() : String((await sumsRes.json()) ?? '');
+    const escapedName = installerName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const sumMatch = new RegExp(`^([a-f0-9]{64})\\s+\\*?${escapedName}$`, 'im').exec(sumsText);
+    if (!sumMatch?.[1]) {
+      throw new Error(`Expected SHA-256 entry for ${installerName} missing in SHA256SUMS.txt.`);
+    }
+    const expectedSha256 = sumMatch[1].toLowerCase();
+
+    // 2. Stream-download official NSIS installer to pending cache dir cleanly
+    const destDir = this.pendingCacheDir || path.join(os.tmpdir(), 'codepulse-updater', 'pending');
+    fs.mkdirSync(destDir, { recursive: true });
+    this.cleanupStalePendingFiles();
+    const destPath = path.join(destDir, installerName);
+    const tmpPath = path.join(destDir, `temp-${installerName}.${Date.now()}.part`);
+
+    const binRes = await this.fetchFn(installerUrl, {
+      headers: { 'User-Agent': 'CodePulse-Desktop' },
+      signal: AbortSignal.timeout(10 * 60 * 1000)
+    });
+    if (!binRes.ok) {
+      throw new Error(`Failed downloading ${installerName} (HTTP ${binRes.status ?? 'error'}).`);
+    }
+
+    const headerLen = Number(binRes.headers?.get?.('content-length') || 0);
+    const hasher = crypto.createHash('sha256');
+    let transferred = 0;
+    const startMs = Date.now();
+    let lastEmitMs = 0;
+    const outStream = fs.createWriteStream(tmpPath);
+
+    try {
+      if (binRes.body && typeof binRes.body.getReader === 'function') {
+        const reader = binRes.body.getReader();
+        while (true) {
+          if (cancelToken.cancelled) {
+            await reader.cancel().catch(() => undefined);
+            throw new Error('Update download cancelled by user.');
+          }
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.byteLength > 0) {
+            const buf = Buffer.from(value);
+            hasher.update(buf);
+            outStream.write(buf);
+            transferred += buf.byteLength;
+            const now = Date.now();
+            if (now - lastEmitMs >= 150) {
+              lastEmitMs = now;
+              const elapsedSec = Math.max(0.05, (now - startMs) / 1000);
+              const pct = headerLen > 0 ? Math.min(99, Math.round((transferred / headerLen) * 100)) : 50;
+              this.update({
+                status: 'downloading',
+                latestVersion: verClean,
+                downloadPercent: pct,
+                transferredBytes: transferred,
+                ...(headerLen > 0 ? { totalBytes: headerLen } : {}),
+                downloadSpeedBps: Math.round(transferred / elapsedSec)
+              });
+            }
+          }
+        }
+      } else if (typeof binRes.arrayBuffer === 'function') {
+        const ab = await binRes.arrayBuffer();
+        const buf = Buffer.from(ab);
+        hasher.update(buf);
+        outStream.write(buf);
+        transferred = buf.byteLength;
+      } else {
+        throw new Error('HTTP response stream unavailable for verified installer fallback.');
+      }
+
+      await new Promise<void>((resolve, reject) => {
+        outStream.end(() => resolve());
+        outStream.on('error', reject);
+      });
+
+      const actualSha256 = hasher.digest('hex').toLowerCase();
+      if (actualSha256 !== expectedSha256) {
+        fs.rmSync(tmpPath, { force: true });
+        throw new Error(`SHA-256 integrity mismatch for ${installerName} (expected ${expectedSha256}, got ${actualSha256}).`);
+      }
+
+      fs.rmSync(destPath, { force: true });
+      fs.renameSync(tmpPath, destPath);
+    } catch (err) {
+      try {
+        outStream.destroy();
+      } catch {
+        // ignore close errors
+      }
+      fs.rmSync(tmpPath, { force: true });
+      throw err;
+    }
+
+    this.persisted = {
+      ...this.persisted,
+      downloadedVersion: verClean,
+      downloadedFilePath: destPath,
+      usedSha256Fallback: true,
+      failedDownloadVersion: undefined,
+      failedDownloadAt: undefined,
+      lastError: undefined
+    };
+    this.savePersistedState();
+
+    return this.update({
+      status: 'downloaded',
+      latestVersion: verClean,
+      downloadedFilePath: destPath,
+      downloadPercent: 100,
+      transferredBytes: transferred,
+      totalBytes: headerLen > 0 ? headerLen : transferred,
+      errorMessage: undefined
+    });
+  }
+
   async downloadUpdate(opts: { explicitUserRetry?: boolean } = {}): Promise<UpdateStatusPayload> {
     if (!this.updater || !this.isPackaged || this.isPortable || this.status.manualDownloadOnly) {
       return this.update({
@@ -523,6 +699,22 @@ export class DesktopUpdaterManager {
           });
         }
         const errMsg = (err as Error).message;
+        if (isUnsignedPublisherError(errMsg) && targetVer && this.platform === 'win32') {
+          try {
+            return await this.downloadVerifiedInstallerFallback(targetVer, cancelToken);
+          } catch (fbErr) {
+            const fbMsg = (fbErr as Error).message;
+            this.cleanupStalePendingFiles();
+            this.persisted = {
+              ...this.persisted,
+              failedDownloadVersion: targetVer,
+              failedDownloadAt: Date.now(),
+              lastError: fbMsg
+            };
+            this.savePersistedState();
+            return this.update({ status: 'error', errorMessage: fbMsg });
+          }
+        }
         if (targetVer) {
           this.persisted = {
             ...this.persisted,
@@ -565,7 +757,13 @@ export class DesktopUpdaterManager {
     } catch {
       // Never block installer invocation on cleanup warning
     }
-    this.updater.quitAndInstall(false, true);
+
+    const fallbackExe = this.persisted.usedSha256Fallback ? this.getDownloadedInstallerPath() : undefined;
+    if (fallbackExe && this.onOpenPath) {
+      void this.onOpenPath(fallbackExe);
+    } else {
+      this.updater.quitAndInstall(false, true);
+    }
     try {
       this.onQuitApp?.();
     } catch {

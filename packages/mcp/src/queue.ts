@@ -64,7 +64,7 @@ export class JobQueueManager {
   constructor(
     public readonly db: CodePulseDatabase,
     public concurrency: number = Number(process.env.CODEPULSE_CONCURRENCY ?? 4),
-    public readonly appVersion: string = '3.3.0'
+    public readonly appVersion: string = '3.3.1'
   ) {
     this.engine = new CodePulseReviewEngine(db);
     this.telemetry = new TelemetryManager(db);
@@ -74,7 +74,11 @@ export class JobQueueManager {
     if (typeof savedConc === 'number' && savedConc >= 1 && savedConc <= 16) {
       this.concurrency = savedConc;
     }
-    if (!process.env.NODE_TEST_CONTEXT && process.env.CODEPULSE_DISABLE_TELEMETRY !== '1') {
+    if (
+      (this.telemetry.hasCompletedConsent() || process.env.CODEPULSE_HEADLESS === '1') &&
+      !process.env.NODE_TEST_CONTEXT &&
+      process.env.CODEPULSE_DISABLE_TELEMETRY !== '1'
+    ) {
       void this.telemetry.sendHeartbeatOncePerDay(this.appVersion).catch(() => undefined);
     }
   }

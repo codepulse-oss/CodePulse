@@ -330,6 +330,16 @@
   "setTabSounds": "Töne",
   "setTabAdvanced": "Daten & Erweitert",
   "setTabNotifications": "Benachrichtigungen",
-  "setSecNotifications": "Benachrichtigungstöne & Popups"
+  "setSecNotifications": "Benachrichtigungstöne & Popups",
+  "btnPrePrCheck": "Pre-PR Flugcheck",
+  "btnBehavioralDiff": "Verhaltens-Diff analysieren",
+  "btnGraphDelta": "Graph-Delta (Defekt)",
+  "constitutionTitle": "Repo-Verfassung (.codepulse/constitution.yml)",
+  "btnSyncConstitution": "Aus AGENTS.md / CLAUDE.md synchronisieren",
+  "btnInstallGuardHooks": "Pre-Edit KI-Guardrail-Hooks installieren",
+  "projectBrainTitle": "Persistentes Projekt-Gehirn (SQLite FTS5)",
+  "daemonIdle": "Daemon: Bereit",
+  "btnBehavioralSummary": "Verhaltenszusammenfassung",
+  "btnProveFix": "Beweisen & Fixen (Rot→Grün)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

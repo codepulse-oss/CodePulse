@@ -549,6 +549,9 @@ export function registerSettingsVaultRoutes(
       db.setSetting('onboarding.state', merged);
       if (merged.completed === true) {
         queue.telemetry.setConsentCompleted(true);
+        if (!process.env.NODE_TEST_CONTEXT && process.env.CODEPULSE_DISABLE_TELEMETRY !== '1') {
+          void queue.telemetry.sendHeartbeatOncePerDay(appVer).catch(() => undefined);
+        }
       }
     }
 

@@ -71,6 +71,21 @@ import {
   verifyTeamBaseline,
   writeCodePulseIgnore,
   writeFileAtomic,
+  ProjectBrain,
+  analyzeBehavioralDiff,
+  computeGraphDelta,
+  detectPreEditAgentHooks,
+  installPreEditAgentHooks,
+  loadRepoConstitution,
+  parseUnifiedDiff,
+  preflightEditGuard,
+  proveFindingAndFix,
+  removePreEditAgentHooks,
+  runPrePrFlightCheck,
+  syncRepoConstitution,
+  toggleConstitutionRule,
+  verifyAgentPatch,
+  type GuardrailHookPlatform,
   type AiProfileRecord,
   type AiProviderConfig,
   type AiProviderKind,
@@ -177,12 +192,12 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
     const memberRepos = group.repoIds
       .map((rid) => db.getRepo(rid))
       .filter((r): r is NonNullable<typeof r> => Boolean(r?.localPath));
-    const combinedNodes = memberRepos.flatMap((r) => db.getAstNodesForRepo(r.id));
-    const radarFindings = [];
-    for (const r of memberRepos) {
-      const f = await runCrossLayerDriftRadar(r.localPath!, combinedNodes).catch(() => []);
-      radarFindings.push(...f);
-    }
+    const scopes = memberRepos.map((r) => ({
+      repoId: r.id,
+      repoPath: r.localPath!,
+      astNodes: db.getAstNodesForRepo(r.id)
+    }));
+    const radarFindings = await runCrossLayerDriftRadar(scopes);
     return { groupId: id, memberCount: memberRepos.length, findings: radarFindings };
   });
 
@@ -354,7 +369,10 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
   app.get('/api/repos/:repoId/hooks', async (request, reply) => {
     const { repoId } = request.params as { repoId: string };
     const repo = db.getRepo(repoId);
-    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    if (!repo) return reply.code(404).send({ error: 'Repository not found' });
+    if (!repo.localPath) {
+      return { localOnly: true, available: false, isGitRepo: false, preCommitInstalled: false, prePushInstalled: false };
+    }
     return getRepoHookStatus(repo.localPath);
   });
 
@@ -380,7 +398,14 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
   app.get('/api/repos/:repoId/codepulse-yml', async (request, reply) => {
     const { repoId } = request.params as { repoId: string };
     const repo = db.getRepo(repoId);
-    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+    if (!repo) return reply.code(404).send({ error: 'Repository not found' });
+    if (!repo.localPath) {
+      return {
+        localOnly: true,
+        exists: false,
+        content: `privacy_firewall: true\narchitecture:\n  forbidCircular: true\n`
+      };
+    }
     const ymlPath = safeResolveInside(repo.localPath, '.codepulse.yml');
     try {
       const content = await fs.readFile(ymlPath, 'utf8');
@@ -1262,6 +1287,203 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
       testFiles: safeFiles,
       output: maskedOut
     };
+  });
+
+  // --- v3.3.1 Pillar 1-7 Routes (Constitution, Guardrail, Hooks, Red->Green Proof, Behavioral Diff, Graph Delta, Pre-PR, Brain) ---
+  app.get('/api/constitution/:repoId', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repository not found' });
+    if (!repo.localPath) {
+      return { repoId, localOnly: true, configPath: '.codepulse/constitution.yml', constitution: { version: 1, compiledAt: '', sources: [], rules: [] } };
+    }
+    const constitution = await loadRepoConstitution(repo.localPath);
+    return { repoId, configPath: '.codepulse/constitution.yml', constitution };
+  });
+
+  app.post('/api/constitution/:repoId/sync', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Local repository not found' });
+    const res = await syncRepoConstitution({ repoPath: repo.localPath });
+    return { repoId, ...res };
+  });
+
+  app.post('/api/constitution/:repoId/toggle', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const body = (request.body ?? {}) as { ruleId?: string; enabled?: boolean };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Local repository not found' });
+    if (!body.ruleId) return reply.code(400).send({ error: 'ruleId is required' });
+    const constitution = await toggleConstitutionRule(repo.localPath, body.ruleId, Boolean(body.enabled));
+    return { repoId, constitution };
+  });
+
+  app.get('/api/guard/hooks/:repoId', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repository not found' });
+    if (!repo.localPath) return { repoId, localOnly: true, hooks: [] };
+    const hooks = await detectPreEditAgentHooks(repo.localPath);
+    return { repoId, hooks };
+  });
+
+  app.post('/api/guard/hooks/:repoId/install', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const body = (request.body ?? {}) as { platforms?: GuardrailHookPlatform[] };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Local repository not found' });
+    const hooks = await installPreEditAgentHooks({ repoPath: repo.localPath, platforms: body.platforms });
+    return { repoId, hooks };
+  });
+
+  app.post('/api/guard/hooks/:repoId/remove', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const body = (request.body ?? {}) as { platforms?: GuardrailHookPlatform[] };
+    const repo = db.getRepo(repoId);
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Local repository not found' });
+    const hooks = await removePreEditAgentHooks({ repoPath: repo.localPath, platforms: body.platforms });
+    return { repoId, hooks };
+  });
+
+  app.post('/api/guard/preflight', async (request, reply) => {
+    const body = (request.body ?? {}) as { repoId?: string; targetFile?: string; symbolName?: string; intentSummary?: string };
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.localPath || !body.targetFile) return reply.code(400).send({ error: 'repoId and targetFile required' });
+    return await preflightEditGuard({
+      db,
+      repoId: repo.id,
+      repoPath: repo.localPath,
+      targetFile: body.targetFile,
+      symbolName: body.symbolName,
+      intentSummary: body.intentSummary
+    });
+  });
+
+  app.post('/api/guard/verify', async (request, reply) => {
+    const body = (request.body ?? {}) as { repoId?: string; changedFiles?: string[] };
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.localPath || !Array.isArray(body.changedFiles)) return reply.code(400).send({ error: 'repoId and changedFiles required' });
+    return await verifyAgentPatch({
+      db,
+      repoId: repo.id,
+      repoPath: repo.localPath,
+      changedFiles: body.changedFiles
+    });
+  });
+
+  app.post('/api/findings/:id/prove', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as { customPatchByFile?: Record<string, string>; reproTestPath?: string; reproTestContent?: string; testCommand?: string[] };
+    const finding = db.getFinding(id);
+    if (!finding) return reply.code(404).send({ error: 'Finding not found' });
+    const repo = db.getRepo(finding.repoId);
+    if (!repo?.localPath) return reply.code(400).send({ error: 'Local repository path required for worktree proof' });
+    try {
+      const proof = await proveFindingAndFix(db, {
+        repoId: repo.id,
+        repoPath: repo.localPath,
+        findingId: id,
+        customPatchByFile: body.customPatchByFile,
+        reproTestPath: body.reproTestPath,
+        reproTestContent: body.reproTestContent,
+        testCommand: body.testCommand
+      });
+      return proof;
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/diff/behavioral', async (request, reply) => {
+    const body = (request.body ?? {}) as { repoId?: string; baseRef?: string; diffText?: string };
+    if (body.diffText) {
+      return analyzeBehavioralDiff(parseUnifiedDiff(body.diffText));
+    }
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Local repository not found' });
+    const git = new GitAdapter(repo.localPath);
+    const diffFiles = (await git.isGitRepo())
+      ? body.baseRef
+        ? await git.getBranchDiff(body.baseRef, 'HEAD').catch(() => [])
+        : await git.getLocalUncommittedDiff().catch(() => [])
+      : [];
+    return analyzeBehavioralDiff(diffFiles);
+  });
+
+  app.post('/api/pre-pr', async (request, reply) => {
+    const body = (request.body ?? {}) as { repoId?: string; baseRef?: string; runSelectiveTests?: boolean };
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Local repository not found' });
+    return await runPrePrFlightCheck({
+      db,
+      repoId: repo.id,
+      repoPath: repo.localPath,
+      baseRef: body.baseRef,
+      runSelectiveTests: body.runSelectiveTests
+    });
+  });
+
+  app.get('/api/graph/:repoId/delta', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repository not found' });
+    if (!repo.localPath) {
+      return { changedFiles: [], newEdges: [], brokenCallers: [], impactedUneditedFiles: [], deltaEdgesCount: 0, localOnly: true };
+    }
+    const git = new GitAdapter(repo.localPath);
+    const diffFiles = (await git.isGitRepo()) ? await git.getLocalUncommittedDiff().catch(() => []) : [];
+    const changedFiles = diffFiles.map((d) => d.newPath);
+    const beforeNodes = db.getAstNodesForRepo(repoId);
+    const beforeEdges = db.getAstEdgesForRepo(repoId);
+    if (changedFiles.length > 0) {
+      await new TreeSitterGraphIndexer(db).indexRepository(repoId, repo.localPath, changedFiles);
+    }
+    const afterNodes = db.getAstNodesForRepo(repoId);
+    const afterEdges = db.getAstEdgesForRepo(repoId);
+    return computeGraphDelta({ changedFiles, beforeNodes, beforeEdges, afterNodes, afterEdges });
+  });
+
+  app.get('/api/brain/:repoId', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const q = request.query as { q?: string; module?: string; limit?: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repository not found' });
+    const brain = new ProjectBrain(db);
+    return brain.queryModuleBrain({
+      repoId,
+      query: q.q,
+      modulePath: q.module,
+      limit: q.limit ? Number(q.limit) : undefined
+    });
+  });
+
+  app.post('/api/brain/:repoId', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const body = (request.body ?? {}) as {
+      kind?: 'decision' | 'review_learning' | 'bug_history' | 'convention';
+      modulePath?: string;
+      title?: string;
+      body?: string;
+      tags?: string[];
+      outcome?: 'accepted' | 'rejected' | 'fixed';
+    };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repository not found' });
+    if (!body.title?.trim() || !body.body?.trim()) {
+      return reply.code(400).send({ error: 'title and body are required' });
+    }
+    const brain = new ProjectBrain(db);
+    const entry = brain.recordEntry({
+      repoId,
+      kind: body.kind ?? 'decision',
+      modulePath: body.modulePath,
+      title: body.title.trim(),
+      body: body.body.trim(),
+      tags: body.tags,
+      outcome: body.outcome
+    });
+    return { entry };
   });
 
 }

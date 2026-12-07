@@ -330,6 +330,16 @@
   "setTabSounds": "사운드",
   "setTabAdvanced": "데이터 및 고급",
   "setTabNotifications": "알림 설정",
-  "setSecNotifications": "알림음 및 데스크톱 팝업"
+  "setSecNotifications": "알림음 및 데스크톱 팝업",
+  "btnPrePrCheck": "PR 전 비행 점검",
+  "btnBehavioralDiff": "동작 차이 분석",
+  "btnGraphDelta": "그래프 델타 (손상)",
+  "constitutionTitle": "저장소 헌법 (.codepulse/constitution.yml)",
+  "btnSyncConstitution": "AGENTS.md / CLAUDE.md에서 동기화",
+  "btnInstallGuardHooks": "편집 전 AI 가드레일 훅 설치",
+  "projectBrainTitle": "지속형 프로젝트 브레인 (SQLite FTS5)",
+  "daemonIdle": "데몬: 대기 중",
+  "btnBehavioralSummary": "동작 요약",
+  "btnProveFix": "검증 및 수정 (Red→Green)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

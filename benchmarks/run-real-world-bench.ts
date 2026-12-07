@@ -135,6 +135,27 @@ export async function reconcileIndirect(client: any, orderIds: string[]) {
   }
   return state;
 }`
+  },
+  {
+    id: 'RW-MIGRATION-01',
+    domain: 'schema-migration',
+    file: 'supabase/migrations/20261201_drop_billing.sql',
+    expectedBug: true,
+    code: `-- Destructive unguarded migration without IF EXISTS or backup
+ALTER TABLE subscriptions DROP COLUMN stripe_customer_id;
+DROP TABLE legacy_invoices;`
+  },
+  {
+    id: 'RW-NEXTJS-API-01',
+    domain: 'framework-route-security',
+    file: 'src/app/api/admin/export/route.ts',
+    expectedBug: true,
+    code: `import { exec } from 'node:child_process';
+export async function POST(req: Request) {
+  const { reportName } = await req.json();
+  exec('tar -czf /tmp/out.tgz ' + reportName);
+  return Response.json({ ok: true });
+}`
   }
 ];
 

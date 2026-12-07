@@ -330,6 +330,16 @@
   "setTabSounds": "Sons",
   "setTabAdvanced": "Données & Avancé",
   "setTabNotifications": "Notifications",
-  "setSecNotifications": "Sons et Alertes Bureau"
+  "setSecNotifications": "Sons et Alertes Bureau",
+  "btnPrePrCheck": "Vérification Pré-PR",
+  "btnBehavioralDiff": "Analyser le Diff Comportemental",
+  "btnGraphDelta": "Delta du Graphe (Cassés)",
+  "constitutionTitle": "Constitution du Dépôt (.codepulse/constitution.yml)",
+  "btnSyncConstitution": "Synchroniser depuis AGENTS.md / CLAUDE.md",
+  "btnInstallGuardHooks": "Installer les Hooks Guardrail Pré-Édition",
+  "projectBrainTitle": "Cerveau Persistant du Projet (SQLite FTS5)",
+  "daemonIdle": "Démon : En veille",
+  "btnBehavioralSummary": "Résumé Comportemental",
+  "btnProveFix": "Prouver & Corriger (Rouge→Vert)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

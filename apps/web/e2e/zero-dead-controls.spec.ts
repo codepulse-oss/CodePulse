@@ -138,6 +138,7 @@ test.afterAll(async () => {
 });
 
 test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort, Sound FX, Multi-Forge UI, Header AI Switcher & Theme Emoji Cleanup', async ({ page }) => {
+  test.setTimeout(90_000);
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
   const failedResponses: string[] = [];
@@ -467,6 +468,58 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   expect(mmdArtifacts.overflowX).toBeLessThanOrEqual(2);
 
   // Switch back cleanly before finish
+  await page.click('button[data-tab="findings"]');
+
+  // 8. v3.3.1 Semantic Core Controls, 52 MCP Tools, Watch Daemon Pill & Single-Color Progress Bar
+  await expect(page.locator('#footerDaemonStatusPill')).toBeVisible();
+  await expect(page.locator('#footerDaemonStatusPill')).toContainText('Daemon');
+
+  // Switch back to local repo (sample-local-app) so local Constitution & Graph Delta routes run end-to-end
+  await page.evaluate(async () => {
+    const res = await fetch('/api/repos');
+    const data = (await res.json()) as { repos?: Array<{ id: string; localPath?: string | null }> };
+    const localRepo = (data.repos ?? []).find((r) => Boolean(r.localPath));
+    if (localRepo) {
+      await (window as unknown as { selectRepo: (id: string) => Promise<void> }).selectRepo(localRepo.id);
+    }
+  });
+
+  // Scan configuration drawer -> More Tools -> Pre-PR Flight Check & Behavioral Diff visible
+  const scanDrawer = page.locator('#scanConfigDrawer');
+  const isClosed = await scanDrawer.evaluate((el) => !el.classList.contains('is-open')).catch(() => true);
+  if (isClosed) {
+    await page.click('#scanConfigToggleBtn');
+  }
+  await page.click('#moreScanToolsBtn');
+  await expect(page.locator('#moreScanToolsMenu button:has-text("Pre-PR Flight Check")')).toBeVisible();
+  await expect(page.locator('#moreScanToolsMenu button:has-text("Analyze Behavioral Diff")')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Graph Delta broken-caller filter button
+  await page.click('button[data-tab="graph"]');
+  await expect(page.locator('#graphDeltaFilterBtn')).toBeVisible();
+  await page.click('#graphDeltaFilterBtn');
+
+  // Rules tab -> Repo Constitution sync
+  await page.click('button[data-tab="rules"]');
+  await expect(page.locator('#syncConstitutionBtn')).toBeVisible();
+  await page.click('#syncConstitutionBtn');
+  await expect(page.locator('#constitutionRulesBox')).toBeVisible();
+
+  // Bridge tab -> 52 MCP tools badge, Pre-Edit Guardrail hooks & Project Brain
+  await page.click('button[data-tab="bridge"]');
+  await expect(page.locator('#mcpToolsBadge')).toContainText('52 MCP Tools');
+  await expect(page.locator('#togglePreEditHooksBtn')).toBeVisible();
+  await expect(page.locator('#brainAdrTitleInput')).toBeVisible();
+  await expect(page.locator('#projectBrainBox')).toBeVisible();
+
+  // Single-color update progress bar check (no gradient)
+  const progressBgImg = await page.evaluate(() => {
+    const el = document.getElementById('updateBannerProgressFill');
+    return el ? getComputedStyle(el).backgroundImage : '';
+  });
+  expect(progressBgImg).toBe('none');
+
   await page.click('button[data-tab="findings"]');
 
   expect(failedResponses).toEqual([]);

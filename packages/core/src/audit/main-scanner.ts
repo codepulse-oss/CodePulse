@@ -19,6 +19,10 @@ import { filterFindingsByMemory } from '../review/memory.js';
 import { scanDependenciesWithOsv } from '../sast/osv-scanner.js';
 import { runSastSuite } from '../sast/runner.js';
 import { runCrossLayerDriftRadar } from './cross-layer-radar.js';
+import { runMigrationReplayAudit } from './migration-replay.js';
+import { runEnvConfigParityAudit } from './env-parity.js';
+import { evaluateConstitutionRules } from '../constitution/constitution-compiler.js';
+import { resolveSemanticCallEdges } from '../graph/semantic-resolver.js';
 import { runExtendedDetectors } from './extended-detectors.js';
 import { annotateFindingsReachability } from './reachability.js';
 import { detectAiSlopAndHallucinations } from './slop-detector.js';
@@ -36,6 +40,11 @@ import { runLogicRaceIdorScanner } from './logic-race-idor-scanner.js';
 import { runBugVariantHunter } from './variant-hunter.js';
 import { runArchitectureAndI18nAudit } from './architecture-i18n-auditor.js';
 import { runTestSuiteAudit } from '../testing/test-suite-runner.js';
+import {
+  applyCompliancePackTags,
+  runCompliancePackChecks,
+  type CompliancePackId
+} from './compliance.js';
 import {
   mapSeverityToTier,
   type AstNodeRecord,
@@ -63,6 +72,7 @@ export interface MainScanOptions {
   enableOsv?: boolean;
   enableRadar?: boolean;
   includeSeoGeo?: boolean;
+  compliancePacks?: CompliancePackId[];
   explicitUserCap?: number;
   aiClient?: ByokAiClient;
   aiClientsByStage?: {
@@ -258,20 +268,34 @@ export async function scanMainBranch(
   });
   findings.push(...couplingRes.findings);
 
-  onProgress?.(34, 'Running SQL/RLS, Data-Integrity, Cross-File Taint, OWASP LLM & Race/IDOR engines...');
-  const [sqlFindings, dataIntegrityFindings, taintFindings, llmFindings, logicRaceFindings] = await Promise.all([
+  onProgress?.(34, 'Running SQL/RLS, Migration Replay, Env Parity, Constitution & Taint engines...');
+  const semanticRes = await resolveSemanticCallEdges({
+    repoId,
+    repoPath,
+    nodes,
+    edges: astEdgesForRepo
+  }).catch(() => ({ edges: astEdgesForRepo, resolvedTargetCount: 0 }));
+  const effectiveEdges = semanticRes.edges;
+
+  const [sqlFindings, dataIntegrityFindings, taintFindings, llmFindings, logicRaceFindings, migRes, envRes, constRes] = await Promise.all([
     runSqlAndRlsAudit({ repoPath, files, astNodes: nodes, blastLookup }),
     runDataIntegrityScanner({ repoPath, files, blastLookup }),
-    runCrossFileTaintTracker({ repoPath, files, nodes, edges: astEdgesForRepo, blastLookup }),
+    runCrossFileTaintTracker({ repoPath, files, nodes, edges: effectiveEdges, blastLookup }),
     runLlmSecurityScanner({ repoPath, files, blastLookup }),
-    runLogicRaceIdorScanner({ repoPath, files, blastLookup })
+    runLogicRaceIdorScanner({ repoPath, files, blastLookup }),
+    runMigrationReplayAudit({ repoPath, files }),
+    runEnvConfigParityAudit({ repoPath, files }),
+    evaluateConstitutionRules({ repoPath, files })
   ]);
   findings.push(
     ...sqlFindings,
     ...dataIntegrityFindings,
     ...taintFindings,
     ...llmFindings,
-    ...logicRaceFindings
+    ...logicRaceFindings,
+    ...migRes.findings,
+    ...envRes.findings,
+    ...constRes.findings
   );
 
   let phasesExecuted = 11;
@@ -635,8 +659,21 @@ export async function scanMainBranch(
     onProgress?.(97, '[Stage 7/7] Computing Exploit Reachability & Git Archeology...');
   }
 
+  const activeCompliancePacks =
+    options.compliancePacks ?? db.getSetting<CompliancePackId[]>('audit.compliancePacks', []) ?? [];
+  if (activeCompliancePacks.length > 0) {
+    const compFindings = await runCompliancePackChecks(repoPath, files, activeCompliancePacks);
+    if (compFindings.length > 0) {
+      postVerifyFindings = [...postVerifyFindings, ...compFindings];
+    }
+  }
+
   const reachAnnotated = annotateFindingsReachability(postVerifyFindings, nodes, astEdgesForRepo);
-  const validated = isGit ? await enrichFindingsArcheology(repoPath, reachAnnotated) : reachAnnotated;
+  const taggedCompliance =
+    activeCompliancePacks.length > 0
+      ? applyCompliancePackTags(reachAnnotated, activeCompliancePacks)
+      : reachAnnotated;
+  const validated = isGit ? await enrichFindingsArcheology(repoPath, taggedCompliance) : taggedCompliance;
   phasesExecuted++;
   stageTimings.push({
     stage: 7,

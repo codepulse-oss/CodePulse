@@ -279,7 +279,7 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
-  const currentVersion = options.appVersion ?? '3.3.0';
+  const currentVersion = options.appVersion ?? '3.3.1';
 
   app.get('/api/app/update-status', async () => {
     if (options.desktopBridge) {

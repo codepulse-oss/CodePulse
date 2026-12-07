@@ -514,7 +514,8 @@ export async function renderSelectedJob(): Promise<void> {
             <button class="btn btn-sm btn-primary" onclick="openSplitDiffModal('${f.id}', this)">Split Diff Viewer</button>
             <button class="btn btn-sm btn-ghost" onclick="toggleFindingContext('${f.id}', this)">Inspect Source Lines</button>
             <button class="btn btn-sm btn-secondary" onclick="generateTestsForFinding('${escapeHtml(f.file)}', '${f.id}', this)">Generate Tests</button>
-            <button class="btn btn-sm btn-secondary" onclick="autofixFinding('${f.id}', this)">Auto-Fix (Worktree)</button>
+            <button class="btn btn-sm btn-secondary" onclick="autofixFinding('${f.id}', this)" data-tip="Attempt an isolated git worktree Auto-Fix">Auto-Fix (Worktree)</button>
+            ${(f.severity === 'critical' || f.severity === 'high') ? `<button class="btn btn-sm btn-secondary" onclick="proveFindingUi('${f.id}', this)" data-i18n="btnProveFix" data-tip="Run Red->Green adversarial proof in an isolated git worktree">Prove &amp; Fix (Red&rarr;Green)</button>` : ''}
             <button class="btn btn-sm btn-ghost" onclick="revalidateAction(['${f.id}'], this)">Revalidate</button>
             <button class="btn btn-sm btn-ghost" onclick="suppressToBaseline('${f.id}', this)">Baseline Suppress</button>
             <button class="btn btn-sm btn-ghost" onclick="dismissFindingToMemory('${f.id}', this)">${escapeHtml(t('btnDismissFalsePositive'))}</button>

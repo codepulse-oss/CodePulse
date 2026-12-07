@@ -549,3 +549,34 @@ export async function suppressToBaseline(findingId: string, btnEl?: HTMLElement 
     showToast('ok', 'Added signed entry to .codepulse/baseline.json.');
   });
 }
+
+export async function toggleSplitDiffBehavioralSummary(btnEl?: HTMLElement | null): Promise<void> {
+  const slot = document.getElementById('splitDiffBehavioralSlot');
+  if (!slot) return;
+  if (!slot.classList.contains('hidden') && slot.innerHTML.trim()) {
+    slot.classList.add('hidden');
+    return;
+  }
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{
+      summary: string;
+      riskLevel: string;
+      bullets: string[];
+      error?: string;
+    }>('/api/diff/behavioral', {
+      method: 'POST',
+      body: JSON.stringify({ repoId: state.selectedRepoId || undefined })
+    }).catch((err) => ({ summary: String(err), riskLevel: 'low', bullets: [] as string[], error: String(err) }));
+    slot.classList.remove('hidden');
+    const pillCls = res.riskLevel === 'high' ? 'pill-danger' : res.riskLevel === 'medium' ? 'pill-warn' : 'pill-ok';
+    slot.innerHTML = `
+      <div class="card" style="padding:8px 12px;margin-bottom:6px;background:var(--surface-2)">
+        <div class="row-gap" style="justify-content:space-between">
+          <strong>Behavioral Diff Summary</strong>
+          <span class="pill ${pillCls}">${escapeHtml(String(res.riskLevel || 'low').toUpperCase())} RISK</span>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:4px">${escapeHtml(res.summary || 'No behavioral shifts detected.')}</div>
+        ${res.bullets?.length ? `<ul style="margin:4px 0 0 16px;font-size:11.5px">${res.bullets.slice(0, 6).map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` : ''}
+      </div>`;
+  });
+}

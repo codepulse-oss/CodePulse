@@ -31,27 +31,72 @@ function makeFindingId(seed: string): string {
   return `radar-${crypto.createHash('sha1').update(seed).digest('hex').slice(0, 10)}`;
 }
 
+export interface RadarRepoScope {
+  repoId?: string;
+  repoPath: string;
+  astNodes: AstNodeRecord[];
+}
+
+interface ScopedNode extends AstNodeRecord {
+  __ownerRoot: string;
+  __ownerRepoId?: string;
+}
+
+interface ScopedSchemaInfo extends SqlColumnInfo {
+  ownerRoot: string;
+}
+
+interface ScopedRouteInfo extends RouteInfo {
+  ownerRoot: string;
+}
+
+interface ScopedFetchInfo extends FetchCallInfo {
+  ownerRoot: string;
+}
+
 /**
  * Cross-Layer Contract & Drift Radar:
  * Connects DB Schemas/Migrations (*.sql, schema.prisma) <-> Backend API Routes <-> Frontend Fetch Calls
- * to surface column/field drift, missing CSRF/admin checks, unguarded routes, and unit mismatches.
+ * across either a single repository or multiple linked microservice/monorepo roots in one unified pass.
  */
 export async function runCrossLayerDriftRadar(
-  repoPath: string,
-  astNodes: AstNodeRecord[]
+  repoPathOrRepos: string | RadarRepoScope[],
+  astNodes: AstNodeRecord[] = []
 ): Promise<ReviewFinding[]> {
-  const safeRoot = resolveSafeDirectory(repoPath);
-  const findings: ReviewFinding[] = [];
-  const files = Array.from(new Set(astNodes.map((n) => n.file)));
+  const scopes: Array<{ repoId?: string; safeRoot: string; nodes: AstNodeRecord[] }> = Array.isArray(repoPathOrRepos)
+    ? repoPathOrRepos.map((r) => ({
+        repoId: r.repoId,
+        safeRoot: resolveSafeDirectory(r.repoPath),
+        nodes: r.astNodes
+      }))
+    : [{ safeRoot: resolveSafeDirectory(repoPathOrRepos), nodes: astNodes }];
 
-  const sqlSchemas = await extractSchemas(safeRoot, files);
-  const backendRoutes = await extractBackendRoutes(safeRoot, astNodes);
-  const frontendFetches = await extractFrontendFetches(safeRoot, files);
+  if (scopes.length === 0) return [];
+  const findings: ReviewFinding[] = [];
+  const scopedNodes: ScopedNode[] = [];
+  const sqlSchemas: ScopedSchemaInfo[] = [];
+  const backendRoutes: ScopedRouteInfo[] = [];
+  const frontendFetches: ScopedFetchInfo[] = [];
+
+  for (const scope of scopes) {
+    const scopeFiles = Array.from(new Set(scope.nodes.map((n) => n.file)));
+    for (const n of scope.nodes) {
+      scopedNodes.push({ ...n, __ownerRoot: scope.safeRoot, __ownerRepoId: scope.repoId });
+    }
+    const [schemas, routes, fetches] = await Promise.all([
+      extractSchemas(scope.safeRoot, scopeFiles),
+      extractBackendRoutes(scope.safeRoot, scope.nodes),
+      extractFrontendFetches(scope.safeRoot, scopeFiles)
+    ]);
+    sqlSchemas.push(...schemas.map((s) => ({ ...s, ownerRoot: scope.safeRoot })));
+    backendRoutes.push(...routes.map((r) => ({ ...r, ownerRoot: scope.safeRoot })));
+    frontendFetches.push(...fetches.map((fc) => ({ ...fc, ownerRoot: scope.safeRoot })));
+  }
 
   const STANDARD_AUDIT_COLUMNS = new Set(['id', 'created_at', 'updated_at', 'deleted_at']);
 
   // 1. DB Schema <-> Backend Interfaces & Query Payload Drift
-  const tsInterfaces = astNodes.filter((n) => n.kind === 'interface');
+  const tsInterfaces = scopedNodes.filter((n) => n.kind === 'interface');
   for (const schema of sqlSchemas) {
     const singular = schema.table.replace(/s$/i, '').toLowerCase();
     const iface = tsInterfaces.find(
@@ -60,7 +105,7 @@ export async function runCrossLayerDriftRadar(
     if (iface) {
       let text = '';
       try {
-        text = await fs.readFile(safeResolveInside(safeRoot, iface.file), 'utf8');
+        text = await fs.readFile(safeResolveInside(iface.__ownerRoot, iface.file), 'utf8');
       } catch {
         text = '';
       }

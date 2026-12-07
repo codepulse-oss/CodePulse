@@ -2,5 +2,28 @@
   "id": "pci-dss",
   "name": "PCI-DSS v4.0 Payment Security Pack",
   "version": "2.0.0",
-  "controls": ["Req 3 Protect Account Data", "Req 6 Secure Systems & Software", "Req 8 Strong Access Control"]
+  "tier": "community",
+  "description": "PCI-DSS v4.0 PAN/CVV storage, logging redaction, and payment security rules.",
+  "controls": ["Req 3 Protect Account Data", "Req 6 Secure Systems & Software", "Req 8 Strong Access Control"],
+  "rules": [
+    {
+      "id": "PACK-PCI-CVV-STORE",
+      "severity": "critical",
+      "category": "finance",
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".py", ".go", ".sql", ".prisma"],
+      "pattern": "(?:localStorage|sessionStorage|CREATE\\s+TABLE[\\s\\S]{0,80}|INSERT\\s+INTO[\\s\\S]{0,80})[^\\n]*(?:cvv|cvc|cardNumber|pan_number|trackData)",
+      "message": "PCI-DSS Req 3.2/3.3: Sensitive authentication data (CVV/PAN/track data) stored in browser or DB.",
+      "suggestion": "Never persist CVV/CVC or raw PAN; use tokenized payment processor references."
+    },
+    {
+      "id": "PACK-PCI-FLOAT-MONEY",
+      "severity": "high",
+      "category": "finance",
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".py"],
+      "pattern": "(?:parseFloat|Number)\\s*\\([^)]*(?:amount|price|total|fee|charge|subtotal)\\b",
+      "excludePattern": "cents|minor|integer|round",
+      "message": "PCI-DSS / FinTech Integrity: Floating-point coercion applied to monetary currency field.",
+      "suggestion": "Store and calculate monetary totals in integer minor units (cents) or arbitrary-precision decimal."
+    }
+  ]
 }

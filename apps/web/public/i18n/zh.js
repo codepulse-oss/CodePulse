@@ -330,6 +330,16 @@
   "setTabSounds": "声音",
   "setTabAdvanced": "数据与高级",
   "setTabNotifications": "通知与音效",
-  "setSecNotifications": "通知提示音与桌面弹窗"
+  "setSecNotifications": "通知提示音与桌面弹窗",
+  "btnPrePrCheck": "PR 前飞行检查",
+  "btnBehavioralDiff": "分析行为差异",
+  "btnGraphDelta": "图谱增量（损坏）",
+  "constitutionTitle": "仓库宪章 (.codepulse/constitution.yml)",
+  "btnSyncConstitution": "从 AGENTS.md / CLAUDE.md 同步",
+  "btnInstallGuardHooks": "安装编辑前 AI 防护钩子",
+  "projectBrainTitle": "持久化项目大脑 (SQLite FTS5 ADR)",
+  "daemonIdle": "守护进程：待命",
+  "btnBehavioralSummary": "行为摘要",
+  "btnProveFix": "证明并修复 (红→绿)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

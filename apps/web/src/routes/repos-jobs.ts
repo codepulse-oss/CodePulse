@@ -741,9 +741,23 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     reply.raw.setHeader('Connection', 'keep-alive');
     reply.raw.flushHeaders?.();
 
+    let unsub: () => void = () => {};
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      unsub();
+    };
     const writeSse = (payload: unknown) => {
-      if (reply.raw.writableEnded) return;
-      reply.raw.write(`data: ${JSON.stringify(payload)}\n\n`);
+      if (reply.raw.writableEnded || reply.raw.destroyed) {
+        cleanup();
+        return;
+      }
+      try {
+        reply.raw.write(`data: ${JSON.stringify(payload)}\n\n`);
+      } catch {
+        cleanup();
+      }
     };
 
     writeSse({ type: 'snapshot', jobId: id, job });
@@ -752,18 +766,17 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       return reply;
     }
 
-    const unsub = queue.subscribe((ev) => {
+    unsub = queue.subscribe((ev) => {
       if (ev.jobId !== id) return;
       writeSse(ev);
       if (ev.type === 'job_completed' || ev.type === 'job_failed' || ev.type === 'job_cancelled') {
-        unsub();
-        reply.raw.end();
+        cleanup();
+        if (!reply.raw.writableEnded) reply.raw.end();
       }
     });
 
-    request.raw.on('close', () => {
-      unsub();
-    });
+    request.raw.on('close', cleanup);
+    request.raw.on('error', cleanup);
     return reply;
   });
 

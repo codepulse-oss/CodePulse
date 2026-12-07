@@ -36,9 +36,6 @@ win:
         - x64
   icon: build/icon.ico
   requestedExecutionLevel: asInvoker
-  signtoolOptions:
-    publisherName:
-      - "CodePulse OSS"
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

@@ -67,8 +67,8 @@ test('TreeSitterGraphIndexer parses and extracts real symbols across all 36 WASM
   const indexDistUrl = new URL('../index.js', import.meta.url).href;
 
   try {
-    // Run in bounded batches of 5 languages per child process so large multi-MB WebAssembly grammars stay well under V8 Zone limits
-    const batchSize = 5;
+    // Run in bounded batches of 3 languages per child process so large multi-MB WebAssembly grammars stay comfortably under V8 Zone limits
+    const batchSize = 3;
     for (let start = 0, idx = 0; start < LANGUAGE_SAMPLES.length; start += batchSize, idx++) {
       const batch = LANGUAGE_SAMPLES.slice(start, start + batchSize);
       const batchDir = path.join(tmpDir, `batch-${idx}`);

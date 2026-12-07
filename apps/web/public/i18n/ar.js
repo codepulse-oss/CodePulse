@@ -330,6 +330,16 @@
   "setTabSounds": "الأصوات",
   "setTabAdvanced": "البيانات والمتقدمة",
   "setTabNotifications": "الإشعارات",
-  "setSecNotifications": "الأصوات وتنبيهات سطح المكتب"
+  "setSecNotifications": "الأصوات وتنبيهات سطح المكتب",
+  "btnPrePrCheck": "فحص ما قبل طلب السحب (Pre-PR)",
+  "btnBehavioralDiff": "تحليل الفروق السلوكية",
+  "btnGraphDelta": "فارق الرسم البياني (المعطّل)",
+  "constitutionTitle": "دستور المستودع (.codepulse/constitution.yml)",
+  "btnSyncConstitution": "مزامنة من AGENTS.md / CLAUDE.md",
+  "btnInstallGuardHooks": "تثبيت خطافات الحماية قبل التحرير للذكاء الاصطناعي",
+  "projectBrainTitle": "ذاكرة المشروع الدائمة (SQLite FTS5 ADRs)",
+  "daemonIdle": "المراقب: في وضع الاستعداد",
+  "btnBehavioralSummary": "ملخص التغير السلوكي",
+  "btnProveFix": "إثبات وإصلاح (أحمر←أخضر)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

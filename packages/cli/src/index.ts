@@ -28,6 +28,20 @@ import {
   upsertBaselineSuppression,
   verifyRuntimeAndTests,
   verifyTeamBaseline,
+  ProjectBrain,
+  detectPreEditAgentHooks,
+  evaluateConstitutionRules,
+  installPreEditAgentHooks,
+  loadRepoConstitution,
+  preflightEditGuard,
+  proveFindingAndFix,
+  removePreEditAgentHooks,
+  runBuiltinSastOnContent,
+  runPrePrFlightCheck,
+  scanSecretsWithRegistry,
+  syncRepoConstitution,
+  verifyAgentPatch,
+  type GuardrailHookPlatform,
   type AuditDepth,
   type ReviewMode,
   type ReviewOutput,
@@ -109,6 +123,19 @@ async function cmdUninstall(flags: Record<string, string | boolean>) {
   console.log(JSON.stringify({ results }, null, 2));
 }
 
+let cachedCliVersion: string | null = null;
+async function readPackageVersion(): Promise<string> {
+  if (cachedCliVersion) return cachedCliVersion;
+  try {
+    const raw = await fs.readFile(new URL('../package.json', import.meta.url), 'utf8');
+    const parsed = JSON.parse(raw) as { version?: string };
+    cachedCliVersion = parsed.version?.trim() || '3.3.1';
+  } catch {
+    cachedCliVersion = '3.3.1';
+  }
+  return cachedCliVersion;
+}
+
 async function cmdDoctor(flags: Record<string, string | boolean>) {
   const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
   const aiCfg = resolveAiConfigFromEnv();
@@ -133,7 +160,7 @@ async function cmdDoctor(flags: Record<string, string | boolean>) {
   ]);
 
   const report = {
-    version: '3.2.0',
+    version: await readPackageVersion(),
     node: process.version,
     platform: process.platform,
     repoPath,
@@ -544,7 +571,7 @@ async function renderOutputByFormat(
   context: { repoName: string; mode: ReviewMode; target: ReviewTarget }
 ): Promise<string> {
   if (format === 'sarif') {
-    return JSON.stringify(renderSarifReport(output, { toolVersion: '3.2.0' }), null, 2);
+    return JSON.stringify(renderSarifReport(output, { toolVersion: await readPackageVersion() }), null, 2);
   }
   if (format === 'json') {
     return JSON.stringify(output, null, 2);
@@ -807,8 +834,149 @@ async function main() {
     case 'github-app':
       await cmdGithubApp(rest, flags);
       break;
-    default:
-      console.log(`CodePulse CLI v3.2.0
+    case 'guard': {
+      const action = rest[0] || 'preflight';
+      const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+      const db = new CodePulseDatabase(path.join(repoPath, '.codepulse', 'codepulse.db'));
+      try {
+        if (action === 'verify') {
+          const filesFlag = typeof flags.files === 'string' ? flags.files.split(',').map((s) => s.trim()).filter(Boolean) : [];
+          let changedFiles = filesFlag;
+          if (changedFiles.length === 0) {
+            const git = new GitAdapter(repoPath);
+            if (await git.isGitRepo()) {
+              changedFiles = (await git.getLocalUncommittedDiff().catch(() => [])).map((d) => d.newPath);
+            }
+          }
+          const res = await verifyAgentPatch({ db, repoPath, changedFiles });
+          console.log(JSON.stringify(res, null, 2));
+          if (!res.ok) process.exit(2);
+        } else {
+          const targetFile = typeof flags.file === 'string' ? flags.file : rest[1] || 'src/index.ts';
+          const symbolName = typeof flags.symbol === 'string' ? flags.symbol : undefined;
+          const intentSummary = typeof flags.intent === 'string' ? flags.intent : '';
+          const res = await preflightEditGuard({ db, repoPath, targetFile, symbolName, intentSummary });
+          console.log(JSON.stringify(res, null, 2));
+        }
+      } finally {
+        db.close();
+      }
+      break;
+    }
+    case 'constitution': {
+      const action = rest[0] || 'sync';
+      const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+      if (action === 'check') {
+        const git = new GitAdapter(repoPath);
+        const files = typeof flags.files === 'string'
+          ? flags.files.split(',').map((s) => s.trim()).filter(Boolean)
+          : (await git.isGitRepo()) ? await git.listTrackedFiles() : [];
+        const res = await evaluateConstitutionRules({ repoPath, files });
+        console.log(JSON.stringify(res, null, 2));
+        if (res.findings.some((f) => f.severity === 'critical' || f.severity === 'high')) process.exit(2);
+      } else {
+        const res = await syncRepoConstitution({ repoPath });
+        console.log(JSON.stringify(res, null, 2));
+      }
+      break;
+    }
+    case 'hooks': {
+      const action = rest[0] || 'init';
+      const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+      const platform = typeof flags.platform === 'string' ? [flags.platform as GuardrailHookPlatform] : undefined;
+      if (action === 'remove') {
+        console.log(JSON.stringify(await removePreEditAgentHooks({ repoPath, platforms: platform }), null, 2));
+      } else if (action === 'status') {
+        console.log(JSON.stringify(await detectPreEditAgentHooks(repoPath), null, 2));
+      } else {
+        console.log(JSON.stringify(await installPreEditAgentHooks({ repoPath, platforms: platform }), null, 2));
+      }
+      break;
+    }
+    case 'pre-pr': {
+      const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+      const baseRef = typeof flags.from === 'string' ? flags.from : undefined;
+      const db = new CodePulseDatabase(path.join(repoPath, '.codepulse', 'codepulse.db'));
+      try {
+        const res = await runPrePrFlightCheck({
+          db,
+          repoPath,
+          baseRef,
+          runSelectiveTests: Boolean(flags.tests)
+        });
+        console.log(JSON.stringify(res, null, 2));
+        if (!res.passed) process.exit(2);
+      } finally {
+        db.close();
+      }
+      break;
+    }
+    case 'watch': {
+      const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+      const db = new CodePulseDatabase(path.join(repoPath, '.codepulse', 'codepulse.db'));
+      const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+      const indexer = new TreeSitterGraphIndexer(db);
+      await indexer.indexRepository(repo.id, repoPath);
+      const { default: fsSync } = await import('node:fs');
+      console.log(`CodePulse Watch Daemon active on ${repoPath} (<15ms incremental AST + Constitution)... Press Ctrl+C to stop.`);
+      const watcher = fsSync.watch(repoPath, { recursive: true }, (_ev, filename) => {
+        if (!filename) return;
+        const rel = String(filename).replace(/\\/g, '/');
+        if (/^(?:\.git|node_modules|\.codepulse|dist|out|release)\b/i.test(rel)) return;
+        const t0 = Date.now();
+        void fs.readFile(path.join(repoPath, rel), 'utf8').then(async (c) => {
+          await indexer.indexRepository(repo.id, repoPath, [rel]).catch(() => undefined);
+          const hits = [
+            ...scanSecretsWithRegistry(rel, c).map((d) => `[${d.severity}] ${d.ruleId}: ${d.message}`),
+            ...runBuiltinSastOnContent(rel, c).map((d) => `[${d.severity}] ${d.ruleId}: ${d.message}`),
+            ...(await evaluateConstitutionRules({ repoPath, files: [rel], contentByFile: new Map([[rel, c]]) })).findings.map((f) => `[${f.severity}] ${f.title}`)
+          ];
+          console.log(`[Watch ${Date.now() - t0}ms] ${rel}: ${hits.length} issue(s)`);
+          for (const h of hits) console.log(`  - ${h}`);
+        }).catch(() => undefined);
+      });
+      await new Promise<void>((resolve) => process.on('SIGINT', () => { watcher.close(); db.close(); resolve(); }));
+      break;
+    }
+    case 'prove': {
+      const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+      const findingId = typeof flags.finding === 'string' ? flags.finding : rest[0] || '';
+      if (!findingId) throw new Error('Specify --finding <id>');
+      const db = new CodePulseDatabase(path.join(repoPath, '.codepulse', 'codepulse.db'));
+      try {
+        const finding = db.getFinding(findingId);
+        if (!finding) throw new Error(`Finding ${findingId} not found`);
+        const res = await proveFindingAndFix(db, { repoId: finding.repoId, repoPath, findingId });
+        console.log(JSON.stringify(res, null, 2));
+      } finally {
+        db.close();
+      }
+      break;
+    }
+    case 'brain': {
+      const action = rest[0] || 'query';
+      const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+      const db = new CodePulseDatabase(path.join(repoPath, '.codepulse', 'codepulse.db'));
+      try {
+        const repo = db.upsertRepo({ name: path.basename(repoPath), localPath: repoPath });
+        const brain = new ProjectBrain(db);
+        if (action === 'record') {
+          const title = typeof flags.title === 'string' ? flags.title : rest[1] || '';
+          const body = typeof flags.body === 'string' ? flags.body : rest[2] || '';
+          if (!title || !body) throw new Error('Specify --title and --body');
+          console.log(JSON.stringify(brain.recordEntry({ repoId: repo.id, kind: 'decision', title, body, modulePath: typeof flags.module === 'string' ? flags.module : '' }), null, 2));
+        } else {
+          const q = typeof flags.q === 'string' ? flags.q : rest[1] || '';
+          console.log(JSON.stringify(brain.queryModuleBrain({ repoId: repo.id, query: q }), null, 2));
+        }
+      } finally {
+        db.close();
+      }
+      break;
+    }
+    default: {
+      const cliVersion = await readPackageVersion();
+      console.log(`CodePulse CLI v${cliVersion}
 Usage:
   codepulse scan [<https://github.com/owner/repo>] [--mode fast|comprehensive|security|debate|test-suite] [--depth standard|exhaustive_fortress] [--format sarif] [--out file]
   codepulse review [<url>] [--local|--from main] [--mode ...|test-suite] [--depth standard|exhaustive_fortress] [--format markdown|json|sarif] [--out file] [--estimate] [--wait]
@@ -830,7 +998,15 @@ Usage:
   codepulse fix --finding <id> --opt-in       Isolated git worktree Auto-Fix (marks uncertain)
   codepulse revalidate [--scan <id>]          Re-verify fixes and promote to verified_fixed
   codepulse stop-gate [--repo <path>]         Stop-Review Gate hook (ALLOW vs BLOCK)
-  codepulse mcp [--stdio]                     Start MCP Server for AI coding agents`);
+  codepulse guard preflight|verify            Pre-Edit AI Guardrail & fast post-edit check
+  codepulse constitution sync|check           Compile/enforce .codepulse/constitution.yml (0ms)
+  codepulse hooks init|remove|status          1-click PreToolUse/PostToolUse hooks for AI agents
+  codepulse pre-pr [--from main] [--tests]    Behavioral diff, Graph Delta, Env & PR Split check
+  codepulse watch [--repo <path>]             Live <15ms incremental AST + Constitution daemon
+  codepulse prove --finding <id>              Adversarial Red->Green git worktree fix proof
+  codepulse brain query|record                Query/store SQLite FTS5 Project Brain ADRs
+  codepulse mcp [--stdio]                     Start 52-tool MCP Server for AI coding agents`);
+    }
   }
 }
 

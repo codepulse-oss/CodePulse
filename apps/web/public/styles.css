@@ -564,7 +564,7 @@ html[lang="ar"] body {
 .update-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #38bdf8, #10b981);
+  background: var(--accent);
   transition: width 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .whatsnew-grid {

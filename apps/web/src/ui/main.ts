@@ -21,7 +21,8 @@ import {
   setSplitDiffMode,
   suppressToBaseline,
   toggleAutofixHunk,
-  toggleCollapseCleanLines
+  toggleCollapseCleanLines,
+  toggleSplitDiffBehavioralSummary
 } from './diff-viewer';
 import { registerKeyboardShortcuts, renderShortcutsSettingsUi, resetAllShortcutsUi } from './keyboard';
 import {
@@ -159,13 +160,19 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
     if (menuHintEl) menuHintEl.textContent = 'Checking...';
   } else if (status === 'available') {
     banner.classList.remove('hidden');
-    bannerText.textContent = isPortable
-      ? `Portable build detected — download v${latest} manually from GitHub Releases.`
-      : (u.releaseNotes ? String(u.releaseNotes).split('\n')[0] : t('updAvailableText', { version: latest }));
+    const cleanNotes = sanitizeUpdateSummaryText(u.releaseNotes).split(/\s*Full Changelog:/i)[0]?.trim() || '';
+    const summaryText = isPortable
+      ? `Portable build detected — download v${latest} from GitHub Releases.`
+      : (cleanNotes ? cleanNotes.slice(0, 140) : t('updAvailableText', { version: latest }));
+    bannerText.innerHTML = `<span class="pill pill-accent" style="margin-inline-end:8px">v${escapeHtml(latest)} Available</span><span class="muted">${escapeHtml(summaryText)}</span>`;
+    const notesHref = escapeHtml(String(u.releaseUrl || `https://github.com/codepulse-oss/CodePulse/releases/tag/v${latest}`));
     const dlBtn = u.manualDownloadOnly
-      ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(String(u.releaseUrl || 'https://github.com/codepulse-oss/CodePulse/releases/latest'))}" target="_blank" rel="noreferrer">${escapeHtml(t('updBtnDownloadDmg'))}</a>`
+      ? `<a class="btn btn-sm btn-primary" href="${notesHref}" target="_blank" rel="noreferrer">${escapeHtml(t('updBtnDownloadDmg'))}</a>`
       : `<button class="btn btn-sm btn-primary" onclick="downloadAppUpdate()">${escapeHtml(t('updBtnDownload'))}</button>`;
-    bannerActions.innerHTML = `${dlBtn}<button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnSkip'))}</button>`;
+    const notesBtn = !u.manualDownloadOnly
+      ? `<a class="btn btn-sm btn-ghost" href="${notesHref}" target="_blank" rel="noreferrer">Release Notes</a>`
+      : '';
+    bannerActions.innerHTML = `${dlBtn}${notesBtn}<button class="btn btn-sm btn-ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">${escapeHtml(t('updBtnSkip'))}</button>`;
   } else if (status === 'downloading') {
     const pct = Math.max(0, Math.min(100, Number(u.downloadPercent ?? 0)));
     const spd = typeof u.downloadSpeedBps === 'number' && u.downloadSpeedBps > 0 ? `${(u.downloadSpeedBps / (1024 * 1024)).toFixed(1)} MB/s` : '';
@@ -208,6 +215,25 @@ function renderUpdateState(u: Record<string, unknown> | null): void {
   }
 }
 
+function sanitizeUpdateSummaryText(raw: unknown): string {
+  const txt = String(raw || '')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return txt;
+}
+
 function compareSemverClient(a: string, b: string): number {
   const pa = a.replace(/^v/i, '').split(/[-+]/)[0]!.split('.').map((n) => Number(n) || 0);
   const pb = b.replace(/^v/i, '').split(/[-+]/)[0]!.split('.').map((n) => Number(n) || 0);
@@ -219,7 +245,7 @@ function compareSemverClient(a: string, b: string): number {
 }
 
 win.openWhatsNewModal = () => {
-  const curVer = String((state as { appVersion?: string }).appVersion || '3.2.7').replace(/^v/i, '');
+  const curVer = String((state as { appVersion?: string }).appVersion || '3.3.1').replace(/^v/i, '');
   const badge = document.getElementById('whatsNewBadge');
   const span = document.getElementById('whatsNewVerSpan');
   if (badge) badge.textContent = `CodePulse · v${curVer}`;
@@ -1174,6 +1200,16 @@ function connectWs(): void {
         logToRunnerTerminal(String(parsed.title || 'Runner'), String(parsed.output || ''), Boolean(parsed.isError));
         return;
       }
+      if (parsed.type === 'daemon_update') {
+        const txt = document.getElementById('footerDaemonStatusText');
+        const dot = document.querySelector('#footerDaemonStatusPill .status-dot');
+        if (txt) {
+          const ms = Number((parsed as { elapsedMs?: number }).elapsedMs ?? 0);
+          txt.textContent = ms > 0 ? `Daemon: Watching (${ms}ms)` : 'Daemon: Watching (<15ms)';
+        }
+        if (dot) dot.className = `status-dot ${(parsed as { diagnosticsCount?: number }).diagnosticsCount ? 'warn' : 'ok'}`;
+        return;
+      }
       if (parsed.type === 'trends_updated') {
         if (document.getElementById('tab-trends')?.classList.contains('active')) void loadSecurityTrends();
       }
@@ -1469,8 +1505,13 @@ win.switchTab = (tabName: string) => {
     void win.loadRulesTabData();
     void win.loadRepoAutomationUi?.();
     void win.loadCodePulseIgnoreUi?.();
+    void loadRepoConstitutionUi();
   }
-  if (tabName === 'bridge') renderMcpConfigBox();
+  if (tabName === 'bridge') {
+    renderMcpConfigBox();
+    void loadGuardrailHookStatusUi();
+    void searchProjectBrainUi();
+  }
 };
 
 document.querySelectorAll<HTMLElement>('#mainTabs .tab').forEach((btn) => {
@@ -1539,7 +1580,11 @@ win.checkForUpdatesFromSettings = async (btnEl: HTMLElement | null) => {
     renderUpdateState(st);
     const box = document.getElementById('settingsUpdateStatus');
     if (box) {
-      box.textContent = st.status === 'available' ? `Update v${st.latestVersion} available! ${st.releaseNotes || ''}` : `Status: ${st.status} (Current v${st.currentVersion || '3.2.0'})`;
+      const cleanNotes = sanitizeUpdateSummaryText(st.releaseNotes);
+      box.textContent =
+        st.status === 'available'
+          ? `Update v${st.latestVersion} available! ${cleanNotes}`
+          : `Status: ${st.status} (Current v${st.currentVersion || '3.3.1'})`;
     }
     showToast('info', `Update status: ${st.status}`);
   });
@@ -3608,6 +3653,164 @@ win.testTelemetryConnectionUi = testTelemetryConnectionUi;
 win.exportWorkspaceBackupUi = exportWorkspaceBackupUi;
 win.restoreWorkspaceBackupUi = restoreWorkspaceBackupUi;
 win.explainSimpleFromDiff = explainSimpleFromDiff;
+win.toggleSplitDiffBehavioralSummary = toggleSplitDiffBehavioralSummary;
+
+async function loadRepoConstitutionUi(): Promise<void> {
+  const box = document.getElementById('constitutionRulesBox');
+  if (!box || !state.selectedRepoId) return;
+  const res = await api<{
+    constitution?: { sources: string[]; rules: Array<{ id: string; title: string; severity: string; enabled: boolean; sourceFile: string; message: string }> };
+  }>(`/api/constitution/${encodeURIComponent(state.selectedRepoId)}`).catch(() => ({ constitution: undefined }));
+  const rules = res.constitution?.rules || [];
+  if (rules.length === 0) {
+    box.innerHTML = '<div class="muted">No rules compiled yet. Click "Sync from AGENTS.md / CLAUDE.md" to extract 0ms checks.</div>';
+    return;
+  }
+  box.innerHTML = rules
+    .map(
+      (r) => `<div class="list-item row-gap" style="justify-content:space-between">
+        <div>
+          <strong>${escapeHtml(r.title)}</strong> <span class="pill pill-muted">${escapeHtml(r.sourceFile)}</span>
+          <div class="muted" style="font-size:11.5px">${escapeHtml(r.message)}</div>
+        </div>
+        <label class="switch-control" data-tip="Enable or mute this Repo Constitution rule">
+          <input type="checkbox" ${r.enabled ? 'checked' : ''} onchange="toggleConstitutionRuleUi('${escapeHtml(r.id)}', this.checked)" />
+          <span class="switch-slider"></span>
+        </label>
+      </div>`
+    )
+    .join('');
+}
+
+win.syncRepoConstitutionUi = async (btnEl?: HTMLElement | null) => {
+  const repoId = state.selectedRepoId;
+  if (!repoId) return showToast('err', 'Select a local repository first.');
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{ constitution?: { rules: unknown[]; sources: string[] } }>(
+      `/api/constitution/${encodeURIComponent(repoId)}/sync`,
+      { method: 'POST', body: '{}' }
+    );
+    await loadRepoConstitutionUi();
+    showToast('ok', `Compiled ${res.constitution?.rules?.length ?? 0} Constitution rules (${res.constitution?.sources?.length ?? 0} source files).`);
+  });
+};
+
+win.toggleConstitutionRuleUi = async (ruleId: string, enabled: boolean) => {
+  if (!state.selectedRepoId) return;
+  await api(`/api/constitution/${encodeURIComponent(state.selectedRepoId)}/toggle`, {
+    method: 'POST',
+    body: JSON.stringify({ ruleId, enabled })
+  });
+  showToast('ok', `${ruleId} ${enabled ? 'enabled' : 'muted'}.`);
+};
+
+async function loadGuardrailHookStatusUi(): Promise<void> {
+  const btn = document.getElementById('togglePreEditHooksBtn');
+  if (!btn || !state.selectedRepoId) return;
+  const res = await api<{ hooks?: Array<{ platform: string; installed: boolean }> }>(
+    `/api/guard/hooks/${encodeURIComponent(state.selectedRepoId)}`
+  ).catch(() => ({ hooks: [] }));
+  const installedCount = (res.hooks || []).filter((h) => h.installed).length;
+  btn.textContent = installedCount > 0 ? `Guardrail Hooks Active (${installedCount}/4) — Remove` : 'Install Pre-Edit AI Guardrail Hooks';
+  btn.dataset.hooksInstalled = installedCount > 0 ? '1' : '0';
+}
+
+win.togglePreEditHooksUi = async (btnEl?: HTMLElement | null) => {
+  const repoId = state.selectedRepoId;
+  if (!repoId) return showToast('err', 'Select a local repository first.');
+  const remove = btnEl?.dataset.hooksInstalled === '1';
+  await withButtonLoading(btnEl, async () => {
+    await api(`/api/guard/hooks/${encodeURIComponent(repoId)}/${remove ? 'remove' : 'install'}`, {
+      method: 'POST',
+      body: '{}'
+    });
+    await loadGuardrailHookStatusUi();
+    showToast('ok', remove ? 'Removed Pre-Edit AI Guardrail hooks.' : 'Installed Pre-Edit AI Guardrail hooks for Claude Code, Cursor, Windsurf & Antigravity.');
+  });
+};
+
+async function searchProjectBrainUi(btnEl?: HTMLElement | null): Promise<void> {
+  const box = document.getElementById('projectBrainBox');
+  const repoId = state.selectedRepoId;
+  if (!box || !repoId) return;
+  const q = (document.getElementById('brainSearchInput') as HTMLInputElement | null)?.value.trim() || '';
+  const run = async () => {
+    const res = await api<{ entries?: Array<{ id: string; kind: string; title: string; body: string; modulePath: string; outcome?: string }> }>(
+      `/api/brain/${encodeURIComponent(repoId)}?q=${encodeURIComponent(q)}`
+    ).catch(() => ({ entries: [] }));
+    const entries = res.entries || [];
+    box.innerHTML = entries.length === 0
+      ? '<div class="muted">No Project Brain ADRs or learnings match yet. Record one below to persist across agent sessions.</div>'
+      : entries
+          .map(
+            (e) => `<div class="list-item"><div class="finding-top"><strong>${escapeHtml(e.title)}</strong><span class="pill pill-muted">${escapeHtml(e.kind)}${e.outcome ? ` · ${escapeHtml(e.outcome)}` : ''}</span></div><div class="muted" style="font-size:12px">${escapeHtml(e.body)}</div></div>`
+          )
+          .join('');
+  };
+  if (btnEl) await withButtonLoading(btnEl, run);
+  else await run();
+}
+win.searchProjectBrainUi = searchProjectBrainUi;
+
+win.recordBrainAdrUi = async (btnEl?: HTMLElement | null) => {
+  const repoId = state.selectedRepoId;
+  if (!repoId) return showToast('err', 'Select a repository first.');
+  const titleEl = document.getElementById('brainAdrTitleInput') as HTMLInputElement | null;
+  const bodyEl = document.getElementById('brainAdrBodyInput') as HTMLInputElement | null;
+  const title = titleEl?.value.trim() || '';
+  const body = bodyEl?.value.trim() || '';
+  if (!title || !body) return showToast('err', 'Enter both an ADR title and rationale.');
+  await withButtonLoading(btnEl, async () => {
+    await api(`/api/brain/${encodeURIComponent(repoId)}`, {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'decision', title, body })
+    });
+    if (titleEl) titleEl.value = '';
+    if (bodyEl) bodyEl.value = '';
+    await searchProjectBrainUi();
+    showToast('ok', 'Saved ADR to persistent SQLite FTS5 Project Brain.');
+  });
+};
+
+win.runPrePrFlightCheckUi = async (btnEl?: HTMLElement | null) => {
+  if (!state.selectedRepoId) return showToast('err', 'Select a local repository first.');
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{ passed: boolean; summary: string; findings?: unknown[] }>('/api/pre-pr', {
+      method: 'POST',
+      body: JSON.stringify({ repoId: state.selectedRepoId })
+    });
+    logToRunnerTerminal(`Pre-PR Flight Check (${res.passed ? 'PASS' : 'BLOCKED'})`, res.summary, !res.passed);
+    showToast(res.passed ? 'ok' : 'warn', res.summary);
+  });
+};
+
+win.openBehavioralDiffSummaryUi = async () => {
+  if (!state.selectedRepoId) return showToast('err', 'Select a local repository first.');
+  const res = await api<{ summary: string; riskLevel: string; bullets?: string[] }>('/api/diff/behavioral', {
+    method: 'POST',
+    body: JSON.stringify({ repoId: state.selectedRepoId })
+  });
+  const txt = res.bullets?.length ? `${res.summary}\n${res.bullets.join('\n')}` : res.summary;
+  logToRunnerTerminal(`Behavioral Diff (${res.riskLevel.toUpperCase()})`, txt, res.riskLevel === 'high');
+  showToast(res.riskLevel === 'high' ? 'warn' : 'info', res.summary);
+};
+
+win.proveFindingUi = async (findingId: string, btnEl?: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => {
+    const res = await api<{ provenFixed?: boolean; redReproduced?: boolean; greenPassed?: boolean; runnerKind?: string; redTranscript?: string; greenTranscript?: string; error?: string }>(
+      `/api/findings/${encodeURIComponent(findingId)}/prove`,
+      { method: 'POST', body: '{}' }
+    );
+    if (res.error) return showToast('err', res.error);
+    logToRunnerTerminal(
+      `Red->Green Proof (${res.runnerKind || 'node:test'})`,
+      `RED reproduced: ${res.redReproduced}\nGREEN passed: ${res.greenPassed}\n${res.greenTranscript || ''}`,
+      !res.provenFixed
+    );
+    showToast(res.provenFixed ? 'ok' : 'warn', res.provenFixed ? 'Proven Fixed (RED -> GREEN verified!)' : 'Worktree proof ran — check Terminal transcript.');
+    if (res.provenFixed) await refreshJobs();
+  });
+};
 win.setSeoStudioSubMode = setSeoStudioSubMode;
 win.copySeoGeneratedSnippet = copySeoGeneratedSnippet;
 win.exportLastSeoHtmlReport = exportLastSeoHtmlReport;

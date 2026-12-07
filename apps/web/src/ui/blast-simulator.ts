@@ -17,15 +17,41 @@ let renderedNodes: GraphFileRenderNode[] = [];
 let simulatedFiles = new Set<string>();
 let cycleEdgeKeys = new Set<string>();
 let selectedNodeFile: string | null = null;
-let graphEdgeFilter: 'all' | 'callers' | 'callees' | 'tests' = 'all';
+let graphEdgeFilter: 'all' | 'callers' | 'callees' | 'tests' | 'delta' = 'all';
+let graphDeltaBrokenFiles = new Set<string>();
+let graphDeltaSummaryHtml = '';
 let archSummaryHtml = '';
 
-export function setGraphEdgeFilter(filter: 'all' | 'callers' | 'callees' | 'tests'): void {
+export function setGraphEdgeFilter(filter: 'all' | 'callers' | 'callees' | 'tests' | 'delta'): void {
   graphEdgeFilter = filter;
   document.querySelectorAll<HTMLElement>('.graph-filter-btn').forEach((b) => {
     b.classList.toggle('btn-primary', b.dataset.gfilter === filter);
     b.classList.toggle('btn-ghost', b.dataset.gfilter !== filter);
   });
+  if (filter === 'delta' && state.selectedRepoId) {
+    void api<{
+      brokenCallers?: Array<{ callerFile: string; callerLine: number; symbolName: string; targetFile: string }>;
+      impactedUneditedFiles?: string[];
+      newCrossFileEdgesCount?: number;
+    }>(`/api/graph/${encodeURIComponent(state.selectedRepoId)}/delta`)
+      .then((res) => {
+        graphDeltaBrokenFiles = new Set([
+          ...(res.impactedUneditedFiles || []),
+          ...(res.brokenCallers || []).map((b) => b.callerFile)
+        ]);
+        graphDeltaSummaryHtml = (res.brokenCallers || []).length
+          ? `<div class="card" style="margin-top:8px;padding:8px;border-color:var(--red)"><strong>Graph Delta: ${res.brokenCallers!.length} Broken Caller(s)</strong>${res
+              .brokenCallers!.slice(0, 6)
+              .map((b) => `<div class="muted mono" style="font-size:11px">${escapeHtml(b.callerFile)}:${b.callerLine} &rarr; removed ${escapeHtml(b.symbolName)}()</div>`)
+              .join('')}</div>`
+          : `<div class="card muted" style="margin-top:8px;padding:8px">Graph Delta clean: 0 broken callers (${res.newCrossFileEdgesCount ?? 0} new cross-file edges).</div>`;
+        const insp = document.getElementById('graphInspectorBody');
+        if (insp) insp.innerHTML = graphDeltaSummaryHtml;
+        renderGraphSvg();
+      })
+      .catch(() => renderGraphSvg());
+    return;
+  }
   renderGraphSvg();
 }
 
@@ -171,7 +197,9 @@ export function renderGraphSvg(): void {
       if (graphEdgeFilter === 'callers' && focusFiles.size > 0 && !focusFiles.has(dst.fullFile)) continue;
       if (graphEdgeFilter === 'callees' && focusFiles.size > 0 && !focusFiles.has(src.fullFile)) continue;
       if (graphEdgeFilter === 'tests' && !/test|spec|__tests__/i.test(src.fullFile) && !/test|spec|__tests__/i.test(dst.fullFile)) continue;
-      const isCycle = cycleEdgeKeys.has(`${src.fullFile}->${dst.fullFile}`);
+      if (graphEdgeFilter === 'delta' && graphDeltaBrokenFiles.size > 0 && !graphDeltaBrokenFiles.has(src.fullFile) && !graphDeltaBrokenFiles.has(dst.fullFile)) continue;
+      const isBrokenDelta = graphEdgeFilter === 'delta' && (graphDeltaBrokenFiles.has(src.fullFile) || graphDeltaBrokenFiles.has(dst.fullFile));
+      const isCycle = isBrokenDelta || cycleEdgeKeys.has(`${src.fullFile}->${dst.fullFile}`);
       const highlighted = isCycle || simulatedFiles.has(src.fullFile) || simulatedFiles.has(dst.fullFile);
       const [pathD] = getBezierPath({
         sourceX: src.x + 175,

@@ -2,5 +2,27 @@
   "id": "nca-ecc-gdpr",
   "name": "Saudi NCA ECC & GDPR Data Protection Pack",
   "version": "2.0.0",
-  "controls": ["NCA ECC 2-2 Cyber Resilience", "GDPR Art. 5 Minimization", "GDPR Art. 32 Security of Processing"]
+  "tier": "community",
+  "description": "NCA ECC cybersecurity controls and GDPR Art. 5/32 PII minimization and transport rules.",
+  "controls": ["NCA ECC 2-2 Cyber Resilience", "GDPR Art. 5 Minimization", "GDPR Art. 32 Security of Processing"],
+  "rules": [
+    {
+      "id": "PACK-NCA-PII-COOKIE",
+      "severity": "high",
+      "category": "security",
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".py"],
+      "pattern": "(?:res\\.cookie|cookies\\.set|Set-Cookie)[^\\n]*(?:httpOnly\\s*:\\s*false|secure\\s*:\\s*false)",
+      "message": "NCA ECC 2-2 / GDPR Art. 32: Session cookie missing HttpOnly or Secure hardening.",
+      "suggestion": "Set `httpOnly: true`, `secure: true`, and `sameSite: 'lax'` on authentication cookies."
+    },
+    {
+      "id": "PACK-GDPR-PII-EXPORT",
+      "severity": "medium",
+      "category": "env-config",
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".py"],
+      "pattern": "(?:SELECT\\s+\\*\\s+FROM\\s+users|console\\.(?:log|debug)\\([^)]*(?:nationalId|passport|email|phone))",
+      "message": "GDPR Art. 5 Minimization: Unscoped SELECT * or plaintext PII dump on user records.",
+      "suggestion": "Select explicit non-sensitive columns and redact PII before telemetry or logging."
+    }
+  ]
 }

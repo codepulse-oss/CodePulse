@@ -1,6 +1,8 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -39,11 +41,24 @@ import {
   verifyRuntimeAndTests,
   verifyTeamBaseline,
   writeFileAtomic,
+  ProjectBrain,
+  analyzeBehavioralDiff,
+  computeGraphDelta,
+  evaluateConstitutionRules,
+  parseUnifiedDiff,
+  preflightEditGuard,
+  proveFindingAndFix,
+  resolveSemanticCallEdges,
+  runPrePrFlightCheck,
+  syncRepoConstitution,
+  verifyAgentPatch,
   type AiProfileRecord,
   type FindingSeverity,
   type ReviewFinding
 } from '@codepulse-oss/core';
 import type { JobQueueManager } from './queue.js';
+
+export const CODEPULSE_MCP_TOOL_COUNT = 52;
 
 export interface McpGitHubOps {
   listPullRequests?: (opts: { owner: string; repo: string }) => Promise<Array<Record<string, unknown>>>;
@@ -81,8 +96,24 @@ export interface McpServerDeps {
   fetchImpl?: typeof fetch;
 }
 
+function readMcpPackageVersion(): string {
+  try {
+    const raw = fsSync.readFileSync(
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../package.json'),
+      'utf8'
+    );
+    const parsed = JSON.parse(raw) as { version?: string };
+    if (typeof parsed.version === 'string' && parsed.version.trim()) return parsed.version.trim();
+  } catch {
+    // Fallback cleanly when bundled
+  }
+  return '3.3.1';
+}
+
+const MCP_PACKAGE_VERSION = readMcpPackageVersion();
+
 /**
- * Create the CodePulse Closed-Loop MCP Server exposing all 44 full-parity tools for
+ * Create the CodePulse Closed-Loop MCP Server exposing all 52 full-parity tools for
  * AI coding agents (Antigravity, Claude Code, Codex, Cursor, Windsurf, OpenCode, Gemini CLI).
  */
 export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
@@ -90,7 +121,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
 
   const server = new McpServer({
     name: 'codepulse',
-    version: '3.3.0'
+    version: MCP_PACKAGE_VERSION
   });
 
   const warmIndexedAt = new Map<string, number>();
@@ -742,7 +773,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
         }
       }
       const headers: Record<string, string> = {
-        'User-Agent': 'CodePulse-MCP/3.3.0',
+        'User-Agent': `CodePulse-MCP/${MCP_PACKAGE_VERSION}`,
         Accept: 'application/vnd.github+json'
       };
       if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
@@ -830,7 +861,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-            'User-Agent': 'CodePulse-MCP/3.3.0',
+            'User-Agent': `CodePulse-MCP/${MCP_PACKAGE_VERSION}`,
             Accept: 'application/vnd.github+json',
             'Content-Type': 'application/json'
           },
@@ -1294,7 +1325,7 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
       if (!job?.resultJson) return mcpError(`Completed job "${jobId}" not found.`);
       const repo = db.getRepo(job.repoId);
       const sarif = renderSarifReport(job.resultJson, {
-        toolVersion: '3.3.0',
+        toolVersion: MCP_PACKAGE_VERSION,
         repoUri: repo?.githubOwner && repo?.githubRepo ? `https://github.com/${repo.githubOwner}/${repo.githubRepo}` : undefined
       });
       return { content: [{ type: 'text', text: JSON.stringify(sarif, null, 2) }] };
@@ -1530,6 +1561,231 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
         });
       }
       return { content: [{ type: 'text', text: JSON.stringify({ updated: true, repoId: repo.id, savedRule }, null, 2) }] };
+    }
+  );
+
+  // 45. preflight_edit_guard
+  server.tool(
+    'preflight_edit_guard',
+    'Pre-Edit AI Guardrail (<50ms warm): inspect callers, tests, coupled contracts, wheel-reinvention duplicate helpers, and Constitution rules BEFORE editing a file.',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional(),
+      targetFile: z.string().min(1),
+      symbolName: z.string().optional(),
+      intentSummary: z.string().optional()
+    },
+    async ({ repoPath, repoId, targetFile, symbolName, intentSummary }) => {
+      try {
+        const repo = resolveRepo(repoPath, repoId);
+        const res = await preflightEditGuard({
+          db,
+          repoId: repo.id,
+          repoPath: repo.localPath ?? defaultRepoPath,
+          targetFile,
+          symbolName,
+          intentSummary
+        });
+        return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      } catch (err) {
+        return mcpError(maskSecrets((err as Error).message));
+      }
+    }
+  );
+
+  // 46. verify_agent_patch
+  server.tool(
+    'verify_agent_patch',
+    'Post-write fast incremental verification (<150ms): runs Graph Delta broken-caller detection, Repo Constitution rules, AST security queries, and secret scan on changed files.',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional(),
+      changedFiles: z.array(z.string()).min(1)
+    },
+    async ({ repoPath, repoId, changedFiles }) => {
+      try {
+        const repo = resolveRepo(repoPath, repoId);
+        const res = await verifyAgentPatch({
+          db,
+          repoId: repo.id,
+          repoPath: repo.localPath ?? defaultRepoPath,
+          changedFiles
+        });
+        return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      } catch (err) {
+        return mcpError(maskSecrets((err as Error).message));
+      }
+    }
+  );
+
+  // 47. sync_repo_constitution
+  server.tool(
+    'sync_repo_constitution',
+    'Compile AGENTS.md, CLAUDE.md, .cursorrules & .agents/*.md into `.codepulse/constitution.yml` for 0ms/0-token deterministic rule enforcement.',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional()
+    },
+    async ({ repoPath, repoId }) => {
+      try {
+        const repo = resolveRepo(repoPath, repoId);
+        const abs = repo.localPath ?? defaultRepoPath;
+        const synced = await syncRepoConstitution({ repoPath: abs });
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(
+                {
+                  configPath: synced.configPath,
+                  sources: synced.constitution.sources,
+                  rulesCount: synced.constitution.rules.length,
+                  rules: synced.constitution.rules
+                },
+                null,
+                2
+              )
+            }
+          ]
+        };
+      } catch (err) {
+        return mcpError(maskSecrets((err as Error).message));
+      }
+    }
+  );
+
+  // 48. prove_finding_and_fix
+  server.tool(
+    'prove_finding_and_fix',
+    'Run Red -> Green Adversarial Worktree Proof: confirm bug reproduction test fails (RED), apply coordinated single/multi-file patch, and prove tests pass (GREEN).',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional(),
+      findingId: z.string().min(1),
+      customPatchByFile: z.record(z.string(), z.string()).optional(),
+      reproTestPath: z.string().optional(),
+      reproTestContent: z.string().optional(),
+      testCommand: z.array(z.string()).optional()
+    },
+    async ({ repoPath, repoId, findingId, customPatchByFile, reproTestPath, reproTestContent, testCommand }) => {
+      try {
+        const repo = resolveRepo(repoPath, repoId);
+        const res = await proveFindingAndFix(db, {
+          repoId: repo.id,
+          repoPath: repo.localPath ?? defaultRepoPath,
+          findingId,
+          customPatchByFile,
+          reproTestPath,
+          reproTestContent,
+          testCommand
+        });
+        return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      } catch (err) {
+        return mcpError(maskSecrets((err as Error).message));
+      }
+    }
+  );
+
+  // 49. analyze_behavioral_diff
+  server.tool(
+    'analyze_behavioral_diff',
+    'Generate plain-English behavioral delta analysis (removed auth/CSRF guards, new side effects, complexity jumps, required DTO changes) across uncommitted or branch diff.',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional(),
+      baseRef: z.string().optional()
+    },
+    async ({ repoPath, repoId, baseRef }) => {
+      try {
+        const repo = resolveRepo(repoPath, repoId);
+        const abs = repo.localPath ?? defaultRepoPath;
+        const git = new GitAdapter(abs);
+        const diffFiles = (await git.isGitRepo())
+          ? baseRef
+            ? await git.getBranchDiff(baseRef, 'HEAD')
+            : await git.getLocalUncommittedDiff()
+          : [];
+        const res = analyzeBehavioralDiff(diffFiles);
+        return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      } catch (err) {
+        return mcpError(maskSecrets((err as Error).message));
+      }
+    }
+  );
+
+  // 50. run_pre_pr_check
+  server.tool(
+    'run_pre_pr_check',
+    'Run complete pre-push flight check: Behavioral Diff + Graph Delta + Selective Tests + Constitution Rules + Env Parity + Slopsquatting Shield + PR Split advisor.',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional(),
+      baseRef: z.string().optional(),
+      runSelectiveTests: z.boolean().optional()
+    },
+    async ({ repoPath, repoId, baseRef, runSelectiveTests }) => {
+      try {
+        const repo = resolveRepo(repoPath, repoId);
+        const res = await runPrePrFlightCheck({
+          db,
+          repoId: repo.id,
+          repoPath: repo.localPath ?? defaultRepoPath,
+          baseRef,
+          runSelectiveTests
+        });
+        return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      } catch (err) {
+        return mcpError(maskSecrets((err as Error).message));
+      }
+    }
+  );
+
+  // 51. get_module_brain
+  server.tool(
+    'get_module_brain',
+    'Query persistent SQLite FTS5 Project Brain for architectural decisions (ADRs), rejected review patterns, conventions, and defect history.',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional(),
+      query: z.string().optional(),
+      modulePath: z.string().optional(),
+      limit: z.number().int().min(1).max(40).optional()
+    },
+    async ({ repoPath, repoId, query, modulePath, limit }) => {
+      try {
+        const repo = resolveRepo(repoPath, repoId);
+        const brain = new ProjectBrain(db);
+        const res = brain.queryModuleBrain({ repoId: repo.id, query, modulePath, limit });
+        return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+      } catch (err) {
+        return mcpError(maskSecrets((err as Error).message));
+      }
+    }
+  );
+
+  // 52. record_architecture_decision
+  server.tool(
+    'record_architecture_decision',
+    'Store an Architectural Decision Record (ADR), review feedback learning, or convention into the persistent SQLite FTS5 Project Brain.',
+    {
+      repoPath: z.string().optional(),
+      repoId: z.string().optional(),
+      kind: z.enum(['decision', 'review_learning', 'bug_history', 'convention']).default('decision'),
+      modulePath: z.string().optional(),
+      title: z.string().min(1),
+      body: z.string().min(1),
+      tags: z.array(z.string()).optional(),
+      outcome: z.enum(['accepted', 'rejected', 'fixed']).optional()
+    },
+    async ({ repoPath, repoId, kind, modulePath, title, body, tags, outcome }) => {
+      try {
+        const repo = resolveRepo(repoPath, repoId);
+        const brain = new ProjectBrain(db);
+        const entry = brain.recordEntry({ repoId: repo.id, kind, modulePath, title, body, tags, outcome });
+        return { content: [{ type: 'text', text: JSON.stringify(entry, null, 2) }] };
+      } catch (err) {
+        return mcpError(maskSecrets((err as Error).message));
+      }
     }
   );
 

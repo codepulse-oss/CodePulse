@@ -671,6 +671,135 @@ const GO_RULES: ScmRule[] = [
   }
 ];
 
+const JAVA_RULES: ScmRule[] = [
+  {
+    id: 'CP-AST-SQLI-JAVA',
+    severity: 'critical',
+    category: 'security',
+    cwe: 'CWE-89',
+    captureName: 'call',
+    query: `
+      (method_invocation
+        name: (identifier) @fn
+        arguments: (argument_list) @args
+        (#match? @fn "^(executeQuery|executeUpdate|execute|createNativeQuery)$")
+      ) @call
+    `,
+    predicate: (m) => /\+\s*[A-Za-z_]/.test(captureNode(m, 'args')?.text ?? ''),
+    message: 'Java JDBC/JPA SQL query concatenates dynamic strings instead of using PreparedStatement bindings.',
+    suggestion: 'Use parameterized `PreparedStatement` placeholders (`?`) or named JPA parameters.'
+  },
+  {
+    id: 'CP-AST-CMD-JAVA',
+    severity: 'critical',
+    category: 'security',
+    cwe: 'CWE-78',
+    captureName: 'call',
+    query: `
+      (method_invocation
+        name: (identifier) @fn
+        arguments: (argument_list) @args
+        (#eq? @fn "exec")
+      ) @call
+    `,
+    predicate: (m) => /Runtime|sh\s+-c|cmd\.exe|\+/.test(captureNode(m, 'call')?.parent?.text ?? captureNode(m, 'args')?.text ?? ''),
+    message: 'Java `Runtime.exec` executes OS commands with dynamic input, risking command injection.',
+    suggestion: 'Use `ProcessBuilder` with fixed argv arrays and strict input allowlisting.'
+  }
+];
+
+const CSHARP_RULES: ScmRule[] = [
+  {
+    id: 'CP-AST-SQLI-CSHARP',
+    severity: 'critical',
+    category: 'security',
+    cwe: 'CWE-89',
+    captureName: 'call',
+    query: `
+      (invocation_expression
+        function: (member_access_expression name: (identifier) @fn)
+        arguments: (argument_list) @args
+        (#match? @fn "^(ExecuteReader|ExecuteNonQuery|FromSqlRaw|ExecuteSqlRaw)$")
+      ) @call
+    `,
+    predicate: (m) => {
+      const text = captureNode(m, 'call')?.text ?? '';
+      return /\$\"|string\.Format|\+/.test(text) || /SqlCommand/.test(captureNode(m, 'call')?.parent?.text ?? '');
+    },
+    message: 'C# raw SQL command uses string interpolation/concatenation instead of `SqlParameter` bindings.',
+    suggestion: 'Use `FromSqlInterpolated` or explicit `SqlParameter` parameters.'
+  },
+  {
+    id: 'CP-AST-CMD-CSHARP',
+    severity: 'critical',
+    category: 'security',
+    cwe: 'CWE-78',
+    captureName: 'call',
+    query: `
+      (invocation_expression
+        function: (member_access_expression name: (identifier) @fn)
+        arguments: (argument_list) @args
+        (#eq? @fn "Start")
+      ) @call
+    `,
+    predicate: (m) => /Process\.Start/i.test(captureNode(m, 'call')?.text ?? '') && /cmd|bash|sh\b|\+/.test(captureNode(m, 'args')?.text ?? ''),
+    message: 'C# `Process.Start` spawns shell command with dynamic arguments.',
+    suggestion: 'Pass fixed binary name with `UseShellExecute = false` and `ArgumentList`.'
+  }
+];
+
+const RUST_RULES: ScmRule[] = [
+  {
+    id: 'CP-AST-RUST-UNSAFE',
+    severity: 'medium',
+    category: 'security',
+    cwe: 'CWE-119',
+    captureName: 'u',
+    query: `(unsafe_block) @u`,
+    predicate: () => true,
+    message: 'Rust `unsafe` block bypasses borrow-checker memory safety guarantees.',
+    suggestion: 'Minimize `unsafe` scope, document SAFETY invariants, or replace with safe abstractions.'
+  }
+];
+
+const PHP_RULES: ScmRule[] = [
+  {
+    id: 'CP-AST-PHP-DANGEROUS',
+    severity: 'critical',
+    category: 'security',
+    cwe: 'CWE-94',
+    captureName: 'call',
+    query: `
+      (function_call_expression
+        function: (name) @fn
+        (#match? @fn "^(shell_exec|exec|system|passthru|eval|unserialize)$")
+      ) @call
+    `,
+    predicate: () => true,
+    message: 'PHP dangerous OS execution / code evaluation / unsafe `unserialize()` call.',
+    suggestion: 'Avoid `eval`/`unserialize`; use `json_decode()` or parameterized process wrappers with `escapeshellarg()`.'
+  }
+];
+
+const KOTLIN_RULES: ScmRule[] = [
+  {
+    id: 'CP-AST-KOTLIN-EXEC',
+    severity: 'high',
+    category: 'security',
+    cwe: 'CWE-78',
+    captureName: 'call',
+    query: `
+      (call_expression
+        (navigation_expression (navigation_suffix (simple_identifier) @fn))
+        (#match? @fn "^(exec|rawQuery|execSQL)$")
+      ) @call
+    `,
+    predicate: () => true,
+    message: 'Kotlin dynamic OS process or raw SQL execution (`exec`/`rawQuery`/`execSQL`).',
+    suggestion: 'Prefer parameterized SQL queries or fixed `ProcessBuilder` arguments.'
+  }
+];
+
 function rulesForLanguage(lang: string): ScmRule[] {
   switch (lang) {
     case 'typescript':
@@ -682,6 +811,16 @@ function rulesForLanguage(lang: string): ScmRule[] {
       return PYTHON_RULES;
     case 'go':
       return GO_RULES;
+    case 'java':
+      return JAVA_RULES;
+    case 'csharp':
+      return CSHARP_RULES;
+    case 'rust':
+      return RUST_RULES;
+    case 'php':
+      return PHP_RULES;
+    case 'kotlin':
+      return KOTLIN_RULES;
     default:
       return [];
   }

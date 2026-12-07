@@ -13,6 +13,7 @@ import { createCodePulseMcpServer } from '../server.js';
 test('MCP Full Parity Tools: repos, jobs, multi-model compare, profiles (no secret leak), settings, exports, terminal allowlist & warm <250ms graph', async () => {
   const tmpRepo = await fs.mkdtemp(path.join(os.tmpdir(), 'cp-mcp-parity-'));
   const db = new CodePulseDatabase(':memory:');
+  let queue: JobQueueManager | undefined;
   try {
     await fs.mkdir(path.join(tmpRepo, 'src'), { recursive: true });
     await fs.writeFile(
@@ -57,7 +58,7 @@ test('MCP Full Parity Tools: repos, jobs, multi-model compare, profiles (no secr
     ]);
     db.setSetting('ai.activeProfileId', 'prof-free');
 
-    const queue = new JobQueueManager(db, 2);
+    queue = new JobQueueManager(db, 2);
     const server = createCodePulseMcpServer({
       db,
       queue,
@@ -164,13 +165,113 @@ test('MCP Full Parity Tools: repos, jobs, multi-model compare, profiles (no secr
     const draft = readJson(await client.callTool({ name: 'draft_pr_feedback', arguments: { repoId, jobId: jobAId, prNumber: 7 } }));
     assert.ok(String(draft.data.markdown).includes('CodePulse Review Draft'));
 
+    // v3.3.1: Verify all 52 MCP tools are exposed and Pillars 1-7 tools execute cleanly
+    const listed = await client.listTools();
+    assert.ok(listed.tools.length >= 52, `Expected >= 52 MCP tools, got ${listed.tools.length}`);
+    for (const expectedName of [
+      'preflight_edit_guard',
+      'verify_agent_patch',
+      'sync_repo_constitution',
+      'prove_finding_and_fix',
+      'analyze_behavioral_diff',
+      'run_pre_pr_check',
+      'get_module_brain',
+      'record_architecture_decision'
+    ]) {
+      assert.ok(
+        listed.tools.some((t) => t.name === expectedName),
+        `Missing MCP tool: ${expectedName}`
+      );
+    }
+
+    await fs.writeFile(
+      path.join(tmpRepo, 'AGENTS.md'),
+      '# Rules\n- Never use eval() in production code\n',
+      'utf8'
+    );
+    const constSync = readJson(
+      await client.callTool({ name: 'sync_repo_constitution', arguments: { repoId } })
+    );
+    assert.equal(constSync.isError, false);
+    assert.ok(Number(constSync.data.rulesCount) >= 1);
+
+    const guard = readJson(
+      await client.callTool({
+        name: 'preflight_edit_guard',
+        arguments: { repoId, targetFile: 'src/auth.ts', intentSummary: 'validate token' }
+      })
+    );
+    assert.equal(guard.isError, false);
+    assert.equal(guard.data.targetFile, 'src/auth.ts');
+
+    const patchVerify = readJson(
+      await client.callTool({
+        name: 'verify_agent_patch',
+        arguments: { repoId, changedFiles: ['src/auth.ts'] }
+      })
+    );
+    assert.equal(patchVerify.isError, false);
+    assert.ok(Array.isArray(patchVerify.data.findings));
+
+    const behavioral = readJson(
+      await client.callTool({ name: 'analyze_behavioral_diff', arguments: { repoId } })
+    );
+    assert.equal(behavioral.isError, false);
+    assert.ok(typeof behavioral.data.summary === 'string');
+
+    const prePr = readJson(
+      await client.callTool({
+        name: 'run_pre_pr_check',
+        arguments: { repoId, runSelectiveTests: false }
+      })
+    );
+    assert.equal(prePr.isError, false);
+    assert.equal(typeof prePr.data.passed, 'boolean');
+    assert.equal(typeof prePr.data.summary, 'string');
+
+    const recordedAdr = readJson(
+      await client.callTool({
+        name: 'record_architecture_decision',
+        arguments: {
+          repoId,
+          kind: 'decision',
+          modulePath: 'src/auth.ts',
+          title: 'Require timingSafeEqual for HMAC',
+          body: 'Use crypto.timingSafeEqual instead of === to avoid timing side-channels.',
+          tags: ['auth', 'hmac'],
+          outcome: 'accepted'
+        }
+      })
+    );
+    assert.equal(recordedAdr.isError, false);
+    assert.ok(recordedAdr.data.id);
+
+    const brain = readJson(
+      await client.callTool({
+        name: 'get_module_brain',
+        arguments: { repoId, query: 'timingSafeEqual', modulePath: 'src/auth.ts' }
+      })
+    );
+    assert.equal(brain.isError, false);
+    assert.ok(Array.isArray(brain.data.entries) && brain.data.entries.length >= 1);
+
     // Remove synthetic test repo
     const rm = readJson(await client.callTool({ name: 'remove_repo', arguments: { repoId } }));
     assert.equal(rm.data.deleted, true);
 
     await client.close();
   } finally {
+    // Cancel any background jobs still winding down (e.g. parallel model retries) before closing DB
+    for (const j of db.listJobs(50)) {
+      if (j.status === 'queued' || j.status === 'running') {
+        queue?.cancelJob(j.id);
+      }
+    }
+    const settleDeadline = Date.now() + 3000;
+    while (queue && (queue.getActiveCount() > 0 || queue.getPendingCount() > 0) && Date.now() < settleDeadline) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
     db.close();
-    await fs.rm(tmpRepo, { recursive: true, force: true });
+    await fs.rm(tmpRepo, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined);
   }
 });

@@ -330,6 +330,16 @@
   "setTabSounds": "Sounds",
   "setTabAdvanced": "Data & Advanced",
   "setTabNotifications": "Notifications",
-  "setSecNotifications": "Notification Sounds & Alerts"
+  "setSecNotifications": "Notification Sounds & Alerts",
+  "btnPrePrCheck": "Pre-PR Flight Check",
+  "btnBehavioralDiff": "Analyze Behavioral Diff",
+  "btnGraphDelta": "Graph Delta (Broken)",
+  "constitutionTitle": "Repo Constitution (.codepulse/constitution.yml)",
+  "btnSyncConstitution": "Sync from AGENTS.md / CLAUDE.md",
+  "btnInstallGuardHooks": "Install Pre-Edit AI Guardrail Hooks",
+  "projectBrainTitle": "Persistent Project Brain (SQLite FTS5 ADRs & Memory)",
+  "daemonIdle": "Daemon: Standby",
+  "btnBehavioralSummary": "Behavioral Summary",
+  "btnProveFix": "Prove & Fix (Red→Green)"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

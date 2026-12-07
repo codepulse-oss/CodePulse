@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
@@ -33,7 +34,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v3.3.0'));
+    assert.ok(res.stdout.includes('v3.3.1'));
   }
 });
 
@@ -403,6 +404,71 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
   speedMgr.installAndRestart();
   assert.equal(beforeInstallCalled, true);
   assert.equal(quitCalled, true);
+
+  // Unsigned Windows fallback with SHA256SUMS verification & HTML releaseNotes stripping
+  const ebYml = await fs.readFile(path.join(desktopRoot, 'electron-builder.yml'), 'utf8');
+  assert.doesNotMatch(ebYml, /publisherName:\s*\n\s*-\s*"CodePulse OSS"/, 'Must not require Authenticode publisherName on unsigned OSS Windows builds');
+
+  const fakeInstallerBytes = Buffer.from('MZ-fake-nsis-installer-payload-v3.3.1', 'utf8');
+  const expectedHash = crypto.createHash('sha256').update(fakeInstallerBytes).digest('hex');
+  class UnsignedFailUpdater extends LoopUpdater {
+    async downloadUpdate() {
+      this.emit('error', new Error('New version 3.3.1 is not signed by the application owner: CodePulse OSS'));
+      throw new Error('New version 3.3.1 is not signed by the application owner: CodePulse OSS');
+    }
+  }
+  const unsignedUpdater = new UnsignedFailUpdater();
+  let openedInstaller = '';
+  let unsignedQuit = false;
+  const fallbackCacheDir = path.join(stateDir, 'unsigned-cache');
+  const unsignedMgr = new DesktopUpdaterManager(
+    '3.3.0',
+    unsignedUpdater,
+    true,
+    'win32',
+    async (url) => {
+      if (String(url).endsWith('SHA256SUMS.txt')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({}),
+          text: async () => `${expectedHash}  CodePulse-Setup-3.3.1-x64.exe\n`
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => String(fakeInstallerBytes.length) },
+        json: async () => ({}),
+        arrayBuffer: async () => fakeInstallerBytes.buffer.slice(fakeInstallerBytes.byteOffset, fakeInstallerBytes.byteOffset + fakeInstallerBytes.byteLength)
+      };
+    },
+    {
+      stateFilePath: path.join(stateDir, 'unsigned-state.json'),
+      pendingCacheDir: fallbackCacheDir,
+      onOpenPath: async (p) => {
+        openedInstaller = p;
+      },
+      onQuitApp: () => {
+        unsignedQuit = true;
+      }
+    }
+  );
+  unsignedUpdater.emit('update-available', {
+    version: '3.3.1',
+    releaseNotes: '<p><strong>Highlights</strong></p><ul><li>Faster Semantic Engine</li></ul>'
+  });
+  assert.equal(unsignedMgr.getStatus().releaseNotes?.includes('<p>'), false, 'HTML tags stripped from releaseNotes');
+  assert.match(String(unsignedMgr.getStatus().releaseNotes), /Highlights/);
+
+  const dlRes = await unsignedMgr.downloadUpdate();
+  assert.equal(dlRes.status, 'downloaded');
+  assert.equal(dlRes.downloadPercent, 100);
+  assert.ok(dlRes.downloadedFilePath && dlRes.downloadedFilePath.endsWith('CodePulse-Setup-3.3.1-x64.exe'));
+
+  unsignedMgr.installAndRestart();
+  assert.equal(openedInstaller, dlRes.downloadedFilePath);
+  assert.equal(unsignedQuit, true);
 
   await fs.rm(stateDir, { recursive: true, force: true });
 });
