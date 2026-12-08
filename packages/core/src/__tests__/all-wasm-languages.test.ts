@@ -104,7 +104,7 @@ try {
 
       const res = spawnSync(
         process.execPath,
-        ['--liftoff-only', '--no-concurrent-recompilation', '--v8-pool-size=1', '--max-semi-space-size=2', '--max-old-space-size=512', runnerScript],
+        ['--liftoff-only', '--v8-pool-size=1', '--max-semi-space-size=2', '--max-old-space-size=512', runnerScript],
         { encoding: 'utf8' }
       );
       assert.equal(res.status, 0, `Batch ${idx} (${batch.map((b) => b.file).join(', ')}) failed:\nSTDOUT: ${res.stdout}\nSTDERR: ${res.stderr}`);
@@ -188,7 +188,7 @@ assert.ok(goIds.has('CP-AST-CMD-GO-SH'));
     );
     const res = spawnSync(
       process.execPath,
-      ['--liftoff-only', '--no-concurrent-recompilation', '--v8-pool-size=1', '--max-semi-space-size=2', '--max-old-space-size=512', runnerScript],
+        ['--liftoff-only', '--v8-pool-size=1', '--max-semi-space-size=2', '--max-old-space-size=512', runnerScript],
       { encoding: 'utf8' }
     );
     assert.equal(res.status, 0, `Structural AST queries failed:\nSTDOUT: ${res.stdout}\nSTDERR: ${res.stderr}`);

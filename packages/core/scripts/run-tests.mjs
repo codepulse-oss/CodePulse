@@ -18,12 +18,9 @@ const testFiles =
 
 const v8Flags = [
   '--liftoff-only',
-  '--no-concurrent-recompilation',
   '--v8-pool-size=1',
   '--max-semi-space-size=2',
-  '--max-old-space-size=512',
-  '--test',
-  '--test-isolation=none'
+  '--max-old-space-size=512'
 ];
 
 let failed = 0;
