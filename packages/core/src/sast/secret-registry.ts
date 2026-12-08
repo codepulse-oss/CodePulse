@@ -1,11 +1,46 @@
+import { ZxcvbnFactory } from '@zxcvbn-ts/core';
+import * as zxcvbnCommon from '@zxcvbn-ts/language-common';
+import * as zxcvbnEn from '@zxcvbn-ts/language-en';
 import type { NormalizedDiagnostic } from '../types/review.js';
+import { characterUniformityChiSquare, normalizedShannonEntropy } from '../math/math-engine.js';
 import { maskSecrets, resolveSafeDirectory, toPosixPath } from '../utils/platform.js';
 import { runCommand } from '../utils/process.js';
+
+let cachedZxcvbn: ZxcvbnFactory | null = null;
+function getZxcvbn(): ZxcvbnFactory {
+  if (!cachedZxcvbn) {
+    cachedZxcvbn = new ZxcvbnFactory({
+      dictionary: { ...zxcvbnCommon.dictionary, ...zxcvbnEn.dictionary },
+      graphs: zxcvbnCommon.adjacencyGraphs,
+      translations: zxcvbnEn.translations
+    });
+  }
+  return cachedZxcvbn;
+}
+
+const WEAK_CREDENTIAL_LITERAL_RE =
+  /\b(?:password|passwd|adminPassword|dbPassword|jwtSecret|jwt_?signing_?secret|signingSecret|signingKey|hmacSecret|sessionSecret|secretKey|cookieSecret)\b\s*(?::\s*[A-Za-z0-9_<>\[\]|]+\s*)?[:=]\s*(['"`])([^\r\n'"`]{4,48})\1/i;
+
+const NON_LITERAL_OR_SAFE_VALUE_RE =
+  /^(?:\$\{|process\.env|import\.meta|<\w+>|undefined|null|true|false|[A-Z0-9_]+_KEY$)/i;
+
+/**
+ * Evaluate hardcoded password/secret string strength via `@zxcvbn-ts/core`.
+ */
+export function evaluateWeakCredentialStrength(literal: string): { score: number; guesses: number; warning: string } {
+  const result = getZxcvbn().check(literal);
+  return {
+    score: result.score,
+    guesses: result.guesses,
+    warning: result.feedback?.warning || 'Predictable credential pattern or dictionary word'
+  };
+}
 
 export interface SecretSignatureRule {
   id: string;
   provider: string;
   pattern: RegExp;
+  keywords?: string[];
   minEntropy?: number;
   description: string;
 }
@@ -25,9 +60,25 @@ export function shannonEntropy(value: string): number {
   return h;
 }
 
-const EXAMPLE_ALLOWLIST_RE = /(?:example|placeholder|your[_-]|dummy|fake[_-]|sample[_-]|changeme|<[a-z_]+>|REDACTED|0{10,}|x{10,}|a{10,})/i;
-const TEST_DOC_PATH_RE = /(?:\.env\.example|\.env\.template|\.env\.sample|\.md$|__tests__|\.test\.|\.spec\.|benchmarks\/|fixtures\/|(?:^|\/)sast\/secret-registry\.ts$)/i;
+// Upstream Gitleaks-calibrated allowlists (fixtures, lockfiles, SRI hashes, RFC4122 UUIDs, placeholders)
+const EXAMPLE_ALLOWLIST_RE = /(?:example|placeholder|your[_-]|dummy|fake[_-]|sample[_-]|changeme|not[_-]?a[_-]?secret|test[_-]?key|<[a-z_]+>|REDACTED|0{10,}|x{10,}|a{10,})/i;
+const TEST_DOC_PATH_RE = /(?:\.env\.example|\.env\.template|\.env\.sample|\.md$|\.d\.ts$|(?:^|\/)(?:__tests__|__mocks__|tests?|test|benchmarks?|fixtures?|mocks?)\/|\.test\.|\.spec\.|(?:^|\/)(?:package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|poetry\.lock|go\.sum)$|(?:^|\/)sast\/secret-registry\.ts$)/i;
 const ASSET_DATA_URI_RE = /data:(?:image|font|audio|video|application\/font)\/[a-z0-9.+-]+;base64,/i;
+const SRI_OR_DIGEST_RE = /\b(?:sha(?:256|384|512)-[A-Za-z0-9+/=]{20,}|integrity["']?\s*[:=])\b/i;
+const UUID_ONLY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function passesInformationTheoreticSecretGate(sample: string, minEntropy?: number): boolean {
+  if (UUID_ONLY_RE.test(sample) && minEntropy === undefined) return false;
+  if (new Set(sample).size < 6) return false;
+  if (minEntropy !== undefined) {
+    if (shannonEntropy(sample) < minEntropy) return false;
+    // Also reject ultra-skewed repetitive strings cleanly via information-theoretic chi-square
+    const normH = normalizedShannonEntropy(sample);
+    const { uniformityScore } = characterUniformityChiSquare(sample);
+    if (normH < 0.42 && uniformityScore < 0.15) return false;
+  }
+  return true;
+}
 
 // 155 deterministic cloud/SaaS/cryptographic secret rules modeled on standard token formats
 const PROVIDER_DEFS: Array<[string, string, string, number?]> = [
@@ -221,14 +272,13 @@ export function scanSecretsWithRegistry(filePath: string, content: string): Norm
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (!line.trim() || EXAMPLE_ALLOWLIST_RE.test(line) || ASSET_DATA_URI_RE.test(line)) continue;
+    if (!line.trim() || EXAMPLE_ALLOWLIST_RE.test(line) || ASSET_DATA_URI_RE.test(line) || SRI_OR_DIGEST_RE.test(line)) continue;
     for (const rule of SECRET_SIGNATURE_RULES) {
       const m = rule.pattern.exec(line);
       if (!m) continue;
       const secretSample = m[1] ?? m[0];
       if (EXAMPLE_ALLOWLIST_RE.test(secretSample)) continue;
-      if (new Set(secretSample).size < 6) continue;
-      if (rule.minEntropy !== undefined && shannonEntropy(secretSample) < rule.minEntropy) continue;
+      if (!passesInformationTheoreticSecretGate(secretSample, rule.minEntropy)) continue;
 
       diagnostics.push({
         ruleId: rule.id,
@@ -243,6 +293,33 @@ export function scanSecretsWithRegistry(filePath: string, content: string): Norm
         suggestion: 'Remove the hardcoded secret from source, rotate it immediately, and inject via process.env / vault.'
       });
       break; // At most one secret rule per line to stay clean
+    }
+
+    // Weak hardcoded password / signing-secret literal detection via zxcvbn-ts
+    const weakMatch = WEAK_CREDENTIAL_LITERAL_RE.exec(line);
+    if (weakMatch?.[2] && !line.trimStart().startsWith('//') && !line.trimStart().startsWith('*')) {
+      const candidate = weakMatch[2].trim();
+      if (
+        candidate.length >= 4 &&
+        !EXAMPLE_ALLOWLIST_RE.test(candidate) &&
+        !NON_LITERAL_OR_SAFE_VALUE_RE.test(candidate)
+      ) {
+        const strength = evaluateWeakCredentialStrength(candidate);
+        if (strength.score <= 2 || strength.guesses < 1e6) {
+          diagnostics.push({
+            ruleId: 'CP-AUTH-WEAK-SECRET',
+            tool: 'codepulse-secret-registry',
+            severity: 'high',
+            category: 'security',
+            file: posix,
+            lineStart: i + 1,
+            lineEnd: i + 1,
+            message: `Weak hardcoded credential literal (zxcvbn score ${strength.score}/4): ${strength.warning}`,
+            cwe: 'CWE-798',
+            suggestion: 'Load secrets/passwords from environment variables or a secret manager and enforce >= 128-bit CSPRNG keys.'
+          });
+        }
+      }
     }
   }
 
@@ -310,7 +387,7 @@ export async function scanGitHistoryForSecrets(
       if (!m) continue;
       const sample = m[1] ?? m[0];
       if (EXAMPLE_ALLOWLIST_RE.test(sample)) continue;
-      if (rule.minEntropy !== undefined && shannonEntropy(sample) < rule.minEntropy) continue;
+      if (!passesInformationTheoreticSecretGate(sample, rule.minEntropy)) continue;
       const key = `${currentSha}:${currentFile}:${rule.id}`;
       if (!seen.has(key)) {
         seen.add(key);

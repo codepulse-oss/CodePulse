@@ -340,6 +340,7 @@
   "projectBrainTitle": "Persistentes Projekt-Gehirn (SQLite FTS5)",
   "daemonIdle": "Daemon: Bereit",
   "btnBehavioralSummary": "Verhaltenszusammenfassung",
-  "btnProveFix": "Beweisen & Fixen (Rot→Grün)"
+  "btnProveFix": "Beweisen & Fixen (Rot→Grün)",
+  "optGroupFile": "Gruppieren: Nach Datei"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

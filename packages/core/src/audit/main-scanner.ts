@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { TokenBudgetExceededError, type ByokAiClient } from '../ai/provider.js';
+import { computeDeterministicEmbedding } from '../ai/local-embeddings.js';
 import type { CodePulseDatabase } from '../db/database.js';
 import { GitAdapter } from '../git/git-adapter.js';
 import { computeWeightedPageRank } from '../graph/pagerank-map.js';
@@ -39,6 +40,8 @@ import { runLlmSecurityScanner } from './llm-security-scanner.js';
 import { runLogicRaceIdorScanner } from './logic-race-idor-scanner.js';
 import { runBugVariantHunter } from './variant-hunter.js';
 import { runArchitectureAndI18nAudit } from './architecture-i18n-auditor.js';
+import { runApiSchemaAudit } from './api-schema-auditor.js';
+import { runUniversalDomainScanners } from './universal-domain-scanners.js';
 import { runTestSuiteAudit } from '../testing/test-suite-runner.js';
 import {
   applyCompliancePackTags,
@@ -55,8 +58,9 @@ import {
   type ReviewMode,
   type ReviewOutput
 } from '../types/review.js';
-import { toPosixPath } from '../utils/platform.js';
+import { toPosixPath, yieldEventLoop } from '../utils/platform.js';
 import { discoverEligibleProjectFiles } from '../output/context-pack.js';
+import { runParallelDeterministicScanPool } from './scan-pool.js';
 import { buildAndPersistSemanticSlices } from './semantic-slices.js';
 
 export interface MainScanOptions {
@@ -134,7 +138,27 @@ export async function scanMainBranch(
   await indexer.indexRepository(repoId, repoPath, undefined, signal);
   if (signal?.aborted) throw new DOMException('Main scan aborted', 'AbortError');
   const nodes = db.getAstNodesForRepo(repoId);
+  const preEdges = db.getAstEdgesForRepo(repoId);
   for (const n of nodes) totalLinesScanned += n.lineCount ?? 0;
+
+  // Populate local sqlite-vec code chunk index for top symbols (zero network, bounded)
+  for (const node of nodes.filter((n) => n.kind === 'function' || n.kind === 'method' || n.kind === 'class').slice(0, 200)) {
+    const chunkText = `${node.file} ${node.qualifiedName} ${node.signature || node.name}`;
+    try {
+      db.upsertCodeChunkEmbedding({
+        id: `${repoId}:${node.id}`,
+        repoId,
+        file: node.file,
+        symbol: node.name,
+        lineStart: node.lineStart,
+        lineEnd: node.lineEnd,
+        preview: node.signature || node.qualifiedName,
+        embedding: computeDeterministicEmbedding(chunkText)
+      });
+    } catch {
+      // ignore if repo not registered yet or DB mock lacks vector tables
+    }
+  }
 
   const isGit = await git.isGitRepo();
   const files = await discoverEligibleProjectFiles(repoPath, git);
@@ -146,7 +170,8 @@ export async function scanMainBranch(
     repoPath,
     jobId,
     files,
-    astNodes: nodes
+    astNodes: nodes,
+    astEdges: preEdges
   });
 
   const findings: ReviewFinding[] = [];
@@ -209,10 +234,20 @@ export async function scanMainBranch(
     }
   }
 
-  // Extended 7-Family Detectors (A11y, Dead Code, Perf/N+1, Env/Config, Reliability, i18n, Docker/CI)
+  // Extended 7-Family Detectors (A11y, Dead Code, Perf/N+1, Env/Config, Reliability, i18n, Docker/CI) + Parallel Tinypool Worker Sweep
   onProgress?.(30, 'Running extended deterministic & semantic suite...');
-  const extDiagnostics = await runExtendedDetectors({ repoPath, files, signal });
-  for (const d of extDiagnostics) {
+  const [extDiagnostics, poolRes] = await Promise.all([
+    runExtendedDetectors({ repoPath, files, signal }),
+    files.length >= 25
+      ? runParallelDeterministicScanPool({ repoPath, files, signal }).catch(() => ({
+          diagnostics: [],
+          scannedFiles: 0,
+          usedPool: false
+        }))
+      : Promise.resolve({ diagnostics: [], scannedFiles: 0, usedPool: false })
+  ]);
+  const combinedExtDiagnostics = [...extDiagnostics, ...poolRes.diagnostics];
+  for (const d of combinedExtDiagnostics) {
     const blast = blastLookup(d.file);
     findings.push({
       id: `ext-${crypto.createHash('sha1').update(`${d.ruleId}:${d.file}:${d.lineStart}`).digest('hex').slice(0, 10)}`,
@@ -277,12 +312,14 @@ export async function scanMainBranch(
   }).catch(() => ({ edges: astEdgesForRepo, resolvedTargetCount: 0 }));
   const effectiveEdges = semanticRes.edges;
 
-  const [sqlFindings, dataIntegrityFindings, taintFindings, llmFindings, logicRaceFindings, migRes, envRes, constRes] = await Promise.all([
+  const [sqlFindings, dataIntegrityFindings, taintFindings, llmFindings, logicRaceFindings, apiSchemaFindings, udsFindings, migRes, envRes, constRes] = await Promise.all([
     runSqlAndRlsAudit({ repoPath, files, astNodes: nodes, blastLookup }),
     runDataIntegrityScanner({ repoPath, files, blastLookup }),
     runCrossFileTaintTracker({ repoPath, files, nodes, edges: effectiveEdges, blastLookup }),
     runLlmSecurityScanner({ repoPath, files, blastLookup }),
     runLogicRaceIdorScanner({ repoPath, files, blastLookup }),
+    runApiSchemaAudit({ repoPath, files, blastLookup }),
+    runUniversalDomainScanners({ repoPath, files, blastLookup, signal }),
     runMigrationReplayAudit({ repoPath, files }),
     runEnvConfigParityAudit({ repoPath, files }),
     evaluateConstitutionRules({ repoPath, files })
@@ -293,6 +330,8 @@ export async function scanMainBranch(
     ...taintFindings,
     ...llmFindings,
     ...logicRaceFindings,
+    ...apiSchemaFindings,
+    ...udsFindings,
     ...migRes.findings,
     ...envRes.findings,
     ...constRes.findings
@@ -328,6 +367,7 @@ export async function scanMainBranch(
   const auditedAiFiles = new Set<string>();
   let budgetStoppedEarly = false;
   let budgetWarning: string | undefined;
+  let lastAiError: string | undefined;
   let chunksProcessed = 0;
   let totalChunks = 0;
   let resumedFromCheckpoint = false;
@@ -362,8 +402,10 @@ export async function scanMainBranch(
     const sast = await runSastSuite({
       repoPath,
       files: slice.files,
-      enableExternalTools: options.enableExternalSast ?? false
+      enableExternalTools: options.enableExternalSast ?? false,
+      signal
     });
+    await yieldEventLoop();
 
     for (const d of sast.diagnostics) {
       const blast = blastLookup(d.file);
@@ -478,6 +520,7 @@ export async function scanMainBranch(
               outcome: 'error',
               detail: (err as Error).message.slice(0, 180)
             });
+            lastAiError = (err as Error).message;
             onProgress?.(76, `Slice ${slice.name} (${persona}) warning: ${(err as Error).message}`);
           }
         }
@@ -625,6 +668,8 @@ export async function scanMainBranch(
       repoPath,
       files,
       confirmedFindings: postVerifyFindings,
+      db,
+      repoId,
       blastLookup
     });
     if (variantRes.variants.length > 0) {
@@ -691,10 +736,18 @@ export async function scanMainBranch(
   const filesPerMin = Number(((files.length / elapsedMs) * 60_000).toFixed(1));
   const linesPerSec = totalLinesScanned > 0 ? Number(((totalLinesScanned / elapsedMs) * 1000).toFixed(1)) : undefined;
   const actualTokensUsed = aiClient?.budgeter.getUsedTokens() ?? 0;
+  const aiWarningNotice =
+    (options.aiClientsByStage?.discovery ?? aiClient)?.isConfigured() &&
+    eligibleAllFiles.length > 0 &&
+    auditedAiFiles.size === 0 &&
+    lastAiError
+      ? `AI Warning: 0/${eligibleAllFiles.length} files audited by AI — ${lastAiError.slice(0, 200)}`
+      : '';
   const summary = [
     `7-Stage ${auditDepth} audit across ${slices.length} slices (${slicesAudited} audited, ${slicesCached} cached; ${auditedAiFiles.size}/${eligibleAllFiles.length} AI-audited files, ${actualTokensUsed.toLocaleString()} tokens, ${(elapsedMs / 1000).toFixed(1)}s).`,
     `Stage 5 Verifier: ${agent2VerifiedCount} confirmed, ${agent2RefutedCount} refuted. Stage 6 Variants: ${variantsFound}.`,
     `Found ${validated.length} verified issue(s).`,
+    aiWarningNotice,
     budgetWarning ? `Budget Notice: ${budgetWarning}` : ''
   ]
     .filter(Boolean)
@@ -723,7 +776,8 @@ export async function scanMainBranch(
       stageTimings,
       diagnosticTraces,
       ...(budgetStoppedEarly ? { budgetStoppedEarly: true } : {}),
-      ...(budgetWarning ? { budgetWarning } : {})
+      ...(budgetWarning ? { budgetWarning } : {}),
+      ...(lastAiError ? { lastAiError: lastAiError.slice(0, 260) } : {})
     }
   });
   onProgress?.(100, 'Main-branch audit complete.');

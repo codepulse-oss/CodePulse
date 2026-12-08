@@ -8,6 +8,117 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
 
+const SHARED_EXTERNAL = [
+  'electron',
+  'node:sqlite',
+  'playwright',
+  '@playwright/test',
+  '@ast-grep/napi',
+  '@ast-grep/napi-*',
+  'oxlint',
+  '@oxlint/*',
+  'oxc-resolver',
+  '@oxc-resolver/*',
+  '@libpg-query/parser',
+  '@libpg-query/*',
+  'sqlite-vec',
+  'sqlite-vec-*',
+  'tinypool',
+  'z3-solver',
+  'prettier',
+  '@parcel/watcher',
+  '@parcel/watcher-*',
+  '@resvg/resvg-js',
+  '@resvg/resvg-js-*',
+  '@huggingface/transformers',
+  'onnxruntime-web',
+  'onnxruntime-node',
+  '@axe-core/playwright',
+  'axe-core',
+  'sharp',
+  'promptfoo'
+];
+
+const STAGE_RUNTIME_PACKAGES = [
+  'oxc-resolver',
+  '@libpg-query/parser',
+  'tinypool',
+  'sqlite-vec',
+  'z3-solver',
+  'prettier',
+  '@parcel/watcher',
+  '@resvg/resvg-js',
+  '@ast-grep/napi',
+  'oxlint',
+  '@huggingface/transformers'
+];
+
+function isMatchingNativeOptionalDep(dep) {
+  const osKey = process.platform === 'win32' ? 'windows' : process.platform;
+  const expectedPlatArch = `${process.platform}-${process.arch}`;
+  if (dep.startsWith('@oxc-resolver/binding-')) {
+    return dep.includes(process.platform) && dep.includes(process.arch === 'x64' ? 'x64' : process.arch);
+  }
+  if (dep.startsWith('sqlite-vec-')) {
+    return dep === `sqlite-vec-${osKey}-${process.arch}`;
+  }
+  if (dep.startsWith('@oxlint/binding-')) {
+    return dep.startsWith(`@oxlint/binding-${expectedPlatArch}`);
+  }
+  if (dep.startsWith('@ast-grep/napi-')) {
+    return dep.includes(expectedPlatArch);
+  }
+  if (dep.startsWith('@parcel/watcher-')) {
+    return dep.includes(expectedPlatArch);
+  }
+  if (dep.startsWith('@resvg/resvg-js-')) {
+    return dep.includes(expectedPlatArch);
+  }
+  return true;
+}
+
+async function resolveInstalledPackageDir(pkgName) {
+  const parts = pkgName.split('/');
+  const candidates = [
+    path.join(repoRoot, 'node_modules', ...parts),
+    path.join(repoRoot, 'packages', 'core', 'node_modules', ...parts),
+    path.join(repoRoot, 'apps', 'web', 'node_modules', ...parts),
+    path.join(desktopRoot, 'node_modules', ...parts)
+  ];
+  for (const candidate of candidates) {
+    const stat = await fs.stat(candidate).catch(() => null);
+    if (stat && stat.isDirectory()) return candidate;
+  }
+  return null;
+}
+
+async function stageRuntimePackage(pkgName, stageNodeModules) {
+  const visited = new Set();
+  const EXCLUDED_STAGE_DEPS = new Set(['onnxruntime-node', 'sharp', 'promptfoo']);
+  async function copyPkg(name) {
+    if (visited.has(name) || EXCLUDED_STAGE_DEPS.has(name)) {
+      return;
+    }
+    visited.add(name);
+    const src = await resolveInstalledPackageDir(name);
+    if (!src) return;
+    const dest = path.join(stageNodeModules, ...name.split('/'));
+    await copyDir(src, dest);
+    const pkgJsonPath = path.join(src, 'package.json');
+    const pkgJson = JSON.parse(await fs.readFile(pkgJsonPath, 'utf8').catch(() => '{}'));
+    const allDeps = {
+      ...(pkgJson.dependencies || {}),
+      ...(pkgJson.optionalDependencies || {})
+    };
+    for (const dep of Object.keys(allDeps)) {
+      if (dep.startsWith('@types/')) continue;
+      if (!isMatchingNativeOptionalDep(dep)) continue;
+      await copyPkg(dep);
+    }
+  }
+  await copyPkg(pkgName);
+}
+
 function crc32(buf) {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
@@ -221,7 +332,13 @@ async function main() {
 
   // 2. Copy Cockpit UI static files & full offline legal documents
   await copyDir(path.join(repoRoot, 'apps', 'web', 'public'), path.join(resourcesDir, 'public'));
-  for (const legalName of ['PRIVACY.md', 'TERMS.md', 'LICENSE']) {
+  if (await fs.stat(path.join(repoRoot, 'rule-packs')).then((s) => s.isDirectory()).catch(() => false)) {
+    await copyDir(path.join(repoRoot, 'rule-packs'), path.join(resourcesDir, 'rule-packs'));
+  }
+  if (await fs.stat(path.join(repoRoot, 'packages', 'core', 'data')).then((s) => s.isDirectory()).catch(() => false)) {
+    await copyDir(path.join(repoRoot, 'packages', 'core', 'data'), path.join(resourcesDir, 'data'));
+  }
+  for (const legalName of ['PRIVACY.md', 'TERMS.md', 'LICENSE', 'CHANGELOG.md']) {
     await fs.copyFile(path.join(repoRoot, legalName), path.join(resourcesDir, legalName)).catch(() => undefined);
   }
 
@@ -241,19 +358,11 @@ async function main() {
     platform: 'node',
     target: 'node22',
     format: 'cjs',
-    external: [
-      'electron',
-      'node:sqlite',
-      'playwright',
-      '@playwright/test',
-      '@ast-grep/napi',
-      '@ast-grep/napi-*',
-      'oxlint',
-      '@oxlint/*'
-    ],
+    external: SHARED_EXTERNAL,
     define: {
       'import.meta.url': 'importMetaUrl',
-      '__CODEPULSE_TELEMETRY_ENDPOINT__': JSON.stringify(process.env.CODEPULSE_TELEMETRY_ENDPOINT || '')
+      '__CODEPULSE_TELEMETRY_ENDPOINT__': JSON.stringify(process.env.CODEPULSE_TELEMETRY_ENDPOINT || ''),
+      '__CODEPULSE_BOT_BROKER_URL__': JSON.stringify(process.env.CODEPULSE_BOT_BROKER_URL || '')
     },
     banner: {
       js: 'const importMetaUrl = require("url").pathToFileURL(__filename).href;'
@@ -277,19 +386,80 @@ async function main() {
     platform: 'node',
     target: 'node22',
     format: 'cjs',
-    external: [
-      'electron',
-      'node:sqlite',
-      'playwright',
-      '@playwright/test',
-      '@ast-grep/napi',
-      '@ast-grep/napi-*',
-      'oxlint',
-      '@oxlint/*'
-    ],
+    external: SHARED_EXTERNAL,
     define: {
       'import.meta.url': 'importMetaUrl',
-      '__CODEPULSE_TELEMETRY_ENDPOINT__': JSON.stringify(process.env.CODEPULSE_TELEMETRY_ENDPOINT || '')
+      '__CODEPULSE_TELEMETRY_ENDPOINT__': JSON.stringify(process.env.CODEPULSE_TELEMETRY_ENDPOINT || ''),
+      '__CODEPULSE_BOT_BROKER_URL__': JSON.stringify(process.env.CODEPULSE_BOT_BROKER_URL || '')
+    },
+    banner: {
+      js: 'const importMetaUrl = require("url").pathToFileURL(__filename).href;'
+    }
+  });
+
+  await esbuild.build({
+    entryPoints: [path.join(repoRoot, 'packages', 'mcp', 'src', 'scan-worker.ts')],
+    outfile: path.join(distDir, 'scan-worker.cjs'),
+    bundle: true,
+    platform: 'node',
+    target: 'node22',
+    format: 'cjs',
+    external: SHARED_EXTERNAL,
+    define: {
+      'import.meta.url': 'importMetaUrl',
+      '__CODEPULSE_TELEMETRY_ENDPOINT__': JSON.stringify(process.env.CODEPULSE_TELEMETRY_ENDPOINT || ''),
+      '__CODEPULSE_BOT_BROKER_URL__': JSON.stringify(process.env.CODEPULSE_BOT_BROKER_URL || '')
+    },
+    banner: {
+      js: 'const importMetaUrl = require("url").pathToFileURL(__filename).href;'
+    }
+  });
+
+  await esbuild.build({
+    entryPoints: [path.join(repoRoot, 'packages', 'core', 'src', 'audit', 'scan-pool-worker.ts')],
+    outfile: path.join(distDir, 'scan-pool-worker.cjs'),
+    bundle: true,
+    platform: 'node',
+    target: 'node22',
+    format: 'cjs',
+    external: SHARED_EXTERNAL,
+    define: {
+      'import.meta.url': 'importMetaUrl'
+    },
+    banner: {
+      js: 'const importMetaUrl = require("url").pathToFileURL(__filename).href;'
+    }
+  });
+
+  await esbuild.build({
+    stdin: {
+      contents: `
+        import path from 'node:path';
+        import os from 'node:os';
+        import { CodePulseDatabase } from '@codepulse-oss/core';
+        import { JobQueueManager, startStdioMcpServer } from '@codepulse-oss/mcp';
+        const repoPath = process.cwd();
+        const dbPath = process.env.CODEPULSE_DB_PATH || path.join(os.homedir(), '.codepulse', 'desktop.db');
+        const db = new CodePulseDatabase(dbPath);
+        const queue = new JobQueueManager(db);
+        startStdioMcpServer({ db, queue, defaultRepoPath: repoPath }).catch((err) => {
+          console.error(err);
+          process.exit(1);
+        });
+      `,
+      resolveDir: desktopRoot,
+      loader: 'ts'
+    },
+    outfile: path.join(resourcesDir, 'mcp-stdio.cjs'),
+    bundle: true,
+    platform: 'node',
+    target: 'node22',
+    format: 'cjs',
+    external: SHARED_EXTERNAL,
+    define: {
+      'import.meta.url': 'importMetaUrl',
+      '__CODEPULSE_TELEMETRY_ENDPOINT__': JSON.stringify(process.env.CODEPULSE_TELEMETRY_ENDPOINT || ''),
+      '__CODEPULSE_BOT_BROKER_URL__': JSON.stringify(process.env.CODEPULSE_BOT_BROKER_URL || '')
     },
     banner: {
       js: 'const importMetaUrl = require("url").pathToFileURL(__filename).href;'
@@ -302,6 +472,77 @@ async function main() {
   await fs.copyFile(path.join(distDir, 'main.cjs'), path.join(stageDir, 'dist', 'main.cjs'));
   await fs.copyFile(path.join(distDir, 'preload.cjs'), path.join(stageDir, 'dist', 'preload.cjs'));
   await fs.copyFile(path.join(distDir, 'worker.cjs'), path.join(stageDir, 'dist', 'worker.cjs'));
+  await fs.copyFile(path.join(distDir, 'scan-worker.cjs'), path.join(stageDir, 'dist', 'scan-worker.cjs'));
+  await fs.copyFile(path.join(distDir, 'scan-pool-worker.cjs'), path.join(stageDir, 'dist', 'scan-pool-worker.cjs'));
+  const stageNodeModules = path.join(stageDir, 'node_modules');
+  await fs.rm(stageNodeModules, { recursive: true, force: true }).catch(() => undefined);
+  await fs.mkdir(stageNodeModules, { recursive: true });
+  for (const runtimePkg of STAGE_RUNTIME_PACKAGES) {
+    await stageRuntimePackage(runtimePkg, stageNodeModules);
+  }
+  // Prune C++ build sources from prebuilt @parcel/watcher (native .node lives in @parcel/watcher-<plat>-<arch>)
+  for (const pruneRel of ['src', 'binding.gyp']) {
+    await fs.rm(path.join(stageNodeModules, '@parcel', 'watcher', pruneRel), { recursive: true, force: true }).catch(() => undefined);
+  }
+  // Prune source/type/map bloat inside staged transformers + onnxruntime-web (keep Node JS + asyncify/standard WASM runtime)
+  const transformersStageDir = path.join(stageNodeModules, '@huggingface', 'transformers');
+  for (const pruneRel of ['src', 'types', 'README.md']) {
+    await fs.rm(path.join(transformersStageDir, pruneRel), { recursive: true, force: true }).catch(() => undefined);
+  }
+  const ortWebDistDir = path.join(stageNodeModules, 'onnxruntime-web', 'dist');
+  const ortEntries = await fs.readdir(ortWebDistDir, { withFileTypes: true }).catch(() => []);
+  const keepOrtFiles = new Set([
+    'ort-wasm-simd-threaded.asyncify.mjs',
+    'ort-wasm-simd-threaded.asyncify.wasm',
+    'ort-wasm-simd-threaded.mjs',
+    'ort-wasm-simd-threaded.wasm',
+    'ort.min.js',
+    'ort.min.mjs',
+    'ort.node.min.js',
+    'ort.node.min.mjs',
+    'ort.wasm.min.js',
+    'ort.wasm.min.mjs',
+    'ort.bundle.min.mjs',
+    'ort.wasm.bundle.min.mjs'
+  ]);
+  for (const entry of ortEntries) {
+    if (!keepOrtFiles.has(entry.name)) {
+      await fs.rm(path.join(ortWebDistDir, entry.name), { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+
+  // Prune unused prettier CLI/parser plugins (keep standalone + statically imported plugins in both CJS .js and ESM .mjs)
+  const prettierStageDir = path.join(stageNodeModules, 'prettier');
+  for (const pruneRel of [
+    'internal',
+    'bin',
+    'doc.js',
+    'doc.mjs',
+    'doc.d.ts',
+    'index.cjs',
+    'index.mjs',
+    'index.d.ts',
+    'plugins/flow.js',
+    'plugins/flow.mjs',
+    'plugins/flow.d.ts',
+    'plugins/angular.js',
+    'plugins/angular.mjs',
+    'plugins/angular.d.ts',
+    'plugins/glimmer.js',
+    'plugins/glimmer.mjs',
+    'plugins/glimmer.d.ts',
+    'plugins/graphql.js',
+    'plugins/graphql.mjs',
+    'plugins/graphql.d.ts',
+    'plugins/meriyah.js',
+    'plugins/meriyah.mjs',
+    'plugins/meriyah.d.ts',
+    'plugins/acorn.js',
+    'plugins/acorn.mjs',
+    'plugins/acorn.d.ts'
+  ]) {
+    await fs.rm(path.join(prettierStageDir, ...pruneRel.split('/')), { recursive: true, force: true }).catch(() => undefined);
+  }
   const pkg = JSON.parse(await fs.readFile(path.join(desktopRoot, 'package.json'), 'utf8'));
   await fs.writeFile(
     path.join(stageDir, 'package.json'),
@@ -310,7 +551,7 @@ async function main() {
         name: 'codepulse',
         productName: 'CodePulse',
         version: pkg.version,
-        author: pkg.author || 'ymorningstar <ymorningstar@users.noreply.github.com>',
+        author: pkg.author || 'CodePulse OSS <opensource@codepulse-oss.dev>',
         homepage: pkg.homepage || 'https://github.com/codepulse-oss/CodePulse',
         license: pkg.license || 'AGPL-3.0-only',
         description: 'CodePulse',

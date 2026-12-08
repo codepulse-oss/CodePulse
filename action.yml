@@ -83,26 +83,34 @@ runs:
         CODEPULSE_AI_MODEL: ${{ inputs.ai_model }}
         CODEPULSE_AI_API_KEY: ${{ inputs.ai_api_key }}
         GITHUB_TOKEN: ${{ inputs.github_token }}
+        INPUT_FAIL_ON_BLOCKER: ${{ inputs.fail_on_blocker }}
+        INPUT_SAVE_MD: ${{ inputs.save_md }}
+        INPUT_SARIF_OUT: ${{ inputs.sarif_out }}
+        INPUT_BASE_REF: ${{ inputs.base_ref }}
+        INPUT_HEAD_REF: ${{ inputs.head_ref }}
+        INPUT_MODE: ${{ inputs.mode }}
       run: |
         WAIT_FLAG=""
-        if [ "${{ inputs.fail_on_blocker }}" = "true" ]; then
+        if [ "$INPUT_FAIL_ON_BLOCKER" = "true" ]; then
           WAIT_FLAG="--wait"
         fi
-        SAVE_FLAG=""
-        if [ -n "${{ inputs.save_md }}" ]; then
-          SAVE_FLAG="--save-md ${{ inputs.save_md }}"
+        SAVE_ARGS=()
+        if [ -n "$INPUT_SAVE_MD" ]; then
+          SAVE_ARGS+=(--save-md "$INPUT_SAVE_MD")
         fi
-        SARIF_PATH="${{ inputs.sarif_out }}"
+        SARIF_ARGS=()
+        if [ -n "$INPUT_SARIF_OUT" ]; then
+          SARIF_ARGS+=(--sarif-out "$INPUT_SARIF_OUT")
+        fi
         if [ -f "${{ github.action_path }}/packages/cli/dist/index.js" ]; then
-          CMD="node ${{ github.action_path }}/packages/cli/dist/index.js"
+          CMD=(node "${{ github.action_path }}/packages/cli/dist/index.js")
         else
-          CMD="npx -y @codepulse-oss/cli@latest"
+          CMD=(npx -y @codepulse-oss/cli@latest)
         fi
-        if [ -n "$SARIF_PATH" ]; then
-          $CMD review --from "${{ inputs.base_ref }}" --to "${{ inputs.head_ref }}" --mode "${{ inputs.mode }}" --format sarif --out "$SARIF_PATH" || true
-          echo "sarif_file=$SARIF_PATH" >> "$GITHUB_OUTPUT"
+        "${CMD[@]}" review --from "$INPUT_BASE_REF" --to "$INPUT_HEAD_REF" --mode "$INPUT_MODE" --json $WAIT_FLAG "${SAVE_ARGS[@]}" "${SARIF_ARGS[@]}" > codepulse-result.json || EXIT_CODE=$?
+        if [ -n "$INPUT_SARIF_OUT" ] && [ -f "$INPUT_SARIF_OUT" ]; then
+          echo "sarif_file=$INPUT_SARIF_OUT" >> "$GITHUB_OUTPUT"
         fi
-        $CMD review --from "${{ inputs.base_ref }}" --to "${{ inputs.head_ref }}" --mode "${{ inputs.mode }}" --json $WAIT_FLAG $SAVE_FLAG > codepulse-result.json || EXIT_CODE=$?
         VERDICT=$(node -e "const r=JSON.parse(require('fs').readFileSync('codepulse-result.json','utf8')); console.log(r.verdict)")
         PASSED=$(node -e "const r=JSON.parse(require('fs').readFileSync('codepulse-result.json','utf8')); console.log(r.merge_gate.passed)")
         BLOCKERS=$(node -e "const r=JSON.parse(require('fs').readFileSync('codepulse-result.json','utf8')); console.log(r.merge_gate.blockers_count)")

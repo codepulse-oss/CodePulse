@@ -111,12 +111,25 @@ export function parsePublicRepoInput(
     throw new Error('Repository URL must not contain query parameters or fragments.');
   }
 
-  const host = parsedUrl.hostname.toLowerCase();
+  const host = parsedUrl.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const v4Mapped = host.startsWith('::ffff:') ? host.slice(7) : host;
+  if (
+    v4Mapped === '169.254.169.254' ||
+    v4Mapped.startsWith('169.254.') ||
+    v4Mapped === '100.100.100.200' ||
+    v4Mapped === '0.0.0.0' ||
+    v4Mapped === '::' ||
+    v4Mapped === 'metadata.google.internal' ||
+    v4Mapped === 'metadata.azure.internal' ||
+    v4Mapped.startsWith('fe80:')
+  ) {
+    throw new Error(`Blocked restricted metadata/SSRF host "${host}".`);
+  }
   const extractHost = (raw?: string): string | null => {
     const val = raw?.trim();
     if (!val) return null;
     try {
-      return new URL(val).hostname.toLowerCase();
+      return new URL(val).hostname.toLowerCase().replace(/^\[|\]$/g, '');
     } catch {
       return null;
     }
@@ -128,22 +141,27 @@ export function parsePublicRepoInput(
 
   const isPrivateLan =
     LOOPBACK_HOSTS.has(host) ||
-    /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
-    /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    LOOPBACK_HOSTS.has(v4Mapped) ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v4Mapped) ||
+    /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v4Mapped) ||
+    /^192\.168\.\d{1,3}\.\d{1,3}$/.test(v4Mapped) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(v4Mapped) ||
+    /^(?:fc|fd)[0-9a-f]{0,2}:/i.test(host) ||
     host.endsWith('.local');
 
   const allowedHttpHosts = new Set<string>([
-    ...LOOPBACK_HOSTS,
+    'localhost',
+    '127.0.0.1',
+    '::1',
     ...(configuredGitLabHost ? [configuredGitLabHost] : []),
     ...(configuredGiteaHost ? [configuredGiteaHost] : []),
     ...(configuredAzureHost ? [configuredAzureHost] : []),
     ...(configuredBitbucketHost ? [configuredBitbucketHost] : []),
-    ...(options.allowedInsecureHosts ?? []).map((h) => h.toLowerCase())
+    ...(options.allowedInsecureHosts ?? []).map((h) => h.toLowerCase().replace(/^\[|\]$/g, ''))
   ]);
 
   if (parsedUrl.protocol === 'http:') {
-    if (!allowedHttpHosts.has(host) && !(options.allowInsecureLanHttp && isPrivateLan)) {
+    if (!allowedHttpHosts.has(host) && !allowedHttpHosts.has(v4Mapped) && !(options.allowInsecureLanHttp && isPrivateLan)) {
       throw new Error('Insecure http:// URLs are blocked except for localhost or explicitly configured self-hosted LAN hosts.');
     }
   } else if (parsedUrl.protocol !== 'https:') {

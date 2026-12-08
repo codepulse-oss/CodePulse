@@ -1,4 +1,4 @@
-import type { ByokAiClient } from '../ai/provider.js';
+import { parseRepairedJson, type ByokAiClient } from '../ai/provider.js';
 import type { ReviewFinding } from '../types/review.js';
 
 export type ExplainLang = 'en' | 'ar' | 'es' | 'fr' | 'de' | 'zh' | 'ja' | 'pt' | 'ko';
@@ -147,7 +147,7 @@ export async function explainFindingLikeImNew(options: {
       maxOutputTokens: 360,
       temperature: 0.2
     });
-    const parsed = JSON.parse(res.text.replace(/^```json\s*|\s*```$/g, '').trim()) as Partial<SimpleFindingExplanation>;
+    const parsed = parseRepairedJson<Partial<SimpleFindingExplanation>>(res.text);
     if (parsed.whatHappens && parsed.realExample && parsed.whyFixWorks && parsed.goldenRule) {
       return {
         lang,

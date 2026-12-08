@@ -23,8 +23,8 @@ export interface DiffCoverageResult {
 const CANDIDATE_COVERAGE_FILES = [
   'coverage/lcov.info',
   'lcov.info',
-  'coverage/coverage-summary.json',
   'coverage/coverage-final.json',
+  'coverage/coverage-summary.json',
   'coverage/cobertura-coverage.xml',
   'cobertura.xml',
   'coverage.xml',
@@ -58,8 +58,12 @@ function parseLcov(repoRoot: string, raw: string): Map<string, FileCoverageLines
       const hits = Number.parseInt(hitStr ?? '0', 10);
       if (Number.isFinite(lineNum) && lineNum > 0) {
         const entry = map.get(currentFile)!;
-        if (hits > 0) entry.covered.add(lineNum);
-        else entry.uncovered.add(lineNum);
+        if (hits > 0) {
+          entry.covered.add(lineNum);
+          entry.uncovered.delete(lineNum);
+        } else if (!entry.covered.has(lineNum)) {
+          entry.uncovered.add(lineNum);
+        }
       }
     } else if (line === 'end_of_record') {
       currentFile = '';
@@ -86,8 +90,12 @@ function parseIstanbulFinal(repoRoot: string, raw: string): Map<string, FileCove
     for (const [sid, loc] of Object.entries(stmtMap)) {
       const ln = loc.start?.line;
       if (!ln || ln <= 0) continue;
-      if ((counts[sid] ?? 0) > 0) entry.covered.add(ln);
-      else entry.uncovered.add(ln);
+      if ((counts[sid] ?? 0) > 0) {
+        entry.covered.add(ln);
+        entry.uncovered.delete(ln);
+      } else if (!entry.covered.has(ln)) {
+        entry.uncovered.add(ln);
+      }
     }
     map.set(file, entry);
   }
@@ -125,8 +133,12 @@ function parseCoberturaXml(repoRoot: string, raw: string): Map<string, FileCover
     while ((lm = lineRe.exec(cm[2]!)) !== null) {
       const ln = Number.parseInt(lm[1]!, 10);
       const hits = Number.parseInt(lm[2]!, 10);
-      if (hits > 0) entry.covered.add(ln);
-      else entry.uncovered.add(ln);
+      if (hits > 0) {
+        entry.covered.add(ln);
+        entry.uncovered.delete(ln);
+      } else if (!entry.covered.has(ln)) {
+        entry.uncovered.add(ln);
+      }
     }
     map.set(file, entry);
   }
@@ -145,8 +157,12 @@ function parseGoCoverOut(raw: string): Map<string, FileCoverageLines> {
     const count = Number.parseInt(m[4]!, 10);
     const entry = map.get(file) ?? { covered: new Set<number>(), uncovered: new Set<number>() };
     for (let ln = start; ln <= end; ln++) {
-      if (count > 0) entry.covered.add(ln);
-      else entry.uncovered.add(ln);
+      if (count > 0) {
+        entry.covered.add(ln);
+        entry.uncovered.delete(ln);
+      } else if (!entry.covered.has(ln)) {
+        entry.uncovered.add(ln);
+      }
     }
     map.set(file, entry);
   }

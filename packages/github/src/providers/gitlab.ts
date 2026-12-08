@@ -242,7 +242,7 @@ export class GitLabForgeProvider implements GitForgeProvider {
       title: data.title ?? `MR !${prId}`,
       headSha: data.diff_refs?.head_sha || data.sha || '',
       baseSha: data.diff_refs?.base_sha || '',
-      unifiedDiff: files.map((f) => `--- ${f.path}\n+++ ${f.path}\n${f.patch}`).join('\n\n'),
+      unifiedDiff: files.map((f) => `diff --git a/${f.path} b/${f.path}\n--- a/${f.path}\n+++ b/${f.path}\n${f.patch}`).join('\n\n'),
       files
     };
   }

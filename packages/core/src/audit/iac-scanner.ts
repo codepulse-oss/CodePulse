@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import {
   mapSeverityToTier,
@@ -9,6 +11,53 @@ import {
   type ReviewFinding
 } from '../types/review.js';
 import { maskSecrets, toPosixPath } from '../utils/platform.js';
+
+type IacTargetKind = 'dockerfile' | 'compose' | 'gha' | 'terraform' | 'k8s' | 'helm' | 'cloudformation';
+
+interface BundledIacRule {
+  id: string;
+  target: IacTargetKind;
+  severity: FindingSeverity;
+  cwe: string;
+  pattern: string;
+  patternCheck?: string;
+  negate?: boolean;
+  title: string;
+  body: string;
+  rec: string;
+}
+
+let cachedIacRules: BundledIacRule[] | null = null;
+
+function loadBundledIacRules(): BundledIacRule[] {
+  if (cachedIacRules) return cachedIacRules;
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  const candidates = [
+    path.resolve(__dirname, '../../data/iac-rules.json'),
+    path.resolve(__dirname, '../../../data/iac-rules.json'),
+    path.resolve(process.cwd(), 'packages/core/data/iac-rules.json'),
+    ...(resourcesPath ? [path.join(resourcesPath, 'data', 'iac-rules.json')] : [])
+  ];
+  for (const p of candidates) {
+    try {
+      if (!fsSync.existsSync(p)) continue;
+      const parsed = JSON.parse(fsSync.readFileSync(p, 'utf8')) as { rules?: BundledIacRule[] };
+      if (Array.isArray(parsed.rules)) {
+        cachedIacRules = parsed.rules;
+        return cachedIacRules;
+      }
+    } catch {
+      // try next path
+    }
+  }
+  cachedIacRules = [];
+  return cachedIacRules;
+}
+
+export function getBundledIacRulesCount(): number {
+  return loadBundledIacRules().length + 14;
+}
 
 export interface IacScanResult {
   findings: ReviewFinding[];
@@ -47,20 +96,88 @@ export async function runDeepIacScanner(
     const file = toPosixPath(rawFile);
     const base = path.posix.basename(file).toLowerCase();
     const isDocker = base === 'dockerfile' || base.startsWith('dockerfile.') || /^docker-compose.*\.ya?ml$/.test(base);
+    const isDockerfileOnly = base === 'dockerfile' || base.startsWith('dockerfile.');
+    const isComposeOnly = /^docker-compose.*\.ya?ml$/.test(base);
     const isWorkflow = /^\.github\/workflows\/.*\.ya?ml$/.test(file);
     const isTf = /\.tf$/.test(base);
+    const isHelm = /(?:^|\/)(?:charts?|helm)\/.*\.ya?ml$/.test(file) || base === 'values.yaml' || base === 'chart.yaml';
     const isK8s = /\.(?:ya?ml)$/.test(base) && /(?:k8s|kubernetes|helm|deploy|manifest|pod|service|ingress|statefulset)/i.test(file);
 
-    if (!isDocker && !isWorkflow && !isTf && !isK8s) continue;
-
     let content = '';
+    if (!isDocker && !isWorkflow && !isTf && !isK8s && !isHelm && !/\.(?:ya?ml|json)$/.test(base)) continue;
+
     try {
       content = await fs.readFile(path.join(repoPath, file), 'utf8');
     } catch {
       continue;
     }
+    const isCfn = /\.(?:ya?ml|json|template)$/.test(base) && /AWSTemplateFormatVersion|AWS::[A-Za-z0-9]+::/i.test(content);
+    if (!isDocker && !isWorkflow && !isTf && !isK8s && !isHelm && !isCfn) continue;
+
     scannedFiles.push(file);
     const lines = content.split(/\r?\n/);
+
+    // Execute declarative CIS / Checkov-class IaC rules from packages/core/data/iac-rules.json
+    const activeTargets = new Set<IacTargetKind>();
+    if (isDockerfileOnly) activeTargets.add('dockerfile');
+    if (isComposeOnly) activeTargets.add('compose');
+    if (isWorkflow) activeTargets.add('gha');
+    if (isTf) activeTargets.add('terraform');
+    if (isK8s) activeTargets.add('k8s');
+    if (isHelm) activeTargets.add('helm');
+    if (isCfn) activeTargets.add('cloudformation');
+
+    for (const rule of loadBundledIacRules()) {
+      if (!activeTargets.has(rule.target)) continue;
+      let re: RegExp;
+      try {
+        re = new RegExp(rule.pattern, 'im');
+      } catch {
+        continue;
+      }
+      if (rule.negate) {
+        if (rule.patternCheck) {
+          if (/kind\s*:\s*(?:Deployment|StatefulSet|Pod)/i.test(content) && !new RegExp(rule.patternCheck, 'i').test(content)) {
+            addIacHit(hits, {
+              ruleId: rule.id,
+              severity: rule.severity,
+              cwe: rule.cwe,
+              file,
+              line: 1,
+              title: rule.title,
+              body: rule.body,
+              rec: rule.rec
+            });
+          }
+        } else if (!re.test(content)) {
+          addIacHit(hits, {
+            ruleId: rule.id,
+            severity: rule.severity,
+            cwe: rule.cwe,
+            file,
+            line: 1,
+            title: rule.title,
+            body: rule.body,
+            rec: rule.rec
+          });
+        }
+        continue;
+      }
+      const match = re.exec(content);
+      if (match) {
+        const line = content.slice(0, match.index).split(/\r?\n/).length;
+        addIacHit(hits, {
+          ruleId: rule.id,
+          severity: rule.severity,
+          cwe: rule.cwe,
+          file,
+          line,
+          title: rule.title,
+          body: rule.body,
+          rec: rule.rec
+        });
+      }
+    }
 
     // 1. Dockerfile & docker-compose checks
     if (base === 'dockerfile' || base.startsWith('dockerfile.')) {
@@ -299,8 +416,12 @@ export async function runDeepIacScanner(
 
   const findings: ReviewFinding[] = [];
   const diagnostics: NormalizedDiagnostic[] = [];
+  const seenKeys = new Set<string>();
   for (const h of hits) {
-    const id = `iac-${crypto.createHash('sha1').update(`${h.ruleId}:${h.file}:${h.line}`).digest('hex').slice(0, 10)}`;
+    const dedupKey = `${h.ruleId}:${h.file}:${h.line}`;
+    if (seenKeys.has(dedupKey)) continue;
+    seenKeys.add(dedupKey);
+    const id = `iac-${crypto.createHash('sha1').update(dedupKey).digest('hex').slice(0, 10)}`;
     findings.push({
       id,
       severity: h.severity,

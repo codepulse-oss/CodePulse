@@ -155,20 +155,28 @@ export interface GitForgeProvider {
   parseWebhookEvent(headers: Record<string, string | string[] | undefined>, rawBody: string): ForgeWebhookEvent | null;
 }
 
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+
+function normalizeHostname(hostname: string): string {
+  const noBrackets = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  return noBrackets.startsWith('::ffff:') ? noBrackets.slice(7) : noBrackets;
+}
 
 function isPrivateLanHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  if (LOOPBACK_HOSTS.has(h)) return true;
+  const raw = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const h = normalizeHostname(raw);
+  if (LOOPBACK_HOSTS.has(h) || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
   if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
   if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
   const m172 = /^172\.(\d{1,3})\./.exec(h);
   if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
+  if (/^(?:fc|fd)[0-9a-f]{0,2}:/i.test(raw)) return true;
   return h.endsWith('.local') || h.endsWith('.internal');
 }
 
 function isBlockedMetadataHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
+  const raw = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const h = normalizeHostname(raw);
   return (
     h === '169.254.169.254' ||
     h.startsWith('169.254.') ||
@@ -176,6 +184,8 @@ function isBlockedMetadataHost(hostname: string): boolean {
     h === 'metadata.azure.internal' ||
     h === '100.100.100.200' ||
     h === '0.0.0.0' ||
+    raw === '::' ||
+    raw.startsWith('fe80:') ||
     h.startsWith('fe80:')
   );
 }
@@ -197,16 +207,16 @@ export function assertSafeForgeBaseUrl(
   if (parsed.username || parsed.password) {
     throw new Error('Forge base URL must not embed credentials.');
   }
-  const host = parsed.hostname.toLowerCase();
-  if (isBlockedMetadataHost(host)) {
+  const host = normalizeHostname(parsed.hostname);
+  if (isBlockedMetadataHost(parsed.hostname)) {
     throw new Error(`Blocked restricted metadata host "${host}"`);
   }
   if (parsed.protocol === 'https:') {
     return `${parsed.protocol}//${parsed.host}${trimTrailingSlashes(parsed.pathname)}`;
   }
   if (parsed.protocol === 'http:') {
-    const explicitlyAllowed = (options.allowedInsecureHosts ?? []).some((x) => x.toLowerCase() === host);
-    const lanAllowed = Boolean(options.allowInsecureLanHttp) && isPrivateLanHost(host);
+    const explicitlyAllowed = (options.allowedInsecureHosts ?? []).some((x) => normalizeHostname(x) === host);
+    const lanAllowed = Boolean(options.allowInsecureLanHttp) && isPrivateLanHost(parsed.hostname);
     if (LOOPBACK_HOSTS.has(host) || explicitlyAllowed || lanAllowed) {
       return `${parsed.protocol}//${parsed.host}${trimTrailingSlashes(parsed.pathname)}`;
     }

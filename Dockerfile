@@ -19,4 +19,5 @@ COPY --from=builder --chown=node:node /app ./
 USER node
 VOLUME ["/data", "/reports", "/workspace"]
 EXPOSE 4310
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD node -e "fetch('http://127.0.0.1:4310/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "packages/cli/dist/index.js", "ui", "--host", "0.0.0.0", "--port", "4310"]

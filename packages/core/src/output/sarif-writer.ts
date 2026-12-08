@@ -52,8 +52,12 @@ export function renderSarifReport(output: ReviewOutput, options: SarifExportOpti
   const results: Array<Record<string, unknown>> = [];
 
   for (const f of output.findings) {
-    if (f.status === 'dismissed' || f.status === 'verified_fixed') continue;
-    const ruleId = f.rule_id ?? `CP-${f.category.toUpperCase()}`;
+    if (f.status === 'dismissed' || f.status === 'verified_fixed' || f.status === 'ignored' || f.status === 'suppressed') continue;
+    const ruleId =
+      f.rule_id ??
+      (f.cwe
+        ? `CP-${f.category.toUpperCase()}-${f.cwe.toUpperCase()}`
+        : `CP-${f.category.toUpperCase()}-${f.severity.toUpperCase()}`);
 
     if (!ruleMap.has(ruleId)) {
       ruleMap.set(ruleId, {
@@ -115,7 +119,10 @@ export function renderSarifReport(output: ReviewOutput, options: SarifExportOpti
       }
     };
 
-    if (f.patch_suggestion) {
+    const isCleanSarifReplacement =
+      Boolean(f.patch_suggestion) &&
+      !/<<<<<<<\s*SEARCH|=======|>>>>>>>\s*REPLACE|^---\s|^@@\s|^```/m.test(f.patch_suggestion!);
+    if (isCleanSarifReplacement && f.patch_suggestion) {
       resultObj.fixes = [
         {
           description: { text: maskSecrets(f.recommendation).slice(0, 300) },

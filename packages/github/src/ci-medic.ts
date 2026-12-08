@@ -71,6 +71,27 @@ export async function diagnoseFailedPrChecks(options: {
         excerptLines.push(`${a.path}:${a.line} — ${a.message}`);
       }
     }
+    if (excerptLines.length === 0) {
+      try {
+        const logRes = await octokit.rest.actions.downloadJobLogsForWorkflowRun({
+          owner,
+          repo,
+          job_id: run.id
+        });
+        const rawLog = typeof logRes.data === 'string' ? logRes.data : String(logRes.data ?? '');
+        const lines = rawLog.split(/\r?\n/);
+        const errIdx = lines.findIndex((l) => /error[:\s]|failed|fatal|exception/i.test(l));
+        const slice = errIdx >= 0
+          ? lines.slice(Math.max(0, errIdx - 2), Math.min(lines.length, errIdx + 12))
+          : lines.slice(-16);
+        for (const line of slice) {
+          const clean = line.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s*/, '').trim();
+          if (clean) excerptLines.push(clean.slice(0, 220));
+        }
+      } catch {
+        // Non-Actions check runs or restricted logs may 404/403
+      }
+    }
 
     failedChecks.push({
       name: run.name,

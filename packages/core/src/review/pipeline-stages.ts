@@ -7,6 +7,7 @@ import {
   TokenBudgeter,
   estimateScanBudget,
   getProviderMaxBatchChars,
+  parseRepairedJson,
   type AiProviderKind
 } from '../ai/provider.js';
 import { renderRepoPageRankMap, type RankedFileEntry } from '../graph/pagerank-map.js';
@@ -126,15 +127,15 @@ export function isEligibleAiSourceFile(filePath: string): boolean {
 }
 
 export function extractJsonObjectSafe<T>(text: string): T | null {
-  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
   try {
-    return JSON.parse(cleaned) as T;
+    return parseRepairedJson<T>(text);
   } catch {
+    const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
     const start = cleaned.indexOf('{');
     const end = cleaned.lastIndexOf('}');
     if (start >= 0 && end > start) {
       try {
-        return JSON.parse(cleaned.slice(start, end + 1)) as T;
+        return parseRepairedJson<T>(cleaned.slice(start, end + 1));
       } catch {
         return null;
       }
@@ -328,7 +329,17 @@ export async function executeAgentReadOnlyTool(
       );
     }
     if (toolCall.tool === 'find_callers' && toolCall.symbol) {
-      const callers = edges.filter((e) => e.targetName === toolCall.symbol).slice(0, 14);
+      const sym = toolCall.symbol;
+      const callers = edges
+        .filter((e) => {
+          if (e.targetName === sym) return true;
+          if (e.targetName.includes('::')) {
+            const bare = e.targetName.split('::').pop();
+            return bare === sym || e.targetName.endsWith(`::${sym}`);
+          }
+          return false;
+        })
+        .slice(0, 14);
       return JSON.stringify(callers.map((c) => ({ file: c.file, line: c.line, kind: c.kind })));
     }
     if (toolCall.tool === 'inspect_db_schema') {
@@ -766,7 +777,16 @@ You have up to 3 read-only tool turns:
       if (item.id && byId.has(item.id)) return byId.get(item.id);
       if (item.file && item.title) {
         const fNorm = toPosixPath(item.file);
-        return chunk.find((x) => x.file === fNorm && x.title === item.title);
+        const exact = chunk.find((x) => x.file === fNorm && x.title === item.title);
+        if (exact) return exact;
+      }
+      if (item.file && item.line_start !== undefined) {
+        const fNorm = toPosixPath(item.file);
+        const ln = Number(item.line_start);
+        if (Number.isFinite(ln)) {
+          const fuzzy = chunk.find((x) => !handledIds.has(x.id) && x.file === fNorm && Math.abs(x.line_start - ln) <= 3);
+          if (fuzzy) return fuzzy;
+        }
       }
       return undefined;
     };
@@ -793,6 +813,7 @@ You have up to 3 read-only tool turns:
           recommendation: String(item.recommendation ?? 'Fix verified issue.'),
           status: 'open' as const
         }),
+        corroborated_by: Array.from(new Set([...(base?.corroborated_by ?? ['agent-1']), 'agent-2'])),
         debate: {
           status: 'agreed',
           reviewer_argument: item.reviewer_argument ?? 'Flagged during Stage 2/3 deep discovery.',
@@ -833,16 +854,16 @@ You have up to 3 read-only tool turns:
       });
     }
 
-    // Deterministic SAST/AST/OSV findings NOT explicitly refuted remain protected
+    // Deterministic SAST/AST/OSV & corroborated Hybrid findings NOT explicitly refuted remain protected
     for (const f of chunk) {
       if (handledIds.has(f.id)) continue;
-      if (f.source === 'sast' || f.source === 'ast') {
+      if (f.source === 'sast' || f.source === 'ast' || f.source === 'hybrid') {
         reconciledAll.push(f);
       }
     }
 
     const droppedUnmentionedAi = chunk.filter(
-      (f) => !handledIds.has(f.id) && f.source !== 'sast' && f.source !== 'ast'
+      (f) => !handledIds.has(f.id) && f.source !== 'sast' && f.source !== 'ast' && f.source !== 'hybrid'
     ).length;
     refutedCount += Math.max(Number(verdictObj.refuted_count ?? 0), refutedSet.size + droppedUnmentionedAi);
   }

@@ -340,6 +340,7 @@
   "projectBrainTitle": "Cerveau Persistant du Projet (SQLite FTS5)",
   "daemonIdle": "Démon : En veille",
   "btnBehavioralSummary": "Résumé Comportemental",
-  "btnProveFix": "Prouver & Corriger (Rouge→Vert)"
+  "btnProveFix": "Prouver & Corriger (Rouge→Vert)",
+  "optGroupFile": "Grouper : Par Fichier"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

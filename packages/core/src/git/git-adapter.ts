@@ -1,7 +1,14 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { runCommand } from '../utils/process.js';
+import fsSync from 'node:fs';
+import { commandExists, runCommand } from '../utils/process.js';
 import { resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
+
+async function loadIsomorphicGit() {
+  return await import('isomorphic-git');
+}
+
+export const EMPTY_GIT_TREE_SHA = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
 export interface DiffHunk {
   oldStart: number;
@@ -166,7 +173,14 @@ export class GitAdapter {
       const out = await this.git(['rev-parse', '--is-inside-work-tree']);
       return out.trim() === 'true';
     } catch {
-      return false;
+      if (await commandExists('git')) return false;
+      try {
+        const ig = await loadIsomorphicGit();
+        const oid = await ig.resolveRef({ fs: fsSync, dir: this.repoPath, ref: 'HEAD' });
+        return Boolean(oid);
+      } catch {
+        return fsSync.existsSync(path.join(this.repoPath, '.git', 'HEAD'));
+      }
     }
   }
 
@@ -174,7 +188,12 @@ export class GitAdapter {
     try {
       return (await this.git(['rev-parse', 'HEAD'])).trim();
     } catch {
-      return 'UNBORN';
+      try {
+        const ig = await loadIsomorphicGit();
+        return await ig.resolveRef({ fs: fsSync, dir: this.repoPath, ref: 'HEAD' });
+      } catch {
+        return 'UNBORN';
+      }
     }
   }
 
@@ -183,7 +202,12 @@ export class GitAdapter {
       const branch = (await this.git(['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
       return branch || 'main';
     } catch {
-      return 'main';
+      try {
+        const ig = await loadIsomorphicGit();
+        return (await ig.currentBranch({ fs: fsSync, dir: this.repoPath, fullname: false })) || 'main';
+      } catch {
+        return 'main';
+      }
     }
   }
 
@@ -198,7 +222,13 @@ export class GitAdapter {
           await this.git(['rev-parse', '--verify', candidate]);
           return candidate;
         } catch {
-          // continue
+          try {
+            const ig = await loadIsomorphicGit();
+            await ig.resolveRef({ fs: fsSync, dir: this.repoPath, ref: candidate });
+            return candidate;
+          } catch {
+            // continue
+          }
         }
       }
       return await this.getCurrentBranch();
@@ -206,11 +236,24 @@ export class GitAdapter {
   }
 
   async listTrackedFiles(): Promise<string[]> {
-    const out = await this.git(['ls-files']);
-    return out
-      .split(/\r?\n/)
-      .map((l) => toPosixPath(l.trim()))
-      .filter(Boolean);
+    try {
+      const out = await this.git(['ls-files']);
+      return out
+        .split(/\r?\n/)
+        .map((l) => toPosixPath(l.trim()))
+        .filter(Boolean);
+    } catch {
+      if (!(await commandExists('git'))) {
+        try {
+          const ig = await loadIsomorphicGit();
+          const files = await ig.listFiles({ fs: fsSync, dir: this.repoPath });
+          return files.map((f) => toPosixPath(f)).filter(Boolean);
+        } catch {
+          return [];
+        }
+      }
+      return [];
+    }
   }
 
   async listUntrackedFiles(): Promise<string[]> {
@@ -282,5 +325,131 @@ export class GitAdapter {
       diffOut = await this.git(['diff', '--unified=3', base, headRef]);
     }
     return parseUnifiedDiff(diffOut);
+  }
+
+  async resolveCommitSha(ref: string): Promise<string | null> {
+    try {
+      const out = (await this.git(['rev-parse', '--verify', `${ref}^{commit}`])).trim();
+      return out || null;
+    } catch {
+      try {
+        const ig = await loadIsomorphicGit();
+        return await ig.resolveRef({ fs: fsSync, dir: this.repoPath, ref });
+      } catch {
+        return null;
+      }
+    }
+  }
+
+  async hasCommitObject(ref: string): Promise<boolean> {
+    const res = await runCommand('git', ['-c', 'core.quotePath=false', 'cat-file', '-e', `${ref}^{commit}`], {
+      cwd: this.repoPath,
+      timeoutMs: 10_000
+    });
+    if (res.exitCode === 0) return true;
+    if (!(await commandExists('git'))) {
+      try {
+        const ig = await loadIsomorphicGit();
+        const oid = await ig.resolveRef({ fs: fsSync, dir: this.repoPath, ref });
+        await ig.readCommit({ fs: fsSync, dir: this.repoPath, oid });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  async isAncestor(ancestorRef: string, descendantRef: string): Promise<boolean> {
+    const res = await runCommand(
+      'git',
+      ['-c', 'core.quotePath=false', 'merge-base', '--is-ancestor', ancestorRef, descendantRef],
+      { cwd: this.repoPath, timeoutMs: 10_000 }
+    );
+    return res.exitCode === 0;
+  }
+
+  async getSingleCommitDiff(commitSha: string): Promise<DiffFile[]> {
+    const cleanSha = commitSha.trim();
+    if (!cleanSha) return [];
+    const hasParent = await this.hasCommitObject(`${cleanSha}^`);
+    const base = hasParent ? `${cleanSha}^` : EMPTY_GIT_TREE_SHA;
+    const diffOut = await this.git(['diff', '--unified=3', base, cleanSha]);
+    return parseUnifiedDiff(diffOut);
+  }
+
+  async resolveSmartPrDiff(options: {
+    prScope?: 'auto_incremental' | 'full_pr' | 'single_commit';
+    baseRef?: string;
+    headRef?: string;
+    lastReviewedHeadSha?: string | null;
+    targetCommitSha?: string;
+    onDeepenNeeded?: (missingSha: string) => Promise<void>;
+  }): Promise<{
+    diffFiles: DiffFile[];
+    effectiveScope: 'incremental_delta' | 'full_pr' | 'single_commit';
+    effectiveHeadSha: string | null;
+    scopeNote?: string;
+  }> {
+    const scope = options.prScope ?? 'full_pr';
+    const headRef = options.headRef ?? 'HEAD';
+    const headSha = await this.resolveCommitSha(headRef);
+
+    if (scope === 'single_commit' && options.targetCommitSha) {
+      const targetSha = options.targetCommitSha.trim();
+      if (!(await this.hasCommitObject(targetSha)) && options.onDeepenNeeded) {
+        await options.onDeepenNeeded(targetSha);
+      }
+      const diffFiles = await this.getSingleCommitDiff(targetSha);
+      const hasParent = await this.hasCommitObject(`${targetSha}^`);
+      return {
+        diffFiles,
+        effectiveScope: 'single_commit',
+        effectiveHeadSha: targetSha,
+        scopeNote: hasParent
+          ? `Audited specific commit ${targetSha.slice(0, 7)} (${targetSha.slice(0, 7)}^..${targetSha.slice(0, 7)}).`
+          : `Audited initial root commit ${targetSha.slice(0, 7)} against empty git tree.`
+      };
+    }
+
+    if (scope === 'auto_incremental' && options.lastReviewedHeadSha) {
+      const priorSha = options.lastReviewedHeadSha.trim();
+      if (!(await this.hasCommitObject(priorSha)) && options.onDeepenNeeded) {
+        await options.onDeepenNeeded(priorSha);
+      }
+      if (headSha && priorSha === headSha) {
+        const diffFiles = await this.getBranchDiff(options.baseRef, headRef);
+        return {
+          diffFiles,
+          effectiveScope: 'full_pr',
+          effectiveHeadSha: headSha,
+          scopeNote: `Checkpoint already at ${headSha.slice(0, 7)} — re-audited Full PR diff.`
+        };
+      }
+      if (headSha && (await this.hasCommitObject(priorSha)) && (await this.isAncestor(priorSha, headSha))) {
+        const diffOut = await this.git(['diff', '--unified=3', priorSha, headSha]);
+        return {
+          diffFiles: parseUnifiedDiff(diffOut),
+          effectiveScope: 'incremental_delta',
+          effectiveHeadSha: headSha,
+          scopeNote: `Incremental delta review (${priorSha.slice(0, 7)}..${headSha.slice(0, 7)}).`
+        };
+      }
+      // Force-pushed or rebased history: fall back safely to Full PR without crashing
+      const diffFiles = await this.getBranchDiff(options.baseRef, headRef);
+      return {
+        diffFiles,
+        effectiveScope: 'full_pr',
+        effectiveHeadSha: headSha,
+        scopeNote: 'Rebased/force-pushed branch detected — ran Full PR diff cleanly.'
+      };
+    }
+
+    const diffFiles = await this.getBranchDiff(options.baseRef, headRef);
+    return {
+      diffFiles,
+      effectiveScope: 'full_pr',
+      effectiveHeadSha: headSha
+    };
   }
 }

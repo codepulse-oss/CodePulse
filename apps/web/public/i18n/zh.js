@@ -340,6 +340,7 @@
   "projectBrainTitle": "持久化项目大脑 (SQLite FTS5 ADR)",
   "daemonIdle": "守护进程：待命",
   "btnBehavioralSummary": "行为摘要",
-  "btnProveFix": "证明并修复 (红→绿)"
+  "btnProveFix": "证明并修复 (红→绿)",
+  "optGroupFile": "分组：按文件"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

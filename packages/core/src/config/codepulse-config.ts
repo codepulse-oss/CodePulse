@@ -8,10 +8,21 @@ export interface AttributionConfig {
   repoUrl: string;
 }
 
+export type ArchitectureRuleType =
+  | 'forbidden'
+  | 'orphan'
+  | 'reachable'
+  | 'moreUnstable'
+  | 'viaOnly'
+  | 'circular';
+
 export interface ArchitectureRuleConfig {
   name: string;
+  type?: ArchitectureRuleType;
   from: string;
   to: string;
+  via?: string;
+  viaNot?: string;
   message?: string;
 }
 
@@ -20,10 +31,17 @@ export interface ArchitectureConfig {
   rules: ArchitectureRuleConfig[];
 }
 
+export interface PrReviewRepoConfig {
+  inlineLimit: number;
+  incremental: boolean;
+}
+
 export interface CodePulseRepoConfig {
   privacyFirewall: boolean;
   attribution: AttributionConfig;
   architecture: ArchitectureConfig;
+  prReview: PrReviewRepoConfig;
+  riskFormula?: string;
 }
 
 export const DEFAULT_CODEPULSE_REPO_CONFIG: CodePulseRepoConfig = {
@@ -36,6 +54,10 @@ export const DEFAULT_CODEPULSE_REPO_CONFIG: CodePulseRepoConfig = {
   architecture: {
     forbidCircular: true,
     rules: []
+  },
+  prReview: {
+    inlineLimit: 25,
+    incremental: true
   }
 };
 
@@ -50,7 +72,8 @@ export function parseCodePulseYamlConfig(rawYaml: string): CodePulseRepoConfig {
     architecture: {
       forbidCircular: DEFAULT_CODEPULSE_REPO_CONFIG.architecture.forbidCircular,
       rules: []
-    }
+    },
+    prReview: { ...DEFAULT_CODEPULSE_REPO_CONFIG.prReview }
   };
 
   try {
@@ -82,15 +105,43 @@ export function parseCodePulseYamlConfig(rawYaml: string): CodePulseRepoConfig {
         cfg.architecture.forbidCircular = val !== false && String(val) !== 'false';
       }
       if (Array.isArray(arch.rules)) {
+        const VALID_TYPES = new Set<ArchitectureRuleType>([
+          'forbidden',
+          'orphan',
+          'reachable',
+          'moreUnstable',
+          'viaOnly',
+          'circular'
+        ]);
         cfg.architecture.rules = arch.rules
           .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
-          .filter((r) => typeof r.from === 'string' && typeof r.to === 'string')
-          .map((r, idx) => ({
-            name: typeof r.name === 'string' && r.name.trim() ? r.name.trim() : `layer-rule-${idx + 1}`,
-            from: String(r.from),
-            to: String(r.to),
-            ...(typeof r.message === 'string' && r.message.trim() ? { message: r.message.trim() } : {})
-          }));
+          .filter((r) => typeof r.from === 'string' && (typeof r.to === 'string' || r.type === 'orphan' || r.type === 'circular'))
+          .map((r, idx) => {
+            const rawType = typeof r.type === 'string' ? (r.type as ArchitectureRuleType) : undefined;
+            return {
+              name: typeof r.name === 'string' && r.name.trim() ? r.name.trim() : `layer-rule-${idx + 1}`,
+              ...(rawType && VALID_TYPES.has(rawType) ? { type: rawType } : {}),
+              from: String(r.from),
+              to: typeof r.to === 'string' ? r.to : '.*',
+              ...(typeof r.via === 'string' && r.via.trim() ? { via: r.via.trim() } : {}),
+              ...(typeof r.viaNot === 'string' && r.viaNot.trim() ? { viaNot: r.viaNot.trim() } : {}),
+              ...(typeof r.message === 'string' && r.message.trim() ? { message: r.message.trim() } : {})
+            };
+          });
+      }
+    }
+    const rawFormula = doc.riskFormula ?? doc.risk_formula;
+    if (typeof rawFormula === 'string' && rawFormula.trim()) {
+      cfg.riskFormula = rawFormula.trim();
+    }
+    const prSection = (doc.pr_review ?? doc.prReview ?? doc) as Record<string, unknown>;
+    if (prSection && typeof prSection === 'object') {
+      const rawInline = prSection.inlineLimit ?? prSection.inline_limit ?? prSection.maxInlineComments;
+      if (typeof rawInline === 'number' && Number.isFinite(rawInline)) {
+        cfg.prReview.inlineLimit = Math.max(1, Math.min(50, Math.round(rawInline)));
+      }
+      if (prSection.incremental !== undefined) {
+        cfg.prReview.incremental = prSection.incremental !== false && String(prSection.incremental) !== 'false';
       }
     }
   } catch {
@@ -114,6 +165,7 @@ export async function loadCodePulseRepoConfig(repoPath: string): Promise<CodePul
   return {
     privacyFirewall: true,
     attribution: { ...DEFAULT_CODEPULSE_REPO_CONFIG.attribution },
-    architecture: { forbidCircular: true, rules: [] }
+    architecture: { forbidCircular: true, rules: [] },
+    prReview: { ...DEFAULT_CODEPULSE_REPO_CONFIG.prReview }
   };
 }

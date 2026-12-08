@@ -4,6 +4,9 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { createCodePulseServer } from '../dist/server.js';
 
+process.env.CODEPULSE_DISABLE_TELEMETRY = '1';
+process.env.PLAYWRIGHT_TEST = '1';
+
 let serverUrl = '';
 let closeServer: (() => Promise<void>) | null = null;
 let tmpDir = '';
@@ -228,16 +231,16 @@ test('Zero-Dead-Controls E2E: Onboarding, 9-Step Spotlight Tour, Reading Comfort
   await expect(page.locator('#btnRefreshPrs')).toBeVisible();
   await expect(page.locator('#btnPollGithub')).toBeVisible();
   await expect(page.locator('#autoReviewPrToggleBtn')).toBeVisible();
-  await expect(page.locator('#autoReviewPrToggleBtn')).toContainText('Auto-Review PRs: ON');
+  await expect(page.locator('#autoReviewPrToggleBtn')).toContainText('Auto-Review PRs: OFF');
   await page.selectOption('#launchTarget', 'pr');
   await expect(page.locator('#launchPostGhWrap')).not.toHaveClass(/hidden/);
   await expect(page.locator('#launchPostGh')).toBeChecked();
   await page.click('#autoReviewPrToggleBtn');
-  await expect(page.locator('#autoReviewPrToggleBtn')).toContainText('Auto-Review PRs: OFF');
-  await page.waitForTimeout(150);
-  await expect(page.locator('#autoReviewPrToggleBtn')).toContainText('Auto-Review PRs: OFF');
-  await page.click('#autoReviewPrToggleBtn');
   await expect(page.locator('#autoReviewPrToggleBtn')).toContainText('Auto-Review PRs: ON');
+  await page.waitForTimeout(150);
+  await expect(page.locator('#autoReviewPrToggleBtn')).toContainText('Auto-Review PRs: ON');
+  await page.click('#autoReviewPrToggleBtn');
+  await expect(page.locator('#autoReviewPrToggleBtn')).toContainText('Auto-Review PRs: OFF');
 
   // 4. Reorganized Settings -> General (display/motion) & Scan & Rules (Code & Diff Viewer)
   await page.click('#settingsBtn');

@@ -1,33 +1,27 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import ignore from 'ignore';
+import { glob } from 'tinyglobby';
 import { PrivacyFirewall } from '../ai/privacy-firewall.js';
 import { TokenBudgeter } from '../ai/provider.js';
 import type { CodePulseDatabase } from '../db/database.js';
 import { GitAdapter } from '../git/git-adapter.js';
 import { computeWeightedPageRank } from '../graph/pagerank-map.js';
 import { TreeSitterGraphIndexer } from '../graph/tree-sitter-indexer.js';
-import type { ReviewTarget } from '../types/review.js';
-import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
+import type { AstNodeRecord, ReviewTarget } from '../types/review.js';
+import {
+  IGNORED_WALK_DIRS,
+  isIgnoredAssetFile,
+  maskSecrets,
+  resolveSafeDirectory,
+  safeResolveInside,
+  toPosixPath
+} from '../utils/platform.js';
 
 export const DEFAULT_PROJECT_IGNORE_DIRS = new Set([
-  '.git',
-  'node_modules',
-  'dist',
-  'build',
-  '.next',
+  ...IGNORED_WALK_DIRS,
   '.nuxt',
   '.output',
-  'out',
-  '.codepulse',
-  'coverage',
-  '__pycache__',
-  '.venv',
-  'venv',
-  'target',
-  '.agents',
-  '.cache',
-  '.turbo',
   '.vercel'
 ]);
 
@@ -60,7 +54,7 @@ function isExcludedRelPath(rel: string): boolean {
   }
   const base = parts[parts.length - 1]!.toLowerCase();
   if (SKIP_LOCK_BASENAMES.has(base)) return true;
-  if (/\.(min\.js|min\.css|bundle\.js|chunk\.js|sql\.bak)$/i.test(base)) return true;
+  if (isIgnoredAssetFile(clean)) return true;
   const ext = path.posix.extname(base);
   return SKIP_BINARY_OR_LOCK_EXTS.has(ext);
 }
@@ -107,27 +101,26 @@ export async function discoverEligibleProjectFiles(repoPath: string, git?: GitAd
     });
   }
 
+  const ignoreGlobs = Array.from(DEFAULT_PROJECT_IGNORE_DIRS).map((d) => `**/${d}/**`);
+  const candidates = await glob(['**/*'], {
+    cwd: safeRoot,
+    onlyFiles: true,
+    dot: true,
+    followSymbolicLinks: false,
+    ignore: ignoreGlobs
+  }).catch(() => [] as string[]);
+
   const out: string[] = [];
-  const walk = async (subDir = ''): Promise<void> => {
-    const absDir = subDir ? safeResolveInside(safeRoot, subDir) : safeRoot;
-    const entries = await fs.readdir(absDir, { withFileTypes: true }).catch(() => []);
-    for (const entry of entries) {
-      if (DEFAULT_PROJECT_IGNORE_DIRS.has(entry.name)) continue;
-      const rel = toPosixPath(subDir ? path.join(subDir, entry.name) : entry.name);
-      try {
-        if (ig.ignores(entry.isDirectory() ? `${rel}/` : rel)) continue;
-      } catch {
-        // Ignore malformed pattern check on unusual filenames
-      }
-      if (entry.isDirectory()) {
-        await walk(rel);
-      } else if (entry.isFile()) {
-        if (!isExcludedRelPath(rel)) out.push(rel);
-      }
+  for (const rawRel of candidates) {
+    const rel = toPosixPath(rawRel);
+    try {
+      if (ig.ignores(rel)) continue;
+    } catch {
+      // Ignore malformed ignore pattern on unusual filenames
     }
-  };
-  await walk();
-  return out;
+    if (!isExcludedRelPath(rel)) out.push(rel);
+  }
+  return out.sort();
 }
 
 async function computeParallelFileStatsBytes(safeRoot: string, files: string[]): Promise<number> {
@@ -233,26 +226,122 @@ export interface CompressedContextResult {
 
 function stripMultilineCommentsLinear(input: string): string {
   let out = '';
-  let pos = 0;
-  while (pos < input.length) {
-    const start = input.indexOf('/*', pos);
-    if (start < 0) {
-      out += input.slice(pos);
-      break;
+  let i = 0;
+  let quote: '"' | "'" | '`' | null = null;
+  while (i < input.length) {
+    const ch = input[i]!;
+    const next = input[i + 1];
+    if (quote) {
+      out += ch;
+      if (ch === '\\' && i + 1 < input.length) {
+        out += input[i + 1]!;
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i++;
+      continue;
     }
-    out += input.slice(pos, start);
-    const end = input.indexOf('*/', start + 2);
-    if (end < 0) {
-      out += input.slice(start);
-      break;
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      out += ch;
+      i++;
+      continue;
     }
-    const block = input.slice(start, end + 2);
-    if (/(?:TODO|FIXME|@route|@security)/i.test(block)) {
-      out += block;
+    if (ch === '/' && next === '/') {
+      out += '//';
+      i += 2;
+      while (i < input.length && input[i] !== '\n') {
+        out += input[i]!;
+        i++;
+      }
+      continue;
     }
-    pos = end + 2;
+    if (ch === '/' && next === '*') {
+      const end = input.indexOf('*/', i + 2);
+      if (end < 0) {
+        out += input.slice(i);
+        break;
+      }
+      const block = input.slice(i, end + 2);
+      if (/(?:TODO|FIXME|@route|@security)/i.test(block)) {
+        out += block;
+      } else if (block.includes('\n')) {
+        out += '\n';
+      }
+      i = end + 2;
+      continue;
+    }
+    out += ch;
+    i++;
   }
   return out;
+}
+
+/**
+ * Compress a source file into an AST Skeleton (`repomix` skeleton mode):
+ * preserves imports, exports, class/interface/type signatures, route handlers, and comments
+ * while collapsing large non-critical function bodies cleanly before PrivacyFirewall redaction.
+ */
+export function compressFileToAstSkeleton(
+  filePath: string,
+  content: string,
+  astNodes?: AstNodeRecord[]
+): string {
+  const posix = toPosixPath(filePath);
+  const lines = content.split(/\r?\n/);
+  if (lines.length <= 60) return content;
+
+  const nodeSpans = (astNodes ?? [])
+    .filter(
+      (n) =>
+        toPosixPath(n.file) === posix &&
+        (n.kind === 'function' || n.kind === 'method') &&
+        n.lineEnd - n.lineStart >= 14
+    )
+    .sort((a, b) => a.lineStart - b.lineStart);
+
+  if (nodeSpans.length === 0) {
+    // Structural brace/import/export outline when AST spans are absent
+    const kept: string[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i]!;
+      const trimmed = l.trim();
+      if (
+        i < 25 ||
+        /^(?:export\s+|import\s+|class\s+|interface\s+|type\s+|enum\s+|function\s+|async\s+function\s+|def\s+|func\s+|pub\s+(?:fn|struct|enum)|@(?:Get|Post|Put|Delete|Patch)|\/\/|\/\*)/.test(
+          trimmed
+        )
+      ) {
+        kept.push(l);
+      }
+    }
+    return kept.length > 0 ? kept.join('\n') : lines.slice(0, 80).join('\n');
+  }
+
+  const out: string[] = [];
+  let cursor = 1;
+  for (const fn of nodeSpans) {
+    while (cursor <= Math.min(fn.lineStart, lines.length)) {
+      out.push(lines[cursor - 1]!);
+      cursor++;
+    }
+    const collapseEnd = Math.min(fn.lineEnd - 1, lines.length);
+    if (collapseEnd >= cursor + 2) {
+      const hiddenCount = collapseEnd - cursor + 1;
+      out.push(`  /* ... ${hiddenCount} lines collapsed in ${fn.name}() [L${fn.lineStart}-L${fn.lineEnd}] ... */`);
+      cursor = collapseEnd + 1;
+    }
+    if (fn.lineEnd <= lines.length && cursor === fn.lineEnd) {
+      out.push(lines[fn.lineEnd - 1]!);
+      cursor++;
+    }
+  }
+  while (cursor <= lines.length) {
+    out.push(lines[cursor - 1]!);
+    cursor++;
+  }
+  return out.join('\n');
 }
 
 /**
@@ -262,15 +351,21 @@ function stripMultilineCommentsLinear(input: string): string {
  */
 export function compressContextDeterministic(
   filesAndContents: Array<{ file: string; content: string; rankScore?: number }>,
-  options?: { maxChars?: number; stripComments?: boolean; enablePrivacyFirewall?: boolean }
+  options?: {
+    maxChars?: number;
+    stripComments?: boolean;
+    enablePrivacyFirewall?: boolean;
+    astSkeleton?: boolean;
+    astNodes?: AstNodeRecord[];
+  }
 ): CompressedContextResult {
   const maxChars = options?.maxChars ?? 64_000;
   const stripComments = options?.stripComments !== false;
   const enableFirewall = options?.enablePrivacyFirewall !== false;
 
   const sorted = [...filesAndContents].sort((a, b) => (b.rankScore ?? 50) - (a.rankScore ?? 50));
-  const rawChars = sorted.reduce((acc, item) => acc + item.content.length, 0);
-  const originalTokens = Math.max(1, TokenBudgeter.estimateTokens('x'.repeat(rawChars)));
+  const rawJoined = sorted.map((item) => item.content).join('\n');
+  const originalTokens = Math.max(1, TokenBudgeter.estimateTokens(rawJoined));
 
   const firewall = new PrivacyFirewall();
   let firewallRedactions = 0;
@@ -278,7 +373,9 @@ export function compressContextDeterministic(
   let usedChars = 0;
 
   for (const item of sorted) {
-    let body = item.content;
+    let body = options?.astSkeleton
+      ? compressFileToAstSkeleton(item.file, item.content, options.astNodes)
+      : item.content;
     if (stripComments) {
       // Strip multiline /* ... */ comments while preserving JSDoc @route / TODO annotations when compact
       body = stripMultilineCommentsLinear(body);
@@ -355,9 +452,19 @@ export async function generateSmartContextPack(options: {
 
   const loadedFiles: Array<{ file: string; content: string; rankScore: number }> = [];
   for (const f of files) {
-    const text = await fs.readFile(path.join(repoPath, f), 'utf8').catch(() => '');
+    let text = '';
+    try {
+      const abs = safeResolveInside(repoPath, f);
+      text = await fs.readFile(abs, 'utf8');
+    } catch {
+      text = '';
+    }
     loadedFiles.push({ file: f, content: text, rankScore: scoreMap.get(f) ?? 50 });
   }
+
+  const escXmlAttr = (v: string) =>
+    v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const wrapCdata = (v: string) => `<![CDATA[${v.replace(/\]\]>/g, ']]]]><![CDATA[>')}]]>`;
 
   let compressionRatio = 1;
   const chunks: string[] = [];
@@ -366,17 +473,25 @@ export async function generateSmartContextPack(options: {
       ? compressContextDeterministic(loadedFiles, { maxChars: 96_000 })
       : null;
     compressionRatio = compressed?.compressionRatio ?? 1;
-    chunks.push(`<codepulse_context repo="${repoName}" compression_ratio="${compressionRatio}">`);
+    chunks.push(`<codepulse_context repo="${escXmlAttr(repoName)}" compression_ratio="${compressionRatio}">`);
     chunks.push('  <ast_summary>');
     for (const s of slices) {
-      chunks.push(`    <slice domain="${s.domain}" risk="${s.riskScore}" files="${s.files.length}" />`);
+      chunks.push(`    <slice domain="${escXmlAttr(s.domain)}" risk="${s.riskScore}" files="${s.files.length}" />`);
     }
     chunks.push('  </ast_summary>');
-    chunks.push('  <files>');
-    for (const item of loadedFiles) {
-      chunks.push(`    <file path="${item.file}" centrality="${item.rankScore}">\n${maskSecrets(item.content.slice(0, 8000))}\n    </file>`);
+    if (compressed) {
+      chunks.push(`  <compressed_pack tokens="${compressed.compressedTokens}" saved_percent="${compressed.tokensSavedPercent}">`);
+      chunks.push(`    ${wrapCdata(compressed.compressedText)}`);
+      chunks.push('  </compressed_pack>');
+    } else {
+      chunks.push('  <files>');
+      for (const item of loadedFiles) {
+        chunks.push(
+          `    <file path="${escXmlAttr(item.file)}" centrality="${item.rankScore}">${wrapCdata(maskSecrets(item.content.slice(0, 8000)))}</file>`
+        );
+      }
+      chunks.push('  </files>');
     }
-    chunks.push('  </files>');
     chunks.push('</codepulse_context>');
   } else if (compress) {
     const compressed = compressContextDeterministic(loadedFiles, { maxChars: 96_000 });

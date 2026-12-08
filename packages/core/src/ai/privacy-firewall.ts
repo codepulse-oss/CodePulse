@@ -152,8 +152,8 @@ export class PrivacyFirewall {
   restoreNonSecrets(text: string): string {
     let out = text;
     for (const entry of this.valueToPlaceholder.values()) {
-      if (!entry.isSecret) {
-        out = out.replaceAll(entry.placeholder, entry.original);
+      if (!entry.isSecret && entry.placeholder) {
+        out = out.split(entry.placeholder).join(entry.original);
       }
     }
     return out;

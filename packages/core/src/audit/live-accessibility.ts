@@ -12,6 +12,34 @@ import {
 import { isUnsafeHrefScheme, maskSecrets, stripHtmlTagsLinear } from '../utils/platform.js';
 import { auditLiveDomainIntel, type LiveDomainIntelResult } from './web-intel.js';
 import { runPassiveDastAndClientLibAudit, type PassiveDastResult } from './passive-dast.js';
+import {
+  isBlockedPrivateOrMetadataIp as isBlockedIpCore,
+  isExplicitLoopbackHostname,
+  safeFetchWithSsrfPinning
+} from './ssrf-fetch.js';
+
+function createSsrfFetchAdapter(): typeof fetch {
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const headersMap: Record<string, string> = {};
+    if (init?.headers && !(init.headers instanceof Headers) && !Array.isArray(init.headers)) {
+      for (const [k, v] of Object.entries(init.headers)) {
+        if (typeof v === 'string') headersMap[k] = v;
+      }
+    }
+    const res = await safeFetchWithSsrfPinning(urlStr, {
+      method: (init?.method?.toUpperCase() === 'HEAD' ? 'HEAD' : 'GET'),
+      headers: headersMap,
+      timeoutMs: 10_000,
+      allowExplicitLoopback: true
+    });
+    const bodyText = res.status !== 204 && res.status !== 304 && init?.method !== 'HEAD' ? await res.text() : '';
+    return new Response(bodyText, {
+      status: res.status,
+      headers: res.headers
+    });
+  }) as typeof fetch;
+}
 
 export type VitalRating = 'good' | 'needs-improvement' | 'poor';
 
@@ -48,6 +76,7 @@ export interface PageVitalsMetrics {
 
 export interface LiveAiBotStatus {
   bot: string;
+  role?: 'search_citation' | 'training_scraper';
   status: 'Allowed' | 'Blocked' | 'Default';
 }
 
@@ -143,20 +172,43 @@ interface PlaywrightMinimal {
   };
 }
 
-const LIVE_AI_BOTS = [
-  'GPTBot',
+const LIVE_AI_SEARCH_BOTS = [
   'OAI-SearchBot',
   'ChatGPT-User',
-  'ClaudeBot',
   'PerplexityBot',
+  'Perplexity-User',
+  'Claude-SearchBot',
+  'Claude-User',
   'Google-Extended',
-  'CCBot',
-  'Applebot-Extended'
+  'Applebot-Extended',
+  'DuckAssistBot',
+  'YouBot'
 ];
 
+const LIVE_AI_TRAINING_BOTS = [
+  'GPTBot',
+  'ClaudeBot',
+  'CCBot',
+  'Bytespider',
+  'Meta-ExternalAgent',
+  'Amazonbot'
+];
+
+const LIVE_AI_BOTS: Array<{ bot: string; role: 'search_citation' | 'training_scraper' }> = [
+  ...LIVE_AI_SEARCH_BOTS.map((bot) => ({ bot, role: 'search_citation' as const })),
+  ...LIVE_AI_TRAINING_BOTS.map((bot) => ({ bot, role: 'training_scraper' as const }))
+];
+
+function isBlockedPrivateOrMetadataIp(host: string): boolean {
+  if (isExplicitLoopbackHostname(host)) {
+    return false;
+  }
+  return isBlockedIpCore(host);
+}
+
 /**
- * Strictly validates URLs for Live Audit + Page Vitals (`http`/`https` only; blocks cloud metadata SSRF IPs).
- * Explicitly permits `localhost` / `127.0.0.1` for local dev server verification.
+ * Strictly validates URLs for Live Audit + Page Vitals (`http`/`https` only; blocks RFC1918, IPv6 ULA/link-local & cloud metadata SSRF IPs).
+ * Explicitly permits `localhost` / `127.0.0.1` / `::1` for local dev server verification.
  */
 export function validateSafeLiveAuditUrl(rawUrl: string): URL {
   let parsed: URL;
@@ -172,18 +224,8 @@ export function validateSafeLiveAuditUrl(rawUrl: string): URL {
     throw new Error('URL credentials (user:pass@) are blocked for security.');
   }
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (
-    !host ||
-    host === '169.254.169.254' ||
-    host.startsWith('169.254.') ||
-    host === 'metadata.google.internal' ||
-    host === 'metadata.azure.internal' ||
-    host === '100.100.100.200' ||
-    host === '0.0.0.0' ||
-    host === '::' ||
-    host.startsWith('fe80:')
-  ) {
-    throw new Error(`Blocked internal/cloud metadata host "${host}" for SSRF safety.`);
+  if (isBlockedPrivateOrMetadataIp(host)) {
+    throw new Error(`Blocked internal/private or cloud metadata host "${host}" for SSRF safety.`);
   }
   return parsed;
 }
@@ -247,15 +289,15 @@ function parseAiBotMatrix(robotsText: string): LiveAiBotStatus[] {
   flush();
 
   const wildcard = blocks.find((b) => b.agent === '*');
-  return LIVE_AI_BOTS.map((bot) => {
+  return LIVE_AI_BOTS.map(({ bot, role }) => {
     const specific = blocks.find((b) => b.agent.toLowerCase() === bot.toLowerCase());
     if (specific) {
-      return { bot, status: specific.disallowAll && !specific.allowRoot ? 'Blocked' : 'Allowed' };
+      return { bot, role, status: specific.disallowAll && !specific.allowRoot ? 'Blocked' : 'Allowed' };
     }
     if (wildcard?.disallowAll && !wildcard.allowRoot) {
-      return { bot, status: 'Blocked' };
+      return { bot, role, status: 'Blocked' };
     }
-    return { bot, status: robotsText ? 'Default' : 'Default' };
+    return { bot, role, status: 'Default' };
   });
 }
 
@@ -305,7 +347,7 @@ function parseRawHtmlFallback(rawHtml: string, pageUrl: string) {
   const internalLinks = Array.from(rawHtml.matchAll(/<a[^>]+href=["']([^"'#]+)["']/gi))
     .map((m) => m[1] || '')
     .filter((h) => Boolean(h) && !h.startsWith('mailto:') && !isUnsafeHrefScheme(h))
-    .slice(0, 15);
+    .slice(0, 40);
   const imgsWithoutAlt = Array.from(rawHtml.matchAll(/<img\b([^>]*)>/gi)).filter(
     (m) => !/\balt\s*=/i.test(m[1] || '') && !/aria-hidden=["']true["']/i.test(m[1] || '')
   ).length;
@@ -376,6 +418,199 @@ function resolveOptionalUserAxeScript(): string | null {
   }
 }
 
+export interface LinkCheckItemResult {
+  url: string;
+  status: number;
+  ok: boolean;
+  anchorMissing?: boolean;
+  error?: string;
+}
+
+/**
+ * Pure-TS `lychee`-class broken link & `#fragment` anchor verifier:
+ * validates SSRF safety, caches verified URLs in SQLite `api_cache` when available,
+ * throttles per-host concurrency, falls back from `HEAD` to `GET` on HTTP 405/501,
+ * and confirms `#anchor` ID targets exist in fetched HTML.
+ */
+export async function verifyLinksAndAnchors(options: {
+  baseUrl: string;
+  rawLinks: string[];
+  sameOriginOnly?: boolean;
+  maxLinks?: number;
+  concurrencyPerHost?: number;
+  db?: CodePulseDatabase;
+  fetchImpl?: typeof fetch;
+}): Promise<LinkCheckItemResult[]> {
+  const base = validateSafeLiveAuditUrl(options.baseUrl);
+  const fetchFn = options.fetchImpl ?? createSsrfFetchAdapter();
+  const maxLinks = Math.max(1, Math.min(60, options.maxLinks ?? 25));
+  const perHostCap = Math.max(1, Math.min(6, options.concurrencyPerHost ?? 4));
+
+  const targets: URL[] = [];
+  const seenKey = new Set<string>();
+  for (const raw of options.rawLinks) {
+    const clean = String(raw || '').trim();
+    if (!clean || clean.startsWith('mailto:') || clean.startsWith('tel:') || isUnsafeHrefScheme(clean)) {
+      continue;
+    }
+    try {
+      const u = validateSafeLiveAuditUrl(new URL(clean, base.href).href);
+      if (options.sameOriginOnly && u.origin !== base.origin) continue;
+      if (seenKey.has(u.href)) continue;
+      seenKey.add(u.href);
+      targets.push(u);
+      if (targets.length >= maxLinks) break;
+    } catch {
+      // Skip blocked/unsafe/malformed hrefs
+    }
+  }
+
+  const results: LinkCheckItemResult[] = [];
+  const htmlCacheByBaseUrl = new Map<string, { status: number; html: string }>();
+
+  for (let i = 0; i < targets.length; i += perHostCap) {
+    const chunk = targets.slice(i, i + perHostCap);
+    const batchOut = await Promise.all(
+      chunk.map(async (target): Promise<LinkCheckItemResult> => {
+        const baseNoHash = `${target.origin}${target.pathname}${target.search}`;
+        const cacheKey = `linkcheck:${baseNoHash}`;
+        if (!target.hash && options.db) {
+          const cached = options.db.getApiCache<{ status: number; ok: boolean }>(cacheKey);
+          if (cached) {
+            return { url: target.pathname + target.search, status: cached.status, ok: cached.ok };
+          }
+        }
+
+        try {
+          let entry = htmlCacheByBaseUrl.get(baseNoHash);
+          if (!entry) {
+            let res: Response | null = null;
+            let bodyHtml = '';
+            if (!target.hash) {
+              res = await fetchFn(baseNoHash, { method: 'HEAD', signal: AbortSignal.timeout(3500) });
+              if (res.status === 405 || res.status === 501) {
+                res = await fetchFn(baseNoHash, { method: 'GET', signal: AbortSignal.timeout(4000) });
+              }
+            } else {
+              res = await fetchFn(baseNoHash, { method: 'GET', signal: AbortSignal.timeout(4000) });
+              const ctype = (res.headers.get('content-type') || '').toLowerCase();
+              if (ctype.includes('html') || !ctype) {
+                bodyHtml = (await res.text().catch(() => '')).slice(0, 350_000);
+              }
+            }
+            entry = { status: res.status, html: bodyHtml };
+            htmlCacheByBaseUrl.set(baseNoHash, entry);
+            if (!target.hash && options.db && res.status < 500) {
+              options.db.setApiCache(
+                cacheKey,
+                { status: res.status, ok: res.status >= 200 && res.status < 400 },
+                300_000
+              );
+            }
+          }
+
+          let anchorMissing = false;
+          if (target.hash && entry.status >= 200 && entry.status < 400 && entry.html) {
+            const frag = decodeURIComponent(target.hash.slice(1)).trim();
+            if (frag && frag.toLowerCase() !== 'top') {
+              const escaped = frag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              const anchorRe = new RegExp(`(?:id|name)\\s*=\\s*['"]${escaped}['"]`, 'i');
+              if (!anchorRe.test(entry.html)) {
+                anchorMissing = true;
+              }
+            }
+          }
+
+          const ok = entry.status >= 200 && entry.status < 400 && !anchorMissing;
+          return {
+            url: `${target.pathname}${target.search}${target.hash}`,
+            status: anchorMissing && entry.status < 400 ? 404 : entry.status,
+            ok,
+            ...(anchorMissing ? { anchorMissing: true } : {})
+          };
+        } catch (err) {
+          return {
+            url: `${target.pathname}${target.search}${target.hash}`,
+            status: 0,
+            ok: false,
+            error: (err as Error).message
+          };
+        }
+      })
+    );
+    results.push(...batchOut);
+  }
+
+  return results;
+}
+
+/**
+ * Multi-route `unlighthouse`-class crawler discovering routes via sitemap.xml + internal BFS links.
+ */
+export async function crawlSitemapAndLinks(options: {
+  startUrl: string;
+  sitemapUrls?: string[];
+  maxRoutes?: number;
+  airGapMode?: boolean;
+  fetchImpl?: typeof fetch;
+}): Promise<Array<{ url: string; status: number; title: string; loadMs: number }>> {
+  const root = validateSafeLiveAuditUrl(options.startUrl);
+  const isLoopback = root.hostname === 'localhost' || root.hostname === '127.0.0.1' || root.hostname === '::1';
+  if (options.airGapMode && !isLoopback) return [];
+
+  const fetchFn = options.fetchImpl ?? createSsrfFetchAdapter();
+  const maxRoutes = Math.max(1, Math.min(25, options.maxRoutes ?? 12));
+  const queue: string[] = [];
+  const visited = new Set<string>([root.href]);
+  for (const sUrl of options.sitemapUrls ?? []) {
+    try {
+      const u = validateSafeLiveAuditUrl(sUrl);
+      if (u.origin === root.origin && !visited.has(u.href)) {
+        visited.add(u.href);
+        queue.push(u.href);
+      }
+    } catch {
+      // skip invalid
+    }
+  }
+  if (queue.length === 0) queue.push(root.href);
+
+  const sampled: Array<{ url: string; status: number; title: string; loadMs: number }> = [];
+  while (queue.length > 0 && sampled.length < maxRoutes) {
+    const nextHref = queue.shift()!;
+    const t0 = Date.now();
+    try {
+      const u = validateSafeLiveAuditUrl(nextHref);
+      if (u.origin !== root.origin) continue;
+      const r = await fetchFn(u.href, { signal: AbortSignal.timeout(4000) });
+      const html = r.ok ? (await r.text().catch(() => '')).slice(0, 200_000) : '';
+      const t = (/<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] || '').trim();
+      sampled.push({
+        url: u.pathname || '/',
+        status: r.status,
+        title: t || '(no title)',
+        loadMs: Date.now() - t0
+      });
+      if (r.ok && html) {
+        for (const m of html.matchAll(/<a\b[^>]+href=['"]([^'"#]+)['"]/gi)) {
+          try {
+            const linked = validateSafeLiveAuditUrl(new URL(m[1]!, u.href).href);
+            if (linked.origin === root.origin && !visited.has(linked.href)) {
+              visited.add(linked.href);
+              queue.push(linked.href);
+            }
+          } catch {
+            // skip
+          }
+        }
+      }
+    } catch {
+      sampled.push({ url: nextHref, status: 0, title: 'Timeout / Error', loadMs: 0 });
+    }
+  }
+  return sampled;
+}
+
 function makeLiveHit(input: {
   ruleId: string;
   category: 'accessibility' | 'seo' | 'geo' | 'reliability' | 'performance';
@@ -438,6 +673,31 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
   airGapMode?: boolean;
 }): Promise<LiveAccessibilityResult> {
   const parsedUrl = validateSafeLiveAuditUrl(options.url);
+  if (options.airGapMode && !isExplicitLoopbackHostname(parsedUrl.hostname)) {
+    return {
+      url: parsedUrl.href,
+      reachable: false,
+      hydratedTitle: '',
+      metaDescription: '',
+      headingTree: [],
+      socialCard: { ogTitle: '', ogDescription: '', ogImage: '', twitterCard: '' },
+      securityHeaders: {
+        hsts: '',
+        csp: '',
+        xContentTypeOptions: '',
+        xRobotsTag: ''
+      },
+      jsonLdCount: 0,
+      ssrTextLength: 0,
+      consoleErrors: [],
+      networkErrors: ['Air-Gap mode active: external URL runtime accessibility & crawler network checks are blocked.'],
+      axeUsed: false,
+      findings: [],
+      diagnostics: [],
+      a11yScore: 0,
+      liveSeoScore: 0
+    };
+  }
   const timeoutMs = options.timeoutMs ?? 20_000;
 
   const consoleErrors: string[] = [];
@@ -453,7 +713,37 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
     diagnostics.push(hit.diag);
   };
 
-  // 1. Raw HTTP SSR + Headers + Redirects probe
+  // 1. Raw HTTP SSR + Headers + SSRF-checked Manual Redirect Chain (max 5 hops, max 2MB HTML body)
+  const MAX_LIVE_REDIRECTS = 5;
+  const MAX_LIVE_HTML_BYTES = 2 * 1024 * 1024;
+  const readBoundedResponseText = async (res: Response, maxBytes = MAX_LIVE_HTML_BYTES): Promise<string> => {
+    if (!res.body) {
+      const txt = await res.text();
+      return txt.length > maxBytes ? txt.slice(0, maxBytes) : txt;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8', { fatal: false });
+    let total = 0;
+    let out = '';
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done || !value) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          out += decoder.decode(value.subarray(0, Math.max(0, value.byteLength - (total - maxBytes))), { stream: false });
+          await reader.cancel().catch(() => undefined);
+          break;
+        }
+        out += decoder.decode(value, { stream: true });
+      }
+      out += decoder.decode();
+    } finally {
+      reader.releaseLock();
+    }
+    return out;
+  };
+
   const redirectChain: Array<{ url: string; status: number }> = [];
   let httpStatus = 200;
   let rawHtml = '';
@@ -461,25 +751,42 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
   let setCookies: string[] = [];
   let rawTtfbMs: number | null = null;
   let reachable = false;
+  let aiSearchBotHttpBlocked = false;
   try {
     const t0 = Date.now();
-    const res = await fetch(parsedUrl.href, {
+    const ssrfRes = await safeFetchWithSsrfPinning(parsedUrl.href, {
       method: 'GET',
-      redirect: 'follow',
-      signal: AbortSignal.timeout(Math.min(12_000, timeoutMs))
+      timeoutMs: Math.min(12_000, timeoutMs),
+      allowExplicitLoopback: true,
+      maxRedirects: MAX_LIVE_REDIRECTS
     });
     rawTtfbMs = Date.now() - t0;
-    httpStatus = res.status;
-    reachable = res.status > 0 && res.status < 600;
-    if (res.url && res.url !== parsedUrl.href) {
-      validateSafeLiveAuditUrl(res.url);
-      redirectChain.push({ url: parsedUrl.href, status: 301 }, { url: res.url, status: res.status });
-    }
-    res.headers.forEach((v, k) => {
+    redirectChain.push(...ssrfRes.redirectChain);
+    httpStatus = ssrfRes.status;
+    reachable = ssrfRes.status > 0 && ssrfRes.status < 600;
+    ssrfRes.headers.forEach((v, k) => {
       headerMap[k.toLowerCase()] = v;
     });
-    setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
-    rawHtml = await res.text();
+    setCookies = typeof ssrfRes.headers.getSetCookie === 'function' ? ssrfRes.headers.getSetCookie() : [];
+    rawHtml = await ssrfRes.text(1_500_000);
+
+    // Lightweight non-JS AI Search Citation Bot reachability probe (CP-GEO-008)
+    if (reachable && httpStatus < 400) {
+      try {
+        const botProbe = await safeFetchWithSsrfPinning(ssrfRes.finalUrl, {
+          method: 'HEAD',
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)' },
+          timeoutMs: 3000,
+          allowExplicitLoopback: true,
+          maxRedirects: 2
+        });
+        if (botProbe.status === 403 || botProbe.status === 429 || botProbe.status === 503) {
+          aiSearchBotHttpBlocked = true;
+        }
+      } catch {
+        // non-fatal
+      }
+    }
   } catch (err) {
     networkErrors.push((err as Error).message);
   }
@@ -491,9 +798,14 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
   const origin = parsedUrl.origin;
   const fetchOptionalText = async (rel: string): Promise<{ ok: boolean; text: string }> => {
     try {
-      const r = await fetch(`${origin}${rel}`, { signal: AbortSignal.timeout(4500) });
-      if (!r.ok) return { ok: false, text: '' };
-      return { ok: true, text: await r.text() };
+      const r = await safeFetchWithSsrfPinning(`${origin}${rel}`, {
+        method: 'GET',
+        timeoutMs: 4500,
+        allowExplicitLoopback: true,
+        maxRedirects: 2
+      });
+      if (r.status < 200 || r.status >= 300) return { ok: false, text: '' };
+      return { ok: true, text: await r.text(400_000) };
     } catch {
       return { ok: false, text: '' };
     }
@@ -511,20 +823,14 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
     sitemapRes.ok && (/<urlset\b/i.test(sitemapRes.text) || /<sitemapindex\b/i.test(sitemapRes.text));
 
   const sampledPages: Array<{ url: string; status: number; title: string; loadMs: number }> = [];
-  if (options.crawlSitemap && sitemapLocMatches.length > 0) {
-    for (const loc of sitemapLocMatches.slice(0, 5)) {
-      try {
-        const subUrl = validateSafeLiveAuditUrl(loc);
-        if (subUrl.origin !== origin) continue;
-        const tStart = Date.now();
-        const r = await fetch(subUrl.href, { signal: AbortSignal.timeout(4500) });
-        const html = r.ok ? await r.text() : '';
-        const t = (/<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] || '').trim();
-        sampledPages.push({ url: subUrl.pathname || '/', status: r.status, title: t || '(no title)', loadMs: Date.now() - tStart });
-      } catch {
-        sampledPages.push({ url: loc, status: 0, title: 'Timeout / Error', loadMs: 0 });
-      }
-    }
+  if (options.crawlSitemap) {
+    const crawled = await crawlSitemapAndLinks({
+      startUrl: parsedUrl.href,
+      sitemapUrls: sitemapLocMatches,
+      maxRoutes: 8,
+      airGapMode: options.airGapMode
+    }).catch(() => []);
+    sampledPages.push(...crawled);
   }
 
   // 3. Headless Playwright Dual Emulation (Desktop 1440x900 + Mobile 390x844) + Core Web Vitals
@@ -818,101 +1124,127 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
 
   if (pw?.chromium?.launch) {
     let browser: PlaywrightBrowserMinimal | null = null;
+    let hardCloseTimer: ReturnType<typeof setTimeout> | undefined;
     try {
       browser = await pw.chromium.launch({ headless: true });
-      const desktopPage = await browser.newPage();
-      const mobilePage = await browser.newPage();
-      desktopPage.on('console', (msg: unknown) => {
-        const m = msg as { type?: () => string; text?: () => string };
-        if (m.type?.() === 'error' && m.text) consoleErrors.push(maskSecrets(m.text().slice(0, 240)));
-      });
-      desktopPage.on('requestfailed', (req: unknown) => {
-        const r = req as { url?: () => string; failure?: () => { errorText?: string } | null };
-        networkErrors.push(`${r.url?.() ?? 'asset'}: ${r.failure?.()?.errorText ?? 'failed'}`);
-      });
-      await Promise.all([
-        desktopPage.setViewportSize?.({ width: 1440, height: 900 }),
-        mobilePage.setViewportSize?.({ width: 390, height: 844 })
-      ]);
-      const [dRes, mRes] = await Promise.all([
-        collectViewportMetrics(desktopPage, 'desktop', compHdr, ccHdr),
-        collectViewportMetrics(mobilePage, 'mobile', compHdr, ccHdr)
-      ]);
-      desktopVitals = dRes.vitals;
-      mobileVitals = mRes.vitals;
-      domAudit = { ...dRes.dom, url: parsedUrl.href };
-      reachable = true;
-      await mobilePage.close();
+      const runWithTimeout = async () => {
+        const desktopPage = await browser!.newPage();
+        const mobilePage = await browser!.newPage();
+        desktopPage.on('console', (msg: unknown) => {
+          const m = msg as { type?: () => string; text?: () => string };
+          if (m.type?.() === 'error' && m.text) consoleErrors.push(maskSecrets(m.text().slice(0, 240)));
+        });
+        desktopPage.on('requestfailed', (req: unknown) => {
+          const r = req as { url?: () => string; failure?: () => { errorText?: string } | null };
+          networkErrors.push(`${r.url?.() ?? 'asset'}: ${r.failure?.()?.errorText ?? 'failed'}`);
+        });
+        await Promise.all([
+          desktopPage.setViewportSize?.({ width: 1440, height: 900 }),
+          mobilePage.setViewportSize?.({ width: 390, height: 844 })
+        ]);
+        const [dRes, mRes] = await Promise.all([
+          collectViewportMetrics(desktopPage, 'desktop', compHdr, ccHdr),
+          collectViewportMetrics(mobilePage, 'mobile', compHdr, ccHdr)
+        ]);
+        desktopVitals = dRes.vitals;
+        mobileVitals = mRes.vitals;
+        domAudit = { ...dRes.dom, url: parsedUrl.href };
+        reachable = true;
+        await mobilePage.close().catch(() => undefined);
 
-      // Optional user-installed axe-core enhancement
-      const userAxePath = resolveOptionalUserAxeScript();
-      if (userAxePath && typeof desktopPage.addScriptTag === 'function') {
+        // First-class WCAG 2.0 / 2.1 A+AA analysis via @axe-core/playwright (lazy-loaded + graceful fallback)
         try {
-          const axeSource = await fs.readFile(userAxePath, 'utf8');
-          await desktopPage.addScriptTag({ content: axeSource });
-          const axeViolations = await desktopPage.evaluate(async () => {
-            const win = globalThis as unknown as {
-              axe?: {
-                run: () => Promise<{ violations: Array<{ id: string; impact?: string; help: string; description: string; nodes: unknown[] }> }>;
-              };
-            };
-            if (!win.axe) return [];
-            const res = await win.axe.run();
-            return res.violations.slice(0, 12).map((v) => ({
-              id: v.id,
-              impact: v.impact ?? 'moderate',
-              help: v.help,
-              description: v.description,
-              nodeCount: v.nodes.length
-            }));
-          });
+          const { AxeBuilder } = await import('@axe-core/playwright');
+          const axeResults = await new AxeBuilder({ page: desktopPage as never })
+            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+            .analyze();
           axeUsed = true;
-          for (const v of axeViolations) {
+          for (const v of axeResults.violations.slice(0, 16)) {
             const sev: FindingSeverity = v.impact === 'critical' || v.impact === 'serious' ? 'high' : 'medium';
             const hit = makeLiveHit({
               ruleId: `CP-AXE-${v.id}`,
               category: 'accessibility',
               severity: sev,
               url: options.url,
-              title: `[WCAG axe] ${v.help} (${v.nodeCount} element${v.nodeCount === 1 ? '' : 's'})`,
-              body: v.description,
-              rec: 'Fix ARIA roles/labels/contrast to satisfy WCAG 2.1 AA.',
+              title: `[WCAG axe] ${v.help} (${v.nodes.length} element${v.nodes.length === 1 ? '' : 's'})`,
+              body: `${v.description}${v.helpUrl ? ` (${v.helpUrl})` : ''}`,
+              rec: 'Fix ARIA roles/labels/contrast to satisfy WCAG 2.0/2.1 A/AA.',
               cwe: 'CWE-252'
             });
             findings.push(hit.finding);
             diagnostics.push(hit.diag);
           }
         } catch {
-          // Graceful fallback
+          const userAxePath = resolveOptionalUserAxeScript();
+          if (userAxePath && typeof desktopPage.addScriptTag === 'function') {
+            try {
+              const axeSource = await fs.readFile(userAxePath, 'utf8');
+              await desktopPage.addScriptTag({ content: axeSource });
+              const axeViolations = await desktopPage.evaluate(async () => {
+                const win = globalThis as unknown as {
+                  axe?: {
+                    run: () => Promise<{ violations: Array<{ id: string; impact?: string; help: string; description: string; nodes: unknown[] }> }>;
+                  };
+                };
+                if (!win.axe) return [];
+                const res = await win.axe.run();
+                return res.violations.slice(0, 12).map((v) => ({
+                  id: v.id,
+                  impact: v.impact ?? 'moderate',
+                  help: v.help,
+                  description: v.description,
+                  nodeCount: v.nodes.length
+                }));
+              });
+              axeUsed = true;
+              for (const v of axeViolations) {
+                const sev: FindingSeverity = v.impact === 'critical' || v.impact === 'serious' ? 'high' : 'medium';
+                const hit = makeLiveHit({
+                  ruleId: `CP-AXE-${v.id}`,
+                  category: 'accessibility',
+                  severity: sev,
+                  url: options.url,
+                  title: `[WCAG axe] ${v.help} (${v.nodeCount} element${v.nodeCount === 1 ? '' : 's'})`,
+                  body: v.description,
+                  rec: 'Fix ARIA roles/labels/contrast to satisfy WCAG 2.1 AA.',
+                  cwe: 'CWE-252'
+                });
+                findings.push(hit.finding);
+                diagnostics.push(hit.diag);
+              }
+            } catch {
+              // Graceful fallback
+            }
+          }
         }
-      }
-      await desktopPage.close();
+        await desktopPage.close().catch(() => undefined);
+      };
+
+      const timeoutGuard = new Promise<never>((_, reject) => {
+        hardCloseTimer = setTimeout(() => reject(new Error(`Headless audit timed out after ${timeoutMs + 5000}ms`)), timeoutMs + 5000);
+      });
+      await Promise.race([runWithTimeout(), timeoutGuard]);
     } catch (err) {
       networkErrors.push((err as Error).message);
     } finally {
+      if (hardCloseTimer) clearTimeout(hardCloseTimer);
       await browser?.close().catch(() => undefined);
     }
   }
   if (!desktopVitals) desktopVitals = makeHttpVitals('desktop');
   if (!mobileVitals) mobileVitals = makeHttpVitals('mobile');
 
-  // 4. Probe up to 15 same-origin internal links cleanly
-  const brokenInternalLinks: Array<{ url: string; status: number }> = [];
-  const checkedHrefSet = new Set<string>();
-  for (const rawHref of domAudit.internalLinks || []) {
-    try {
-      const resolved = validateSafeLiveAuditUrl(new URL(rawHref, parsedUrl.href).href);
-      if (resolved.origin !== origin || checkedHrefSet.has(resolved.href)) continue;
-      checkedHrefSet.add(resolved.href);
-      const linkRes = await fetch(resolved.href, { method: 'HEAD', signal: AbortSignal.timeout(2500) });
-      if (linkRes.status >= 400) {
-        brokenInternalLinks.push({ url: resolved.pathname, status: linkRes.status });
-      }
-      if (checkedHrefSet.size >= 15) break;
-    } catch {
-      // Ignore link timeout
-    }
-  }
+  // 4. Lychee-class concurrent internal link + #anchor verifier
+  const linkResults = await verifyLinksAndAnchors({
+    baseUrl: parsedUrl.href,
+    rawLinks: domAudit.internalLinks || [],
+    sameOriginOnly: true,
+    maxLinks: 20,
+    db: options.db
+  }).catch(() => [] as LinkCheckItemResult[]);
+  const brokenInternalLinks = linkResults
+    .filter((r) => !r.ok && r.status >= 400)
+    .map((r) => ({ url: r.url, status: r.status }));
 
   // 5. Evaluate runtime checks
   const hydratedTextLength = domAudit.bodyTextLen;
@@ -1026,6 +1358,20 @@ export async function runLiveRuntimeAccessibilityAndSeoAudit(options: {
     title: `High CSR-only content delta (${ssrVsHydratedDeltaPercent}% invisible without JS)`,
     body: `Raw SSR HTML contained ${ssrHtmlTextLength} chars vs ${hydratedTextLength} chars post-JS hydration. Non-JS AI bots miss ${ssrVsHydratedDeltaPercent}% of content.`,
     rec: 'Pre-render core headings, copy, and JSON-LD in SSR HTML.'
+  });
+  const xRobotsHeader = headerMap['x-robots-tag'] || '';
+  pushCheck(/\bno(?:image)?ai\b/i.test(xRobotsHeader) || aiSearchBotHttpBlocked, {
+    ruleId: 'CP-GEO-008',
+    category: 'geo',
+    severity: 'high',
+    url: options.url,
+    title: /\bno(?:image)?ai\b/i.test(xRobotsHeader)
+      ? 'Live `X-Robots-Tag: noai` HTTP header blocks AI answer citations'
+      : 'WAF / bot challenge returned HTTP 403/429/503 to non-JS AI Search Citation Bot (`OAI-SearchBot`)',
+    body: /\bno(?:image)?ai\b/i.test(xRobotsHeader)
+      ? `Response header \`X-Robots-Tag: ${xRobotsHeader}\` prohibits AI search citation.`
+      : 'Standard browser GET succeeded, but non-JS AI search bot `OAI-SearchBot` received an HTTP challenge/block, preventing live AI search citations.',
+    rec: 'Allow verified AI Search Citation Bots (`OAI-SearchBot`, `PerplexityBot`, `Claude-SearchBot`) in CDN/WAF rules and omit `noai` on public pages.'
   });
   pushCheck(brokenInternalLinks.length > 0, {
     ruleId: 'CP-SEO-BROKEN-LINK',

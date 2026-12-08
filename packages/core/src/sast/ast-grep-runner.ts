@@ -213,6 +213,15 @@ export async function runAstGrepRulesOnFile(
             continue;
           }
         }
+        if (rule.id === 'CP-SG-003') {
+          // Skip safe hardcoded literal RegExp or regex-escaped bounded internal identifiers
+          if (
+            /^new\s+RegExp\s*\(\s*['"][^'"]+['"]/.test(matchText) ||
+            /\\$&|escapeRegExp|escaped\b|\bnew\s+RegExp\s*\(\s*`[^`]*\\\\b\$\{/.test(matchText)
+          ) {
+            continue;
+          }
+        }
         const range = match.range();
         const rewrite = rule.fix ? applyMetaVarFix(rule.fix, match) : undefined;
         diagnostics.push({

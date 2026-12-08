@@ -3,7 +3,19 @@ productName: CodePulse
 electronVersion: 45.6.1
 copyright: Copyright © 2026 CodePulse OSS (AGPL-3.0-only)
 compression: normal
+npmRebuild: false
+nodeGypRebuild: false
 asar: true
+asarUnpack:
+  - "node_modules/**/*.node"
+  - "node_modules/**/*.dll"
+  - "node_modules/**/*.so"
+  - "node_modules/**/*.dylib"
+  - "node_modules/**/*.wasm"
+  - "node_modules/**/*.exe"
+  - "node_modules/**/wasm/**/*"
+  - "node_modules/oxlint/**/*"
+  - "node_modules/@oxlint*/**/*"
 directories:
   app: app-stage
   output: release
@@ -12,8 +24,27 @@ files:
   - dist/main.cjs
   - dist/preload.cjs
   - dist/worker.cjs
+  - dist/scan-worker.cjs
+  - dist/scan-pool-worker.cjs
+  - node_modules/**/*
   - package.json
   - "!**/*.map"
+  - "!**/node_modules/onnxruntime-node{,/**}"
+  - "!**/node_modules/sharp{,/**}"
+  - "!**/node_modules/@img{,/**}"
+  - "!**/node_modules/recheck-*{,/**}"
+  - "!**/node_modules/promptfoo{,/**}"
+  - "!**/node_modules/playwright{,/**}"
+  - "!**/node_modules/@playwright{,/**}"
+  - "!**/node_modules/@axe-core{,/**}"
+  - "!**/node_modules/axe-core{,/**}"
+  - "!**/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.*"
+  - "!**/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jspi.*"
+  - "!**/node_modules/onnxruntime-web/dist/ort.all.*"
+  - "!**/node_modules/onnxruntime-web/dist/ort.js"
+  - "!**/node_modules/onnxruntime-web/dist/ort.mjs"
+  - "!**/node_modules/onnxruntime-web/dist/ort.jspi.*"
+  - "!**/node_modules/onnxruntime-web/dist/ort.webgpu.*"
 publish:
   - provider: github
     owner: codepulse-oss
@@ -24,6 +55,20 @@ extraResources:
     to: public
   - from: resources/wasm
     to: wasm
+  - from: resources/mcp-stdio.cjs
+    to: mcp-stdio.cjs
+  - from: resources/rule-packs
+    to: rule-packs
+  - from: resources/data
+    to: data
+  - from: resources/PRIVACY.md
+    to: PRIVACY.md
+  - from: resources/TERMS.md
+    to: TERMS.md
+  - from: resources/LICENSE
+    to: LICENSE
+  - from: resources/CHANGELOG.md
+    to: CHANGELOG.md
   - from: resources/icon.png
     to: icon.png
 win:

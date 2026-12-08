@@ -340,13 +340,25 @@ test('v3.3.1 Pillars 5-7: Red->Green Worktree Proof, Anti-Slopsquatting, Behavio
     };
     db.saveFindings(job.id, repo.id, [finding]);
 
-    // 1. Red -> Green isolated git worktree proof
-    const proof = await proveFindingAndFix(db, {
+    // 1. Red -> Green isolated git worktree proof (dry-run keeps workspace finding uncertain until applied)
+    const dryProof = await proveFindingAndFix(db, {
       repoId: repo.id,
       repoPath: tmp,
       findingId: 'f-proof-1',
       reproTestPath: 'src/calc.test.mjs',
       runnerKind: 'node:test'
+    });
+    assert.equal(dryProof.provenFixed, true);
+    assert.equal(db.getFinding('f-proof-1')?.status, 'uncertain');
+
+    // Applying proven fix to workspace promotes finding to verified_fixed
+    const proof = await proveFindingAndFix(db, {
+      repoId: repo.id,
+      repoPath: tmp,
+      findingId: 'f-proof-1',
+      reproTestPath: 'src/calc.test.mjs',
+      runnerKind: 'node:test',
+      applyToWorkspace: true
     });
     assert.equal(proof.redReproduced, true);
     assert.equal(proof.greenPassed, true);

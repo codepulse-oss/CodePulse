@@ -134,12 +134,30 @@ export function parseSarif(rawSarif: string): NormalizedDiagnostic[] {
       const lineEnd = Math.max(lineStart, Number(region?.endLine ?? lineStart));
       const snippet = (region?.snippet as Record<string, unknown> | undefined)?.text;
 
+      let resolvedUriPath = String(uri);
+      if (/^file:\/\//i.test(resolvedUriPath)) {
+        try {
+          resolvedUriPath = new URL(resolvedUriPath).pathname;
+          if (/^\/[A-Za-z]:\//.test(resolvedUriPath)) {
+            resolvedUriPath = resolvedUriPath.slice(1);
+          }
+          resolvedUriPath = decodeURIComponent(resolvedUriPath);
+        } catch {
+          resolvedUriPath = resolvedUriPath.replace(/^file:\/\/\/?/i, '');
+        }
+      }
+      const cwdPosix = toPosixPath(process.cwd());
+      let normFile = toPosixPath(resolvedUriPath);
+      if (normFile.toLowerCase().startsWith(cwdPosix.toLowerCase() + '/')) {
+        normFile = normFile.slice(cwdPosix.length + 1);
+      }
+
       results.push({
         ruleId,
         tool: toolName,
         severity: mapSeverity(level),
         category: inferCategory(ruleId, msg),
-        file: toPosixPath(String(uri).replace(/^file:\/\//, '')),
+        file: normFile,
         lineStart,
         lineEnd,
         columnStart: region?.startColumn ? Number(region.startColumn) : undefined,
@@ -168,13 +186,13 @@ export function parseErrorFormat(
   const patterns: RegExp[] = customRegex
     ? [customRegex]
     : preset === 'tsc'
-      ? [/^([^\s(][^(]*)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+([^\r\n]+)$/]
+      ? [/^((?:[A-Za-z]:[\\/])?[^\s(][^(]*)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+([^\r\n]+)$/]
       : preset === 'eslint-compact'
-        ? [/^([^\s:][^:]*):\s+line\s+(\d+),\s+col\s+(\d+),\s+(Error|Warning)\s+-\s+([^\r\n]+)$/]
+        ? [/^((?:[A-Za-z]:[\\/])?[^\s:][^:]*):\s+line\s+(\d+),\s+col\s+(\d+),\s+(Error|Warning)\s+-\s+([^\r\n]+)$/]
         : [
-            /^([^\s:][^:]*):(\d+):(\d+):\s*(error|warning|note|info)?[:\s]*([^\r\n]+)$/i,
-            /^([^\s:][^:]*):(\d+):\s*(error|warning|note|info)?[:\s]*([^\r\n]+)$/i,
-            /^([^\s(][^(]*)\((\d+),(\d+)\):\s+(error|warning)\s+([A-Za-z0-9_-]+):\s+([^\r\n]+)$/
+            /^((?:[A-Za-z]:[\\/])?[^\s:][^:]*):(\d+):(\d+):\s*(error|warning|note|info)?[:\s]*([^\r\n]+)$/i,
+            /^((?:[A-Za-z]:[\\/])?[^\s:][^:]*):(\d+):\s*(error|warning|note|info)?[:\s]*([^\r\n]+)$/i,
+            /^((?:[A-Za-z]:[\\/])?[^\s(][^(]*)\((\d+),(\d+)\):\s+(error|warning)\s+([A-Za-z0-9_-]+):\s+([^\r\n]+)$/
           ];
 
   for (const line of lines) {

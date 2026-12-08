@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { FindingCategory, FindingSeverity, NormalizedDiagnostic } from '../types/review.js';
-import { runCommand } from '../utils/process.js';
+import { stripJsonComments } from '../graph/semantic-resolver.js';
+import { buildChildSafeEnv, runCommand } from '../utils/process.js';
 import { maskSecrets, toPosixPath } from '../utils/platform.js';
 
 export interface RepoFormatProfile {
@@ -82,25 +83,30 @@ export async function runOxlintOnFiles(options: {
         {
           cwd: options.repoPath,
           timeoutMs: 25_000,
-          ...(process.versions.electron ? { env: { ELECTRON_RUN_AS_NODE: '1' } } : {})
+          env: buildChildSafeEnv(process.env, process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : undefined)
         }
       );
       const jsonText = res.stdout.trim();
       const firstBrace = jsonText.indexOf('{');
-      if (firstBrace < 0) continue;
+      const firstBracket = jsonText.indexOf('[');
+      const startIdx =
+        firstBrace >= 0 && firstBracket >= 0
+          ? Math.min(firstBrace, firstBracket)
+          : Math.max(firstBrace, firstBracket);
+      if (startIdx < 0) continue;
 
-      const parsed = JSON.parse(jsonText.slice(firstBrace)) as {
-        diagnostics?: Array<{
-          message?: string;
-          code?: string;
-          severity?: string;
-          help?: string;
-          filename?: string;
-          labels?: Array<{ span?: { line?: number; column?: number } }>;
-        }>;
+      type OxlintItem = {
+        message?: string;
+        code?: string;
+        severity?: string;
+        help?: string;
+        filename?: string;
+        labels?: Array<{ span?: { line?: number; column?: number } }>;
       };
+      const rawParsed = JSON.parse(jsonText.slice(startIdx)) as { diagnostics?: OxlintItem[] } | OxlintItem[];
+      const diagList = Array.isArray(rawParsed) ? rawParsed : (rawParsed.diagnostics ?? []);
 
-      for (const d of parsed.diagnostics ?? []) {
+      for (const d of diagList) {
         if (!d.filename || !d.message) continue;
         const rel = path.isAbsolute(d.filename)
           ? toPosixPath(path.relative(options.repoPath, d.filename))
@@ -153,7 +159,7 @@ export async function detectRepoFormattingStyle(repoPath: string): Promise<RepoF
   for (const name of ['biome.json', 'biome.jsonc']) {
     try {
       const raw = await fs.readFile(path.join(repoPath, name), 'utf8');
-      const parsed = JSON.parse(raw) as {
+      const parsed = JSON.parse(stripJsonComments(raw)) as {
         formatter?: { indentWidth?: number };
         javascript?: { formatter?: { quoteStyle?: string; semicolons?: string; trailingCommas?: string } };
       };
@@ -171,7 +177,7 @@ export async function detectRepoFormattingStyle(repoPath: string): Promise<RepoF
   for (const name of ['.prettierrc', '.prettierrc.json']) {
     try {
       const raw = await fs.readFile(path.join(repoPath, name), 'utf8');
-      const parsed = JSON.parse(raw) as {
+      const parsed = JSON.parse(stripJsonComments(raw)) as {
         singleQuote?: boolean;
         semi?: boolean;
         tabWidth?: number;

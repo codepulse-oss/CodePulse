@@ -2,6 +2,82 @@ import { App } from '@octokit/app';
 import { Octokit } from '@octokit/rest';
 import { commandExists, runCommand } from '@codepulse-oss/core';
 
+export type GitHubCommentAuthKind =
+  | 'github_app'
+  | 'bot_broker'
+  | 'oauth_user'
+  | 'pat'
+  | 'gh_cli'
+  | 'none';
+
+export interface GitHubCommentIdentityInfo {
+  githubAuthMode: GitHubCommentAuthKind;
+  githubBotSlug: string;
+  postsAsLabel: string;
+  isBotIdentity: boolean;
+  botBrokerConfigured: boolean;
+}
+
+export async function describeGitHubCommentIdentity(opts: {
+  appSlug?: string;
+  botBrokerUrl?: string;
+  airGapMode?: boolean;
+} = {}): Promise<GitHubCommentIdentityInfo> {
+  const slug = (opts.appSlug || process.env.GITHUB_APP_SLUG || 'codepulsebot').replace(/\[bot\]$/i, '');
+  const brokerUrl = (opts.botBrokerUrl ?? process.env.CODEPULSE_BOT_BROKER_URL ?? '').trim();
+  const brokerAllowed = Boolean(brokerUrl) && !opts.airGapMode && process.env.CODEPULSE_AIR_GAP !== 'true';
+  const auth = await resolveGitHubAuth();
+
+  if (auth?.mode === 'github_app') {
+    return {
+      githubAuthMode: 'github_app',
+      githubBotSlug: slug,
+      postsAsLabel: `${slug}[bot]`,
+      isBotIdentity: true,
+      botBrokerConfigured: brokerAllowed
+    };
+  }
+
+  if (brokerAllowed && auth?.token) {
+    return {
+      githubAuthMode: 'bot_broker',
+      githubBotSlug: slug,
+      postsAsLabel: `${slug}[bot] (via Bot Relay)`,
+      isBotIdentity: true,
+      botBrokerConfigured: true
+    };
+  }
+
+  if (auth?.mode === 'pat' && auth.token) {
+    const isOauthUser = auth.token.startsWith('ghu_') || auth.token.startsWith('gho_');
+    return {
+      githubAuthMode: isOauthUser ? 'oauth_user' : 'pat',
+      githubBotSlug: slug,
+      postsAsLabel: isOauthUser ? 'Your GitHub Account (via OAuth)' : 'Your GitHub Account (PAT)',
+      isBotIdentity: false,
+      botBrokerConfigured: brokerAllowed
+    };
+  }
+
+  if (auth?.mode === 'gh_cli') {
+    return {
+      githubAuthMode: 'gh_cli',
+      githubBotSlug: slug,
+      postsAsLabel: 'Your GitHub Account (gh CLI)',
+      isBotIdentity: false,
+      botBrokerConfigured: brokerAllowed
+    };
+  }
+
+  return {
+    githubAuthMode: 'none',
+    githubBotSlug: slug,
+    postsAsLabel: 'Not signed in',
+    isBotIdentity: false,
+    botBrokerConfigured: brokerAllowed
+  };
+}
+
 export interface GitHubAuthConfig {
   mode: 'pat' | 'github_app' | 'gh_cli';
   token?: string;
@@ -80,6 +156,13 @@ export function formatGitHubAuthErrorGuidance(
   return raw;
 }
 
+const GH_CLI_TOKEN_TTL_MS = 60_000;
+let ghCliTokenCache: { token: string; cachedAt: number } | null = null;
+
+export function clearGitHubAuthCache(): void {
+  ghCliTokenCache = null;
+}
+
 /**
  * Resolve GitHub authentication from explicit config, environment variables,
  * or the local `gh` CLI (`gh auth token`) for zero-config Windows desktop usage.
@@ -104,12 +187,18 @@ export async function resolveGitHubAuth(
     return { mode: 'pat', token: pat.trim() };
   }
 
-  // Fallback to GitHub CLI (`gh auth token`) on local dev machines
+  // Fallback to GitHub CLI (`gh auth token`) on local dev machines with a 60s TTL cache
+  const now = Date.now();
+  if (ghCliTokenCache && now - ghCliTokenCache.cachedAt < GH_CLI_TOKEN_TTL_MS) {
+    return { mode: 'gh_cli', token: ghCliTokenCache.token };
+  }
   if (await commandExists('gh')) {
     try {
       const res = await runCommand('gh', ['auth', 'token'], { timeoutMs: 5000 });
       if (res.exitCode === 0 && res.stdout.trim().length > 0) {
-        return { mode: 'gh_cli', token: res.stdout.trim() };
+        const token = res.stdout.trim();
+        ghCliTokenCache = { token, cachedAt: Date.now() };
+        return { mode: 'gh_cli', token };
       }
     } catch {
       // ignore

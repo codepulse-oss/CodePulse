@@ -1,0 +1,13 @@
+{
+  "name": "@codepulse/github-bot-broker",
+  "version": "3.3.2",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit false --outDir dist",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test src/__tests__/*.test.mjs",
+    "deploy": "wrangler deploy"
+  }
+}

@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { computeDeterministicEmbedding } from '../ai/local-embeddings.js';
+import type { CodePulseDatabase } from '../db/database.js';
 import {
   mapSeverityToTier,
   type BlastRadiusQueryResult,
@@ -12,6 +14,8 @@ export interface VariantHunterOptions {
   repoPath: string;
   files: string[];
   confirmedFindings: ReviewFinding[];
+  db?: CodePulseDatabase;
+  repoId?: string;
   blastLookup?: (file: string) => BlastRadiusQueryResult | undefined;
   maxVariants?: number;
 }
@@ -28,6 +32,7 @@ interface ExtractedSignature {
   sourceFinding: ReviewFinding;
   tokenPattern: RegExp;
   label: string;
+  guardCheck?: (matchText: string, surroundWindow: string) => boolean;
 }
 
 function buildVariantSignatures(confirmedFindings: ReviewFinding[]): ExtractedSignature[] {
@@ -40,7 +45,12 @@ function buildVariantSignatures(confirmedFindings: ReviewFinding[]): ExtractedSi
       sigs.push({
         sourceFinding: f,
         tokenPattern: /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+[A-Za-z0-9_."`]+[\s\S]{0,400}?SECURITY\s+DEFINER/gi,
-        label: 'security_definer'
+        label: 'security_definer',
+        guardCheck: (_m, win) => {
+          const missingSearchPath = !/SET\s+search_path\s*=/i.test(win);
+          const trustsParam = /\b(?:p_user_id|p_org_id|p_tenant_id|p_role|p_payload|payload)\b/i.test(win) && !/\bauth\.uid\(\)/i.test(win);
+          return missingSearchPath || trustsParam;
+        }
       });
     } else if (/(?:execSync|child_process\.exec)\s*\(/i.test(text) && !sigs.some((s) => s.label === 'shell_exec')) {
       sigs.push({
@@ -84,7 +94,8 @@ export async function runBugVariantHunter(options: VariantHunterOptions): Promis
 }> {
   const safeRoot = resolveSafeDirectory(options.repoPath);
   const sigs = buildVariantSignatures(options.confirmedFindings);
-  if (sigs.length === 0) {
+  const hasVectorIndex = Boolean(options.db && options.repoId);
+  if (sigs.length === 0 && !hasVectorIndex) {
     return { variants: [], scannedFiles: 0 };
   }
 
@@ -117,7 +128,12 @@ export async function runBugVariantHunter(options: VariantHunterOptions): Promis
       if (variants.length >= maxVariants) break;
       sig.tokenPattern.lastIndex = 0;
       for (const m of content.matchAll(sig.tokenPattern)) {
-        const line = lineNumberAt(content, m.index ?? 0);
+        const idx = m.index ?? 0;
+        if (sig.guardCheck) {
+          const win = content.slice(idx, Math.min(content.length, idx + 1200));
+          if (!sig.guardCheck(m[0] ?? '', win)) continue;
+        }
+        const line = lineNumberAt(content, idx);
         const coord = `${posix}:${line}`;
         if (existingCoords.has(coord)) continue;
         existingCoords.add(coord);
@@ -149,6 +165,62 @@ export async function runBugVariantHunter(options: VariantHunterOptions): Promis
           status: 'open'
         });
         break;
+      }
+    }
+  }
+
+  // Semantic Vector Clone sweep across indexed AST/function chunks (`sqlite-vec` KNN)
+  if (options.db && options.repoId && variants.length < maxVariants) {
+    const highImpact = options.confirmedFindings
+      .filter((f) => f.severity === 'critical' || f.severity === 'high')
+      .slice(0, 6);
+    for (const src of highImpact) {
+      if (variants.length >= maxVariants) break;
+      const queryText = [src.title, src.symbol || '', src.evidence || '', src.category].filter(Boolean).join('\n');
+      if (!queryText.trim()) continue;
+      try {
+        const hits = options.db.searchSimilarCodeChunks(
+          options.repoId,
+          computeDeterministicEmbedding(queryText),
+          8
+        );
+        for (const hit of hits) {
+          if (variants.length >= maxVariants) break;
+          if (hit.similarity < 0.86) continue;
+          const posix = toPosixPath(hit.file);
+          if (/(?:^|\/)(?:node_modules|dist|build|__tests__|tests?|e2e|benchmarks?|fixtures?)\/|(?:\.test\.|\.spec\.)/i.test(posix)) continue;
+          const coord = `${posix}:${hit.lineStart}`;
+          if (existingCoords.has(coord) || posix === toPosixPath(src.file)) continue;
+          existingCoords.add(coord);
+          const blast = options.blastLookup?.(posix);
+          variants.push({
+            id: `var-vec-${crypto.createHash('sha1').update(`${src.id}:${coord}`).digest('hex').slice(0, 10)}`,
+            severity: src.severity,
+            tier: mapSeverityToTier(src.severity),
+            confidence: Number(Math.min(0.89, Math.max(0.72, hit.similarity)).toFixed(2)),
+            category: src.category,
+            title: `Variant Clone Detected (Semantic KNN) — matches ${src.rule_id || src.id} (${src.file}:${src.line_start})`,
+            body: `Semantic vector similarity (${Math.round(hit.similarity * 100)}% via ${hit.backend}) matched \`${hit.symbol || posix}\` to confirmed ${src.severity} issue \`${src.title}\` in \`${src.file}:${src.line_start}\`.`,
+            file: posix,
+            line_start: hit.lineStart,
+            line_end: hit.lineEnd,
+            symbol: hit.symbol || undefined,
+            source: 'ast',
+            rule_id: `CP-VARIANT-VEC-${src.rule_id || 'CLONE'}`,
+            cwe: src.cwe,
+            blast_radius: {
+              risk_score: Math.max(58, blast?.riskScore ?? 58),
+              direct_callers: blast?.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`) ?? [],
+              affected_tests: blast?.affectedTests ?? [],
+              impacted_files: Array.from(new Set([src.file, ...(blast?.dependents ?? [])]))
+            },
+            recommendation: `Verify and apply the same remediation used for ${src.file}:${src.line_start}: ${src.recommendation}`,
+            evidence: maskSecrets(hit.preview.slice(0, 200)),
+            status: 'open'
+          });
+        }
+      } catch {
+        // Non-fatal if chunk table has no entries
       }
     }
   }

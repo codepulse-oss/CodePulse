@@ -26,11 +26,15 @@ const g = globalThis as unknown as {
   };
 };
 
+let cachedMonacoWorkerUrl: string | null = null;
 if (!g.MonacoEnvironment) {
   g.MonacoEnvironment = {
     getWorker() {
-      const blob = new Blob(['self.onmessage = function() {};'], { type: 'application/javascript' });
-      return new Worker(URL.createObjectURL(blob));
+      if (!cachedMonacoWorkerUrl) {
+        const blob = new Blob(['self.onmessage = function() {};'], { type: 'application/javascript' });
+        cachedMonacoWorkerUrl = URL.createObjectURL(blob);
+      }
+      return new Worker(cachedMonacoWorkerUrl);
     }
   };
 }

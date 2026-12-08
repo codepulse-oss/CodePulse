@@ -19,12 +19,14 @@ import {
   addIgnoredPattern,
   analyzeDeadCodeAndUnusedDeps,
   applyAstGrepFix,
+  applySearchReplaceBlocks,
   auditSupplyChainTrust,
   buildGuidedWalkthrough,
   buildStandaloneHtmlReport,
   computeHotspotMatrix,
   computePulseScore,
   computeWeightedPageRank,
+  computeDeterministicEmbedding,
   createPreFixSnapshot,
   detectArchitectureLayerViolations,
   estimateScanBudget,
@@ -77,6 +79,7 @@ import {
   detectPreEditAgentHooks,
   installPreEditAgentHooks,
   loadRepoConstitution,
+  parseSearchReplaceBlocks,
   parseUnifiedDiff,
   preflightEditGuard,
   proveFindingAndFix,
@@ -262,7 +265,7 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
     };
     const repo = db.getRepo(body.repoId);
     if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
-    const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+    const aiClient = new ByokAiClient(resolveActiveAiConfig());
     const result = await revalidateFindings(db, {
       repoId: repo.id,
       repoPath: repo.localPath,
@@ -312,7 +315,7 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
     const body = (request.body ?? {}) as { repoId: string; outputDir?: string };
     const repo = db.getRepo(body.repoId);
     if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
-    const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+    const aiClient = new ByokAiClient(resolveActiveAiConfig());
     let safeOutputDir: string;
     try {
       safeOutputDir = safeResolveInside(repo.localPath, body.outputDir || path.join('.codepulse', 'docs'));
@@ -340,9 +343,7 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
     const nodes = db.getAstNodesForRepo(repo.id);
     const edges = db.getAstEdgesForRepo(repo.id);
     const pageRank = renderRepoPageRankMap(nodes, edges, { maxFiles: 15, maxTokens: 2200 });
-    const aiCfg = resolveAiConfigFromEnv({
-      provider: db.getSetting<AiProviderKind>('ai.provider'),
-      model: db.getSetting<string>('ai.model'),
+    const aiCfg = resolveActiveAiConfig({
       privacyFirewall: db.getSetting<boolean>('ai.privacyFirewall', true) !== false
     });
     const aiClient = new ByokAiClient(aiCfg);
@@ -558,7 +559,7 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
     } catch (err) {
       return reply.code(403).send({ error: (err as Error).message });
     }
-    const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+    const aiClient = new ByokAiClient(resolveActiveAiConfig());
     const findingRecord = body.findingId ? db.getFinding(body.findingId) : null;
     const latestJob = db.listJobs(20).find((j) => j.repoId === repo.id && j.status === 'completed');
     const fullFinding = findingRecord
@@ -652,8 +653,10 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
     }
 
     const repoRootAbs = path.resolve(repo.localPath);
-    const targetAbs = path.resolve(repoRootAbs, finding.file);
-    if (!targetAbs.startsWith(repoRootAbs + path.sep) && targetAbs !== repoRootAbs) {
+    let targetAbs: string;
+    try {
+      targetAbs = safeResolveInside(repoRootAbs, finding.file);
+    } catch {
       return reply.code(403).send({ error: 'Path traversal blocked' });
     }
 
@@ -681,6 +684,36 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
       changed: headLines[start - 1 + idx] !== text
     }));
 
+    // Build unredacted local snippet + pre-resolved SEARCH/REPLACE preview for Monaco manual editing
+    let snippetStartLine = start;
+    let snippetEndLine = end;
+    let monacoOriginalSnippet = currentLines.slice(start - 1, end).join('\n');
+    let monacoModifiedSnippet = monacoOriginalSnippet;
+    const rawPatch = finding.patch_suggestion ?? '';
+    if (rawPatch) {
+      const srBlocks = parseSearchReplaceBlocks(rawPatch);
+      if (srBlocks.length > 0) {
+        const windowApplied = applySearchReplaceBlocks(monacoOriginalSnippet, srBlocks);
+        if (windowApplied.appliedCount > 0) {
+          monacoModifiedSnippet = windowApplied.updatedContent;
+        } else {
+          const fullApplied = applySearchReplaceBlocks(currentLines.join('\n'), srBlocks);
+          if (fullApplied.appliedCount > 0) {
+            snippetStartLine = 1;
+            snippetEndLine = currentLines.length;
+            monacoOriginalSnippet = currentLines.join('\n');
+            monacoModifiedSnippet = fullApplied.updatedContent;
+          }
+        }
+      } else if (!rawPatch.startsWith('---') && !rawPatch.startsWith('@@')) {
+        const relStart = Math.max(0, Math.max(1, finding.line_start) - start);
+        const relEnd = Math.max(relStart + 1, Math.max(finding.line_start, finding.line_end) - start + 1);
+        const winLines = currentLines.slice(start - 1, end);
+        const repLines = rawPatch.split(/\r?\n/);
+        monacoModifiedSnippet = [...winLines.slice(0, relStart), ...repLines, ...winLines.slice(relEnd)].join('\n');
+      }
+    }
+
     const normalizedUriPath = targetAbs.replace(/\\/g, '/');
     return {
       file: finding.file,
@@ -688,6 +721,10 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
       vscodeUri: `vscode://file/${normalizedUriPath}:${finding.line_start}`,
       cursorUri: `cursor://file/${normalizedUriPath}:${finding.line_start}`,
       startLine: start,
+      snippetStartLine,
+      snippetEndLine,
+      monacoOriginalSnippet,
+      monacoModifiedSnippet,
       highlightStart: finding.line_start,
       highlightEnd: finding.line_end,
       beforeLines,
@@ -958,17 +995,20 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
   });
 
   app.post('/api/seo-geo/code', async (request, reply) => {
-    const body = (request.body ?? {}) as { repoId?: string; siteUrl?: string; saveRun?: boolean };
+    const body = (request.body ?? {}) as {
+      repoId?: string;
+      siteUrl?: string;
+      allowSearchBlockTraining?: boolean;
+      saveRun?: boolean;
+    };
     const repo = body.repoId ? db.getRepo(body.repoId) : null;
     if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
-    const cfg = resolveAiConfigFromEnv({
-      provider: db.getSetting<AiProviderKind>('ai.provider'),
-      model: db.getSetting<string>('ai.model'),
-      baseUrl: db.getSetting<string>('ai.baseUrl')
-    });
+    const cfg = resolveActiveAiConfig();
     const aiClient = new ByokAiClient(cfg);
     const result = await scanSeoAndGeo({ repoPath: repo.localPath, aiClient: aiClient.isConfigured() ? aiClient : undefined });
-    const assets = await generateSeoGeoAssetsForRepo(repo.localPath, body.siteUrl || 'https://example.com');
+    const assets = await generateSeoGeoAssetsForRepo(repo.localPath, body.siteUrl || 'https://example.com', {
+      allowSearchBlockTraining: Boolean(body.allowSearchBlockTraining)
+    });
     let savedRun = null;
     if (body.saveRun !== false) {
       savedRun = db.saveSeoGeoRun({
@@ -983,6 +1023,102 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
       });
     }
     return { ...result, assets, runId: savedRun?.id };
+  });
+
+  app.post('/api/seo-geo/write-assets', async (request, reply) => {
+    const body = (request.body ?? {}) as {
+      repoId?: string;
+      siteUrl?: string;
+      allowSearchBlockTraining?: boolean;
+      assetKinds?: Array<'robots' | 'sitemap' | 'nextSitemapTs' | 'llms' | 'llmsFull'>;
+      files?: Array<{ relativePath: string; content: string }>;
+      humanConfirmed?: boolean;
+      allowOverwrite?: boolean;
+    };
+    if (body.humanConfirmed !== true) {
+      return reply.code(400).send({
+        errorCode: 'HUMAN_CONFIRMATION_REQUIRED',
+        error: 'Explicit humanConfirmed: true is required before writing SEO/GEO assets to the repository.'
+      });
+    }
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.localPath) return reply.code(404).send({ error: 'Repository with localPath not found' });
+
+    const ALLOWED_SEO_ASSET_PATH_RE =
+      /^(?:(?:apps\/[A-Za-z0-9._-]+\/|packages\/[A-Za-z0-9._-]+\/|sites\/[A-Za-z0-9._-]+\/)?(?:public\/|src\/app\/|app\/)?)?(?:robots\.(?:txt|ts)|sitemap\.(?:xml|ts)|llms(?:-full)?\.txt)$/;
+
+    let plannedFiles: Array<{ relativePath: string; content: string }> = [];
+    if (Array.isArray(body.files) && body.files.length > 0) {
+      plannedFiles = body.files.map((f) => ({
+        relativePath: String(f.relativePath || '').replace(/\\/g, '/').replace(/^\/+/, ''),
+        content: String(f.content ?? '')
+      }));
+    } else {
+      const generated = await generateSeoGeoAssetsForRepo(repo.localPath, body.siteUrl || 'https://example.com', {
+        allowSearchBlockTraining: Boolean(body.allowSearchBlockTraining)
+      });
+      const hasPublicDir = await fs
+        .stat(path.join(repo.localPath, 'public'))
+        .then((s) => s.isDirectory())
+        .catch(() => false);
+      const pubPrefix = hasPublicDir ? 'public/' : '';
+      const kinds =
+        Array.isArray(body.assetKinds) && body.assetKinds.length > 0
+          ? body.assetKinds
+          : (['robots', 'sitemap', 'llms', 'llmsFull'] as const);
+      for (const k of kinds) {
+        if (k === 'robots') plannedFiles.push({ relativePath: `${pubPrefix}robots.txt`, content: generated.robotsTxt });
+        else if (k === 'sitemap') plannedFiles.push({ relativePath: `${pubPrefix}sitemap.xml`, content: generated.sitemapXml });
+        else if (k === 'nextSitemapTs') plannedFiles.push({ relativePath: 'app/sitemap.ts', content: generated.nextSitemapTs });
+        else if (k === 'llms') plannedFiles.push({ relativePath: `${pubPrefix}llms.txt`, content: generated.llmsTxt });
+        else if (k === 'llmsFull') plannedFiles.push({ relativePath: `${pubPrefix}llms-full.txt`, content: generated.llmsFullTxt });
+      }
+    }
+
+    if (plannedFiles.length === 0) {
+      return reply.code(400).send({ error: 'No SEO/GEO assets selected to write.' });
+    }
+
+    const resolvedTargets: Array<{ relativePath: string; absPath: string; content: string; exists: boolean }> = [];
+    for (const item of plannedFiles) {
+      if (!ALLOWED_SEO_ASSET_PATH_RE.test(item.relativePath)) {
+        return reply.code(403).send({
+          error: `Disallowed SEO/GEO asset path "${item.relativePath}". Only robots.txt/ts, sitemap.xml/ts, llms.txt, and llms-full.txt are permitted.`
+        });
+      }
+      let absPath: string;
+      try {
+        absPath = safeResolveInside(repo.localPath, item.relativePath);
+      } catch (err) {
+        return reply.code(403).send({ error: (err as Error).message });
+      }
+      const exists = await fs
+        .stat(absPath)
+        .then(() => true)
+        .catch(() => false);
+      resolvedTargets.push({ relativePath: item.relativePath, absPath, content: item.content, exists });
+    }
+
+    const conflicts = resolvedTargets.filter((t) => t.exists).map((t) => t.relativePath);
+    if (conflicts.length > 0 && body.allowOverwrite !== true) {
+      return reply.code(409).send({
+        errorCode: 'OVERWRITE_CONFIRMATION_REQUIRED',
+        error: `Existing file(s) detected (${conflicts.join(', ')}). Confirm overwrite to replace them.`,
+        conflicts
+      });
+    }
+
+    const writtenFiles: string[] = [];
+    for (const t of resolvedTargets) {
+      await fs.mkdir(path.dirname(t.absPath), { recursive: true });
+      if (t.exists) {
+        await createPreFixSnapshot(repo.localPath, t.relativePath).catch(() => null);
+      }
+      await writeFileAtomic(t.absPath, t.content, repo.localPath);
+      writtenFiles.push(t.relativePath);
+    }
+
+    return { ok: true, writtenFiles, overwritten: conflicts };
   });
 
   app.post('/api/seo-geo/live', async (request, reply) => {
@@ -1137,11 +1273,7 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
     const body = (request.body ?? {}) as { lang?: string };
     const f = db.getFinding(findingId);
     if (!f) return reply.code(404).send({ error: 'Finding not found' });
-    const cfg = resolveAiConfigFromEnv({
-      provider: db.getSetting<AiProviderKind>('ai.provider'),
-      model: db.getSetting<string>('ai.model'),
-      baseUrl: db.getSetting<string>('ai.baseUrl')
-    });
+    const cfg = resolveActiveAiConfig();
     const aiClient = new ByokAiClient(cfg);
     return explainFindingLikeImNew({
       finding: f,
@@ -1484,6 +1616,37 @@ export function registerWorkspaceIntelligenceRoutes(app: FastifyInstance, ctx: W
       outcome: body.outcome
     });
     return { entry };
+  });
+
+  app.get('/api/repos/:repoId/semantic-search', async (request, reply) => {
+    const { repoId } = request.params as { repoId: string };
+    const { q, limit } = request.query as { q?: string; limit?: string };
+    const repo = db.getRepo(repoId);
+    if (!repo) return reply.code(404).send({ error: 'Repository not found' });
+    const query = String(q || '').trim();
+    if (!query) return { results: [] };
+
+    const safeLimit = Math.max(1, Math.min(20, Number(limit || 8) || 8));
+    const qVec = computeDeterministicEmbedding(query);
+    let results = db.searchSimilarCodeChunks(repoId, qVec, safeLimit);
+    if (results.length === 0) {
+      // Lazy-populate code chunk embeddings from cached AST symbols on first search
+      const nodes = db.getAstNodesForRepo(repoId);
+      for (const n of nodes.filter((x) => x.kind === 'function' || x.kind === 'method' || x.kind === 'class').slice(0, 180)) {
+        db.upsertCodeChunkEmbedding({
+          id: `${repoId}:${n.id}`,
+          repoId,
+          file: n.file,
+          symbol: n.name,
+          lineStart: n.lineStart,
+          lineEnd: n.lineEnd,
+          preview: n.signature || n.qualifiedName,
+          embedding: computeDeterministicEmbedding(`${n.file} ${n.qualifiedName} ${n.signature || n.name}`)
+        });
+      }
+      results = db.searchSimilarCodeChunks(repoId, qVec, safeLimit);
+    }
+    return { results };
   });
 
 }

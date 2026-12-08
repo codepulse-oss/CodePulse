@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { persistEnvVariables } from '@codepulse-oss/core';
 import {
   createCodePulseServer,
@@ -34,7 +35,7 @@ if (!port) {
 
 let serverInstance: CodePulseAppInstance | null = null;
 let cachedUpdateStatus: UpdateStatusPayload = {
-  currentVersion: '3.2.5',
+  currentVersion: '3.3.2',
   status: 'idle',
   isDesktop: true
 };
@@ -55,6 +56,18 @@ function callMain<T = unknown>(action: string, payload?: unknown): Promise<T> {
 
 async function handleBoot(msg: BootMessage): Promise<void> {
   cachedUpdateStatus = msg.initialUpdateStatus;
+  if (msg.smokeTest) {
+    process.env.CODEPULSE_DISABLE_TELEMETRY = '1';
+    process.env.CODEPULSE_DESKTOP_SMOKE = '1';
+  }
+  if (!process.env.CODEPULSE_SCAN_WORKER_PATH) {
+    try {
+      const workerDir = typeof __dirname === 'string' ? __dirname : process.cwd();
+      process.env.CODEPULSE_SCAN_WORKER_PATH = path.join(workerDir, 'scan-worker.cjs');
+    } catch {
+      // Optional standalone fallback
+    }
+  }
   if (msg.wasmDir) {
     process.env.CODEPULSE_WASM_DIR = msg.wasmDir;
   }
@@ -93,13 +106,38 @@ async function handleBoot(msg: BootMessage): Promise<void> {
     }
   };
 
-  try {
-    serverInstance = await createCodePulseServer({ ...serverOpts, port: msg.preferredPort });
-  } catch {
-    serverInstance = await createCodePulseServer({ ...serverOpts, port: 0 });
+  const isBusyErr = (err: unknown) => /SQLITE_BUSY|database is locked/i.test(err instanceof Error ? err.message : String(err ?? ''));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      serverInstance = await createCodePulseServer({ ...serverOpts, port: msg.preferredPort });
+      break;
+    } catch (err) {
+      if (isBusyErr(err) && attempt < 4) {
+        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        continue;
+      }
+      try {
+        serverInstance = await createCodePulseServer({ ...serverOpts, port: 0 });
+        break;
+      } catch (err2) {
+        if (isBusyErr(err2) && attempt < 4) {
+          await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+          continue;
+        }
+        throw err2;
+      }
+    }
+  }
+  if (!serverInstance) {
+    throw new Error('Failed to start CodePulse Engine server');
   }
 
   const notifiedDoneJobs = new Set<string>();
+  for (const prev of serverInstance.db.listJobSummaries(50)) {
+    if (prev.status === 'completed' || prev.status === 'failed') {
+      notifiedDoneJobs.add(prev.id);
+    }
+  }
   serverInstance.queue.subscribe(() => {
     if (!serverInstance) return;
     const recentJobs = serverInstance.db.listJobSummaries(12);

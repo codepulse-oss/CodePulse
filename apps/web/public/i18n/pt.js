@@ -340,6 +340,7 @@
   "projectBrainTitle": "Cérebro Persistente do Projeto (SQLite FTS5)",
   "daemonIdle": "Daemon: Em espera",
   "btnBehavioralSummary": "Resumo Comportamental",
-  "btnProveFix": "Provar e Corrigir (Vermelho→Verde)"
+  "btnProveFix": "Provar e Corrigir (Vermelho→Verde)",
+  "optGroupFile": "Agrupar: Por Arquivo"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

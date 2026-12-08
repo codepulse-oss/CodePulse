@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { readTextLinesStreaming } from '../utils/platform.js';
 import { TokenBudgetExceededError, type ByokAiClient } from '../ai/provider.js';
 import type { CodePulseDatabase } from '../db/database.js';
 import { GitAdapter, type DiffFile } from '../git/git-adapter.js';
@@ -29,6 +28,10 @@ import { runBugVariantHunter } from '../audit/variant-hunter.js';
 import { runArchitectureAndI18nAudit } from '../audit/architecture-i18n-auditor.js';
 import { runMigrationReplayAudit } from '../audit/migration-replay.js';
 import { runEnvConfigParityAudit } from '../audit/env-parity.js';
+import { runDeepIacScanner } from '../audit/iac-scanner.js';
+import { analyzeDeadCodeAndUnusedDeps } from '../audit/dead-code-analyzer.js';
+import { analyzeBehavioralDiff } from '../audit/behavioral-diff.js';
+import { runUniversalDomainScanners } from '../audit/universal-domain-scanners.js';
 import { analyzeDiffCoverage } from '../testing/coverage-analyzer.js';
 import { runTestSuiteAudit } from '../testing/test-suite-runner.js';
 import { filterFindingsByMemory } from './memory.js';
@@ -55,7 +58,18 @@ import {
   type ReviewOutput,
   type ReviewTarget
 } from '../types/review.js';
-import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
+import {
+  IGNORED_WALK_DIRS,
+  MAX_SCAN_MINIFIED_LINE_CHARS,
+  MAX_SCAN_TEXT_FILE_BYTES,
+  isIgnoredAssetFile,
+  maskSecrets,
+  readTextLinesStreaming,
+  resolveSafeDirectory,
+  safeResolveInside,
+  toPosixPath,
+  yieldEventLoop
+} from '../utils/platform.js';
 import { buildReviewBundles, type ReviewBundle } from './bundler.js';
 import { buildValidatedReviewOutput, validateAndFilterFindings } from './validator.js';
 
@@ -77,6 +91,10 @@ export interface ReviewRunRequest {
   executeTests?: boolean;
   baseRef?: string;
   headRef?: string;
+  prNumber?: number;
+  prScope?: 'auto_incremental' | 'full_pr' | 'single_commit';
+  targetCommitSha?: string;
+  onDeepenNeeded?: (missingSha: string) => Promise<void>;
   directoryPath?: string;
   enableExternalSast?: boolean;
   enableOsv?: boolean;
@@ -149,6 +167,41 @@ export class CodePulseReviewEngine {
     });
   }
 
+  private async runDetectorGuarded<T>(
+    req: ReviewRunRequest,
+    detectorName: string,
+    fn: () => Promise<T>,
+    fallback: T,
+    timeoutMs = 25_000
+  ): Promise<T> {
+    if (req.signal?.aborted) {
+      throw new DOMException('Review aborted', 'AbortError');
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeoutPromise = new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Detector "${detectorName}" timed out after ${timeoutMs}ms`)), timeoutMs);
+      });
+      const res = await Promise.race([fn(), timeoutPromise]);
+      await yieldEventLoop();
+      return res;
+    } catch (err) {
+      if (req.signal?.aborted || (err as Error)?.name === 'AbortError') {
+        throw err;
+      }
+      this.emit(
+        req,
+        'audit',
+        'detector_warning',
+        50,
+        `Detector ${detectorName} isolated after error: ${(err as Error)?.message || String(err)}`
+      );
+      return fallback;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   /**
    * Execute the full Hybrid Deterministic + AST Blast-Radius + Multi-Pass AI + Position-Drift Review pipeline.
    */
@@ -198,13 +251,34 @@ export class CodePulseReviewEngine {
     const isGit = await git.isGitRepo();
 
     this.emit(req, 'core', 'collect_diff', 10, `Collecting changes for target "${req.target}"...`);
-    const diffFiles = await this.collectTargetDiff(req, git, isGit);
+    let prScopeMeta: {
+      effectiveScope?: 'incremental_delta' | 'full_pr' | 'single_commit';
+      effectiveHeadSha?: string | null;
+      scopeNote?: string;
+    } = {};
+    const diffFiles = await this.collectTargetDiff(req, git, isGit, (meta) => {
+      prScopeMeta = meta;
+    });
 
     if (diffFiles.length === 0) {
       return buildValidatedReviewOutput(
-        'No modified or target files found to review.',
+        prScopeMeta.scopeNote
+          ? `${prScopeMeta.scopeNote} No modified or target files found to review.`
+          : 'No modified or target files found to review.',
         [],
-        ['Make changes or specify a valid branch/directory target to scan.']
+        ['Make changes or specify a valid branch/directory target to scan.'],
+        {
+          pipelineMetrics: {
+            stagesCompleted: 1,
+            filesAuditedByAi: 0,
+            totalEligibleFiles: 0,
+            actualTokensUsed: 0,
+            agent2VerifiedCount: 0,
+            agent2RefutedCount: 0,
+            ...(prScopeMeta.effectiveScope ? { prEffectiveScope: prScopeMeta.effectiveScope } : {}),
+            ...(prScopeMeta.scopeNote ? { prScopeNote: prScopeMeta.scopeNote } : {})
+          }
+        }
       );
     }
 
@@ -252,7 +326,8 @@ export class CodePulseReviewEngine {
     const sastRes = await runSastSuite({
       repoPath: req.repoPath,
       files: changedPaths,
-      enableExternalTools: req.enableExternalSast ?? true
+      enableExternalTools: req.enableExternalSast ?? true,
+      signal: req.signal
     });
 
     const filteredDiags =
@@ -266,8 +341,53 @@ export class CodePulseReviewEngine {
       ...graphDelta.findings
     ];
 
+    const blastFn = (f: string) =>
+      blastByFile.get(toPosixPath(f)) ?? this.indexer.queryBlastRadius(req.repoId, [toPosixPath(f)]);
+
+    // 2.0 Behavioral Diff Analysis (detects auth/CSRF guard removals & summarizes side-effect deltas for AI context)
+    const behavioral = !isWholeRepoScope ? analyzeBehavioralDiff(diffFiles) : null;
+    if (behavioral) {
+      for (const pf of behavioral.perFile) {
+        if (!pf.guardRemoved) continue;
+        if (/(?:^|\/)(?:__tests__|tests?|e2e|fixtures?)\/|(?:\.test\.|\.spec\.)/i.test(pf.file)) continue;
+        const df = diffFiles.find((d) => toPosixPath(d.newPath) === pf.file);
+        const anchorLine = df?.hunks[0]?.addedLines[0] ?? df?.hunks[0]?.newStart ?? 1;
+        const blast = blastFn(pf.file);
+        candidates.push({
+          id: `beh-${crypto.createHash('sha1').update(`CP-BEHAVIOR-GUARD-REMOVED:${pf.file}:${anchorLine}`).digest('hex').slice(0, 10)}`,
+          severity: 'high',
+          tier: mapSeverityToTier('high'),
+          confidence: 0.9,
+          category: 'auth',
+          title: `Authorization / CSRF guard removed in \`${pf.file}\` without replacement`,
+          body: pf.deltas.join(' '),
+          file: pf.file,
+          line_start: Math.max(1, anchorLine),
+          line_end: Math.max(1, anchorLine),
+          source: 'ast',
+          rule_id: 'CP-BEHAVIOR-GUARD-REMOVED',
+          cwe: 'CWE-862',
+          corroborated_by: ['behavioral-diff'],
+          blast_radius: {
+            risk_score: Math.max(65, blast?.riskScore ?? 65),
+            direct_callers: blast?.directCallers.map((c) => `${c.file}:${c.line} (${c.name})`) ?? [],
+            affected_tests: blast?.affectedTests ?? [],
+            impacted_files: blast?.dependents ?? []
+          },
+          recommendation:
+            'Confirm whether removing this authentication, RBAC, or CSRF guard was intentional; restore the guard or enforce equivalent middleware upstream.',
+          status: 'open'
+        });
+      }
+    }
+
     // 2a. Deterministic Repo Constitution Enforcement (0ms / 0 tokens)
-    const constRes = await evaluateConstitutionRules({ repoPath: req.repoPath, files: changedPaths });
+    const constRes = await this.runDetectorGuarded(
+      req,
+      'constitution',
+      () => evaluateConstitutionRules({ repoPath: req.repoPath, files: changedPaths }),
+      { findings: [], evaluatedRules: 0, elapsedMs: 0 }
+    );
     candidates.push(...constRes.findings);
 
     // 2b. Extended 7-Family Detectors (A11y, Dead Code, Perf/N+1, Env, Reliability, i18n, Docker/CI)
@@ -277,73 +397,257 @@ export class CodePulseReviewEngine {
         req.mode === 'comprehensive' && isWholeRepoScope && isGit
           ? Array.from(new Set([...changedPaths, ...(await git.listTrackedFiles()).filter(isEligibleAiSourceFile)]))
           : changedPaths;
-      const extDiags = await runExtendedDetectors({
-        repoPath: req.repoPath,
-        files: allTrackedOrChanged,
-        unlimited: req.mode === 'comprehensive' || req.auditDepth === 'exhaustive_fortress',
-        signal: req.signal
-      });
+      const extDiags = await this.runDetectorGuarded(
+        req,
+        'extended-detectors',
+        () =>
+          runExtendedDetectors({
+            repoPath: req.repoPath,
+            files: allTrackedOrChanged,
+            unlimited: req.mode === 'comprehensive' || req.auditDepth === 'exhaustive_fortress',
+            signal: req.signal
+          }),
+        [],
+        40_000
+      );
       for (const d of extDiags) {
         candidates.push(this.diagnosticToFinding(d, blastByFile.get(d.file)));
       }
     }
 
-    // 2c. Zero-Token OSV Dependency CVE Scan & Cross-Layer Contract Radar
+    // 2c. Zero-Token OSV 13-Lockfile CVE + License Scan & Fault-Isolated Deterministic Domain Suite
     const manifestChanged = changedPaths.some((f) =>
-      /(package\.json|requirements\.txt|Cargo\.toml|go\.mod)$/i.test(f)
+      /(?:package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|requirements\.txt|poetry\.lock|Pipfile\.lock|pyproject\.toml|Cargo\.toml|Cargo\.lock|go\.mod|go\.sum|pom\.xml|build\.gradle(?:\.kts)?|Gemfile\.lock|composer\.lock|packages\.lock\.json|\.csproj)$/i.test(
+        f
+      )
     );
-    if (req.enableOsv !== false && (manifestChanged || req.mode === 'security' || req.mode === 'deep' || req.mode === 'comprehensive')) {
-      const osv = await scanDependenciesWithOsv({ repoPath: req.repoPath, db: this.db });
+    if (req.enableOsv !== false && (manifestChanged || req.mode !== 'fast')) {
+      const osv = await this.runDetectorGuarded(
+        req,
+        'osv-scanner',
+        () => scanDependenciesWithOsv({ repoPath: req.repoPath, db: this.db }),
+        { diagnostics: [], checkedCount: 0, offlineFallback: true },
+        30_000
+      );
       for (const d of osv.diagnostics) {
         candidates.push(this.diagnosticToFinding(d, blastByFile.get(d.file)));
       }
     }
-    if (req.mode === 'deep' || req.mode === 'security' || req.mode === 'comprehensive' || req.target === 'directory') {
-      const radarFindings = await runCrossLayerDriftRadar(req.repoPath, nodes);
-      candidates.push(...radarFindings);
-      const blastFn = (f: string) => blastByFile.get(toPosixPath(f)) ?? this.indexer.queryBlastRadius(req.repoId, [toPosixPath(f)]);
-      const [sqlFindings, diFindings, taintFindings, llmFindings, raceFindings, archI18n, migRes, envRes] = await Promise.all([
-        runSqlAndRlsAudit({ repoPath: req.repoPath, files: changedPaths, astNodes: nodes, blastLookup: blastFn }),
-        runDataIntegrityScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
-        runCrossFileTaintTracker({ repoPath: req.repoPath, files: changedPaths, nodes, edges, blastLookup: blastFn }),
-        runLlmSecurityScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
-        runLogicRaceIdorScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
-        runArchitectureAndI18nAudit({ repoPath: req.repoPath, files: changedPaths, nodes, edges }),
-        runMigrationReplayAudit({ repoPath: req.repoPath, files: Array.from(new Set([...changedPaths, ...nodes.map((n) => n.file)])) }),
-        runEnvConfigParityAudit({ repoPath: req.repoPath, files: changedPaths })
+
+    if (req.mode === 'fast') {
+      // Fast Gate still runs zero-token high-signal IaC, SQL/RLS, Race/IDOR, and Universal Domain checks on changed files
+      const fastSettled = await Promise.allSettled([
+        this.runDetectorGuarded(req, 'iac-scanner', () => runDeepIacScanner(req.repoPath, changedPaths), {
+          findings: [],
+          diagnostics: [],
+          scannedFiles: []
+        }),
+        this.runDetectorGuarded(
+          req,
+          'sql-rls',
+          () => runSqlAndRlsAudit({ repoPath: req.repoPath, files: changedPaths, astNodes: nodes, blastLookup: blastFn }),
+          []
+        ),
+        this.runDetectorGuarded(
+          req,
+          'logic-race-idor',
+          () => runLogicRaceIdorScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
+          []
+        ),
+        this.runDetectorGuarded(
+          req,
+          'universal-domain',
+          () =>
+            runUniversalDomainScanners({
+              repoPath: req.repoPath,
+              files: changedPaths,
+              blastLookup: blastFn,
+              signal: req.signal
+            }),
+          []
+        )
       ]);
-      candidates.push(...sqlFindings, ...diFindings, ...taintFindings, ...llmFindings, ...raceFindings, ...archI18n.findings, ...migRes.findings, ...envRes.findings);
+      for (const item of fastSettled) {
+        if (item.status === 'fulfilled') {
+          if (Array.isArray(item.value)) candidates.push(...item.value);
+          else candidates.push(...item.value.findings);
+        }
+      }
+    } else {
+      // Unified Fault-Isolated Deterministic Suite across ALL deep/PR modes (debate, ultrareview, adversarial, security, deep, comprehensive)
+      this.emit(req, 'audit', 'domain_scanners', 52, 'Running fault-isolated multi-domain deterministic analyzers...');
+      const allMigrationCandidates = Array.from(new Set([...changedPaths, ...nodes.map((n) => n.file)]));
+      const settled = await Promise.allSettled([
+        this.runDetectorGuarded(req, 'cross-layer-radar', () => runCrossLayerDriftRadar(req.repoPath, nodes), []),
+        this.runDetectorGuarded(req, 'iac-scanner', () => runDeepIacScanner(req.repoPath, changedPaths), {
+          findings: [],
+          diagnostics: [],
+          scannedFiles: []
+        }),
+        this.runDetectorGuarded(
+          req,
+          'sql-rls',
+          () => runSqlAndRlsAudit({ repoPath: req.repoPath, files: changedPaths, astNodes: nodes, blastLookup: blastFn }),
+          []
+        ),
+        this.runDetectorGuarded(
+          req,
+          'data-integrity',
+          () => runDataIntegrityScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
+          []
+        ),
+        this.runDetectorGuarded(
+          req,
+          'taint-tracker',
+          () => runCrossFileTaintTracker({ repoPath: req.repoPath, files: changedPaths, nodes, edges, blastLookup: blastFn }),
+          [],
+          35_000
+        ),
+        this.runDetectorGuarded(
+          req,
+          'llm-security',
+          () => runLlmSecurityScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
+          []
+        ),
+        this.runDetectorGuarded(
+          req,
+          'logic-race-idor',
+          () => runLogicRaceIdorScanner({ repoPath: req.repoPath, files: changedPaths, blastLookup: blastFn }),
+          []
+        ),
+        this.runDetectorGuarded(
+          req,
+          'arch-i18n',
+          () => runArchitectureAndI18nAudit({ repoPath: req.repoPath, files: changedPaths, nodes, edges }),
+          { findings: [], metrics: [], splitPlans: [] }
+        ),
+        this.runDetectorGuarded(
+          req,
+          'migration-replay',
+          () => runMigrationReplayAudit({ repoPath: req.repoPath, files: allMigrationCandidates }),
+          { findings: [], migrationsReplayed: 0, tables: {} }
+        ),
+        this.runDetectorGuarded(
+          req,
+          'env-parity',
+          () => runEnvConfigParityAudit({ repoPath: req.repoPath, files: changedPaths }),
+          { findings: [], usedVarsCount: 0, documentedVarsCount: 0, undocumentedVars: [], publicSecretExposures: [] }
+        ),
+        this.runDetectorGuarded(
+          req,
+          'universal-domain',
+          () =>
+            runUniversalDomainScanners({
+              repoPath: req.repoPath,
+              files: changedPaths,
+              blastLookup: blastFn,
+              signal: req.signal
+            }),
+          [],
+          35_000
+        )
+      ]);
+      for (const s of settled) {
+        if (s.status !== 'fulfilled') continue;
+        const val = s.value;
+        if (Array.isArray(val)) {
+          candidates.push(...val);
+        } else if (val && Array.isArray(val.findings)) {
+          candidates.push(...val.findings);
+        }
+      }
+
+      if (isWholeRepoScope && (req.mode === 'comprehensive' || req.auditDepth === 'exhaustive_fortress')) {
+        const deadRes = await this.runDetectorGuarded(
+          req,
+          'dead-code',
+          () => analyzeDeadCodeAndUnusedDeps(req.repoPath, nodes, edges),
+          null,
+          35_000
+        );
+        if (deadRes?.findings?.length) {
+          candidates.push(...deadRes.findings);
+        }
+      }
     }
 
     // 2d. AI Hallucination & Slop Detector (`CP-SLOP-*`)
-    const slopDiags = await detectAiSlopAndHallucinations({
-      repoPath: req.repoPath,
-      files: changedPaths,
-      astNodes: nodes
-    });
+    const slopDiags = await this.runDetectorGuarded(
+      req,
+      'slop-detector',
+      () =>
+        detectAiSlopAndHallucinations({
+          repoPath: req.repoPath,
+          files: changedPaths,
+          astNodes: nodes
+        }),
+      []
+    );
     for (const d of slopDiags) {
       candidates.push(this.diagnosticToFinding(d, blastByFile.get(d.file)));
     }
 
-    // 2e. Technical SEO & GEO AI Search Visibility Audit (in comprehensive mode for web repos)
+    // 2e. Technical SEO & GEO AI Search Visibility Audit (Full in comprehensive whole-repo + PR Web/SEO Regression Shield on touched web files)
     let seoScore: number | undefined;
     let geoScore: number | undefined;
+    const touchesWebOrSeoFiles = changedPaths.some((f) =>
+      /(?:^|\/)(?:app|pages|routes|src\/pages|src\/app|src\/routes|public)\/.*\.(?:tsx|jsx|vue|svelte|astro|html)$|(?:^|\/)(?:robots\.(?:txt|ts|js)|sitemap\.(?:xml|ts|js)|llms(?:-full)?\.txt|manifest\.(?:webmanifest|json)|next\.config\.[A-Za-z]+|nuxt\.config\.[A-Za-z]+|astro\.config\.[A-Za-z]+)$/i.test(
+        f
+      )
+    );
     if (req.mode === 'comprehensive' && isWholeRepoScope) {
       const seoFiles = isGit ? await git.listTrackedFiles() : changedPaths;
-      const seoRes = await scanSeoAndGeo({
-        repoPath: req.repoPath,
-        files: seoFiles,
-        aiClient: req.aiClient
-      });
-      if (seoRes.checkedFiles > 0) {
+      const seoRes = await this.runDetectorGuarded(
+        req,
+        'seo-geo',
+        () =>
+          scanSeoAndGeo({
+            repoPath: req.repoPath,
+            files: seoFiles,
+            aiClient: req.aiClient
+          }),
+        null,
+        35_000
+      );
+      if (seoRes && seoRes.checkedFiles > 0) {
         candidates.push(...seoRes.findings);
         seoScore = seoRes.seoScore;
         geoScore = seoRes.geoScore;
       }
+    } else if (!isWholeRepoScope && req.mode !== 'fast' && touchesWebOrSeoFiles) {
+      const seoDeltaRes = await this.runDetectorGuarded(
+        req,
+        'seo-geo-pr-shield',
+        () =>
+          scanSeoAndGeo({
+            repoPath: req.repoPath,
+            files: changedPaths,
+            changedOnly: true
+          }),
+        null,
+        20_000
+      );
+      if (seoDeltaRes && seoDeltaRes.findings.length > 0) {
+        candidates.push(...seoDeltaRes.findings);
+      }
     }
 
-    // 2e. Diff / Patch Test Coverage Analysis (LCOV / Istanbul / Cobertura / Go cover.out)
-    const coverageRes = await analyzeDiffCoverage(req.repoPath, diffFiles);
+    // 2f. Diff / Patch Test Coverage Analysis (LCOV / Istanbul / Cobertura / Go cover.out)
+    const coverageRes = await this.runDetectorGuarded(
+      req,
+      'diff-coverage',
+      () => analyzeDiffCoverage(req.repoPath, diffFiles),
+      {
+        findings: [],
+        uncoveredByFile: [],
+        summary: {
+          detected: false,
+          changedLinesTotal: 0,
+          changedLinesCovered: 0,
+          patchCoveragePercent: 100
+        }
+      }
+    );
     if (coverageRes.findings.length > 0) {
       candidates.push(...coverageRes.findings);
     }
@@ -363,6 +667,7 @@ export class CodePulseReviewEngine {
     let filesAuditedByAi = 0;
     let budgetStoppedEarly = false;
     let budgetWarning: string | undefined;
+    let lastAiError: string | undefined;
     let agent2VerifiedCount = 0;
     let agent2ContestedCount = 0;
     let agent2RefutedCount = 0;
@@ -379,11 +684,20 @@ export class CodePulseReviewEngine {
           : `Stage 2 ${req.mode} AI review across ${bundles.length} cohesive bundle(s)...`;
       this.emit(req, 'ai', 'bundle_review', 60, stageMsg);
       const activeBundles = req.mode === 'fast' ? bundles.slice(0, 4) : bundles;
-      const runRes = await this.runBundlesConcurrently(discoveryReq, activeBundles, filteredDiags, blastByFile, nodes, edges);
+      const runRes = await this.runBundlesConcurrently(
+        discoveryReq,
+        activeBundles,
+        filteredDiags,
+        blastByFile,
+        nodes,
+        edges,
+        behavioral?.summary
+      );
       candidates.push(...runRes.findings);
       filesAuditedByAi = runRes.filesAuditedCount;
       budgetStoppedEarly = runRes.budgetStoppedEarly;
       budgetWarning = runRes.budgetWarning;
+      lastAiError = runRes.lastAiError;
 
       // Stage 3: Global Cross-Module & Temporal Synthesis Pass (comprehensive / ultrareview / deep across multi-file scope)
       if (
@@ -437,7 +751,7 @@ export class CodePulseReviewEngine {
       verifierClient?.isConfigured() &&
       !budgetStoppedEarly &&
       postVerifyFindings.length > 0 &&
-      (req.mode === 'debate' || req.mode === 'adversarial' || req.mode === 'ultrareview' || req.mode === 'comprehensive')
+      (req.mode === 'adversarial' || req.mode === 'ultrareview' || req.mode === 'comprehensive')
     ) {
       stagesCompleted = Math.max(stagesCompleted, req.mode === 'comprehensive' || req.mode === 'ultrareview' ? 4 : 3);
       this.emit(req, 'validator', 'agent2_verifier', 91, 'Stage 4 Independent Agent-2 verifying findings with AST & git tools...');
@@ -459,6 +773,36 @@ export class CodePulseReviewEngine {
       }
     }
 
+    // Stage 5: Deterministic Bug Variant Hunter (sweeps sibling files for structural clones of confirmed Critical/High bugs)
+    if (
+      req.mode !== 'fast' &&
+      postVerifyFindings.some((f) => f.severity === 'critical' || f.severity === 'high')
+    ) {
+      this.emit(req, 'audit', 'variant_hunter', 95, 'Stage 5 Hunting structural sibling variants of confirmed high-impact bugs...');
+      const variantPool = Array.from(new Set([...changedPaths, ...nodes.map((n) => toPosixPath(n.file))]));
+      const variantRes = await this.runDetectorGuarded(
+        req,
+        'variant-hunter',
+        () =>
+          runBugVariantHunter({
+            repoPath: req.repoPath,
+            files: variantPool,
+            confirmedFindings: postVerifyFindings,
+            blastLookup: blastFn,
+            maxVariants: isWholeRepoScope ? 15 : 6
+          }),
+        { variants: [], scannedFiles: 0 },
+        20_000
+      );
+      if (variantRes.variants.length > 0) {
+        stagesCompleted = Math.max(stagesCompleted, 5);
+        for (const v of variantRes.variants) {
+          v.corroborated_by = Array.from(new Set([...(v.corroborated_by ?? []), 'variant-hunter']));
+          postVerifyFindings.push(v);
+        }
+      }
+    }
+
     const activePacks = this.db.getSetting<CompliancePackId[]>('audit.compliancePacks', []) ?? [];
     if (activePacks.length > 0) {
       const compFindings = await runCompliancePackChecks(req.repoPath, changedPaths, activePacks);
@@ -472,9 +816,18 @@ export class CodePulseReviewEngine {
       (discoveryClient?.budgeter.getUsedTokens() ?? 0) +
       (verifierClient && verifierClient.budgeter !== discoveryClient?.budgeter ? verifierClient.budgeter.getUsedTokens() : 0);
     const totalSuppressed = memFiltered.suppressedCount + baselineFiltered.suppressedCount;
+    const totalEligible = Math.max(filesAuditedByAi, eligibleDiffFiles.length);
+    const aiWarningLine =
+      discoveryClient?.isConfigured() && totalEligible > 0 && filesAuditedByAi === 0 && lastAiError
+        ? `AI Warning: 0/${totalEligible} files audited by AI — ${maskSecrets(lastAiError)}`
+        : '';
     const summary = [
+      prScopeMeta.scopeNote ? `[${prScopeMeta.scopeNote}]` : '',
       `Scanned ${changedPaths.length} file(s) across ${bundles.length} cohesive bundle(s) in \`${req.mode}\` mode.`,
-      discoveryClient?.isConfigured() ? `AI audited ${filesAuditedByAi}/${Math.max(filesAuditedByAi, eligibleDiffFiles.length)} eligible file(s) (${actualTokensUsed.toLocaleString()} tokens, Agent-2 verified: ${agent2VerifiedCount}, refuted: ${agent2RefutedCount}).` : '',
+      discoveryClient?.isConfigured()
+        ? `AI audited ${filesAuditedByAi}/${totalEligible} eligible file(s) (${actualTokensUsed.toLocaleString()} tokens, Agent-2 verified: ${agent2VerifiedCount}, refuted: ${agent2RefutedCount}).`
+        : '',
+      aiWarningLine,
       coverageRes.summary.detected
         ? `Patch Coverage: ${coverageRes.summary.patchCoveragePercent}% (${coverageRes.summary.changedLinesCovered}/${coverageRes.summary.changedLinesTotal} lines).`
         : '',
@@ -486,7 +839,13 @@ export class CodePulseReviewEngine {
       .filter(Boolean)
       .join(' ');
 
-    this.emit(req, 'core', 'completed', 100, 'Review complete.');
+    this.emit(
+      req,
+      'core',
+      'completed',
+      100,
+      aiWarningLine ? `Completed with ${aiWarningLine}` : 'Review complete.'
+    );
     return buildValidatedReviewOutput(summary, findings, [], {
       ...(seoScore !== undefined ? { seoScore } : {}),
       ...(geoScore !== undefined ? { geoScore } : {}),
@@ -494,7 +853,7 @@ export class CodePulseReviewEngine {
       pipelineMetrics: {
         stagesCompleted,
         filesAuditedByAi,
-        totalEligibleFiles: Math.max(filesAuditedByAi, eligibleDiffFiles.length),
+        totalEligibleFiles: totalEligible,
         actualTokensUsed,
         agent2VerifiedCount,
         agent2RefutedCount,
@@ -502,7 +861,10 @@ export class CodePulseReviewEngine {
         ...(discoveryClient?.isConfigured() ? { discoveryModel: `${discoveryClient.config.provider}/${discoveryClient.config.model}` } : {}),
         ...(verifierClient?.isConfigured() ? { verifierModel: `${verifierClient.config.provider}/${verifierClient.config.model}` } : {}),
         ...(budgetStoppedEarly ? { budgetStoppedEarly: true } : {}),
-        ...(budgetWarning ? { budgetWarning } : {})
+        ...(budgetWarning ? { budgetWarning } : {}),
+        ...(lastAiError ? { lastAiError: maskSecrets(lastAiError).slice(0, 260) } : {}),
+        ...(prScopeMeta.effectiveScope ? { prEffectiveScope: prScopeMeta.effectiveScope } : {}),
+        ...(prScopeMeta.scopeNote ? { prScopeNote: prScopeMeta.scopeNote } : {})
       }
     });
   }
@@ -510,32 +872,69 @@ export class CodePulseReviewEngine {
   private async collectTargetDiff(
     req: ReviewRunRequest,
     git: GitAdapter,
-    isGit: boolean
+    isGit: boolean,
+    onPrScopeMeta?: (meta: {
+      effectiveScope?: 'incremental_delta' | 'full_pr' | 'single_commit';
+      effectiveHeadSha?: string | null;
+      scopeNote?: string;
+    }) => void
   ): Promise<DiffFile[]> {
     if (req.target === 'local_uncommitted' && isGit) {
       return git.getLocalUncommittedDiff();
     }
     if ((req.target === 'branch_diff' || req.target === 'pr') && isGit) {
+      if (req.target === 'pr' || req.prScope || req.targetCommitSha) {
+        const cp = req.prNumber ? this.db.getPrReviewCheckpoint(req.repoId, req.prNumber) : null;
+        const smart = await git.resolveSmartPrDiff({
+          prScope: req.prScope ?? 'full_pr',
+          baseRef: req.baseRef,
+          headRef: req.headRef ?? 'HEAD',
+          lastReviewedHeadSha: cp?.lastReviewedHeadSha ?? null,
+          targetCommitSha: req.targetCommitSha,
+          onDeepenNeeded: req.onDeepenNeeded
+        });
+        onPrScopeMeta?.({
+          effectiveScope: smart.effectiveScope,
+          effectiveHeadSha: smart.effectiveHeadSha,
+          scopeNote: smart.scopeNote
+        });
+        if (smart.scopeNote) {
+          this.emit(req, 'git', 'pr_scope', 14, smart.scopeNote);
+        }
+        return smart.diffFiles;
+      }
       return git.getBranchDiff(req.baseRef, req.headRef ?? 'HEAD');
     }
 
     // directory / main_full fallback: collect ALL eligible files in comprehensive mode without silent truncation
-    const root = req.directoryPath ? path.resolve(req.repoPath, req.directoryPath) : req.repoPath;
+    const root = req.directoryPath ? safeResolveInside(req.repoPath, req.directoryPath) : req.repoPath;
     const files: DiffFile[] = [];
-    const tracked = isGit && !req.directoryPath ? await git.listTrackedFiles() : await this.walkFiles(root, req.repoPath);
-    const eligiblePaths = tracked.filter((rel) => req.mode !== 'comprehensive' || isEligibleAiSourceFile(rel));
+    const tracked = isGit && !req.directoryPath ? await git.listTrackedFiles() : await this.walkFiles(root, req.repoPath, req.signal);
+    const nonAssetPaths = tracked.filter((rel) => {
+      if (isIgnoredAssetFile(rel)) return false;
+      const segments = toPosixPath(rel).split('/');
+      return !segments.some((seg) => IGNORED_WALK_DIRS.has(seg));
+    });
+    const eligiblePaths = nonAssetPaths.filter((rel) => req.mode !== 'comprehensive' || isEligibleAiSourceFile(rel));
     const isUnlimited = req.mode === 'comprehensive' || req.auditDepth === 'exhaustive_fortress';
     const pathsToLoad = isUnlimited ? eligiblePaths : eligiblePaths.slice(0, 800);
 
-    for (const rel of pathsToLoad) {
+    for (let i = 0; i < pathsToLoad.length; i++) {
+      if (req.signal?.aborted) throw new DOMException('Review aborted', 'AbortError');
+      const rel = pathsToLoad[i]!;
       try {
         const abs = path.join(req.repoPath, rel);
         const stat = await fs.stat(abs);
         if (!stat.isFile()) continue;
-        if (!isUnlimited && stat.size > 2_000_000) continue;
-        const lines = await readTextLinesStreaming(abs, stat.size);
+        // Memory & event-loop guard against huge dumps or minified blobs even in comprehensive mode
+        const sizeCap = isUnlimited ? MAX_SCAN_TEXT_FILE_BYTES : 2_000_000;
+        if (stat.size > sizeCap) continue;
+        const lines = await readTextLinesStreaming(abs, stat.size, {
+          maxBytes: sizeCap,
+          maxSingleLineChars: MAX_SCAN_MINIFIED_LINE_CHARS
+        });
         if (!lines) continue;
-        const added = lines.map((_, i) => i + 1);
+        const added = lines.map((_, idx) => idx + 1);
         const rawDiff = lines.join('\n');
         files.push({
           oldPath: rel,
@@ -559,20 +958,29 @@ export class CodePulseReviewEngine {
       } catch {
         // skip unreadable
       }
+      if ((i + 1) % 8 === 0) {
+        await yieldEventLoop();
+      }
     }
     return files;
   }
 
-  private async walkFiles(dir: string, base: string): Promise<string[]> {
+  private async walkFiles(dir: string, base: string, signal?: AbortSignal): Promise<string[]> {
+    if (signal?.aborted) throw new DOMException('Review aborted', 'AbortError');
     const out: string[] = [];
-    const entries = await fs.readdir(dir, { withFileTypes: true });
-    for (const e of entries) {
-      if (e.name === '.git' || e.name === 'node_modules' || e.name === 'dist' || e.name === '.codepulse') continue;
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i]!;
+      if (IGNORED_WALK_DIRS.has(e.name)) continue;
       const full = path.join(dir, e.name);
       if (e.isDirectory()) {
-        out.push(...(await this.walkFiles(full, base)));
+        out.push(...(await this.walkFiles(full, base, signal)));
       } else if (e.isFile()) {
+        if (isIgnoredAssetFile(e.name)) continue;
         out.push(toPosixPath(path.relative(base, full)));
+      }
+      if ((i + 1) % 25 === 0) {
+        await yieldEventLoop();
       }
     }
     return out;
@@ -618,18 +1026,24 @@ export class CodePulseReviewEngine {
     sastDiags: NormalizedDiagnostic[],
     blastByFile: Map<string, BlastRadiusQueryResult>,
     nodes: AstNodeRecord[],
-    edges: AstEdgeRecord[]
+    edges: AstEdgeRecord[],
+    behavioralSummary?: string
   ): Promise<{
     findings: ReviewFinding[];
     filesAuditedCount: number;
     budgetStoppedEarly: boolean;
     budgetWarning?: string;
+    lastAiError?: string;
   }> {
-    const concurrency = Math.max(1, Math.min(req.concurrency ?? 3, 5));
+    const isFreePacedProvider =
+      req.aiClient?.config.provider === 'pollinations-free' ||
+      Boolean(req.aiClient?.config.paceIntervalMs && req.aiClient.config.paceIntervalMs > 0);
+    const concurrency = isFreePacedProvider ? 1 : Math.max(1, Math.min(req.concurrency ?? 3, 5));
     const results: ReviewFinding[] = [];
     const auditedFiles = new Set<string>();
     let budgetStoppedEarly = false;
     let budgetWarning: string | undefined;
+    let lastAiError: string | undefined;
     let cursor = 0;
 
     const worker = async () => {
@@ -639,24 +1053,33 @@ export class CodePulseReviewEngine {
         }
         const bundle = bundles[cursor++]!;
         try {
-          const bundleFindings = await this.reviewSingleBundle(req, bundle, sastDiags, blastByFile, nodes, edges);
+          const bundleFindings = await this.reviewSingleBundle(
+            req,
+            bundle,
+            sastDiags,
+            blastByFile,
+            nodes,
+            edges,
+            behavioralSummary
+          );
           results.push(...bundleFindings);
           for (const bf of bundle.files) auditedFiles.add(toPosixPath(bf.newPath));
         } catch (err) {
-          if (req.signal?.aborted) throw err;
+          if (req.signal?.aborted || (err as Error)?.name === 'AbortError') throw err;
           if (err instanceof TokenBudgetExceededError) {
             budgetStoppedEarly = true;
             budgetWarning = err.message;
             this.emit(req, 'ai', 'budget_limit', 74, `Budget limit reached at bundle ${bundle.name}: ${err.message}`);
             break;
           }
-          this.emit(req, 'ai', 'bundle_warning', 70, `Bundle ${bundle.name} AI pass skipped: ${(err as Error).message}`);
+          lastAiError = (err as Error)?.message || String(err);
+          this.emit(req, 'ai', 'bundle_warning', 70, `Bundle ${bundle.name} AI pass skipped: ${lastAiError}`);
         }
       }
     };
 
     await Promise.all(Array.from({ length: Math.min(concurrency, bundles.length) }, () => worker()));
-    return { findings: results, filesAuditedCount: auditedFiles.size, budgetStoppedEarly, budgetWarning };
+    return { findings: results, filesAuditedCount: auditedFiles.size, budgetStoppedEarly, budgetWarning, lastAiError };
   }
 
   private async reviewSingleBundle(
@@ -665,7 +1088,8 @@ export class CodePulseReviewEngine {
     sastDiags: NormalizedDiagnostic[],
     blastByFile: Map<string, BlastRadiusQueryResult>,
     nodes: AstNodeRecord[],
-    edges: AstEdgeRecord[]
+    edges: AstEdgeRecord[],
+    behavioralSummary?: string
   ): Promise<ReviewFinding[]> {
     const ai = req.aiClient!;
     const bundleFiles = new Set(bundle.files.map((f) => toPosixPath(f.newPath)));
@@ -681,13 +1105,15 @@ export class CodePulseReviewEngine {
       };
     });
 
-    const unlimited = req.mode === 'comprehensive' || req.auditDepth === 'exhaustive_fortress';
+    const isFreePublicEndpoint = ai.config.provider === 'pollinations-free';
+    const unlimited = !isFreePublicEndpoint && (req.mode === 'comprehensive' || req.auditDepth === 'exhaustive_fortress');
+    const perFileCharCap = isFreePublicEndpoint ? 7_500 : 12_000;
     const diffContext = maskSecrets(
       bundle.files
         .map((f) => {
           const text = unlimited
             ? f.rawDiff
-            : f.rawDiff.slice(0, 12_000);
+            : f.rawDiff.slice(0, perFileCharCap);
           return `### FILE: ${f.newPath} (${f.status})\n${text}`;
         })
         .join('\n\n')
@@ -708,15 +1134,17 @@ ${adversarialInstruction}
 Verify every claim strictly against the provided diff and AST blast radius. Never invent files or line numbers.
 Return ONLY valid JSON: { "findings": [ { "severity": "critical|high|medium|low", "confidence": 0.0-1.0, "category": "security|auth|logic|finance|concurrency|null-safety|performance|architecture|migration-drift|testing|accessibility|dead-code|env-config|reliability|i18n|iac-docker", "title": "...", "body": "...", "file": "exact/path", "line_start": 1, "line_end": 1, "symbol": "optionalSymbol", "recommendation": "...", "patch_suggestion": "optional diff", "evidence": "exact code snippet" } ] }`;
 
-    const userContext = JSON.stringify({
-      bundle: bundle.name,
-      domain: bundle.domain,
-      blast_radius: blastSummary,
-      verified_sast_facts: bundleSast
-    }) + `\n\nDIFFS:\n${diffContext}`;
+    const userContext =
+      JSON.stringify({
+        bundle: bundle.name,
+        domain: bundle.domain,
+        ...(behavioralSummary ? { behavioral_diff_summary: behavioralSummary } : {}),
+        blast_radius: blastSummary,
+        verified_sast_facts: bundleSast
+      }) + `\n\nDIFFS:\n${diffContext}`;
 
     let rawFindings: AiRawFinding[] = [];
-    if (req.mode === 'ultrareview' || req.mode === 'comprehensive') {
+    if ((req.mode === 'ultrareview' || req.mode === 'comprehensive') && !isFreePublicEndpoint) {
       const hasElevatedRisk = blastSummary.some((b) => b.risk_score >= 30 || b.callers.length > 0);
       const transcript: string[] = [];
       for (let turn = 0; turn < 5; turn++) {
@@ -760,6 +1188,57 @@ ${nudge}
 
       const parsedA = extractJsonObjectSafe<{ findings?: AiRawFinding[] }>(passA.text);
       rawFindings = Array.isArray(parsedA?.findings) ? parsedA.findings : [];
+    }
+
+    // Dual-Persona 2A + 2B Prosecutor-vs-Skeptic Debate in debate / adversarial / comprehensive modes
+    if (
+      rawFindings.length > 0 &&
+      !isFreePublicEndpoint &&
+      (req.mode === 'debate' || req.mode === 'adversarial' || req.mode === 'comprehensive')
+    ) {
+      try {
+        const personaBPrompt = `You are Persona B (Principal Adversarial Skeptic & Prosecutor).
+Challenge Persona A's candidate findings strictly against the actual diff and AST blast radius.
+- Move pure hallucinations, style nitpicks, or already-guarded false positives out (omit them and increment "refuted_count").
+- Place confirmed real bugs/vulnerabilities in "agreed" with concise "reviewer_argument", "skeptic_argument", and "resolution_note".
+- Place plausible boundary risks that depend on external caller assumptions in "contested".
+Return ONLY valid JSON: { "agreed": [ ... ], "contested": [ ... ], "refuted_count": 0 }`;
+        const debateRes = await ai.complete({
+          systemPrompt: personaBPrompt,
+          userPrompt: `CANDIDATE_FINDINGS:\n${JSON.stringify(rawFindings)}\n\n${userContext}`,
+          temperature: 0.1,
+          jsonMode: true
+        });
+        const parsedDebate = extractJsonObject<DebateReviewOutput>(debateRes.text);
+        if (parsedDebate && (Array.isArray(parsedDebate.agreed) || Array.isArray(parsedDebate.contested))) {
+          const debatedFindings: ReviewFinding[] = [];
+          for (const agreed of parsedDebate.agreed ?? []) {
+            const f = this.toAiFinding(agreed, req.mode, blastByFile.get(toPosixPath(agreed.file)), {
+              status: 'agreed',
+              reviewer_argument: agreed.reviewer_argument,
+              skeptic_argument: agreed.skeptic_argument,
+              resolution_note: agreed.resolution_note
+            });
+            f.corroborated_by = Array.from(new Set([...(f.corroborated_by ?? ['ai-discovery']), 'persona-b-debate']));
+            debatedFindings.push(f);
+          }
+          for (const contested of parsedDebate.contested ?? []) {
+            const f = this.toAiFinding(contested, req.mode, blastByFile.get(toPosixPath(contested.file)), {
+              status: 'contested',
+              reviewer_argument: contested.reviewer_argument,
+              skeptic_argument: contested.skeptic_argument,
+              resolution_note: contested.resolution_note
+            });
+            debatedFindings.push(f);
+          }
+          return debatedFindings;
+        }
+      } catch (err) {
+        if (req.signal?.aborted || (err as Error)?.name === 'AbortError' || err instanceof TokenBudgetExceededError) {
+          throw err;
+        }
+        // Fall back cleanly to Persona A findings if Persona B JSON parse/call fails
+      }
     }
 
     return rawFindings.map((item) =>

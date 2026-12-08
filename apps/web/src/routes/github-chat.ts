@@ -15,7 +15,9 @@ import {
   CodePulseDatabase,
   DEFAULT_MODELS_BY_PROVIDER,
   GitAdapter,
+  ProjectBrain,
   TreeSitterGraphIndexer,
+  computeDeterministicEmbedding,
   addIgnoredPattern,
   analyzeDeadCodeAndUnusedDeps,
   applyAstGrepFix,
@@ -61,6 +63,7 @@ import {
   runControlledAutoFix,
   runCrossLayerDriftRadar,
   runLiveRuntimeAccessibilityAndSeoAudit,
+  safeResolveInside,
   saveMarkdownReport,
   scanGitHistoryForSecrets,
   scanSecretsWithRegistry,
@@ -126,7 +129,6 @@ import {
   installAgentBridges,
   type AgentPlatform
 } from '@codepulse-oss/mcp';
-import { safeResolveInside } from '@codepulse-oss/core';
 
 import { AI_PROVIDER_KEY_ENV, maskSecretTail, type UpdateStatusPayload, type WebServerContext } from './context.js';
 
@@ -276,6 +278,132 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
     } catch (err) {
       return reply.code(502).send({ error: maskSecrets((err as Error).message) });
     }
+  });
+
+  app.get('/api/github/repos/:owner/:repo/pulls/:prNumber/commits', async (request, reply) => {
+    const { owner, repo, prNumber } = request.params as { owner: string; repo: string; prNumber: string };
+    const q = request.query as { repoId?: string };
+    const prNum = Number(prNumber);
+    if (!Number.isInteger(prNum) || prNum <= 0) {
+      return reply.code(400).send({ error: 'Invalid pull request number' });
+    }
+    const matchedRepo =
+      (q.repoId ? db.getRepo(q.repoId) : null) ??
+      db.listRepos().find((r) => r.githubOwner === owner && r.githubRepo === repo) ??
+      null;
+    const checkpoint = matchedRepo ? db.getPrReviewCheckpoint(matchedRepo.id, prNum) : null;
+
+    const cacheKey = `gh_pr_commits:${owner}/${repo}#${prNum}`;
+    let rawCommits = db.getApiCache<
+      Array<{
+        sha: string;
+        message: string;
+        authorLogin: string;
+        authorDate: string;
+        committerDate: string;
+      }>
+    >(cacheKey);
+
+    if (!rawCommits) {
+      const ghClient = await resolveRepoOctokit({ owner, repo });
+      try {
+        if (ghClient) {
+          const res = await ghClient.octokit.pulls.listCommits({
+            owner,
+            repo,
+            pull_number: prNum,
+            per_page: 100
+          });
+          rawCommits = res.data.map((c) => ({
+            sha: c.sha,
+            message: (c.commit?.message || '').split(/\r?\n/)[0]?.trim() || c.sha.slice(0, 7),
+            authorLogin: c.author?.login || c.commit?.author?.name || 'author',
+            authorDate: c.commit?.author?.date || c.commit?.committer?.date || '',
+            committerDate: c.commit?.committer?.date || c.commit?.author?.date || ''
+          }));
+        } else {
+          const fetchFn = options.fetchImpl ?? globalThis.fetch;
+          const res = await fetchFn(
+            `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${prNum}/commits?per_page=100`,
+            {
+              headers: { 'User-Agent': 'CodePulse-Client/3.3.2', Accept: 'application/vnd.github+json' },
+              signal: AbortSignal.timeout(8000)
+            }
+          );
+          if (!res.ok) {
+            return { commits: [], checkpoint: null };
+          }
+          const data = (await res.json()) as Array<{
+            sha: string;
+            author?: { login?: string } | null;
+            commit?: {
+              message?: string;
+              author?: { name?: string; date?: string } | null;
+              committer?: { date?: string } | null;
+            };
+          }>;
+          rawCommits = data.map((c) => ({
+            sha: c.sha,
+            message: (c.commit?.message || '').split(/\r?\n/)[0]?.trim() || c.sha.slice(0, 7),
+            authorLogin: c.author?.login || c.commit?.author?.name || 'author',
+            authorDate: c.commit?.author?.date || c.commit?.committer?.date || '',
+            committerDate: c.commit?.committer?.date || c.commit?.author?.date || ''
+          }));
+        }
+        db.setApiCache(cacheKey, rawCommits, 45_000);
+      } catch (err) {
+        return reply.code(502).send({ error: maskSecrets((err as Error).message) });
+      }
+    }
+
+    // Strictly sort Newest -> Oldest by committer timestamp descending (tie-breaking by reverse topological index)
+    const indexed = rawCommits.map((c, idx) => ({ ...c, origIndex: idx }));
+    indexed.sort((a, b) => {
+      const ta = Date.parse(a.committerDate || a.authorDate || '');
+      const tb = Date.parse(b.committerDate || b.authorDate || '');
+      if (Number.isFinite(ta) && Number.isFinite(tb) && tb !== ta) {
+        return tb - ta;
+      }
+      return b.origIndex - a.origIndex;
+    });
+
+    const reviewedSet = new Set<string>(checkpoint?.reviewedCommits ?? []);
+    if (checkpoint?.lastReviewedHeadSha) reviewedSet.add(checkpoint.lastReviewedHeadSha);
+
+    const commits = indexed.map((c, idx) => ({
+      sha: c.sha,
+      shortSha: c.sha.slice(0, 7),
+      message: c.message,
+      authorLogin: c.authorLogin,
+      authorDate: c.authorDate || c.committerDate,
+      isLatest: idx === 0,
+      isReviewedCheckpoint: reviewedSet.has(c.sha)
+    }));
+
+    let newCommitsCount: number | null = null;
+    let rebasedSinceCheckpoint = false;
+    if (checkpoint?.lastReviewedHeadSha) {
+      const cpIdx = commits.findIndex((c) => c.sha === checkpoint.lastReviewedHeadSha);
+      if (cpIdx >= 0) {
+        newCommitsCount = cpIdx;
+      } else {
+        rebasedSinceCheckpoint = true;
+      }
+    }
+
+    return {
+      commits,
+      checkpoint: checkpoint
+        ? {
+            lastReviewedHeadSha: checkpoint.lastReviewedHeadSha,
+            shortSha: checkpoint.lastReviewedHeadSha.slice(0, 7),
+            lastReviewedJobId: checkpoint.lastReviewedJobId,
+            newCommitsCount,
+            rebasedSinceCheckpoint,
+            updatedAt: checkpoint.updatedAt
+          }
+        : null
+    };
   });
 
   // --- Desktop Native Controls & In-App Auto-Updater ---
@@ -492,9 +620,11 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
       };
     }
 
-    const aiClient = new ByokAiClient(resolveAiConfigFromEnv({
-      privacyFirewall: db.getSetting<boolean>('ai.privacyFirewall', true) !== false
-    }));
+    const aiClient = new ByokAiClient(
+      resolveActiveAiConfig({
+        privacyFirewall: db.getSetting<boolean>('ai.privacyFirewall', true) !== false
+      })
+    );
     const answer = await answerNaturalLanguagePrQuestion({
       question: maskSecrets(msg),
       astNodes: repo ? db.getAstNodesForRepo(repo.id) : [],
@@ -519,9 +649,7 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
     };
 
     const repo = body.repoId ? db.getRepo(body.repoId) : db.listRepos()[0] ?? null;
-    const aiCfg = resolveAiConfigFromEnv({
-      provider: db.getSetting<AiProviderKind>('ai.provider'),
-      model: db.getSetting<string>('ai.model'),
+    const aiCfg = resolveActiveAiConfig({
       privacyFirewall: db.getSetting<boolean>('ai.privacyFirewall', true) !== false
     });
     const aiClient = new ByokAiClient(aiCfg);
@@ -531,9 +659,45 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
       const edges = repo ? db.getAstEdgesForRepo(repo.id) : [];
       const pinnedExtras: string[] = [];
 
-      // Resolve @-mentions (@graph, @trends, @finding, @blast-radius, @diff, @file:<path>) deterministically
+      // Resolve @-mentions (@graph, @trends, @finding, @blast-radius, @symbol:<Name>, @cve:<ID>, @diff, @file:<path>) deterministically
       if (/@graph\b/i.test(msg) && nodes.length > 0) {
         pinnedExtras.push(renderRepoPageRankMap(nodes, edges, { maxFiles: 12, maxTokens: 900 }).mapText);
+      }
+      if (/@blast-radius\b/i.test(msg) && repo) {
+        const diffFiles = repo.localPath
+          ? await new GitAdapter(repo.localPath).getLocalUncommittedDiff().catch(() => [])
+          : [];
+        const targetFiles = diffFiles.length > 0 ? diffFiles.map((d) => d.newPath) : Array.from(new Set(nodes.slice(0, 5).map((n) => n.file)));
+        if (targetFiles.length > 0) {
+          const blast = new TreeSitterGraphIndexer(db).queryBlastRadius(repo.id, targetFiles);
+          pinnedExtras.push(
+            `Blast Radius (${targetFiles.slice(0, 6).join(', ')}): risk=${blast.riskScore}, directCallers=${blast.directCallers
+              .slice(0, 10)
+              .map((c) => `${c.file}:${c.line} (${c.name})`)
+              .join(', ')}, impactedFiles=${blast.dependents.slice(0, 12).join(', ')}, affectedTests=${blast.affectedTests.slice(0, 8).join(', ')}`
+          );
+        }
+      }
+      const symbolMention = /@symbol:([A-Za-z0-9_.$:-]+)/i.exec(msg)?.[1];
+      if (symbolMention && nodes.length > 0) {
+        const hierarchy = getSymbolCallHierarchy(nodes, edges, symbolMention);
+        pinnedExtras.push(
+          `Symbol Call Hierarchy (@symbol:${symbolMention}):\nDefinitions: ${hierarchy.definitions
+            .slice(0, 5)
+            .map((d) => `${d.file}:${d.lineStart}-${d.lineEnd} (${d.kind})`)
+            .join(', ')}\nCallers: ${hierarchy.callers
+            .slice(0, 10)
+            .map((c) => `${c.callerFile}:${c.line} (${c.callerName})`)
+            .join(', ')}\nCallees: ${hierarchy.callees.slice(0, 10).map((c) => c.targetName).join(', ')}`
+        );
+      }
+      const cveMention = /@cve:(CVE-\d{4}-\d{4,}|GHSA-[A-Za-z0-9-]+)/i.exec(msg)?.[1];
+      if (cveMention) {
+        const airGap = db.getSetting<boolean>('network.airGapMode', false) === true;
+        const cveRec = await fetchOfficialCveRecord(cveMention, { db, airGapMode: airGap }).catch(() => null);
+        if (cveRec) {
+          pinnedExtras.push(`Threat Intel (@cve:${cveMention}): ${JSON.stringify(cveRec).slice(0, 1400)}`);
+        }
       }
       if (/@trends\b/i.test(msg) && repo) {
         pinnedExtras.push(`Security Trends (30d): ${JSON.stringify(db.getSecurityTrends(repo.id, 30))}`);
@@ -551,13 +715,29 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
       const fileMention = /@file:([^\s]+)/i.exec(msg)?.[1];
       if (fileMention && repo?.localPath) {
         try {
-          const safeAbs = path.resolve(repo.localPath, fileMention);
-          if (safeAbs.startsWith(path.resolve(repo.localPath) + path.sep)) {
-            const rawF = await fs.readFile(safeAbs, 'utf8');
-            pinnedExtras.push(`Pinned File ${fileMention}:\n${maskSecrets(rawF.slice(0, 2400))}`);
-          }
+          const safeAbs = safeResolveInside(repo.localPath, fileMention);
+          const rawF = await fs.readFile(safeAbs, 'utf8');
+          pinnedExtras.push(`Pinned File ${fileMention}:\n${maskSecrets(rawF.slice(0, 2400))}`);
         } catch {
-          // skip unreadable file
+          // skip unreadable or outside-root file
+        }
+      }
+
+      if (repo) {
+        const qVec = computeDeterministicEmbedding(msg);
+        const semHits = db.searchSimilarCodeChunks(repo.id, qVec, 6).filter((h) => h.similarity >= 0.15);
+        if (semHits.length > 0) {
+          pinnedExtras.push(
+            `Semantic Code Matches (${semHits[0]?.backend}):\n${semHits
+              .map((h) => `- ${h.file}:${h.lineStart} (${h.symbol || 'symbol'}, sim=${h.similarity}): ${h.preview}`)
+              .join('\n')}`
+          );
+        }
+        const brainHits = new ProjectBrain(db).queryModuleBrain({ repoId: repo.id, query: msg, limit: 4 }).entries;
+        if (brainHits.length > 0) {
+          pinnedExtras.push(
+            `Project Brain Memory:\n${brainHits.map((b) => `- [${b.kind}] ${b.title}: ${b.body.slice(0, 180)}`).join('\n')}`
+          );
         }
       }
 
@@ -659,7 +839,6 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
     }
     try {
       const creds = await exchangeGitHubAppManifestCode(q.code, options.fetchImpl);
-      await persistGitHubAppCredentialsToEnv(envPath, creds);
       process.env.GITHUB_APP_ID = creds.appId;
       process.env.GITHUB_WEBHOOK_SECRET = creds.webhookSecret;
       process.env.GITHUB_APP_PRIVATE_KEY = creds.privateKey;
@@ -668,14 +847,14 @@ export function registerGithubChatRoutes(app: FastifyInstance, ctx: WebServerCon
         db.setSetting('github.appSlug', creds.slug);
       }
       if (options.secretVault) {
-        await options.secretVault
-          .saveSecrets({
-            GITHUB_APP_ID: creds.appId,
-            GITHUB_WEBHOOK_SECRET: creds.webhookSecret,
-            GITHUB_APP_PRIVATE_KEY: creds.privateKey.replace(/\r?\n/g, '\\n'),
-            ...(creds.slug ? { GITHUB_APP_SLUG: creds.slug } : {})
-          })
-          .catch(() => undefined);
+        await persistSecretsRecord({
+          GITHUB_APP_ID: creds.appId,
+          GITHUB_WEBHOOK_SECRET: creds.webhookSecret,
+          GITHUB_APP_PRIVATE_KEY: creds.privateKey.replace(/\r?\n/g, '\\n'),
+          ...(creds.slug ? { GITHUB_APP_SLUG: creds.slug } : {})
+        }).catch(() => undefined);
+      } else {
+        await persistGitHubAppCredentialsToEnv(envPath, creds);
       }
       void refreshPoller().catch(() => undefined);
       const maskedId = `${creds.appId}`;

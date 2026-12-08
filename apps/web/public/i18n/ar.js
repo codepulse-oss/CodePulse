@@ -302,11 +302,11 @@
   "creditsEcosystemsTitle": "المكتبات المفتوحة الداعمة (MIT / Apache-2.0 / ISC / BSD)",
   "authCloseHint": "لا تستخدم رمز خادم محمي؟ يمكنك إغلاق هذه النافذة بأمان.",
   "setSecSoundFx": "أصوات التنبيهات",
-  "lblSoundFxEnabled": "Enable audio notifications",
+  "lblSoundFxEnabled": "تفعيل التنبيهات الصوتية",
   "descSoundFxEnabled": "تشغيل نغمات التنبيه المختارة محلياً عند بدء الفحص أو اكتماله أو العثور على ثغرات أو PR جديد.",
   "lblSoundPreset": "نغمة التنبيه",
   "lblSoundVolume": "مستوى الصوت",
-  "lblSoundFocusGuard": "Only notify when CodePulse window is minimized or in background",
+  "lblSoundFocusGuard": "التنبيه فقط عندما تكون نافذة CodePulse مصغّرة أو في الخلفية",
   "btnPreviewChime": "معاينة النغمة",
   "btnPreviewAlert": "معاينة التنبيه",
   "setSecStageRouting": "التوجيه الهجين الذكي للمراحل (السرعة للاكتشاف والدقة العالية للتحقق)",
@@ -340,6 +340,7 @@
   "projectBrainTitle": "ذاكرة المشروع الدائمة (SQLite FTS5 ADRs)",
   "daemonIdle": "المراقب: في وضع الاستعداد",
   "btnBehavioralSummary": "ملخص التغير السلوكي",
-  "btnProveFix": "إثبات وإصلاح (أحمر←أخضر)"
+  "btnProveFix": "إثبات وإصلاح (أحمر←أخضر)",
+  "optGroupFile": "تجميع: حسب الملف"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

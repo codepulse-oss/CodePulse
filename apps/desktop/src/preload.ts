@@ -44,6 +44,12 @@ contextBridge.exposeInMainWorld('codepulseDesktop', {
     ipcRenderer.on('codepulse:menu-action', handler);
     return () => ipcRenderer.removeListener('codepulse:menu-action', handler);
   },
+  onWorkerCrashed: (cb: (payload: { code: number; attempt: number; maxAttempts: number; exhausted?: boolean }) => void) => {
+    const handler = (_event: unknown, payload: { code: number; attempt: number; maxAttempts: number; exhausted?: boolean }) =>
+      cb(payload);
+    ipcRenderer.on('codepulse:worker-crashed', handler);
+    return () => ipcRenderer.removeListener('codepulse:worker-crashed', handler);
+  },
   onOpenReportFile: (cb: (payload: { filename: string; content: string; isPdf?: boolean; filePath?: string }) => void) => {
     const handler = (_event: unknown, payload: { filename: string; content: string; isPdf?: boolean; filePath?: string }) =>
       cb(payload);
@@ -56,5 +62,8 @@ contextBridge.exposeInMainWorld('codepulseDesktop', {
   setZoomFactor: (factor: number) => ipcRenderer.invoke('codepulse:set-zoom-factor', factor) as Promise<void>,
   flashFrame: (flag: boolean) => ipcRenderer.invoke('codepulse:flash-frame', flag) as Promise<void>,
   showNotification: (title: string, body: string) =>
-    ipcRenderer.invoke('codepulse:show-notification', title, body) as Promise<boolean>
+    ipcRenderer.invoke('codepulse:show-notification', title, body) as Promise<boolean>,
+  getDesktopPrefs: () => ipcRenderer.invoke('codepulse:get-desktop-prefs'),
+  setDesktopPrefs: (patch: Record<string, unknown>) =>
+    ipcRenderer.invoke('codepulse:set-desktop-prefs', patch)
 });

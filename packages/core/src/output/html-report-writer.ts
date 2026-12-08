@@ -1,12 +1,21 @@
 import type { ReviewFinding } from '../types/review.js';
+import { maskSecrets } from '../utils/platform.js';
 
 function escHtml(val: unknown): string {
-  return String(val ?? '')
+  return maskSecrets(String(val ?? ''))
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function sanitizeSvgMarkup(rawSvg: string): string {
+  return maskSecrets(rawSvg)
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript\s*:/gi, 'blocked:');
 }
 
 function safeJsonScript(obj: unknown): string {
@@ -59,16 +68,16 @@ export function buildStandaloneHtmlReport(input: ReviewHtmlReportInput | SeoLive
       id: f.id,
       severity: f.severity,
       category: f.category,
-      rule_id: f.rule_id || '',
-      title: f.title,
-      body: f.body,
-      file: f.file,
+      rule_id: maskSecrets(f.rule_id || ''),
+      title: maskSecrets(f.title),
+      body: maskSecrets(f.body),
+      file: maskSecrets(f.file),
       line: f.line_start,
       cveId: f.cveId || '',
       epssScore: typeof f.epssScore === 'number' ? f.epssScore : null,
       cisaKev: Boolean(f.cisaKev),
-      recommendation: f.recommendation,
-      patch: f.patch_suggestion || '',
+      recommendation: maskSecrets(f.recommendation),
+      patch: maskSecrets(f.patch_suggestion || ''),
       verified: f.evidence?.includes('Verified by Agent-2')
         ? 'Verified by Agent-2'
         : f.status === 'verified_fixed'
@@ -103,10 +112,10 @@ export function buildStandaloneHtmlReport(input: ReviewHtmlReportInput | SeoLive
         <div class="kpi"><span>Verdict</span><strong>${escHtml(input.verdict.toUpperCase())}</strong></div>
         <div class="kpi"><span>Pulse Score</span><strong>${input.pulseScore ?? '-'}</strong></div>
         <div class="kpi"><span>Total Findings</span><strong>${findings.length}</strong></div>
-        <div class="kpi"><span>Critical / High</span><strong>${findings.filter((f) => f.severity === 'critical' || f.severity === 'high').length}</strong></div>
+        <div class="kpi"><span>Critical / High</span><strong>${findings.filter((f) => f.status !== 'dismissed' && f.status !== 'verified_fixed' && f.status !== 'ignored' && f.status !== 'suppressed' && (f.severity === 'critical' || f.severity === 'high')).length}</strong></div>
       </div>
       <div class="card">${escHtml(input.summary)}</div>
-      ${input.mermaidSvg ? `<div class="card"><h3>Architecture Diagram</h3><div class="mmd-wrap">${input.mermaidSvg}</div></div>` : ''}`;
+      ${input.mermaidSvg ? `<div class="card"><h3>Architecture Diagram</h3><div class="mmd-wrap">${sanitizeSvgMarkup(input.mermaidSvg)}</div></div>` : ''}`;
 
   return `<!DOCTYPE html>
 <html lang="en" data-theme="dark">

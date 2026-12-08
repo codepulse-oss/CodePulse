@@ -39,6 +39,7 @@ export interface BitbucketPrSummary {
   title: string;
   sourceBranch: string;
   destinationBranch: string;
+  headSha?: string;
   htmlUrl: string;
   state: string;
 }
@@ -140,10 +141,10 @@ export async function listOpenBitbucketPullRequests(
       id: number;
       title: string;
       state: string;
-      source?: { branch?: { name?: string } };
-      destination?: { branch?: { name?: string } };
-      fromRef?: { displayId?: string };
-      toRef?: { displayId?: string };
+      source?: { branch?: { name?: string }; commit?: { hash?: string } };
+      destination?: { branch?: { name?: string }; commit?: { hash?: string } };
+      fromRef?: { displayId?: string; latestCommit?: string };
+      toRef?: { displayId?: string; latestCommit?: string };
       links?: { html?: { href?: string }; self?: Array<{ href?: string }> };
     }>;
   };
@@ -152,6 +153,7 @@ export async function listOpenBitbucketPullRequests(
     title: pr.title,
     sourceBranch: pr.source?.branch?.name ?? pr.fromRef?.displayId ?? '',
     destinationBranch: pr.destination?.branch?.name ?? pr.toRef?.displayId ?? 'main',
+    headSha: pr.source?.commit?.hash ?? pr.fromRef?.latestCommit ?? undefined,
     htmlUrl: pr.links?.html?.href ?? pr.links?.self?.[0]?.href ?? '',
     state: pr.state
   }));
@@ -241,6 +243,7 @@ export class BitbucketForgeProvider implements GitForgeProvider {
       title: p.title,
       sourceBranch: p.sourceBranch,
       targetBranch: p.destinationBranch,
+      headSha: p.headSha,
       webUrl: p.htmlUrl,
       state: p.state
     }));
@@ -249,20 +252,46 @@ export class BitbucketForgeProvider implements GitForgeProvider {
   async getPullRequestDiff(cfg: GitForgeConfig, repoRef: ForgeRepoRef, prId: number): Promise<ForgePullRequestDiff> {
     const fetchImpl = cfg.fetchImpl ?? globalThis.fetch;
     const ep = resolveBitbucketEndpoint(cfg);
+    const metaUrl = ep.isDataCenter
+      ? `${ep.apiBase}/projects/${encodeURIComponent(repoRef.owner)}/repos/${encodeURIComponent(repoRef.repo)}/pull-requests/${prId}`
+      : `${ep.apiBase}/repositories/${encodeURIComponent(repoRef.owner)}/${encodeURIComponent(repoRef.repo)}/pullrequests/${prId}`;
     const diffUrl = ep.isDataCenter
       ? `${ep.apiBase}/projects/${encodeURIComponent(repoRef.owner)}/repos/${encodeURIComponent(repoRef.repo)}/pull-requests/${prId}/diff`
       : `${ep.apiBase}/repositories/${encodeURIComponent(repoRef.owner)}/${encodeURIComponent(repoRef.repo)}/pullrequests/${prId}/diff`;
-    const res = await fetchImpl(diffUrl, {
-      headers: { Authorization: buildBitbucketAuthHeader(cfg) },
-      signal: AbortSignal.timeout(15_000)
-    });
+    const [res, metaRes] = await Promise.all([
+      fetchImpl(diffUrl, {
+        headers: { Authorization: buildBitbucketAuthHeader(cfg) },
+        signal: AbortSignal.timeout(15_000)
+      }),
+      fetchImpl(metaUrl, {
+        headers: { Authorization: buildBitbucketAuthHeader(cfg) },
+        signal: AbortSignal.timeout(10_000)
+      }).catch(() => null)
+    ]);
     if (!res.ok) throw new Error(`Bitbucket PR diff HTTP ${res.status}`);
     const unifiedDiff = await res.text();
+    let title = `PR #${prId}`;
+    let headSha = '';
+    let baseSha = '';
+    if (metaRes?.ok) {
+      const meta = (await metaRes.json().catch(() => null)) as {
+        title?: string;
+        source?: { commit?: { hash?: string } };
+        destination?: { commit?: { hash?: string } };
+        fromRef?: { latestCommit?: string };
+        toRef?: { latestCommit?: string };
+      } | null;
+      if (meta) {
+        if (meta.title) title = meta.title;
+        headSha = meta.source?.commit?.hash ?? meta.fromRef?.latestCommit ?? '';
+        baseSha = meta.destination?.commit?.hash ?? meta.toRef?.latestCommit ?? '';
+      }
+    }
     return {
       prId,
-      title: `PR #${prId}`,
-      headSha: '',
-      baseSha: '',
+      title,
+      headSha,
+      baseSha,
       unifiedDiff,
       files: []
     };

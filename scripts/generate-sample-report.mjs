@@ -174,7 +174,7 @@ async function main() {
     baseRef: 'main',
     output: {
       verdict: 'needs-attention',
-      summary: 'CodePulse v3.3.0 Multi-Pass Deep Audit — 18 unified checks executed across 412 files.',
+      summary: 'CodePulse v3.3.2 Multi-Pass Deep Audit — 18 unified checks executed across 412 files.',
       merge_gate: { passed: false, blockers_count: 2, high_count: 2, reason: '2 critical verified findings open.' },
       findings: sampleFindings,
       next_steps: [
@@ -190,7 +190,7 @@ async function main() {
 
   const html = buildStandaloneHtmlReport({
     kind: 'review',
-    title: 'CodePulse v3.3.0 — Sample Deep Security & Architecture Audit',
+    title: 'CodePulse v3.3.2 — Sample Deep Security & Architecture Audit',
     repoName: 'acme-cloud-commerce (Sample Live Report)',
     verdict: 'needs-attention',
     summary: `Deep Multi-Pass 18-Check Audit Summary · Merge Gate: BLOCKED (2 Critical, 2 High, 2 Medium verified) · Diff Coverage: 86.4% · Receipt ID: ${receipt.receiptId}`,

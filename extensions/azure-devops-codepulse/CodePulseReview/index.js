@@ -23,7 +23,7 @@ function run() {
     ? `origin/${process.env.SYSTEM_PULLREQUEST_TARGETBRANCH.replace(/^refs\/heads\//, '')}`
     : 'origin/main';
 
-  const args = ['-y', '@codepulse-oss/cli@3.2.1', 'review', '--from', base, '--to', 'HEAD', '--mode', mode];
+  const args = ['-y', '@codepulse-oss/cli@3', 'review', '--from', base, '--to', 'HEAD', '--mode', mode];
   if (failOnBlocker) args.push('--wait');
 
   execFileSync('npx', args, { stdio: 'inherit', env });

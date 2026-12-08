@@ -4,6 +4,49 @@ import type { Octokit } from '@octokit/rest';
 import { maskSecrets, runCommand, safeResolveInside, trimTrailingSlashes } from '@codepulse-oss/core';
 import { parsePublicRepoInput, type GitHostingProvider } from './url-parser.js';
 
+const repoSyncLocks = new Map<string, Promise<void>>();
+
+async function withRepoSyncLock<T>(targetDir: string, fn: () => Promise<T>): Promise<T> {
+  const key = process.platform === 'win32' ? path.resolve(targetDir).toLowerCase() : path.resolve(targetDir);
+  const prev = repoSyncLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chained = prev.then(() => current, () => current);
+  repoSyncLocks.set(key, chained);
+  await prev.catch(() => undefined);
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (repoSyncLocks.get(key) === chained) {
+      repoSyncLocks.delete(key);
+    }
+  }
+}
+
+async function clearStaleGitLockFiles(gitDir: string): Promise<void> {
+  const fixedLocks = ['index.lock', 'HEAD.lock', 'shallow.lock', 'packed-refs.lock', 'config.lock', 'MERGE_HEAD.lock'];
+  await Promise.all(
+    fixedLocks.map((name) => fs.rm(path.join(gitDir, name), { force: true, maxRetries: 3, retryDelay: 100 }).catch(() => undefined))
+  );
+  const refsDir = path.join(gitDir, 'refs');
+  const walkRefsLocks = async (dir: string, depth: number): Promise<void> => {
+    if (depth > 8) return;
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walkRefsLocks(full, depth + 1);
+      } else if (entry.name.endsWith('.lock')) {
+        await fs.rm(full, { force: true, maxRetries: 3, retryDelay: 100 }).catch(() => undefined);
+      }
+    }
+  };
+  await walkRefsLocks(refsDir, 0);
+}
+
 export interface ManagedRepoSyncOptions {
   reposCacheRoot: string;
   owner: string;
@@ -14,7 +57,10 @@ export interface ManagedRepoSyncOptions {
   token?: string;
   prNumber?: number;
   baseRef?: string;
+  requiredCommits?: string[];
   shallow?: boolean;
+  signal?: AbortSignal;
+  onProgress?: (progress: number, message: string) => void;
 }
 
 export interface PublicPrMetadata {
@@ -32,14 +78,46 @@ export interface PublicPrMetadata {
   diffText?: string;
 }
 
-export function buildGitAuthArgs(token?: string): string[] {
+const SAFE_REF_RE = /^[A-Za-z0-9][A-Za-z0-9/_.-]{0,119}$/;
+const SAFE_REMOTE_RE = /^[A-Za-z0-9._-]{1,64}$/;
+const SAFE_FILE_PATH_RE = /^[A-Za-z0-9._/@+\- ]{1,300}$/;
+
+function assertSafeGitRefName(ref: string, label = 'branch/ref'): string {
+  const clean = ref.trim().replace(/^refs\/heads\//, '').replace(/^origin\//, '');
+  if (!clean || clean.startsWith('-') || clean.includes('..') || !SAFE_REF_RE.test(clean)) {
+    throw new Error(`Unsafe git ${label} rejected: "${ref}"`);
+  }
+  return clean;
+}
+
+export function buildGitAuthArgs(token?: string, originUrl?: string, provider: GitHostingProvider = 'github'): string[] {
   const args: string[] = [];
   if (process.platform === 'win32') {
     args.push('-c', 'http.sslBackend=openssl');
   }
   if (token) {
-    const basic = Buffer.from(`x-access-token:${token}`, 'utf8').toString('base64');
-    args.push('-c', `http.extraheader=AUTHORIZATION: basic ${basic}`);
+    let headerValue: string;
+    if (provider === 'gitlab') {
+      headerValue = `AUTHORIZATION: basic ${Buffer.from(`oauth2:${token}`, 'utf8').toString('base64')}`;
+    } else if (provider === 'azure-devops') {
+      headerValue = `AUTHORIZATION: basic ${Buffer.from(`:${token}`, 'utf8').toString('base64')}`;
+    } else if (provider === 'bitbucket') {
+      headerValue = process.env.BITBUCKET_USERNAME
+        ? `AUTHORIZATION: basic ${Buffer.from(`${process.env.BITBUCKET_USERNAME}:${token}`, 'utf8').toString('base64')}`
+        : `AUTHORIZATION: Bearer ${token}`;
+    } else {
+      headerValue = `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`, 'utf8').toString('base64')}`;
+    }
+    if (originUrl) {
+      try {
+        const origin = new URL(originUrl).origin;
+        args.push('-c', `http.${origin}/.extraheader=${headerValue}`);
+        return args;
+      } catch {
+        // Fallback when originUrl is invalid
+      }
+    }
+    args.push('-c', `http.extraheader=${headerValue}`);
   }
   return args;
 }
@@ -84,55 +162,152 @@ export async function ensureManagedRepoClone(options: ManagedRepoSyncOptions): P
       ? path.join(...safeOwnerParts, safeRepo)
       : path.join(provider, ...safeOwnerParts, safeRepo);
   const targetDir = safeResolveInside(path.resolve(reposCacheRoot), cacheSubpath);
-  const authArgs = buildGitAuthArgs(token);
-
-  let hasGit = false;
+  let remoteOrigin: string | undefined;
   try {
-    await fs.access(path.join(targetDir, '.git'));
-    hasGit = true;
+    remoteOrigin = new URL(remoteUrl).origin;
   } catch {
-    hasGit = false;
+    remoteOrigin = undefined;
+  }
+  const authArgs = buildGitAuthArgs(token, remoteOrigin, provider);
+  const safeBaseRef = baseRef ? assertSafeGitRefName(baseRef, 'baseRef') : undefined;
+  const safeRemoteFileHint = options.cloneUrl ? remoteUrl : undefined;
+  void safeRemoteFileHint;
+  void SAFE_REMOTE_RE;
+  void SAFE_FILE_PATH_RE;
+
+  const { signal, onProgress } = options;
+  if (signal?.aborted) {
+    throw new DOMException('Clone aborted', 'AbortError');
   }
 
-  if (!hasGit) {
-    await fs.mkdir(path.dirname(targetDir), { recursive: true });
-    const cloneDepth = options.shallow ? '1' : '50';
-    const cloneRes = await runCommand(
-      'git',
-      [...authArgs, 'clone', '--depth', cloneDepth, remoteUrl, targetDir],
-      { timeoutMs: 480_000 }
-    );
-    if (cloneRes.exitCode !== 0) {
-      throw new Error(maskSecrets(`Failed to clone ${owner}/${repo}: ${cloneRes.stderr || cloneRes.stdout}`));
+  return withRepoSyncLock(targetDir, async () => {
+    let hasGit = false;
+    try {
+      await fs.access(path.join(targetDir, '.git'));
+      await clearStaleGitLockFiles(path.join(targetDir, '.git'));
+      const checkRes = await runCommand('git', ['rev-parse', '--is-inside-work-tree'], {
+        cwd: targetDir,
+        timeoutMs: 10_000,
+        signal
+      });
+      if (checkRes.exitCode === 0 && checkRes.stdout.trim() === 'true') {
+        hasGit = true;
+      } else {
+        await fs.rm(targetDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+      }
+    } catch {
+      hasGit = false;
     }
-  } else {
-    await runCommand('git', [...authArgs, 'fetch', 'origin', '--prune'], {
-      cwd: targetDir,
-      timeoutMs: 120_000
-    });
-  }
 
-  if (baseRef) {
-    await runCommand(
-      'git',
-      [...authArgs, 'fetch', '--depth', '50', 'origin', `${baseRef}:refs/remotes/origin/${baseRef}`],
-      { cwd: targetDir, timeoutMs: 45_000 }
-    ).catch(() => undefined);
-  }
+    if (!hasGit) {
+      onProgress?.(4, `Cloning ${owner}/${repo}...`);
+      await fs.mkdir(path.dirname(targetDir), { recursive: true });
+      const cloneDepth = options.shallow ? '1' : '50';
+      let cloneRes: { exitCode: number; stdout: string; stderr: string };
+      try {
+        cloneRes = await runCommand(
+          'git',
+          [...authArgs, 'clone', '--depth', cloneDepth, remoteUrl, targetDir],
+          { timeoutMs: 480_000, signal }
+        );
+      } catch (err) {
+        await fs.rm(targetDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+        throw err;
+      }
+      if (cloneRes.exitCode !== 0 || signal?.aborted) {
+        await fs.rm(targetDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+        if (signal?.aborted) {
+          throw new DOMException('Clone aborted', 'AbortError');
+        }
+        throw new Error(maskSecrets(`Failed to clone ${owner}/${repo}: ${cloneRes.stderr || cloneRes.stdout}`));
+      }
+    } else {
+      onProgress?.(6, `Fetching latest refs for ${owner}/${repo}...`);
+      await clearStaleGitLockFiles(path.join(targetDir, '.git'));
+      await runCommand('git', [...authArgs, 'fetch', 'origin', '--prune'], {
+        cwd: targetDir,
+        timeoutMs: 120_000,
+        signal
+      });
+    }
 
-  if (prNumber) {
-    const prRefSpec =
-      provider === 'gitlab'
-        ? `merge-requests/${prNumber}/head:refs/remotes/origin/pr-${prNumber}`
-        : `pull/${prNumber}/head:refs/remotes/origin/pr-${prNumber}`;
-    await runCommand(
-      'git',
-      [...authArgs, 'fetch', '--depth', '50', 'origin', prRefSpec],
-      { cwd: targetDir, timeoutMs: 45_000 }
-    ).catch(() => undefined);
-  }
+    if (safeBaseRef) {
+      if (signal?.aborted) throw new DOMException('Fetch aborted', 'AbortError');
+      await runCommand(
+        'git',
+        [...authArgs, 'fetch', '--depth', '50', 'origin', `${safeBaseRef}:refs/remotes/origin/${safeBaseRef}`],
+        { cwd: targetDir, timeoutMs: 45_000, signal }
+      ).catch((err) => {
+        if ((err as Error)?.name === 'AbortError') throw err;
+      });
+    }
 
-  return targetDir;
+    if (prNumber) {
+      if (!Number.isInteger(prNumber) || prNumber <= 0) {
+        throw new Error(`Invalid PR number: ${prNumber}`);
+      }
+      if (signal?.aborted) throw new DOMException('PR fetch aborted', 'AbortError');
+      onProgress?.(10, `Fetching PR #${prNumber} refs...`);
+      const prRefSpec =
+        provider === 'gitlab'
+          ? `merge-requests/${prNumber}/head:refs/remotes/origin/pr-${prNumber}`
+          : `pull/${prNumber}/head:refs/remotes/origin/pr-${prNumber}`;
+      await runCommand(
+        'git',
+        [...authArgs, 'fetch', '--depth', '50', 'origin', prRefSpec],
+        { cwd: targetDir, timeoutMs: 45_000, signal }
+      ).catch((err) => {
+        if ((err as Error)?.name === 'AbortError') throw err;
+      });
+    }
+
+    for (const sha of options.requiredCommits ?? []) {
+      if (!sha || !/^[0-9a-f]{7,40}$/i.test(sha.trim())) continue;
+      await ensureCommitFetchedInClone({
+        repoPath: targetDir,
+        token,
+        provider,
+        originUrl: remoteOrigin,
+        sha: sha.trim(),
+        signal
+      });
+    }
+
+    return targetDir;
+  });
+}
+
+export async function ensureCommitFetchedInClone(options: {
+  repoPath: string;
+  token?: string;
+  provider?: GitHostingProvider;
+  originUrl?: string;
+  sha: string;
+  deepenBy?: number;
+  signal?: AbortSignal;
+}): Promise<boolean> {
+  const { repoPath, token, provider = 'github', originUrl, sha, deepenBy = 100, signal } = options;
+  const check = await runCommand('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: repoPath, timeoutMs: 10_000, signal });
+  if (check.exitCode === 0) return true;
+  const authArgs = buildGitAuthArgs(token, originUrl, provider);
+  await runCommand('git', [...authArgs, 'fetch', `--deepen=${deepenBy}`, 'origin'], {
+    cwd: repoPath,
+    timeoutMs: 60_000,
+    signal
+  }).catch((err) => {
+    if ((err as Error)?.name === 'AbortError') throw err;
+  });
+  const check2 = await runCommand('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: repoPath, timeoutMs: 10_000, signal });
+  if (check2.exitCode === 0) return true;
+  await runCommand('git', [...authArgs, 'fetch', '--depth=50', 'origin', sha], {
+    cwd: repoPath,
+    timeoutMs: 45_000,
+    signal
+  }).catch((err) => {
+    if ((err as Error)?.name === 'AbortError') throw err;
+  });
+  const check3 = await runCommand('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: repoPath, timeoutMs: 10_000, signal });
+  return check3.exitCode === 0;
 }
 
 /**

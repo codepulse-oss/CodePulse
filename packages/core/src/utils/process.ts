@@ -12,6 +12,7 @@ export interface CommandOptions {
   timeoutMs?: number;
   stdin?: string;
   maxOutputBytes?: number;
+  signal?: AbortSignal;
 }
 
 export interface CommandResult {
@@ -69,8 +70,13 @@ export function runCommand(
     env = process.env,
     timeoutMs = 60_000,
     stdin,
-    maxOutputBytes = 8 * 1024 * 1024
+    maxOutputBytes = 8 * 1024 * 1024,
+    signal
   } = options;
+
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException('Command aborted', 'AbortError'));
+  }
 
   if (!command || command.includes('\0')) {
     return Promise.reject(new Error('Invalid executable command'));
@@ -108,7 +114,21 @@ export function runCommand(
 
     const cleanup = () => {
       if (timer) clearTimeout(timer);
+      if (signal && onAbort) {
+        signal.removeEventListener('abort', onAbort);
+      }
     };
+
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      void killProcessTree(child.pid);
+      cleanup();
+      reject(new DOMException('Command aborted', 'AbortError'));
+    };
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
 
     const appendChunk = (target: Buffer[], chunk: Buffer) => {
       if (totalBytes >= maxOutputBytes) return;
@@ -186,8 +206,46 @@ export const TERMINAL_PRESETS = [
 ] as const;
 
 const ALLOWED_TERMINAL_SET = new Set<string>(SAFE_DEVELOPER_ALLOWLIST);
-const FORBIDDEN_TERMINAL_METACHARS_RE = /[;&|`$<>\r\n\\]/;
-const BANNED_DANGEROUS_FLAGS = new Set(['-e', '--eval', '-p', '--print', 'push', 'force-push', 'clean', 'reset']);
+const FORBIDDEN_TERMINAL_METACHARS_RE = /[;&|`$<>%\r\n\\]/;
+const BANNED_DANGEROUS_FLAGS = new Set([
+  '-e',
+  '--eval',
+  '-p',
+  '--print',
+  '-r',
+  '--require',
+  '--import',
+  '--loader',
+  'push',
+  'force-push',
+  'clean',
+  'reset'
+]);
+
+const SECRET_CHILD_ENV_RE =
+  /^(?:CODEPULSE_.*(?:KEY|TOKEN|SECRET|HEADERS|PASSWORD)|CODEPULSE_AI_PROF_.*|GITHUB_TOKEN|GH_TOKEN|GITHUB_APP_PRIVATE_KEY|GITHUB_WEBHOOK_SECRET|GITLAB_TOKEN|BITBUCKET_TOKEN|AZURE_DEVOPS_PAT|GITEA_TOKEN|OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|GROQ_API_KEY|CEREBRAS_API_KEY|DEEPSEEK_API_KEY|MISTRAL_API_KEY|XAI_API_KEY|TOGETHER_API_KEY|OPENROUTER_API_KEY)$/i;
+
+/**
+ * Build a sanitized child-process environment that preserves PATH/SystemRoot/HOME
+ * while stripping decrypted CodePulse vault & AI/Git provider credentials.
+ */
+export function buildChildSafeEnv(
+  baseEnv: NodeJS.ProcessEnv = process.env,
+  extra?: NodeJS.ProcessEnv
+): NodeJS.ProcessEnv {
+  const safe: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(baseEnv)) {
+    if (v === undefined) continue;
+    if (SECRET_CHILD_ENV_RE.test(k)) continue;
+    safe[k] = v;
+  }
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (v !== undefined) safe[k] = v;
+    }
+  }
+  return safe;
+}
 
 const RESOLVED_BINARY_MAP = new Map<string, string>([
   ['npm', process.platform === 'win32' ? 'npm.cmd' : 'npm'],
@@ -208,11 +266,16 @@ const RESOLVED_BINARY_MAP = new Map<string, string>([
  * Validate and tokenize a safe developer terminal command using the strict binary allowlist,
  * blocking shell metacharacters, path traversal, and dangerous eval/mutating flags.
  */
-export function parseSafeDeveloperCommand(raw: string): { bin: string; args: string[]; commandName: string } {
+export function parseSafeDeveloperCommand(raw: string): {
+  bin: string;
+  executable: string;
+  args: string[];
+  commandName: string;
+} {
   const trimmed = raw.trim();
   if (!trimmed) throw new Error('Command is empty.');
   if (FORBIDDEN_TERMINAL_METACHARS_RE.test(trimmed)) {
-    throw new Error('Shell metacharacters (;, &, |, `, $, <, >) are blocked for security.');
+    throw new Error('Shell metacharacters (;, &, |, `, $, %, <, >) are blocked for security.');
   }
 
   const tokens =
@@ -221,7 +284,7 @@ export function parseSafeDeveloperCommand(raw: string): { bin: string; args: str
     ) ?? [];
 
   const binRaw = (tokens[0] ?? '').toLowerCase();
-  const args = tokens.slice(1);
+  let args = tokens.slice(1);
   if (!ALLOWED_TERMINAL_SET.has(binRaw)) {
     throw new Error(
       `Command "${binRaw}" is not in the safe developer allowlist (${SAFE_DEVELOPER_ALLOWLIST.join(', ')}).`
@@ -231,12 +294,35 @@ export function parseSafeDeveloperCommand(raw: string): { bin: string; args: str
     if (arg.includes('..') || FORBIDDEN_TERMINAL_METACHARS_RE.test(arg)) {
       throw new Error(`Unsafe argument "${arg}" blocked.`);
     }
-    if (BANNED_DANGEROUS_FLAGS.has(arg.toLowerCase()) && (binRaw === 'node' || binRaw === 'git')) {
-      throw new Error(`Mutating or inline-eval flag "${arg}" is blocked in Cockpit terminal.`);
+    const lowerArg = arg.toLowerCase();
+    const flagKey = lowerArg.includes('=') ? lowerArg.slice(0, lowerArg.indexOf('=')) : lowerArg;
+    if (
+      binRaw === 'node' &&
+      (BANNED_DANGEROUS_FLAGS.has(flagKey) ||
+        /^-(?:e|p|r).+/.test(lowerArg) ||
+        lowerArg.startsWith('--experimental-loader') ||
+        lowerArg.startsWith('--inspect'))
+    ) {
+      throw new Error(`Inline-eval or loader flag "${arg}" is blocked in Cockpit terminal.`);
+    }
+    if (
+      binRaw === 'git' &&
+      (BANNED_DANGEROUS_FLAGS.has(flagKey) ||
+        flagKey === '-c' ||
+        lowerArg.startsWith('-c') ||
+        flagKey === '--config-env')
+    ) {
+      throw new Error(`Mutating or config-override git flag "${arg}" is blocked in Cockpit terminal.`);
+    }
+    if (binRaw === 'npx' && (flagKey === '-y' || flagKey === '--yes' || flagKey === '-p' || flagKey === '--package')) {
+      throw new Error(`Remote package auto-install flag "${arg}" is blocked for npx.`);
     }
   }
-  if (binRaw === 'npm' && args[0] === 'publish') {
-    throw new Error('`npm publish` is blocked inside the Cockpit terminal.');
+  if (binRaw === 'npx' && !args.includes('--no-install')) {
+    args = ['--no-install', ...args];
+  }
+  if (binRaw === 'npm' && (args[0] === 'publish' || args[0] === 'exec')) {
+    throw new Error(`\`npm ${args[0]}\` is blocked inside the Cockpit terminal.`);
   }
 
   const resolvedBin = RESOLVED_BINARY_MAP.get(binRaw);
@@ -244,5 +330,5 @@ export function parseSafeDeveloperCommand(raw: string): { bin: string; args: str
     throw new Error(`Command "${binRaw}" is not in the safe developer allowlist.`);
   }
 
-  return { bin: resolvedBin, args, commandName: binRaw };
+  return { bin: resolvedBin, executable: resolvedBin, args, commandName: binRaw };
 }

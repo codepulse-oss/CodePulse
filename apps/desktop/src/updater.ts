@@ -30,9 +30,9 @@ export interface DesktopUpdaterOptions {
   stateFilePath?: string;
   pendingCacheDir?: string;
   createCancelToken?: () => { cancelled?: boolean; cancel(): void };
-  onBeforeInstall?: () => void;
+  onBeforeInstall?: () => void | Promise<void>;
   onOpenPath?: (filePath: string) => Promise<string> | Promise<void> | void;
-  onQuitApp?: () => void;
+  onQuitApp?: () => void | Promise<void>;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -100,9 +100,9 @@ export class DesktopUpdaterManager {
   private readonly stateFilePath?: string;
   private readonly pendingCacheDir?: string;
   private readonly createCancelToken?: () => { cancelled?: boolean; cancel(): void };
-  private readonly onBeforeInstall?: () => void;
+  private readonly onBeforeInstall?: () => void | Promise<void>;
   private readonly onOpenPath?: (filePath: string) => Promise<string> | Promise<void> | void;
-  private readonly onQuitApp?: () => void;
+  private readonly onQuitApp?: () => void | Promise<void>;
 
   constructor(
     private readonly currentVersion: string,
@@ -734,7 +734,7 @@ export class DesktopUpdaterManager {
     return this.activeDownloadPromise;
   }
 
-  installAndRestart(): void {
+  async installAndRestart(): Promise<void> {
     if (!this.updater || !this.isPackaged || this.isPortable || this.status.manualDownloadOnly) {
       return;
     }
@@ -751,21 +751,21 @@ export class DesktopUpdaterManager {
     };
     this.savePersistedState();
 
-    // Release Tray, UtilityProcess worker & BrowserWindow file locks synchronously before NSIS runs
+    // Release Tray, UtilityProcess worker & BrowserWindow file locks cleanly before NSIS runs
     try {
-      this.onBeforeInstall?.();
+      await this.onBeforeInstall?.();
     } catch {
       // Never block installer invocation on cleanup warning
     }
 
     const fallbackExe = this.persisted.usedSha256Fallback ? this.getDownloadedInstallerPath() : undefined;
     if (fallbackExe && this.onOpenPath) {
-      void this.onOpenPath(fallbackExe);
+      await this.onOpenPath(fallbackExe);
     } else {
       this.updater.quitAndInstall(false, true);
     }
     try {
-      this.onQuitApp?.();
+      await this.onQuitApp?.();
     } catch {
       // Ignore post-install quit hook error
     }
@@ -775,13 +775,13 @@ export class DesktopUpdaterManager {
     const installerPath = this.getDownloadedInstallerPath();
     if (!installerPath || !this.onOpenPath) return false;
     try {
-      this.onBeforeInstall?.();
+      await this.onBeforeInstall?.();
     } catch {
       // Ignore pre-launch cleanup warning
     }
     await this.onOpenPath(installerPath);
     try {
-      this.onQuitApp?.();
+      await this.onQuitApp?.();
     } catch {
       // Ignore quit hook error
     }

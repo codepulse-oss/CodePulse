@@ -54,8 +54,8 @@ const BUILTIN_SAST_RULES: BuiltinRule[] = [
     severity: 'high',
     category: 'security',
     extensions: ['.ts', '.tsx', '.js', '.jsx', '.html'],
-    pattern: /(dangerouslySetInnerHTML\s*=\s*\{\s*\{\s*__html\s*:|\.innerHTML\s*=|\beval\s*\(|new\s+Function\s*\()/,
-    excludePattern: /(?:\.innerHTML\s*=\s*(?:['"`]\s*['"`]|['"][^$]*['"]|[^;\n]*(?:escapeHtml|DOMPurify\.sanitize|iconSvg)\s*\()|pattern\s*:\s*['"][^'"]*\.innerHTML)/,
+    pattern: /(dangerouslySetInnerHTML\s*=\s*\{\s*\{\s*__html\s*:|\.innerHTML\s*=|(?<![.$\w])\beval\s*\(|new\s+Function\s*\()/,
+    excludePattern: /(?:\.innerHTML\s*=\s*(?:['"`]\s*['"`]|['"][^$]*['"]|[^;\n]*(?:escapeHtml|DOMPurify\.sanitize|iconSvg)\s*\()|pattern\s*:\s*['"][^'"]*\.innerHTML|m\.eval\()/,
     message: 'Dangerous DOM/code sink (dangerouslySetInnerHTML / innerHTML / eval / new Function) may allow XSS or RCE.',
     suggestion: 'Render via safe text nodes/JSX or sanitize HTML strictly with DOMPurify before injection.'
   },

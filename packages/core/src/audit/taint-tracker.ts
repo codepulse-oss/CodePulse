@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { UnifiedModuleResolver } from '../graph/module-resolver.js';
 import {
   mapSeverityToTier,
   type AstEdgeRecord,
@@ -10,7 +11,13 @@ import {
   type FindingSeverity,
   type ReviewFinding
 } from '../types/review.js';
-import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
+import {
+  extractSfcScriptPreservingLines,
+  maskSecrets,
+  resolveSafeDirectory,
+  safeResolveInside,
+  toPosixPath
+} from '../utils/platform.js';
 
 export interface TaintTrackOptions {
   repoPath: string;
@@ -132,12 +139,14 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
       continue;
     }
     const ext = path.posix.extname(posix).toLowerCase();
-    if (!['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts', '.py', '.go', '.java'].includes(ext)) continue;
+    if (!['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts', '.vue', '.svelte', '.astro', '.py', '.go', '.java'].includes(ext)) continue;
     try {
       const abs = safeResolveInside(safeRoot, posix);
       const st = await fs.stat(abs);
       if (!st.isFile() || st.size > 350_000) continue;
-      fileContents.set(posix, await fs.readFile(abs, 'utf8'));
+      const rawText = await fs.readFile(abs, 'utf8');
+      const sfc = extractSfcScriptPreservingLines(posix, rawText);
+      fileContents.set(posix, sfc?.hasScript ? sfc.projectedContent : rawText);
     } catch {
       continue;
     }
@@ -145,6 +154,9 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
 
   const fnByName = new Map<string, AstNodeRecord>();
   const fnByQualified = new Map<string, AstNodeRecord>();
+  const resolver = new UnifiedModuleResolver({ repoPath: safeRoot, knownFiles: fileContents.keys() });
+  const importedFilesBySource = new Map<string, Set<string>>();
+
   for (const n of options.nodes) {
     if ((n.kind === 'function' || n.kind === 'method') && n.name) {
       const cleanFile = toPosixPath(n.file);
@@ -155,12 +167,31 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
 
   const callsFromFile = new Map<string, AstEdgeRecord[]>();
   for (const e of options.edges) {
-    if (e.kind !== 'calls') continue;
     const f = toPosixPath(e.file);
+    if (e.kind === 'imports') {
+      const resolvedTarget = resolver.resolve(f, e.targetName);
+      if (resolvedTarget) {
+        if (!importedFilesBySource.has(f)) importedFilesBySource.set(f, new Set());
+        importedFilesBySource.get(f)!.add(resolvedTarget);
+      }
+      continue;
+    }
+    if (e.kind !== 'calls') continue;
     const list = callsFromFile.get(f) ?? [];
     list.push(e);
     callsFromFile.set(f, list);
   }
+
+  const resolveEdgeForCaller = (callerFile: string, edge: AstEdgeRecord): AstNodeRecord | undefined => {
+    const importedTargets = importedFilesBySource.get(callerFile);
+    if (importedTargets && importedTargets.size > 0 && !edge.targetName.includes('::')) {
+      for (const targetMod of importedTargets) {
+        const hit = fnByQualified.get(`${targetMod}::${edge.targetName}`);
+        if (hit) return hit;
+      }
+    }
+    return resolveCanonicalEdgeTarget(edge, fnByQualified, fnByName);
+  };
 
   const findings: ReviewFinding[] = [];
   const seen = new Set<string>();
@@ -262,7 +293,7 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
     const visitedNodes = new Set<string>();
 
     for (const edge of callsFromFile.get(srcFile) ?? []) {
-      const targetNode = resolveCanonicalEdgeTarget(edge, fnByQualified, fnByName);
+      const targetNode = resolveEdgeForCaller(srcFile, edge);
       if (!targetNode) continue;
       const targetFile = toPosixPath(targetNode.file);
       if (targetFile === srcFile) continue;
@@ -361,7 +392,7 @@ export async function runCrossFileTaintTracker(options: TaintTrackOptions): Prom
       if (cur.depth < 4) {
         for (const nextEdge of callsFromFile.get(cur.file) ?? []) {
           if (nextEdge.line < cur.node.lineStart || nextEdge.line > cur.node.lineEnd) continue;
-          const nextTarget = resolveCanonicalEdgeTarget(nextEdge, fnByQualified, fnByName);
+          const nextTarget = resolveEdgeForCaller(cur.file, nextEdge);
           if (!nextTarget) continue;
           const nextFile = toPosixPath(nextTarget.file);
           const nextLineText = cur.lines[Math.max(0, nextEdge.line - 1)] ?? '';

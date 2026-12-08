@@ -2,6 +2,7 @@ import path from 'node:path';
 import { TokenBudgeter } from '../ai/provider.js';
 import type { AstEdgeRecord, AstNodeRecord } from '../types/review.js';
 import { toPosixPath } from '../utils/platform.js';
+import { buildSharedModuleGraph, type UnifiedModuleResolver } from './module-resolver.js';
 
 export interface RankedFileEntry {
   file: string;
@@ -9,6 +10,7 @@ export interface RankedFileEntry {
   normalizedScore: number; // 0..100
   inDegree: number;
   outDegree: number;
+  instability?: number;
   isEntrypoint: boolean;
   topSymbols: Array<{ name: string; kind: string; lineStart: number; signature?: string }>;
 }
@@ -32,90 +34,53 @@ export interface SymbolCallHierarchy {
 const ENTRYPOINT_RE = /(?:^|\/)(?:index|main|server|app|cli|bin|router|routes?|handler|controller|api)\b/i;
 const TEST_FILE_RE = /(?:^|\/)(?:__tests__|tests?|spec|e2e|benchmarks?)\/|\.(?:test|spec)\./i;
 
-function resolveTargetFile(edge: AstEdgeRecord, knownFiles: string[], knownSet: Set<string>): string | null {
-  const raw = toPosixPath(edge.targetName).replace(/^(?:\.\/)+/, '').replace(/\.(js|mjs|cjs)$/, '');
-  if (knownSet.has(edge.targetName)) return edge.targetName;
-  for (const cand of knownFiles) {
-    const noExt = cand.replace(/\.[^.]+$/, '');
-    if (noExt === raw || noExt.endsWith(`/${raw}`)) return cand;
-    const base = path.posix.basename(noExt);
-    if (base === path.posix.basename(raw) && raw.length >= 3) return cand;
-  }
-  return null;
-}
-
 /**
- * Aider-style weighted PageRank centrality over the Tree-sitter AST call & import graph.
- * Prioritizes high-centrality architectural modules, API routes, and heavily-called services.
+ * Aider-style weighted PageRank centrality over the shared `graphology` + `oxc-resolver`
+ * Tree-sitter AST call & import graph.
  */
 export function computeWeightedPageRank(
   nodes: AstNodeRecord[],
   edges: AstEdgeRecord[],
-  options?: { damping?: number; iterations?: number }
+  options?: { damping?: number; iterations?: number; repoPath?: string; resolver?: UnifiedModuleResolver }
 ): RankedFileEntry[] {
   const damping = options?.damping ?? 0.85;
   const iterations = options?.iterations ?? 24;
 
-  const fileSet = new Set<string>();
   const nodesByFile = new Map<string, AstNodeRecord[]>();
-  const nodeById = new Map<string, AstNodeRecord>();
-  const nodesBySymbolName = new Map<string, AstNodeRecord[]>();
-
   for (const n of nodes) {
     const f = toPosixPath(n.file);
-    fileSet.add(f);
-    nodeById.set(n.id, n);
     const list = nodesByFile.get(f) ?? [];
     list.push(n);
     nodesByFile.set(f, list);
-    const symList = nodesBySymbolName.get(n.name) ?? [];
-    symList.push(n);
-    nodesBySymbolName.set(n.name, symList);
-  }
-  for (const e of edges) {
-    fileSet.add(toPosixPath(e.file));
   }
 
-  const files = Array.from(fileSet).sort();
-  const nFiles = files.length;
-  if (nFiles === 0) return [];
+  const { graph } = buildSharedModuleGraph(nodes, edges, {
+    repoPath: options?.repoPath,
+    resolver: options?.resolver
+  });
+  const files = graph.nodes().sort();
+  if (files.length === 0) return [];
 
-  // Build weighted directed adjacency: srcFile -> Map<dstFile, weight>
   const outWeights = new Map<string, Map<string, number>>();
   const outSum = new Map<string, number>();
   const inDegree = new Map<string, number>();
   const outDegree = new Map<string, number>();
+  const instabilityMap = new Map<string, number>();
+
   for (const f of files) {
-    outWeights.set(f, new Map());
-    outSum.set(f, 0);
-    inDegree.set(f, 0);
-    outDegree.set(f, 0);
-  }
-
-  for (const edge of edges) {
-    const srcFile = toPosixPath(nodeById.get(edge.sourceNodeId)?.file ?? edge.file);
-    if (!fileSet.has(srcFile)) continue;
-
-    let targets: string[] = [];
-    if (edge.kind === 'imports') {
-      const resolved = resolveTargetFile(edge, files, fileSet);
-      if (resolved) targets = [resolved];
-    } else {
-      const matches = nodesBySymbolName.get(edge.targetName);
-      if (matches && matches.length > 0) {
-        targets = Array.from(new Set(matches.map((m) => toPosixPath(m.file))));
-      }
-    }
-
-    const weight = edge.kind === 'calls' ? 1.8 : edge.kind === 'imports' ? 1.4 : 1.1;
-    for (const tgtFile of targets) {
-      if (tgtFile === srcFile || !fileSet.has(tgtFile)) continue;
-      const map = outWeights.get(srcFile)!;
-      map.set(tgtFile, (map.get(tgtFile) ?? 0) + weight);
-      outSum.set(srcFile, (outSum.get(srcFile) ?? 0) + weight);
-      outDegree.set(srcFile, (outDegree.get(srcFile) ?? 0) + 1);
-      inDegree.set(tgtFile, (inDegree.get(tgtFile) ?? 0) + 1);
-    }
+    const attrs = graph.getNodeAttributes(f);
+    inDegree.set(f, attrs.inDegree);
+    outDegree.set(f, attrs.outDegree);
+    instabilityMap.set(f, attrs.instability);
+    const m = new Map<string, number>();
+    let totalW = 0;
+    graph.forEachOutEdge(f, (_edgeKey, edgeAttrs, _src, target) => {
+      const w = edgeAttrs.weight;
+      m.set(target, (m.get(target) ?? 0) + w);
+      totalW += w;
+    });
+    outWeights.set(f, m);
+    outSum.set(f, totalW);
   }
 
   // Personalization prior boosts entrypoints/routes/schemas and dampens tests
@@ -170,6 +135,7 @@ export function computeWeightedPageRank(
       normalizedScore: Math.min(100, Math.round((raw / maxRank) * 100)),
       inDegree: inDegree.get(f) ?? 0,
       outDegree: outDegree.get(f) ?? 0,
+      instability: instabilityMap.get(f) ?? 0,
       isEntrypoint,
       topSymbols: fileNodes.slice(0, 12).map((n) => ({
         name: n.name,
@@ -260,7 +226,14 @@ export function getSymbolCallHierarchy(
     const nextFrontier: string[] = [];
     for (const sym of frontier) {
       for (const e of edges) {
-        if (e.targetName === sym || e.targetName.endsWith(`/${sym}`) || e.targetName.endsWith(`.${sym}`)) {
+        const bareTarget = e.targetName.includes('::') ? e.targetName.split('::').pop()! : e.targetName;
+        if (
+          e.targetName === sym ||
+          bareTarget === sym ||
+          e.targetName.endsWith(`/${sym}`) ||
+          e.targetName.endsWith(`.${sym}`) ||
+          e.targetName.endsWith(`::${sym}`)
+        ) {
           const srcNode = nodeById.get(e.sourceNodeId);
           const callerName = srcNode?.name ?? path.posix.basename(e.file);
           const key = `${callerName}:${e.file}:${e.line}`;
@@ -295,14 +268,18 @@ export function getSymbolCallHierarchy(
     for (const id of outFrontier) {
       for (const e of edges) {
         if (e.sourceNodeId !== id) continue;
-        const targets = nodes.filter((n) => n.name === e.targetName);
+        const bareTarget = e.targetName.includes('::') ? e.targetName.split('::').pop()! : e.targetName;
+        const targetFileHint = e.targetName.includes('::') ? toPosixPath(e.targetName.slice(0, e.targetName.indexOf('::'))) : '';
+        const targets = nodes.filter(
+          (n) => (n.name === e.targetName || n.name === bareTarget) && (!targetFileHint || toPosixPath(n.file) === targetFileHint)
+        );
         const key = `${e.targetName}:${e.line}`;
         if (!seenCallees.has(key)) {
           seenCallees.add(key);
           callees.push({
             edgeKind: e.kind,
-            targetName: e.targetName,
-            ...(targets[0] ? { targetFile: toPosixPath(targets[0].file) } : {}),
+            targetName: bareTarget,
+            ...(targets[0] ? { targetFile: toPosixPath(targets[0].file) } : targetFileHint ? { targetFile: targetFileHint } : {}),
             line: e.line,
             depth
           });

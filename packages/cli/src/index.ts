@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,6 +38,7 @@ import {
   proveFindingAndFix,
   removePreEditAgentHooks,
   runBuiltinSastOnContent,
+  runCommand,
   runPrePrFlightCheck,
   scanSecretsWithRegistry,
   syncRepoConstitution,
@@ -48,15 +50,23 @@ import {
   type ReviewTarget
 } from '@codepulse-oss/core';
 import {
+  createRepoOctokitClient,
   ensureManagedRepoClone,
   fetchPublicPrMetadata,
   isPublicRepoInputLike,
   parsePublicRepoInput,
+  publishPrReview,
   resolveGitHubAuth,
   type ParsedPublicRepoInput
 } from '@codepulse-oss/github';
 import { runCodePulseInit } from './init.js';
 import { installGitHooks, runStagedGitHook } from './hooks.js';
+import {
+  formatBoxedSummary,
+  promptInteractiveInitChoices,
+  renderCodePulseBanner,
+  renderTerminalQrBridge
+} from './cli-ui.js';
 import {
   JobQueueManager,
   detectInstalledPlatforms,
@@ -66,6 +76,36 @@ import {
   type AgentPlatform
 } from '@codepulse-oss/mcp';
 import { createCodePulseServer } from '@codepulse-oss/web';
+
+const BOOLEAN_FLAGS = new Set([
+  'local',
+  'wait',
+  'json',
+  'dry-run',
+  'no-hooks',
+  'with-hooks',
+  'force',
+  'run-tests',
+  'no-run',
+  'estimate',
+  'seo-geo',
+  'post-pr',
+  'opt-in',
+  'tests',
+  'staged',
+  'stdio',
+  'history',
+  'no-workflow',
+  'pr-bot',
+  'pre-push',
+  'party',
+  'zen',
+  'lan',
+  'interactive',
+  'yes',
+  'help',
+  'version'
+]);
 
 function parseArgs(argv: string[]) {
   const positionals: string[] = [];
@@ -80,7 +120,7 @@ function parseArgs(argv: string[]) {
       } else {
         const key = arg.slice(2);
         const next = argv[i + 1];
-        if (next && !next.startsWith('--')) {
+        if (!BOOLEAN_FLAGS.has(key) && next && !next.startsWith('--') && !(key === 'save-md' && isPublicRepoInputLike(next))) {
           flags[key] = next;
           i++;
         } else {
@@ -129,9 +169,9 @@ async function readPackageVersion(): Promise<string> {
   try {
     const raw = await fs.readFile(new URL('../package.json', import.meta.url), 'utf8');
     const parsed = JSON.parse(raw) as { version?: string };
-    cachedCliVersion = parsed.version?.trim() || '3.3.1';
+    cachedCliVersion = parsed.version?.trim() || '3.3.2';
   } catch {
-    cachedCliVersion = '3.3.1';
+    cachedCliVersion = '3.3.2';
   }
   return cachedCliVersion;
 }
@@ -331,6 +371,42 @@ async function cmdReview(rest: string[], flags: Record<string, string | boolean>
         output,
         context: { repoName: repo.name, mode, target }
       });
+    }
+
+    if (typeof flags['sarif-out'] === 'string' && flags['sarif-out'].trim()) {
+      const sarifPath = path.resolve(flags['sarif-out'].trim());
+      const sarifText = await renderOutputByFormat(output, 'sarif', { repoName: repo.name, mode, target });
+      await fs.mkdir(path.dirname(sarifPath), { recursive: true });
+      await fs.writeFile(sarifPath, sarifText + '\n', 'utf8');
+    }
+
+    if (flags['post-pr'] && ctx.prNumber && ctx.parsedRemote?.provider === 'github') {
+      const { owner, repo: ghRepo } = ctx.parsedRemote;
+      const clientRes = await createRepoOctokitClient({ owner, repo: ghRepo }).catch(() => null);
+      if (clientRes?.octokit) {
+        const base = typeof flags.from === 'string' ? flags.from : ctx.baseRef || 'origin/main';
+        const head = typeof flags.to === 'string' ? flags.to : ctx.headRef || 'HEAD';
+        const [shaRes, diffRes] = await Promise.all([
+          runCommand('git', ['rev-parse', head], { cwd: repoPath, timeoutMs: 5000 }).catch(() => ({ exitCode: 1, stdout: '', stderr: '', timedOut: false })),
+          runCommand('git', ['diff', '--unified=3', `${base}...${head}`], { cwd: repoPath, timeoutMs: 15_000 }).catch(() => ({ exitCode: 1, stdout: '', stderr: '', timedOut: false }))
+        ]);
+        const commitSha = shaRes.exitCode === 0 ? shaRes.stdout.trim() : '';
+        if (commitSha) {
+          await publishPrReview({
+            octokit: clientRes.octokit,
+            owner,
+            repo: ghRepo,
+            prNumber: ctx.prNumber,
+            commitSha,
+            output,
+            prDiffText: diffRes.exitCode === 0 ? diffRes.stdout : '',
+            authMode: clientRes.authMode,
+            userToken: clientRes.token
+          }).catch((err) => {
+            console.error(`Warning: failed to post PR review: ${(err as Error).message}`);
+          });
+        }
+      }
     }
 
     const format = typeof flags.format === 'string' ? flags.format.toLowerCase() : flags.json ? 'json' : 'markdown';
@@ -539,11 +615,47 @@ async function cmdMcp(flags: Record<string, string | boolean>) {
   await startStdioMcpServer({ db, queue, defaultRepoPath: repoPath });
 }
 
+function resolveLanIpv4Address(): string {
+  const nets = os.networkInterfaces();
+  for (const addrs of Object.values(nets)) {
+    for (const a of addrs ?? []) {
+      if (a.family === 'IPv4' && !a.internal) return a.address;
+    }
+  }
+  return '127.0.0.1';
+}
+
 async function cmdUi(flags: Record<string, string | boolean>) {
   const port = typeof flags.port === 'string' ? Number(flags.port) : undefined;
-  const host = typeof flags.host === 'string' ? flags.host : undefined;
-  const srv = await createCodePulseServer({ port, host });
-  console.log(`CodePulse Cockpit running at ${srv.url}`);
+  const allowLan = Boolean(flags.lan) || flags.host === '0.0.0.0';
+  const host = typeof flags.host === 'string' ? flags.host : allowLan ? '0.0.0.0' : '127.0.0.1';
+  const authToken = allowLan
+    ? (process.env.CODEPULSE_UI_AUTH_TOKEN?.trim() || crypto.randomBytes(18).toString('hex'))
+    : (process.env.CODEPULSE_UI_AUTH_TOKEN?.trim() || undefined);
+
+  const srv = await createCodePulseServer({ port, host, ...(authToken ? { authToken } : {}) });
+  const version = await readPackageVersion();
+  console.log(
+    renderCodePulseBanner(version, {
+      party: Boolean(flags.party),
+      zen: Boolean(flags.zen),
+      subtitle: `Cockpit Server running at ${srv.url}`
+    })
+  );
+  if (allowLan && authToken) {
+    const parsedUrl = new URL(srv.url);
+    const lanIp = resolveLanIpv4Address();
+    const lanUrl = `http://${lanIp}:${parsedUrl.port}/?token=${authToken}`;
+    const qr = await renderTerminalQrBridge(lanUrl);
+    console.log(
+      formatBoxedSummary('Mobile / LAN Bridge (Auth Token Enforced)', [
+        `LAN URL: ${lanUrl}`,
+        `Auth Token: ${authToken}`,
+        'Binding restricted to authenticated sessions only.'
+      ])
+    );
+    console.log(qr);
+  }
 }
 
 async function cmdGithubApp(rest: string[], flags: Record<string, string | boolean>) {
@@ -581,12 +693,26 @@ async function renderOutputByFormat(
 
 async function cmdInit(flags: Record<string, string | boolean>) {
   const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+  const prBot = Boolean(flags['pr-bot']);
+  let aiProvider = typeof flags.provider === 'string' ? flags.provider : undefined;
+  let withWorkflow = !flags['no-workflow'];
+  let withHooks = prBot ? Boolean(flags['with-hooks']) : !flags['no-hooks'];
+
+  if (flags.interactive && !flags.json && !flags.yes && process.stdout.isTTY && process.stdin.isTTY) {
+    const answers = await promptInteractiveInitChoices(aiProvider || 'gemini');
+    if (!answers) return;
+    aiProvider = answers.aiProvider;
+    withWorkflow = answers.withWorkflow;
+    withHooks = answers.withHooks;
+  }
+
   const res = await runCodePulseInit({
     repoPath,
-    withWorkflow: !flags['no-workflow'],
-    withHooks: !flags['no-hooks'],
+    prBot,
+    withWorkflow,
+    withHooks,
     force: Boolean(flags.force),
-    aiProvider: typeof flags.provider === 'string' ? flags.provider : undefined
+    aiProvider
   });
   console.log(JSON.stringify(res, null, 2));
 }
@@ -837,11 +963,37 @@ async function main() {
     case 'guard': {
       const action = rest[0] || 'preflight';
       const repoPath = typeof flags.repo === 'string' ? path.resolve(flags.repo) : process.cwd();
+      const readHookStdin = async (): Promise<{ tool_input?: { file_path?: string; target_file?: string; path?: string }; file_path?: string } | null> => {
+        if (process.stdin.isTTY) return null;
+        try {
+          const rawStdin = await Promise.race([
+            new Promise<string>((resolve) => {
+              let buf = '';
+              process.stdin.setEncoding('utf8');
+              process.stdin.on('data', (chunk) => {
+                buf += chunk;
+                if (buf.length > 131_072) resolve(buf);
+              });
+              process.stdin.on('end', () => resolve(buf));
+              process.stdin.resume();
+            }),
+            new Promise<string>((resolve) => setTimeout(() => resolve(''), 120))
+          ]);
+          if (rawStdin.trim().startsWith('{')) {
+            return JSON.parse(rawStdin) as { tool_input?: { file_path?: string; target_file?: string; path?: string }; file_path?: string };
+          }
+        } catch {
+          return null;
+        }
+        return null;
+      };
+      const hookStdin = await readHookStdin();
+      const stdinFile = hookStdin?.tool_input?.file_path ?? hookStdin?.tool_input?.target_file ?? hookStdin?.tool_input?.path ?? hookStdin?.file_path;
       const db = new CodePulseDatabase(path.join(repoPath, '.codepulse', 'codepulse.db'));
       try {
         if (action === 'verify') {
           const filesFlag = typeof flags.files === 'string' ? flags.files.split(',').map((s) => s.trim()).filter(Boolean) : [];
-          let changedFiles = filesFlag;
+          let changedFiles = filesFlag.length > 0 ? filesFlag : stdinFile ? [path.relative(repoPath, path.resolve(repoPath, stdinFile)).replace(/\\/g, '/')] : [];
           if (changedFiles.length === 0) {
             const git = new GitAdapter(repoPath);
             if (await git.isGitRepo()) {
@@ -852,7 +1004,8 @@ async function main() {
           console.log(JSON.stringify(res, null, 2));
           if (!res.ok) process.exit(2);
         } else {
-          const targetFile = typeof flags.file === 'string' ? flags.file : rest[1] || 'src/index.ts';
+          const rawTarget = typeof flags.file === 'string' ? flags.file : stdinFile || rest[1] || 'src/index.ts';
+          const targetFile = path.isAbsolute(rawTarget) ? path.relative(repoPath, rawTarget).replace(/\\/g, '/') : rawTarget;
           const symbolName = typeof flags.symbol === 'string' ? flags.symbol : undefined;
           const intentSummary = typeof flags.intent === 'string' ? flags.intent : '';
           const res = await preflightEditGuard({ db, repoPath, targetFile, symbolName, intentSummary });
@@ -1018,4 +1171,4 @@ if (isDirect) {
   });
 }
 
-export { parseArgs, resolveCliTargetContext };
+export { formatBoxedSummary, parseArgs, renderCodePulseBanner, renderTerminalQrBridge, resolveCliTargetContext };

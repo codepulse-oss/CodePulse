@@ -40,7 +40,7 @@ const LLM_RULES: LlmRuleSpec[] = [
     owaspTag: 'OWASP-LLM01-2025',
     severity: 'high',
     cwe: 'CWE-74',
-    regex: /(?:systemPrompt|system_prompt|role:\s*['"]system['"][\s\S]{0,120}?content)\s*[:=]\s*`[^`]*\$\{[^}]*(?:req\.|body\.|query\.|user|input|prompt|message)[^}]*\}[^`]*`/gi,
+    regex: /(?:systemPrompt|system_prompt|role:\s*['"]system['"][\s\S]{0,120}?content)\s*[:=]\s*(?:`[^`]*\$\{[^}]*(?:req\.|body\.|query\.|user|input|prompt|message)[^}]*\}[^`]*`|['"][^'"\n]+['"]\s*\+\s*(?:req\.|body\.|query\.|user|input|prompt|message))/gi,
     title: 'Prompt Injection: Unsanitized user input interpolated into system prompt',
     body: 'User-controlled data is template-interpolated directly inside the privileged LLM `system` prompt boundary without role separation or delimiter escaping.',
     recommendation: 'Keep system instructions static; pass untrusted user inputs strictly in isolated `user` messages or wrapped structured delimiters.'

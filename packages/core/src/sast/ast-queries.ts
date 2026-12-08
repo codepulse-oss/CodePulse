@@ -370,10 +370,17 @@ const JS_TS_RULES: ScmRule[] = [
         (#eq? @fn "createHash")
       ) @call
     `,
-    predicate: (m, _n, file, content) => {
+    predicate: (m, node, file, content) => {
       const alg = captureNode(m, 'alg')?.text.toLowerCase() ?? '';
-      const isSecurityContext = /password|token|secret|auth|sign|hmac|key/i.test(file + ' ' + content);
-      return isSecurityContext && (alg.includes('md5') || alg.includes('sha1'));
+      if (!alg.includes('md5') && !alg.includes('sha1')) return false;
+      const start = Math.max(0, node.startIndex - 140);
+      const end = Math.min(content.length, node.endIndex + 140);
+      const localWindow = `${file} ${content.slice(start, end)}`;
+      // Ignore deterministic non-crypto cache/finding/content ID fingerprints (`.slice(0, 8..16)` on checksum/id/etag)
+      if (/\.digest\(['"]hex['"]\)\.slice\(/.test(localWindow) && !/\b(?:password|passwd|hmac|signature|jwt|authToken|apiKey|secret)\b/i.test(localWindow)) {
+        return false;
+      }
+      return /\b(?:password|passwd|secret|token|hmac|signature|auth|credential|session|apiKey)\b/i.test(localWindow);
     },
     message: 'Weak hash algorithm (`md5`/`sha1`) used in security/auth context.',
     suggestion: 'Use SHA-256/512 for digests or `scrypt`/`argon2id` for passwords.'
@@ -826,6 +833,42 @@ function rulesForLanguage(lang: string): ScmRule[] {
   }
 }
 
+const parserByLangCache = new Map<string, Parser>();
+const compiledQueryCache = new Map<string, Map<string, Parser.Query | null>>();
+
+function getCachedLanguageParser(lang: string, languageObj: Parser.Language): Parser {
+  let parser = parserByLangCache.get(lang);
+  if (!parser) {
+    parser = new Parser();
+    parser.setLanguage(languageObj);
+    parserByLangCache.set(lang, parser);
+  }
+  return parser;
+}
+
+function getCompiledRuleQuery(
+  lang: string,
+  languageObj: Parser.Language,
+  rule: ScmRule
+): Parser.Query | null {
+  let langMap = compiledQueryCache.get(lang);
+  if (!langMap) {
+    langMap = new Map<string, Parser.Query | null>();
+    compiledQueryCache.set(lang, langMap);
+  }
+  if (langMap.has(rule.id)) {
+    return langMap.get(rule.id) ?? null;
+  }
+  let q: Parser.Query | null = null;
+  try {
+    q = languageObj.query(rule.query);
+  } catch {
+    q = null;
+  }
+  langMap.set(rule.id, q);
+  return q;
+}
+
 /**
  * Execute compiled Tree-sitter S-expression structural queries against source files,
  * ignoring comments, docstrings, and inert literals.
@@ -846,58 +889,51 @@ export async function runAstQueryRules(file: string, content: string): Promise<N
   const rules = rulesForLanguage(loaded.lang);
   if (rules.length === 0) return [];
 
-  const parser = new Parser();
+  const parser = getCachedLanguageParser(loaded.lang, loaded.language);
   const diagnostics: NormalizedDiagnostic[] = [];
   const seen = new Set<string>();
 
+  const tree = parser.parse(content);
+  if (!tree) return [];
+
   try {
-    parser.setLanguage(loaded.language);
-    const tree = parser.parse(content);
-    if (!tree) return [];
+    for (const rule of rules) {
+      const query = getCompiledRuleQuery(loaded.lang, loaded.language, rule);
+      if (!query) continue;
+      try {
+        const matches = query.matches(tree.rootNode);
+        for (const match of matches) {
+          const target = captureNode(match, rule.captureName) ?? match.captures[0]?.node;
+          if (!target) continue;
+          if (rule.predicate && !rule.predicate(match, target, file, content)) continue;
 
-    try {
-      for (const rule of rules) {
-        let query: Parser.Query | null = null;
-        try {
-          query = loaded.language.query(rule.query);
-          const matches = query.matches(tree.rootNode);
-          for (const match of matches) {
-            const target = captureNode(match, rule.captureName) ?? match.captures[0]?.node;
-            if (!target) continue;
-            if (rule.predicate && !rule.predicate(match, target, file, content)) continue;
+          const lineStart = target.startPosition.row + 1;
+          const lineEnd = target.endPosition.row + 1;
+          const key = `${rule.id}:${lineStart}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
 
-            const lineStart = target.startPosition.row + 1;
-            const lineEnd = target.endPosition.row + 1;
-            const key = `${rule.id}:${lineStart}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-
-            diagnostics.push({
-              ruleId: rule.id,
-              tool: 'codepulse-ast',
-              severity: rule.severity,
-              category: rule.category,
-              file,
-              lineStart,
-              lineEnd,
-              columnStart: target.startPosition.column + 1,
-              columnEnd: target.endPosition.column + 1,
-              message: rule.cwe ? `[${rule.cwe}] ${rule.message}` : rule.message,
-              suggestion: rule.suggestion,
-              snippet: maskSecrets(target.text.split(/\r?\n/).slice(0, 3).join('\n').slice(0, 240))
-            });
-          }
-        } catch {
-          // Gracefully skip if a specific grammar version rejects a query pattern
-        } finally {
-          query?.delete();
+          diagnostics.push({
+            ruleId: rule.id,
+            tool: 'codepulse-ast',
+            severity: rule.severity,
+            category: rule.category,
+            file,
+            lineStart,
+            lineEnd,
+            columnStart: target.startPosition.column + 1,
+            columnEnd: target.endPosition.column + 1,
+            message: rule.cwe ? `[${rule.cwe}] ${rule.message}` : rule.message,
+            suggestion: rule.suggestion,
+            snippet: maskSecrets(target.text.split(/\r?\n/).slice(0, 3).join('\n').slice(0, 240))
+          });
         }
+      } catch {
+        // Gracefully skip if a specific grammar match throws
       }
-    } finally {
-      tree.delete();
     }
   } finally {
-    parser.delete();
+    tree.delete();
   }
 
   return diagnostics;

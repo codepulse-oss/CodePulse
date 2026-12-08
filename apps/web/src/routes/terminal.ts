@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import {
   SAFE_DEVELOPER_ALLOWLIST,
   TERMINAL_PRESETS,
+  buildChildSafeEnv,
   maskSecrets,
   parseSafeDeveloperCommand,
   runCommand
@@ -24,10 +25,17 @@ export function registerTerminalRoutes(app: FastifyInstance, ctx: WebServerConte
     // Local CSRF defense-in-depth when Origin/Referer is present
     const origin = request.headers.origin;
     const hostHeader = request.headers.host;
-    if (origin && hostHeader) {
+    if (origin) {
+      if (origin === 'null') {
+        return reply.code(403).send({ error: 'Null Origin terminal execution denied.' });
+      }
       try {
-        const originHost = new URL(origin).host;
-        if (originHost !== hostHeader) {
+        const originUrl = new URL(origin);
+        const originHost = originUrl.host.toLowerCase();
+        const originHostname = originUrl.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+        const reqHost = (hostHeader || '').toLowerCase();
+        const isLoopbackOrigin = originHostname === '127.0.0.1' || originHostname === 'localhost' || originHostname === '::1';
+        if ((reqHost && originHost !== reqHost) || !isLoopbackOrigin) {
           return reply.code(403).send({ error: 'Cross-origin terminal execution denied.' });
         }
       } catch {
@@ -53,7 +61,11 @@ export function registerTerminalRoutes(app: FastifyInstance, ctx: WebServerConte
 
     const t0 = performance.now();
     try {
-      const res = await runCommand(parsed.bin, parsed.args, { cwd, timeoutMs: 90_000 });
+      const res = await runCommand(parsed.bin, parsed.args, {
+        cwd,
+        env: buildChildSafeEnv(process.env),
+        timeoutMs: 90_000
+      });
       const durationMs = Math.round(performance.now() - t0);
       const output = maskSecrets(`${res.stdout}\n${res.stderr}`.trim().slice(0, 14_000));
       ctx.broadcastWsPayload({

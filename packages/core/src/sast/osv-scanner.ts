@@ -6,7 +6,7 @@ import { toPosixPath } from '../utils/platform.js';
 import { enrichCvesWithExploitRisk } from '../audit/threat-intel.js';
 
 export interface DependencyQuery {
-  ecosystem: 'npm' | 'PyPI' | 'Go' | 'crates.io';
+  ecosystem: 'npm' | 'PyPI' | 'Go' | 'crates.io' | 'Maven' | 'Packagist' | 'RubyGems' | 'Pub';
   name: string;
   version: string;
   manifestFile: string;
@@ -160,6 +160,159 @@ export async function collectDependenciesForOsv(repoPath: string): Promise<Depen
     // No Cargo.lock
   }
 
+  // 5. pnpm-lock.yaml
+  try {
+    const raw = await fs.readFile(path.join(repoPath, 'pnpm-lock.yaml'), 'utf8');
+    const lines = raw.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^\s{2,4}['"]?\/?(@?[a-z0-9._-]+(?:\/[a-z0-9._-]+)?)@(\d+\.\d+\.\d+[^('":\s]*)/i.exec(lines[i] ?? '');
+      if (m?.[1] && m?.[2]) {
+        pushDep({ ecosystem: 'npm', name: m[1], version: m[2], manifestFile: 'pnpm-lock.yaml', line: i + 1 });
+      }
+    }
+  } catch {
+    // No pnpm-lock.yaml
+  }
+
+  // 6. yarn.lock
+  try {
+    const raw = await fs.readFile(path.join(repoPath, 'yarn.lock'), 'utf8');
+    const lines = raw.split(/\r?\n/);
+    let currentPkg = '';
+    let headerLine = 1;
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i] ?? '';
+      const hdr = /^"?(@?[a-z0-9._-]+(?:\/[a-z0-9._-]+)?)@(?:npm:)?[^":]+/i.exec(l);
+      if (hdr?.[1] && l.trim().endsWith(':')) {
+        currentPkg = hdr[1];
+        headerLine = i + 1;
+        continue;
+      }
+      if (currentPkg) {
+        const ver = /^\s+version:?\s+"?(\d+\.\d+\.\d+[^"\s]*)"?/.exec(l);
+        if (ver?.[1]) {
+          pushDep({ ecosystem: 'npm', name: currentPkg, version: ver[1], manifestFile: 'yarn.lock', line: headerLine });
+          currentPkg = '';
+        }
+      }
+    }
+  } catch {
+    // No yarn.lock
+  }
+
+  // 7. bun.lock (JSONC text lockfile)
+  try {
+    const raw = await fs.readFile(path.join(repoPath, 'bun.lock'), 'utf8');
+    const re = /"(@?[a-z0-9._-]+(?:\/[a-z0-9._-]+)?)@(\d+\.\d+\.\d+[^"]*)"/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(raw)) !== null) {
+      const line = raw.slice(0, m.index).split(/\r?\n/).length;
+      pushDep({ ecosystem: 'npm', name: m[1]!, version: m[2]!, manifestFile: 'bun.lock', line });
+    }
+  } catch {
+    // No bun.lock
+  }
+
+  // 8. poetry.lock / uv.lock
+  for (const pyLock of ['poetry.lock', 'uv.lock']) {
+    try {
+      const raw = await fs.readFile(path.join(repoPath, pyLock), 'utf8');
+      const re = /\[\[package\]\][\s\S]{0,180}?name\s*=\s*"([^"]+)"[\s\S]{0,120}?version\s*=\s*"([^"]+)"/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(raw)) !== null) {
+        const line = raw.slice(0, m.index).split(/\r?\n/).length;
+        pushDep({ ecosystem: 'PyPI', name: m[1]!, version: m[2]!, manifestFile: pyLock, line });
+      }
+    } catch {
+      // Optional Python lockfile
+    }
+  }
+
+  // 9. Pipfile.lock
+  try {
+    const raw = await fs.readFile(path.join(repoPath, 'Pipfile.lock'), 'utf8');
+    const parsed = JSON.parse(raw) as { default?: Record<string, { version?: string }> };
+    for (const [name, meta] of Object.entries(parsed.default ?? {})) {
+      const cleanVer = String(meta?.version || '').replace(/^==/, '');
+      if (cleanVer) {
+        pushDep({
+          ecosystem: 'PyPI',
+          name,
+          version: cleanVer,
+          manifestFile: 'Pipfile.lock',
+          line: await findLineOf(raw, `"${name}"`)
+        });
+      }
+    }
+  } catch {
+    // No Pipfile.lock
+  }
+
+  // 10. pom.xml (Maven)
+  try {
+    const raw = await fs.readFile(path.join(repoPath, 'pom.xml'), 'utf8');
+    const depRe = /<dependency>\s*<groupId>([^<]+)<\/groupId>\s*<artifactId>([^<]+)<\/artifactId>\s*<version>([^<$]+)<\/version>/g;
+    let m: RegExpExecArray | null;
+    while ((m = depRe.exec(raw)) !== null) {
+      const line = raw.slice(0, m.index).split(/\r?\n/).length;
+      pushDep({
+        ecosystem: 'Maven',
+        name: `${m[1]!.trim()}:${m[2]!.trim()}`,
+        version: m[3]!.trim(),
+        manifestFile: 'pom.xml',
+        line
+      });
+    }
+  } catch {
+    // No pom.xml
+  }
+
+  // 11. composer.lock (Packagist / PHP)
+  try {
+    const raw = await fs.readFile(path.join(repoPath, 'composer.lock'), 'utf8');
+    const parsed = JSON.parse(raw) as { packages?: Array<{ name?: string; version?: string }> };
+    for (const p of parsed.packages ?? []) {
+      if (p.name && p.version) {
+        pushDep({
+          ecosystem: 'Packagist',
+          name: p.name,
+          version: p.version.replace(/^v/, ''),
+          manifestFile: 'composer.lock',
+          line: await findLineOf(raw, `"${p.name}"`)
+        });
+      }
+    }
+  } catch {
+    // No composer.lock
+  }
+
+  // 12. Gemfile.lock (RubyGems)
+  try {
+    const raw = await fs.readFile(path.join(repoPath, 'Gemfile.lock'), 'utf8');
+    const lines = raw.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^\s{4}([A-Za-z0-9_.-]+)\s+\((\d+\.\d+\.\d+[^)]*)\)$/.exec(lines[i] ?? '');
+      if (m?.[1] && m?.[2]) {
+        pushDep({ ecosystem: 'RubyGems', name: m[1], version: m[2], manifestFile: 'Gemfile.lock', line: i + 1 });
+      }
+    }
+  } catch {
+    // No Gemfile.lock
+  }
+
+  // 13. pubspec.lock (Dart / Flutter Pub)
+  try {
+    const raw = await fs.readFile(path.join(repoPath, 'pubspec.lock'), 'utf8');
+    const re = /^\s{2}([a-z0-9_]+):\s*\r?\n(?:.*\r?\n){1,5}?\s{4}version:\s*"(\d+\.\d+\.\d+[^"]*)"/gim;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(raw)) !== null) {
+      const line = raw.slice(0, m.index).split(/\r?\n/).length;
+      pushDep({ ecosystem: 'Pub', name: m[1]!, version: m[2]!, manifestFile: 'pubspec.lock', line });
+    }
+  } catch {
+    // No pubspec.lock
+  }
+
   return deps;
 }
 
@@ -177,11 +330,25 @@ export async function scanDependenciesWithOsv(options: {
 }): Promise<{ diagnostics: NormalizedDiagnostic[]; checkedCount: number; offlineFallback: boolean }> {
   const { repoPath, db, airGapMode, fetchImpl = globalThis.fetch, maxBatch = 200 } = options;
   const deps = (await collectDependenciesForOsv(repoPath)).slice(0, maxBatch);
+  const licenseConflicts = await detectDependencyLicenseConflicts(repoPath);
+  const licenseDiags: NormalizedDiagnostic[] = licenseConflicts.map((conflict) => ({
+    ruleId: 'CP-LICENSE-CONFLICT',
+    tool: 'osv-license-audit',
+    severity: 'high',
+    category: 'security',
+    file: conflict.manifestFile,
+    lineStart: 1,
+    lineEnd: 1,
+    cwe: 'CWE-1104',
+    message: `Copyleft dependency license conflict: "${conflict.packageName}@${conflict.version}" uses ${conflict.license} inside ${conflict.projectLicense} project.`,
+    suggestion: `Replace "${conflict.packageName}" with a permissive alternative (MIT/Apache-2.0/ISC/BSD) or review legal obligations.`
+  }));
+
   if (deps.length === 0) {
-    return { diagnostics: [], checkedCount: 0, offlineFallback: false };
+    return { diagnostics: licenseDiags, checkedCount: 0, offlineFallback: false };
   }
   if (airGapMode || db?.getSetting<boolean>('network.airGapMode', false) === true) {
-    return { diagnostics: [], checkedCount: deps.length, offlineFallback: true };
+    return { diagnostics: licenseDiags, checkedCount: deps.length, offlineFallback: true };
   }
 
   try {
@@ -271,25 +438,10 @@ export async function scanDependenciesWithOsv(options: {
       }
     }
 
-    const licenseConflicts = await detectDependencyLicenseConflicts(repoPath);
-    for (const conflict of licenseConflicts) {
-      diagnostics.push({
-        ruleId: 'CP-LIC-CONFLICT',
-        tool: 'osv-license-audit',
-        severity: 'medium',
-        category: 'security',
-        file: conflict.manifestFile,
-        lineStart: 1,
-        lineEnd: 1,
-        cwe: 'CWE-1104',
-        message: `Copyleft dependency license conflict: "${conflict.packageName}@${conflict.version}" uses ${conflict.license} inside permissive project (${conflict.projectLicense}).`,
-        suggestion: `Replace "${conflict.packageName}" with a permissive alternative (MIT/Apache-2.0/ISC/BSD) or obtain commercial licensing.`
-      });
-    }
-
+    diagnostics.push(...licenseDiags);
     return { diagnostics, checkedCount: deps.length, offlineFallback: false };
   } catch {
-    return { diagnostics: [], checkedCount: deps.length, offlineFallback: true };
+    return { diagnostics: licenseDiags, checkedCount: deps.length, offlineFallback: true };
   }
 }
 
@@ -302,30 +454,46 @@ export interface LicenseConflictInfo {
 }
 
 /**
- * Audit lockfile dependencies for copyleft license conflicts inside permissive repositories.
+ * Audit lockfiles (`package-lock.json`, `composer.lock`, `pnpm-lock.yaml`) for strong copyleft
+ * runtime dependencies (`AGPL-3.0`, `GPL-3.0`, `SSPL-1.0`) pulled into permissive or proprietary repos.
  */
 export async function detectDependencyLicenseConflicts(repoPath: string): Promise<LicenseConflictInfo[]> {
   const conflicts: LicenseConflictInfo[] = [];
   let projectLicense = 'UNKNOWN';
+  let isPrivateProject = false;
   try {
     const rawPkg = await fs.readFile(path.join(repoPath, 'package.json'), 'utf8');
-    const pkg = JSON.parse(rawPkg) as { license?: string };
-    projectLicense = String(pkg.license || 'UNKNOWN').trim();
+    const pkg = JSON.parse(rawPkg) as { license?: string; private?: boolean };
+    projectLicense = String(pkg.license || (pkg.private ? 'UNLICENSED' : 'UNKNOWN')).trim();
+    isPrivateProject = Boolean(pkg.private);
   } catch {
-    return conflicts;
+    // Check composer.json fallback
+    try {
+      const rawComp = await fs.readFile(path.join(repoPath, 'composer.json'), 'utf8');
+      const comp = JSON.parse(rawComp) as { license?: string | string[] };
+      projectLicense = Array.isArray(comp.license) ? String(comp.license[0] || 'UNKNOWN') : String(comp.license || 'UNKNOWN');
+    } catch {
+      return conflicts;
+    }
   }
 
-  const isPermissiveProject = /^(?:MIT|Apache-2\.0|ISC|BSD-2-Clause|BSD-3-Clause|Unlicense|0BSD)$/i.test(projectLicense);
-  if (!isPermissiveProject) return conflicts;
+  const isPermissiveOrProprietary =
+    isPrivateProject ||
+    /^(?:MIT|Apache-2\.0|ISC|BSD-2-Clause|BSD-3-Clause|Unlicense|0BSD|UNLICENSED|PROPRIETARY)$/i.test(projectLicense);
+  if (!isPermissiveOrProprietary) return conflicts;
+
+  const isStrongCopyleft = (lic: string) =>
+    /\b(?:AGPL|GPL|SSPL|EUPL|BSL|Commons-Clause)/i.test(lic) && !/\bLGPL/i.test(lic);
 
   try {
     const lockRaw = await fs.readFile(path.join(repoPath, 'package-lock.json'), 'utf8');
-    const lock = JSON.parse(lockRaw) as { packages?: Record<string, { version?: string; license?: string }> };
+    const lock = JSON.parse(lockRaw) as {
+      packages?: Record<string, { version?: string; license?: string; dev?: boolean }>;
+    };
     for (const [pkgKey, meta] of Object.entries(lock.packages ?? {})) {
-      if (!pkgKey || !pkgKey.includes('node_modules/')) continue;
+      if (!pkgKey || !pkgKey.includes('node_modules/') || meta?.dev) continue;
       const lic = String(meta?.license || '').trim();
-      if (!lic) continue;
-      if (/\b(?:AGPL|GPL|SSPL|EUPL|BSL|Elastic-2\.0|Commons-Clause)/i.test(lic) && !/\bLGPL/i.test(lic)) {
+      if (lic && isStrongCopyleft(lic)) {
         const name = pkgKey.split('node_modules/').pop() || pkgKey;
         conflicts.push({
           packageName: name,
@@ -340,5 +508,27 @@ export async function detectDependencyLicenseConflicts(repoPath: string): Promis
   } catch {
     // No package-lock.json available
   }
+
+  try {
+    const compLockRaw = await fs.readFile(path.join(repoPath, 'composer.lock'), 'utf8');
+    const compLock = JSON.parse(compLockRaw) as {
+      packages?: Array<{ name?: string; version?: string; license?: string[] }>;
+    };
+    for (const pkg of compLock.packages ?? []) {
+      const lic = (pkg.license ?? []).join(', ');
+      if (pkg.name && lic && isStrongCopyleft(lic)) {
+        conflicts.push({
+          packageName: pkg.name,
+          version: String(pkg.version || '0.0.0'),
+          license: lic,
+          projectLicense,
+          manifestFile: 'composer.lock'
+        });
+      }
+    }
+  } catch {
+    // No composer.lock
+  }
+
   return conflicts;
 }

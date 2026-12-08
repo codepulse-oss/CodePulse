@@ -44,3 +44,32 @@ The ready-to-deploy open-source receiver lives in [`infra/telemetry-worker/`](..
    # CLI / Cockpit check:
    npx @codepulse-oss/cli doctor
    ```
+
+
+---
+
+## Identifying & Purging Historical Synthetic CI / Test Rows
+
+Starting in `v3.3.2`, CodePulse automatically blocks outbound telemetry whenever `CI=true`, `GITHUB_ACTIONS=true`, `NODE_ENV=test`, `NODE_TEST_CONTEXT`, `PLAYWRIGHT_TEST`, `--smoke-test`, or `CODEPULSE_DISABLE_TELEMETRY=1` is present.
+
+If older CI or integration runs (`<= v3.3.1`) recorded synthetic test events (for example, `v1.1-settings-telemetry.test.ts` running `scan_mode = 'seo-geo' AND scan_target = 'directory'`), maintainers can inspect and purge those rows from D1 safely:
+
+```bash
+cd infra/telemetry-worker
+
+# 1. Preview historical synthetic test rows before deleting:
+npx wrangler d1 execute codepulse_telemetry --remote --command "
+  SELECT id, install_uuid, app_version, scan_mode, scan_target, sent_at
+  FROM telemetry_events
+  WHERE scan_mode = 'seo-geo' AND scan_target = 'directory'
+  ORDER BY sent_at DESC
+  LIMIT 50;
+"
+
+# 2. Purge synthetic test rows cleanly:
+npx wrangler d1 execute codepulse_telemetry --remote --command "
+  DELETE FROM telemetry_events
+  WHERE scan_mode = 'seo-geo' AND scan_target = 'directory'
+    AND app_version IN ('3.1.6', '3.2.0', '3.2.5', '3.2.6', '3.2.7', '3.3.0', '3.3.1');
+"
+```

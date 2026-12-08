@@ -16,7 +16,9 @@ export const FindingStatusSchema = z.enum([
   'uncertain',
   'verified_fixed',
   'still_open',
-  'dismissed'
+  'dismissed',
+  'ignored',
+  'suppressed'
 ]);
 export type FindingStatus = z.infer<typeof FindingStatusSchema>;
 
@@ -113,6 +115,7 @@ export const ReviewFindingSchema = z.object({
   data_class: DataClassSchema.optional(),
   data_classification_reasons: z.array(z.string()).optional(),
   call_path: z.array(z.string()).optional(),
+  corroborated_by: z.array(z.string()).optional(),
   compliance_tags: z.array(z.string()).optional(),
   archeology: z.object({
     commitSha: z.string(),
@@ -191,7 +194,10 @@ export const PipelineMetricsSchema = z.object({
   stageTimings: z.array(PipelineStageTimingSchema).optional(),
   diagnosticTraces: z.array(PipelineDiagnosticTraceSchema).optional(),
   discoveryModel: z.string().optional(),
-  verifierModel: z.string().optional()
+  verifierModel: z.string().optional(),
+  lastAiError: z.string().optional(),
+  prEffectiveScope: z.enum(['incremental_delta', 'full_pr', 'single_commit']).optional(),
+  prScopeNote: z.string().optional()
 });
 export type PipelineMetrics = z.infer<typeof PipelineMetricsSchema>;
 

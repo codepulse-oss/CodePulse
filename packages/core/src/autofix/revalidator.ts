@@ -1,7 +1,11 @@
 import type { ByokAiClient } from '../ai/provider.js';
 import type { CodePulseDatabase } from '../db/database.js';
+import { runLogicRaceIdorScanner } from '../audit/logic-race-idor-scanner.js';
+import { runSqlAndRlsAudit } from '../audit/sql-rls-auditor.js';
+import { runUniversalDomainScanners } from '../audit/universal-domain-scanners.js';
 import { CodePulseReviewEngine } from '../review/engine.js';
 import { buildValidatedReviewOutput } from '../review/validator.js';
+import { runSastSuite } from '../sast/runner.js';
 import type { ReviewFinding, ReviewOutput, ReviewTarget } from '../types/review.js';
 import { toPosixPath } from '../utils/platform.js';
 
@@ -51,12 +55,45 @@ export async function revalidateFindings(
     mode: req.aiClient?.isConfigured() ? 'deep' : 'fast',
     baseRef: req.baseRef,
     headRef: req.headRef,
-    enableExternalSast: false,
+    enableExternalSast: true,
     aiClient: req.aiClient
   });
 
+  // Always directly re-scan explicit baseline finding files on disk so an empty git diff never falsely marks unfixed bugs as verified_fixed
+  const baselineFiles = Array.from(new Set(baselineFindings.map((f) => toPosixPath(f.file)).filter(Boolean)));
+  const directBaselineFindings: ReviewFinding[] = [];
+  if (baselineFiles.length > 0) {
+    const astNodes = db.getAstNodesForRepo(req.repoId);
+    const [sastDirect, univDirect, sqlDirect, raceDirect] = await Promise.all([
+      runSastSuite({ repoPath: req.repoPath, files: baselineFiles, enableExternalTools: true }),
+      runUniversalDomainScanners({ repoPath: req.repoPath, files: baselineFiles }),
+      runSqlAndRlsAudit({ repoPath: req.repoPath, files: baselineFiles, astNodes }),
+      runLogicRaceIdorScanner({ repoPath: req.repoPath, files: baselineFiles })
+    ]);
+    for (const d of sastDirect.diagnostics) {
+      directBaselineFindings.push({
+        id: `reval-${d.ruleId}-${d.file}-${d.lineStart}`,
+        severity: d.severity,
+        confidence: 0.92,
+        category: d.category,
+        title: `[${d.tool}] ${d.ruleId}: ${d.message.slice(0, 90)}`,
+        body: d.message,
+        file: toPosixPath(d.file),
+        line_start: d.lineStart,
+        line_end: d.lineEnd,
+        source: 'sast',
+        rule_id: d.ruleId,
+        blast_radius: { risk_score: 20, direct_callers: [], affected_tests: [], impacted_files: [] },
+        recommendation: d.suggestion ?? 'Fix diagnostic.',
+        status: 'open'
+      });
+    }
+    directBaselineFindings.push(...univDirect, ...sqlDirect, ...raceDirect);
+  }
+
+  const allFreshFindings = [...freshReview.findings, ...directBaselineFindings];
   const freshSignatures = new Set(
-    freshReview.findings.map((f) => `${toPosixPath(f.file)}:${f.rule_id ?? f.category}:${f.title.toLowerCase()}`)
+    allFreshFindings.map((f) => `${toPosixPath(f.file)}:${f.rule_id ?? f.category}:${f.title.toLowerCase()}`)
   );
 
   const verifiedFixedIds: string[] = [];
@@ -69,10 +106,10 @@ export async function revalidateFindings(
     const sig = `${toPosixPath(prev.file)}:${prev.rule_id ?? prev.category}:${prev.title.toLowerCase()}`;
     const stillReproduces =
       freshSignatures.has(sig) ||
-      freshReview.findings.some(
+      allFreshFindings.some(
         (f) =>
           toPosixPath(f.file) === toPosixPath(prev.file) &&
-          f.category === prev.category &&
+          ((prev.rule_id && f.rule_id === prev.rule_id) || f.category === prev.category) &&
           Math.abs(f.line_start - prev.line_start) <= 5
       );
 

@@ -1,7 +1,10 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import type { Octokit } from '@octokit/rest';
 import {
   maskSecrets,
   parseUnifiedDiff,
+  safeResolveInside,
   toPosixPath,
   type CodePulseDatabase,
   type PrThreadRecord,
@@ -24,14 +27,16 @@ export async function babysitPrThreads(options: {
   db: CodePulseDatabase;
   octokit?: Octokit;
   repoId: string;
+  repoPath?: string;
   owner: string;
   repo: string;
   prNumber: number;
   headSha: string;
   latestReview: ReviewOutput;
   prDiffText: string;
+  isIncrementalScope?: boolean;
 }): Promise<BabysitResult> {
-  const { db, octokit, repoId, owner, repo, prNumber, headSha, latestReview, prDiffText } = options;
+  const { db, octokit, repoId, repoPath, owner, repo, prNumber, headSha, latestReview, prDiffText, isIncrementalScope = false } = options;
 
   const existingThreads = db.listPrThreads(repoId, prNumber);
   const diffFiles = parseUnifiedDiff(prDiffText);
@@ -64,7 +69,30 @@ export async function babysitPrThreads(options: {
           f.status !== 'verified_fixed'
       );
 
-    if (!stillPresentInLatestReview && (fileChangedInLatestDiff || linkedFinding)) {
+    let verifiedAbsentOnDisk = false;
+    if (!fileChangedInLatestDiff && repoPath && linkedFinding?.evidence) {
+      try {
+        const absFile = safeResolveInside(path.resolve(repoPath), thread.file);
+        const diskContent = await fs.readFile(absFile, 'utf8');
+        verifiedAbsentOnDisk = !diskContent.includes(linkedFinding.evidence.trim());
+      } catch {
+        verifiedAbsentOnDisk = true; // File removed on HEAD
+      }
+    }
+
+    const totalEligible = latestReview.pipelineMetrics?.totalEligibleFiles ?? 0;
+    const auditedByAi = latestReview.pipelineMetrics?.filesAuditedByAi ?? 0;
+    const scanIncomplete =
+      latestReview.findings.length === 0 &&
+      totalEligible > 0 &&
+      auditedByAi === 0 &&
+      !verifiedAbsentOnDisk;
+
+    const canMarkResolved = !scanIncomplete && (isIncrementalScope
+      ? !stillPresentInLatestReview && (fileChangedInLatestDiff || verifiedAbsentOnDisk)
+      : !stillPresentInLatestReview && (fileChangedInLatestDiff || verifiedAbsentOnDisk || Boolean(linkedFinding)));
+
+    if (canMarkResolved) {
       db.upsertPrThread({
         ...thread,
         status: 'resolved',

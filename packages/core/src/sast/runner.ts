@@ -2,7 +2,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { NormalizedDiagnostic } from '../types/review.js';
 import { commandExists, runCommand } from '../utils/process.js';
-import { toPosixPath } from '../utils/platform.js';
+import {
+  extractSfcScriptPreservingLines,
+  isIgnoredAssetFile,
+  toPosixPath,
+  yieldEventLoop
+} from '../utils/platform.js';
 import { runBuiltinSastOnContent } from './builtin-rules.js';
 import { runAstQueryRules } from './ast-queries.js';
 import { loadAstGrepRules, runAstGrepRulesOnFile } from './ast-grep-runner.js';
@@ -17,6 +22,7 @@ export interface SastRunOptions {
   enableExternalTools?: boolean;
   semgrepBin?: string;
   gitleaksBin?: string;
+  signal?: AbortSignal;
 }
 
 export interface SastRunResult {
@@ -51,24 +57,44 @@ export async function runSastSuite(options: SastRunOptions): Promise<SastRunResu
   const astGrepRules = await loadAstGrepRules(repoPath);
   let astGrepRan = false;
 
-  for (const relFile of files) {
+  for (let i = 0; i < files.length; i++) {
+    if (options.signal?.aborted) {
+      throw new DOMException('SAST scan aborted', 'AbortError');
+    }
+    const relFile = files[i]!;
+    if (isIgnoredAssetFile(relFile)) continue;
     const absFile = path.join(repoPath, relFile);
     try {
       const stat = await fs.stat(absFile);
       if (!stat.isFile() || stat.size > 1_000_000) continue;
       const content = await fs.readFile(absFile, 'utf8');
       const posix = toPosixPath(relFile);
+      const sfc = extractSfcScriptPreservingLines(posix, content);
 
-      const astDiags = await runAstQueryRules(posix, content);
-      diagnostics.push(...astDiags);
-      const sgDiags = await runAstGrepRulesOnFile(posix, content, astGrepRules);
-      if (sgDiags.length > 0 || astGrepRules.length > 0) astGrepRan = true;
-      diagnostics.push(...sgDiags);
-      diagnostics.push(...runBuiltinSastOnContent(posix, content));
+      if (sfc?.hasScript) {
+        const virtualPath = `${posix}${sfc.virtualExt}`;
+        const remap = (items: NormalizedDiagnostic[]) =>
+          items.map((d) => ({ ...d, file: posix }));
+        diagnostics.push(...remap(await runAstQueryRules(virtualPath, sfc.projectedContent)));
+        const sgDiags = remap(await runAstGrepRulesOnFile(virtualPath, sfc.projectedContent, astGrepRules));
+        if (sgDiags.length > 0 || astGrepRules.length > 0) astGrepRan = true;
+        diagnostics.push(...sgDiags);
+        diagnostics.push(...remap(runBuiltinSastOnContent(virtualPath, sfc.projectedContent)));
+      } else {
+        const astDiags = await runAstQueryRules(posix, content);
+        diagnostics.push(...astDiags);
+        const sgDiags = await runAstGrepRulesOnFile(posix, content, astGrepRules);
+        if (sgDiags.length > 0 || astGrepRules.length > 0) astGrepRan = true;
+        diagnostics.push(...sgDiags);
+        diagnostics.push(...runBuiltinSastOnContent(posix, content));
+      }
       diagnostics.push(...scanSecretsWithRegistry(posix, content));
       diagnostics.push(...runRulePacksOnContent(posix, content, rulePacks));
     } catch {
       // File may have been deleted
+    }
+    if ((i + 1) % 6 === 0) {
+      await yieldEventLoop();
     }
   }
   if (astGrepRan) toolsExecuted.push('ast-grep');

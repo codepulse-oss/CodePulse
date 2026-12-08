@@ -3,6 +3,7 @@
  * Keeps the underlying <select> synchronized so direct `.value` reads, `onchange`,
  * dynamic `<option>` updates, and Playwright `page.selectOption()` continue working identically.
  */
+import { computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 
 const UPGRADED_ATTR = 'data-cp-select-upgraded';
 let activePopup: HTMLElement | null = null;
@@ -122,15 +123,34 @@ function openCustomSelectMenu(select: HTMLSelectElement): void {
   activePopup = popup;
 
   const menuWidth = Math.max(rect.width, Math.min(340, popup.offsetWidth || rect.width));
-  const menuHeight = Math.min(280, popup.scrollHeight || 220);
-  const spaceBelow = window.innerHeight - rect.bottom - 10;
-  const openUp = spaceBelow < Math.min(menuHeight, 160) && rect.top > menuHeight + 10;
-  const top = openUp ? Math.max(8, rect.top - menuHeight - 4) : Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 4);
-  const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
-
   popup.style.width = `${Math.round(menuWidth)}px`;
-  popup.style.top = `${Math.round(top)}px`;
-  popup.style.left = `${Math.round(left)}px`;
+  popup.style.left = '0px';
+  popup.style.top = '0px';
+  // `@floating-ui/dom`: flip above when no room below, shift inside viewport (LTR + RTL Arabic safe)
+  void computePosition(wrap, popup, {
+    strategy: 'fixed',
+    placement: 'bottom-start',
+    middleware: [
+      offset(4),
+      flip({ padding: 8, fallbackPlacements: ['top-start'] }),
+      shift({ padding: 8 }),
+      size({
+        padding: 8,
+        apply({ availableHeight, elements }) {
+          elements.floating.style.maxHeight = `${Math.max(120, Math.min(280, Math.floor(availableHeight)))}px`;
+        }
+      })
+    ]
+  })
+    .then(({ x, y }) => {
+      if (activePopup !== popup) return;
+      popup.style.left = `${Math.round(x)}px`;
+      popup.style.top = `${Math.round(y)}px`;
+    })
+    .catch(() => {
+      popup.style.left = `${Math.round(Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8)))}px`;
+      popup.style.top = `${Math.round(Math.min(window.innerHeight - 288, rect.bottom + 4))}px`;
+    });
 
   const highlightIdx = (idx: number) => {
     focusedIdx = (idx + optionButtons.length) % Math.max(1, optionButtons.length);

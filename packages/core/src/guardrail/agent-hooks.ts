@@ -60,7 +60,7 @@ export async function installPreEditAgentHooks(options: {
             )),
             {
               matcher: 'Edit|Write|MultiEdit',
-              hooks: [{ type: 'command', command: 'npx --yes @codepulse-oss/cli guard verify --staged --json' }]
+              hooks: [{ type: 'command', command: 'npx --yes @codepulse-oss/cli guard verify --json' }]
             }
           ]
         }
@@ -68,13 +68,25 @@ export async function installPreEditAgentHooks(options: {
       await writeJsonAtomic(abs, next, safeRoot);
     } else if (platform === 'cursor' || platform === 'windsurf') {
       const hooks = (existing.hooks as Record<string, unknown> | undefined) ?? {};
+      const existingBefore = Array.isArray(hooks.beforeFileEdit) ? hooks.beforeFileEdit : [];
+      const existingAfter = Array.isArray(hooks.afterFileEdit) ? hooks.afterFileEdit : [];
+      const isCodePulseEntry = (entry: unknown) => {
+        const s = JSON.stringify(entry);
+        return s.includes('codepulseManaged') || s.includes('@codepulse-oss/cli guard') || s.includes('codepulse guard');
+      };
       const next = {
         version: 1,
         ...existing,
         hooks: {
           ...hooks,
-          beforeFileEdit: [{ command: 'npx --yes @codepulse-oss/cli guard preflight --json', codepulseManaged: true }],
-          afterFileEdit: [{ command: 'npx --yes @codepulse-oss/cli guard verify --staged --json', codepulseManaged: true }]
+          beforeFileEdit: [
+            ...existingBefore.filter((entry) => !isCodePulseEntry(entry)),
+            { command: 'npx --yes @codepulse-oss/cli guard preflight --json', codepulseManaged: true }
+          ],
+          afterFileEdit: [
+            ...existingAfter.filter((entry) => !isCodePulseEntry(entry)),
+            { command: 'npx --yes @codepulse-oss/cli guard verify --json', codepulseManaged: true }
+          ]
         }
       };
       await writeJsonAtomic(abs, next, safeRoot);
@@ -83,7 +95,7 @@ export async function installPreEditAgentHooks(options: {
         schema: 'codepulse-guard/v1',
         codepulseManaged: true,
         preEditCommand: 'npx --yes @codepulse-oss/cli guard preflight --json',
-        postEditCommand: 'npx --yes @codepulse-oss/cli guard verify --staged --json',
+        postEditCommand: 'npx --yes @codepulse-oss/cli guard verify --json',
         mcpTools: ['preflight_edit_guard', 'verify_agent_patch', 'sync_repo_constitution']
       };
       await writeJsonAtomic(abs, next, safeRoot);

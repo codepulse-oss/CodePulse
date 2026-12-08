@@ -33,12 +33,15 @@ import {
   fetchOfficialCveRecord,
   generateProjectDocs,
   generateProjectSbom,
+  probeHardwareCapabilities,
   generateSeoGeoAssetsForRepo,
   generateSmartContextPack,
   generateUnitTestsForTarget,
   getRepoHookStatus,
   getSymbolCallHierarchy,
   installGitHooks,
+  isInsideFsDir,
+  isSameFsPath,
   loadAstGrepRules,
   loadCachedProjectDocs,
   loadCodePulseRepoConfig,
@@ -91,6 +94,7 @@ import {
   computePrReviewMetrics,
   createOctokitClient,
   createWebhookRouter,
+  describeGitHubCommentIdentity,
   detectStackedPrChains,
   ensureManagedRepoClone,
   exchangeGitHubAppManifestCode,
@@ -154,6 +158,7 @@ export function registerSettingsVaultRoutes(
     getPollIntervalSeconds,
     isPollerActive,
     applyRepoAutomationRuntime,
+    stopAllRepoAutomation,
     isServerClosing
   } = ctx;
   // --- Output Rules & Settings ---
@@ -216,11 +221,15 @@ export function registerSettingsVaultRoutes(
   app.get('/api/settings', async () => {
     const cfg = resolveActiveAiConfig();
     const ghToken = process.env.GITHUB_TOKEN;
-    const savedLang = db.getSetting<string>('ui.language') ?? 'en';
-    const savedTheme = db.getSetting<string>('ui.theme') ?? 'obsidian';
     const desktopPrefs = options.desktopBridge?.getDesktopPrefs
       ? await options.desktopBridge.getDesktopPrefs().catch(() => null)
       : null;
+    const savedLang = desktopPrefs?.language ?? db.getSetting<string>('ui.language') ?? 'en';
+    const savedTheme = desktopPrefs?.theme ?? db.getSetting<string>('ui.theme') ?? 'obsidian';
+    const airGapMode = db.getSetting<boolean>('network.airGapMode', false) === true;
+    const appSlug = db.getSetting<string>('github.appSlug') || process.env.GITHUB_APP_SLUG || 'codepulsebot';
+    const botBrokerUrl = db.getSetting<string>('github.botBrokerUrl', process.env.CODEPULSE_BOT_BROKER_URL || '') ?? '';
+    const ghIdentity = await describeGitHubCommentIdentity({ appSlug, botBrokerUrl, airGapMode });
     const profiles = (db.getSetting<AiProfileRecord[]>('ai.profiles', []) ?? []).map(sanitizeProfileForApi);
 
     return {
@@ -259,7 +268,12 @@ export function registerSettingsVaultRoutes(
       hasGithubToken: Boolean(ghToken && ghToken.length > 0),
       maskedGithubToken: maskSecretTail(ghToken),
       hasGithubApp: Boolean(process.env.GITHUB_APP_ID && process.env.GITHUB_APP_PRIVATE_KEY),
-      githubAppSlug: db.getSetting<string>('github.appSlug') || process.env.GITHUB_APP_SLUG || 'codepulsebot',
+      githubAppSlug: appSlug,
+      githubAuthMode: ghIdentity.githubAuthMode,
+      githubBotSlug: ghIdentity.githubBotSlug,
+      githubPostsAs: ghIdentity.postsAsLabel,
+      githubIsBotIdentity: ghIdentity.isBotIdentity,
+      botBrokerUrl,
       hasGitlabToken: Boolean(process.env.GITLAB_TOKEN),
       gitlabBaseUrl: process.env.GITLAB_BASE_URL || db.getSetting<string>('gitHosting.gitlabBaseUrl') || 'https://gitlab.com',
       hasBitbucketToken: Boolean(process.env.BITBUCKET_TOKEN),
@@ -289,13 +303,14 @@ export function registerSettingsVaultRoutes(
         popupEvents: { started: false, done: true, issue: true, error: true, pr_detected: true, autofix_ready: true }
       }),
       shortcuts: db.getSetting<Record<string, string>>('ui.shortcuts', {}) ?? {},
+      sidebarAccordions: db.getSetting<Record<string, boolean>>('ui.sidebarAccordions', {}) ?? {},
       compliancePacks: db.getSetting<CompliancePackId[]>('audit.compliancePacks', []) ?? [],
       availableCompliancePacks: COMPLIANCE_PACKS,
       starPromptDismissed: db.getSetting<boolean>('ui.starPromptDismissed', false) === true,
       lastLaunchedVersion: db.getSetting<string>('ui.lastLaunchedVersion', '') ?? '',
       pollSeconds: getPollIntervalSeconds(),
       pollerActive: isPollerActive(),
-      autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', true) !== false,
+      autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', false) === true,
       autofixDefault: db.getSetting<boolean>('scan.autofixDefault', process.env.CODEPULSE_AUTOFIX_ENABLED === 'true') ?? false,
       enableOsv: db.getSetting<boolean>('scan.enableOsv', true) !== false,
       enableRadar: db.getSetting<boolean>('scan.enableRadar', true) !== false,
@@ -355,6 +370,7 @@ export function registerSettingsVaultRoutes(
       concurrency?: number;
       pollSeconds?: number;
       autoScanOpenPrsOnPoll?: boolean;
+      botBrokerUrl?: string;
       autofixDefault?: boolean;
       enableOsv?: boolean;
       enableRadar?: boolean;
@@ -396,6 +412,7 @@ export function registerSettingsVaultRoutes(
         popupEvents?: Record<string, boolean>;
       };
       shortcuts?: Record<string, string>;
+      sidebarAccordions?: Record<string, boolean>;
       closeAction?: 'tray' | 'quit';
       openAtLogin?: boolean;
       checkUpdatesOnStartup?: boolean;
@@ -436,6 +453,14 @@ export function registerSettingsVaultRoutes(
         }
       }
       db.setSetting('ui.shortcuts', cleanShortcuts);
+    }
+    if (body.sidebarAccordions && typeof body.sidebarAccordions === 'object') {
+      const prevAcc = db.getSetting<Record<string, boolean>>('ui.sidebarAccordions', {}) ?? {};
+      const nextAcc: Record<string, boolean> = { ...prevAcc };
+      for (const [k, v] of Object.entries(body.sidebarAccordions)) {
+        nextAcc[String(k).slice(0, 60)] = Boolean(v);
+      }
+      db.setSetting('ui.sidebarAccordions', nextAcc);
     }
     if (typeof body.uiScale === 'number' && body.uiScale >= 0.85 && body.uiScale <= 1.25) {
       db.setSetting('ui.scale', Number(body.uiScale.toFixed(2)));
@@ -518,6 +543,14 @@ export function registerSettingsVaultRoutes(
     if (body.autoScanOpenPrsOnPoll !== undefined) {
       db.setSetting('github.autoScanOpenPrsOnPoll', Boolean(body.autoScanOpenPrsOnPoll));
     }
+    if (body.botBrokerUrl !== undefined) {
+      const cleanBroker = String(body.botBrokerUrl || '').trim();
+      if (!cleanBroker || /^https?:\/\//i.test(cleanBroker)) {
+        db.setSetting('github.botBrokerUrl', cleanBroker);
+        process.env.CODEPULSE_BOT_BROKER_URL = cleanBroker;
+        await persistSecretsRecord({ CODEPULSE_BOT_BROKER_URL: cleanBroker }).catch(() => undefined);
+      }
+    }
     if (body.autofixDefault !== undefined) db.setSetting('scan.autofixDefault', Boolean(body.autofixDefault));
     if (body.enableOsv !== undefined) db.setSetting('scan.enableOsv', Boolean(body.enableOsv));
     if (body.enableRadar !== undefined) db.setSetting('scan.enableRadar', Boolean(body.enableRadar));
@@ -580,20 +613,35 @@ export function registerSettingsVaultRoutes(
       db.setSetting('desktop.hwAccel', Boolean(body.hwAccel));
       desktopPatch.hwAccel = Boolean(body.hwAccel);
     }
+    if (body.language && SUPPORTED_LOCALES.has(body.language)) {
+      desktopPatch.language = body.language;
+    }
+    if (body.theme && SUPPORTED_THEMES.has(body.theme)) {
+      desktopPatch.theme = body.theme;
+    }
     if (Object.keys(desktopPatch).length > 0 && options.desktopBridge?.setDesktopPrefs) {
       await options.desktopBridge.setDesktopPrefs(desktopPatch).catch(() => undefined);
     }
 
-    if (body.apiKey) {
-      process.env.CODEPULSE_AI_API_KEY = body.apiKey;
-      process.env.CODEPULSE_AI_PROVIDER = body.provider ?? process.env.CODEPULSE_AI_PROVIDER ?? 'gemini';
+    if (body.apiKey && body.apiKey.trim()) {
+      const activeProvider =
+        body.provider ??
+        db.getSetting<AiProviderKind>('ai.provider') ??
+        (process.env.CODEPULSE_AI_PROVIDER as AiProviderKind) ??
+        'gemini';
+      const trimmedKey = body.apiKey.trim();
+      await persistSecretsRecord({
+        CODEPULSE_AI_PROVIDER: activeProvider,
+        CODEPULSE_AI_API_KEY: trimmedKey,
+        [AI_PROVIDER_KEY_ENV[activeProvider] ?? 'CODEPULSE_AI_API_KEY']: trimmedKey
+      }).catch(() => undefined);
     }
     return {
       ok: true,
       language: db.getSetting<string>('ui.language') ?? 'en',
       theme: db.getSetting<string>('ui.theme') ?? 'obsidian',
       concurrency: queue.concurrency,
-      autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', true) !== false,
+      autoScanOpenPrsOnPoll: db.getSetting<boolean>('github.autoScanOpenPrsOnPoll', false) === true,
       telemetryOptIn: queue.telemetry.isOptedIn()
     };
   });
@@ -916,6 +964,12 @@ export function registerSettingsVaultRoutes(
     const next = profiles.filter((p) => p.id !== id);
     if (next.length === profiles.length) return reply.code(404).send({ error: 'AI profile not found' });
     db.setSetting('ai.profiles', next);
+
+    const prefix = profileEnvPrefix(id);
+    delete process.env[`${prefix}_KEY`];
+    delete process.env[`${prefix}_HEADERS`];
+    await persistSecretsRecord({ [`${prefix}_KEY`]: '', [`${prefix}_HEADERS`]: '' }).catch(() => undefined);
+
     const activeId = db.getSetting<string>('ai.activeProfileId', '');
     if (activeId === id) {
       db.setSetting('ai.activeProfileId', next[0]?.id ?? '');
@@ -928,78 +982,171 @@ export function registerSettingsVaultRoutes(
   });
 
   // --- SQLite Storage Health & Maintenance ---
-  app.get('/api/storage/health', async () => {
-    const storage = db.getStorageHealth();
-    let tempClonesCount = 0;
-    let tempClonesBytes = 0;
-    const tempBase = path.join(os.tmpdir(), 'codepulse-repos');
-    try {
-      const entries = await fs.readdir(tempBase, { withFileTypes: true });
-      tempClonesCount = entries.filter((e) => e.isDirectory()).length;
-      for (const e of entries) {
-        if (!e.isDirectory()) continue;
-        const st = await fs.stat(path.join(tempBase, e.name)).catch(() => null);
-        if (st) tempClonesBytes += st.size;
-      }
-    } catch {
-      // No temp dir created yet
+  const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+  const extractHostName = (rawHost: string): string => {
+    const clean = rawHost.trim().toLowerCase();
+    if (clean.startsWith('[')) {
+      const end = clean.indexOf(']');
+      return end > 0 ? clean.slice(1, end) : clean.replace(/^\[|\]$/g, '');
     }
-    return { storage, tempClonesCount, tempClonesMb: Number((tempClonesBytes / 1_048_576).toFixed(2)) };
-  });
-
-  app.post('/api/storage/vacuum', async () => {
-    db.optimizeDatabase();
-    return { ok: true, storage: db.getStorageHealth() };
-  });
-
-  app.post('/api/storage/prune', async (request) => {
-    const body = (request.body ?? {}) as { keepLast?: number; cleanTemp?: boolean };
-    const removedJobs = db.pruneOldJobs(body.keepLast ?? 50);
-    let removedTempDirs = 0;
-    if (body.cleanTemp) {
-      const tempBase = path.join(os.tmpdir(), 'codepulse-repos');
-      try {
-        const entries = await fs.readdir(tempBase, { withFileTypes: true });
-        for (const e of entries) {
-          if (e.isDirectory()) {
-            await fs.rm(path.join(tempBase, e.name), { recursive: true, force: true });
-            removedTempDirs++;
-          }
-        }
-      } catch {
-        // Ignore missing temp directory
-      }
+    const colon = clean.lastIndexOf(':');
+    if (colon > 0 && clean.indexOf(':') === colon) {
+      return clean.slice(0, colon);
     }
-    return { ok: true, removedJobs, removedTempDirs, storage: db.getStorageHealth() };
-  });
+    return clean;
+  };
 
   const assertSameOriginIfPresent = (origin?: string, hostHeader?: string): boolean => {
-    if (!origin || !hostHeader) return true;
+    if (hostHeader && !LOOPBACK_HOSTS.has(extractHostName(hostHeader))) {
+      return false;
+    }
+    if (origin === undefined) return true;
+    if (!origin.trim() || origin.trim().toLowerCase() === 'null') return false;
     try {
-      return new URL(origin).host === hostHeader;
+      const parsed = new URL(origin);
+      const originHostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      if (!LOOPBACK_HOSTS.has(originHostname)) return false;
+      if (hostHeader && parsed.host.toLowerCase() !== hostHeader.toLowerCase()) return false;
+      return true;
     } catch {
       return false;
     }
   };
+
+  const getCacheRoots = (): string[] => {
+    const legacyTemp = path.join(os.tmpdir(), 'codepulse-repos');
+    const resolvedManaged = path.resolve(reposCacheRoot);
+    if (isSameFsPath(resolvedManaged, legacyTemp)) {
+      return [resolvedManaged];
+    }
+    return [resolvedManaged, legacyTemp];
+  };
+
+  const computeDirSizeBytes = async (rootDir: string): Promise<number> => {
+    let total = 0;
+    let visited = 0;
+    const MAX_ENTRIES = 50_000;
+    const walk = async (dir: string, depth: number): Promise<void> => {
+      if (depth > 24 || visited >= MAX_ENTRIES) return;
+      const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+      for (const entry of entries) {
+        if (visited >= MAX_ENTRIES) break;
+        visited++;
+        const full = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) continue;
+        if (entry.isDirectory()) {
+          await walk(full, depth + 1);
+        } else if (entry.isFile()) {
+          const st = await fs.lstat(full).catch(() => null);
+          if (st) total += st.size;
+        }
+      }
+    };
+    await walk(rootDir, 0);
+    return total;
+  };
+
+  const listCacheCloneDirs = async (): Promise<string[]> => {
+    const dirs: string[] = [];
+    const legacyTemp = path.join(os.tmpdir(), 'codepulse-repos');
+    const managedRoot = path.resolve(reposCacheRoot);
+
+    const legacyEntries = await fs.readdir(legacyTemp, { withFileTypes: true }).catch(() => []);
+    for (const entry of legacyEntries) {
+      if (entry.isDirectory()) dirs.push(path.join(legacyTemp, entry.name));
+    }
+
+    if (!isSameFsPath(managedRoot, legacyTemp)) {
+      const walkManaged = async (dir: string, depth: number): Promise<void> => {
+        if (depth > 4) return;
+        const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+        const hasGit = entries.some((e) => e.name === '.git');
+        if (depth > 0 && hasGit) {
+          dirs.push(dir);
+          return;
+        }
+        const subDirs = entries.filter((e) => e.isDirectory() && e.name !== '.git');
+        if (depth > 0 && subDirs.length === 0) {
+          dirs.push(dir);
+          return;
+        }
+        for (const sub of subDirs) {
+          await walkManaged(path.join(dir, sub.name), depth + 1);
+        }
+      };
+      await walkManaged(managedRoot, 0);
+    }
+    return dirs;
+  };
+
+  const cleanUnusedManagedClones = async (): Promise<number> => {
+    const activePaths = queue.getActiveRepoPaths();
+    const cloneDirs = await listCacheCloneDirs();
+    let removedDirs = 0;
+    const cacheRoots = getCacheRoots();
+    for (const dir of cloneDirs) {
+      const inUse = activePaths.some(
+        (activePath) => isSameFsPath(activePath, dir) || isInsideFsDir(dir, activePath)
+      );
+      if (inUse) continue;
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+      removedDirs++;
+    }
+    // Clear stale local_path pointers on remote repos whose managed cache directory was wiped
+    for (const repo of db.listRepos()) {
+      if (!repo.localPath) continue;
+      const inCache = cacheRoots.some((root) => isInsideFsDir(root, repo.localPath));
+      if (!inCache) continue;
+      const stillExists = await fs.access(repo.localPath).then(() => true).catch(() => false);
+      if (!stillExists) {
+        db.clearRepoLocalPath(repo.id);
+      }
+    }
+    return removedDirs;
+  };
+
+  app.get('/api/storage/health', async () => {
+    const storage = db.getStorageHealth();
+    const cloneDirs = await listCacheCloneDirs();
+    const sizes = await Promise.all(cloneDirs.map((d) => computeDirSizeBytes(d)));
+    const tempClonesBytes = sizes.reduce((sum, s) => sum + s, 0);
+    const tempClonesCount = cloneDirs.length;
+    return {
+      storage,
+      tempClonesCount,
+      tempClonesMb: Number((tempClonesBytes / 1_048_576).toFixed(2))
+    };
+  });
+
+  app.post('/api/storage/vacuum', async (request, reply) => {
+    if (!assertSameOriginIfPresent(request.headers.origin, request.headers.host)) {
+      return reply.code(403).send({ error: 'Cross-origin storage mutation denied.' });
+    }
+    stopAllRepoAutomation?.();
+    await queue.cancelAllJobs(1200);
+    const opt = db.optimizeDatabase();
+    if (!opt.ok) {
+      return reply.code(500).send({ error: opt.error || 'Failed to compact SQLite database.' });
+    }
+    return { ok: true, storage: db.getStorageHealth() };
+  });
+
+  app.post('/api/storage/prune', async (request, reply) => {
+    if (!assertSameOriginIfPresent(request.headers.origin, request.headers.host)) {
+      return reply.code(403).send({ error: 'Cross-origin storage mutation denied.' });
+    }
+    const body = (request.body ?? {}) as { keepLast?: number; cleanTemp?: boolean };
+    const removedJobs = db.pruneOldJobs(body.keepLast ?? 50);
+    const removedTempDirs = body.cleanTemp ? await cleanUnusedManagedClones() : 0;
+    return { ok: true, removedJobs, removedTempDirs, storage: db.getStorageHealth() };
+  });
 
   app.post('/api/storage/clear-cache', async (request, reply) => {
     if (!assertSameOriginIfPresent(request.headers.origin, request.headers.host)) {
       return reply.code(403).send({ error: 'Cross-origin storage mutation denied.' });
     }
     const clearedCacheRows = db.clearApiCache();
-    let removedTempDirs = 0;
-    const tempBase = path.join(os.tmpdir(), 'codepulse-repos');
-    try {
-      const entries = await fs.readdir(tempBase, { withFileTypes: true });
-      for (const e of entries) {
-        if (e.isDirectory()) {
-          await fs.rm(path.join(tempBase, e.name), { recursive: true, force: true });
-          removedTempDirs++;
-        }
-      }
-    } catch {
-      // Ignore missing temp directory
-    }
+    const removedTempDirs = await cleanUnusedManagedClones();
     return { ok: true, clearedCacheRows, removedTempDirs, storage: db.getStorageHealth() };
   });
 
@@ -1011,6 +1158,8 @@ export function registerSettingsVaultRoutes(
     if (body.confirmPurge !== true) {
       return reply.code(400).send({ error: 'confirmPurge: true required to purge scan history.' });
     }
+    stopAllRepoAutomation?.();
+    await queue.cancelAllJobs(1200);
     const res = db.purgeScanHistory();
     return { ok: true, ...res, storage: db.getStorageHealth() };
   });
@@ -1023,11 +1172,15 @@ export function registerSettingsVaultRoutes(
     if (body.confirmReset !== 'RESET_ALL_DATA') {
       return reply.code(400).send({ error: 'confirmReset === "RESET_ALL_DATA" confirmation token is required.' });
     }
+    stopAllRepoAutomation?.();
+    await queue.cancelAllJobs(1500);
+    await refreshPoller().catch(() => undefined);
     db.factoryReset();
     queue.telemetry.setOptIn(false);
     queue.telemetry.setConsentCompleted(false);
-    const tempBase = path.join(os.tmpdir(), 'codepulse-repos');
-    await fs.rm(tempBase, { recursive: true, force: true }).catch(() => undefined);
+    for (const rootDir of getCacheRoots()) {
+      await fs.rm(rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+    }
     return { ok: true, resetCompleted: true, storage: db.getStorageHealth() };
   });
 
@@ -1133,6 +1286,16 @@ export function registerSettingsVaultRoutes(
       llamaCpp: { running: llamaCppData !== null, baseUrl: `${llamaCppUrl}/v1`, models: llamaCppModels },
       janAi: { running: janData !== null, baseUrl: `${janUrl}/v1`, models: janModels },
       servers
+    };
+  });
+
+  app.get('/api/settings/hardware', async (request) => {
+    const q = request.query as { refresh?: string };
+    const hw = await probeHardwareCapabilities(q.refresh === '1' || q.refresh === 'true');
+    const aiCfg = resolveActiveAiConfig();
+    return {
+      ...hw,
+      airGapMode: Boolean(aiCfg.airGapMode)
     };
   });
 

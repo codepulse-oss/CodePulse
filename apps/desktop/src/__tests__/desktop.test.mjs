@@ -5,11 +5,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import esbuild from 'esbuild';
 import { runCommand } from '@codepulse-oss/core';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(__dirname, '../..');
+const require = createRequire(import.meta.url);
 
 test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree-sitter WASMs, and launches in Electron', async () => {
   await fs.access(path.join(desktopRoot, 'dist', 'main.cjs'));
@@ -19,12 +21,18 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
   await fs.access(path.join(desktopRoot, 'resources', 'wasm', 'tree-sitter.wasm'));
   await fs.access(path.join(desktopRoot, 'resources', 'PRIVACY.md'));
   await fs.access(path.join(desktopRoot, 'resources', 'TERMS.md'));
+  await fs.access(path.join(desktopRoot, 'resources', 'mcp-stdio.cjs'));
 
-  const electronBin = path.resolve(
-    desktopRoot,
-    '../../node_modules/.bin',
-    process.platform === 'win32' ? 'electron.cmd' : 'electron'
-  );
+  const desktopPkg = JSON.parse(await fs.readFile(path.join(desktopRoot, 'package.json'), 'utf8'));
+  const electronExe = require('electron');
+  const electronBin =
+    typeof electronExe === 'string' && electronExe.trim()
+      ? electronExe
+      : path.resolve(
+          desktopRoot,
+          '../../node_modules/.bin',
+          process.platform === 'win32' ? 'electron.cmd' : 'electron'
+        );
 
   if (process.platform === 'win32' || process.env.DISPLAY) {
     const res = await runCommand(electronBin, ['.', '--smoke-test'], {
@@ -34,7 +42,7 @@ test('Desktop bundle contains main.cjs, preload.cjs, icons, Cockpit UI, and Tree
     });
     assert.equal(res.exitCode, 0, `Electron smoke test failed: ${res.stderr} ${res.stdout}`);
     assert.ok(res.stdout.includes('DESKTOP_SMOKE_OK'));
-    assert.ok(res.stdout.includes('v3.3.1'));
+    assert.ok(res.stdout.includes(`v${desktopPkg.version}`));
   }
 });
 
@@ -83,7 +91,7 @@ test('DesktopUpdaterManager state machine transitions cleanly and handles offlin
   assert.equal(dl.status, 'downloaded');
   assert.equal(dl.downloadPercent, 100);
 
-  mgr.installAndRestart();
+  await mgr.installAndRestart();
   assert.equal(fake.installed, true);
   assert.ok(states.includes('checking'));
   assert.ok(states.includes('available'));
@@ -275,12 +283,12 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
   await Promise.all([m1.downloadUpdate({ explicitUserRetry: true }), m1.downloadUpdate({ explicitUserRetry: true })]);
   assert.equal(u1.downloadCount, 1, 'Concurrent downloadUpdate calls must be idempotent');
   assert.equal(m1.getDownloadedInstallerPath(), fakeExe);
-  m1.installAndRestart();
+  await m1.installAndRestart();
   assert.equal(releasedLocks, true);
   assert.deepEqual(u1.installCalls, [{ isSilent: false, isForceRunAfter: true }]);
 
   // Simulate restart back into old version + second failed attempt -> loopDetected halts auto re-download
-  m1.installAndRestart();
+  await m1.installAndRestart();
   const u2 = new LoopUpdater();
   const m2 = new DesktopUpdaterManager('3.2.4', u2, true, 'win32', undefined, { stateFilePath: statePath });
   const checked2 = await m2.checkForUpdates();
@@ -401,7 +409,7 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
   assert.equal(speedMgr.getStatus().transferredBytes, 20_000_000);
   assert.equal(speedMgr.getStatus().totalBytes, 48_000_000);
   speedFake.emit('update-downloaded', { version: '3.3.0', downloadedFile: fakeExe });
-  speedMgr.installAndRestart();
+  await speedMgr.installAndRestart();
   assert.equal(beforeInstallCalled, true);
   assert.equal(quitCalled, true);
 
@@ -466,9 +474,83 @@ test('Desktop v3.2.2 prevents Windows updater re-download loops, detects Portabl
   assert.equal(dlRes.downloadPercent, 100);
   assert.ok(dlRes.downloadedFilePath && dlRes.downloadedFilePath.endsWith('CodePulse-Setup-3.3.1-x64.exe'));
 
-  unsignedMgr.installAndRestart();
+  await unsignedMgr.installAndRestart();
   assert.equal(openedInstaller, dlRes.downloadedFilePath);
   assert.equal(unsignedQuit, true);
 
   await fs.rm(stateDir, { recursive: true, force: true });
+});
+
+test('Desktop worker lifecycle handles single-instance lock retries & stale engine-worker.pid cleanup', async () => {
+  const built = await esbuild.build({
+    entryPoints: [path.join(desktopRoot, 'src', 'worker-lifecycle.ts')],
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'esm'
+  });
+  const modUrl = `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`;
+  const {
+    acquireSingleInstanceLockWithRetry,
+    cleanupStaleEngineWorkerPid,
+    formatWorkerPidPayload,
+    parseWorkerPidFile
+  } = await import(modUrl);
+
+  // 1. Single-instance lock retries transiently then succeeds without waiting unnecessary time
+  let calls = 0;
+  const acquired = acquireSingleInstanceLockWithRetry(
+    () => {
+      calls++;
+      return calls >= 3;
+    },
+    { maxAttempts: 5, retryDelayMs: 10, sleepSyncFn: () => undefined }
+  );
+  assert.equal(acquired, true);
+  assert.equal(calls, 3);
+
+  const denied = acquireSingleInstanceLockWithRetry(() => false, {
+    maxAttempts: 4,
+    retryDelayMs: 10,
+    sleepSyncFn: () => undefined
+  });
+  assert.equal(denied, false);
+
+  // 2. PID JSON serialization & fallback taskkill cleanup when SIGTERM does not exit quickly
+  const payload = formatWorkerPidPayload(424242, 1700000000000);
+  assert.deepEqual(parseWorkerPidFile(payload), { pid: 424242, startedAt: 1700000000000 });
+  assert.deepEqual(parseWorkerPidFile('98765'), { pid: 98765 });
+
+  const tmpDir = await fs.mkdtemp(path.join(desktopRoot, 'dist-w4-pid-'));
+  try {
+    const pidFile = path.join(tmpDir, 'engine-worker.pid');
+    await fs.writeFile(pidFile, formatWorkerPidPayload(999999), 'utf8');
+
+    const execCalls = [];
+    const signals = [];
+    const res = cleanupStaleEngineWorkerPid(pidFile, {
+      currentPid: 1111,
+      timeoutMs: 40,
+      pollIntervalMs: 20,
+      platform: 'win32',
+      sleepSyncFn: () => undefined,
+      killFn: ((pid, sig) => {
+        signals.push({ pid, sig });
+        return true;
+      }),
+      execFileSyncFn: ((file, args) => {
+        execCalls.push({ file, args });
+        return Buffer.alloc(0);
+      })
+    });
+    assert.equal(res.found, true);
+    assert.equal(res.killed, true);
+    assert.equal(res.usedForceKill, true);
+    assert.equal(execCalls.length, 1);
+    assert.equal(execCalls[0].file, 'taskkill');
+    assert.deepEqual(execCalls[0].args, ['/PID', '999999', '/T', '/F']);
+    await assert.rejects(fs.access(pidFile));
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
 });

@@ -2,7 +2,7 @@
 
 <img src="./docs/logo.svg" width="92" alt="CodePulse Logo" />
 
-<h1>CodePulse <code>v3.3.1</code></h1>
+<h1>CodePulse <code>v3.3.2</code></h1>
 
 <p><strong>多阶段深度分析引擎 · 52 个全能 MCP 工具 · 9 种完整语言 · 安全交互式终端 · SQL/RLS 与 7 大盲区扫描器 · 15 模型密钥库 + 免费 Pollinations.ai · 7 大零密钥情报 API · SEO/GEO 与被动 DAST 工作室</strong></p>
 <p>滑窗全文分片（彻底消除 10k/30 截断）· 双轮发现 + 多模型并行对比 · 独立核验 · 统一 test-suite 模式 + 运行时闭环验证 + PR 保障凭据 · 36 种 Tree-sitter WASM 语法 · 20 款主题 · SLSA + VirusTotal 认证发行</p>
@@ -34,14 +34,14 @@
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Windows-NSIS%20%7C%20Portable-0078D6?logo=windows&logoColor=white" alt="Windows" /></a>
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/macOS-arm64%20%7C%20x64%20DMG-000000?logo=apple&logoColor=white" alt="macOS" /></a>
   <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-FCC624?logo=linux&logoColor=black" alt="Linux" /></a>
-  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.3.1-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>
+  <a href="./extensions/vscode-codepulse"><img src="https://img.shields.io/badge/VS%20Code%20%2F%20Cursor-Extension%203.3.2-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code Extension" /></a>
   <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-52%20Tools%20(Stdio%20%2B%20HTTP)-0ea5e9" alt="52 MCP Tools" /></a>
   <img src="https://img.shields.io/badge/9%20Languages-EN%20%7C%20AR%20%7C%20ES%20%7C%20FR%20%7C%20DE%20%7C%20ZH%20%7C%20JA%20%7C%20PT%20%7C%20KO-7c3aed" alt="9 Languages" />
 </p>
 <p>
   <img src="https://img.shields.io/badge/Node-%3E%3D22.0.0-339933?logo=nodedotjs&logoColor=white" alt="Node >=22" />
-  <a href="./benchmarks/run-real-world-bench.ts"><img src="https://img.shields.io/badge/Real--World%20Bench-82.4%25%20F1-10b981" alt="Honest Real-World Corpus Benchmark 82.4% F1" /></a>
-  <a href="https://www.virustotal.com/gui/file/c8c9fa61b22a6621e0737783431aef3c30ef727cc733905478b4ef9b4fb76694"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/codepulse-oss/CodePulse/main/docs/badges/virustotal.json" alt="VirusTotal Windows Verification" /></a>
+  <a href="./benchmarks/run-real-world-bench.ts"><img src="https://img.shields.io/badge/Real--World%20Bench-98.7%25%20F1-10b981" alt="Honest Real-World Corpus Benchmark 98.7% F1" /></a>
+  <a href="https://github.com/codepulse-oss/CodePulse/releases/latest"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/codepulse-oss/CodePulse/main/docs/badges/virustotal.json" alt="VirusTotal Windows Verification" /></a>
   <a href="./docs/RELEASE_SIGNING.md"><img src="https://img.shields.io/badge/SLSA-Build%20Provenance-16a34a?logo=github&logoColor=white" alt="SLSA Build Provenance" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
   <a href="./templates/LICENSE"><img src="https://img.shields.io/badge/SDK%20%26%20Templates-MIT-10b981.svg" alt="SDK & Templates: MIT" /></a>
@@ -57,24 +57,24 @@
   <a href="https://codepulse-oss.github.io/CodePulse/"><strong>Live Site</strong></a>
 </p>
 <br />
-<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.3.1 Live Walkthrough" />
+<img src="./docs/demo.gif" width="92%" alt="CodePulse v3.3.2 Live Walkthrough" />
 <p><em>实时工作台演示：引导向导 -> Split Diff 对比 -> ECharts 趋势图 -> SEO/GEO 与被动 DAST -> 交互终端 -> 樱花粉主题 -> 贡献者列表</em> · <a href="./docs/sample-report/index.html"><strong>打开在线交互式审计报告样例 (docs/sample-report/index.html)</strong></a></p>
 </div>
 
 ---
 
-## CodePulse `v3.3.1` 全新亮点 — 桌面精致化与全能 MCP 集成
+## CodePulse `v3.3.2` 全新亮点 — 桌面精致化与全能 MCP 集成
 
-**CodePulse `v3.3.1`** 升级了无边框桌面视觉、可靠的自动重启更新器、多模型并行队列对比以及 9 种语言与 52 个全功能 MCP 工具：
+**CodePulse `v3.3.2`** 升级了无边框桌面视觉、可靠的自动重启更新器、多模型并行队列对比以及 9 种语言与 52 个全功能 MCP 工具：
 
-1. **Pre-Edit AI Guardrail (`<185ms` warm), Executable Repo Constitution & 1-Click Agent Hooks:**
-   Compiles `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, and `.windsurfrules` into `.codepulse/constitution.yml` for `0ms / 0-token` deterministic checks (`preflight_edit_guard` / `verify_agent_patch`), flags duplicated helpers before creation, and installs `PreToolUse` / `PostToolUse` hooks for Claude Code, Cursor, Windsurf, and Antigravity.
+1. **AST-to-Z3 SMT Formal Proofs, Spectral OpenAPI/GraphQL & Supply-Chain Integrity (`98.7% F1`):**
+   Translates AST expressions into `z3-solver` constraints for bounds and auth checks, lints OpenAPI (`Spectral`) & `graphql` schemas, checks weak credentials (`@zxcvbn-ts`), verifies `spdx-satisfies` / `ajv` / `sigstore` / `isomorphic-git`, and formats patches cleanly via `magic-string` + `prettier`.
 
-2. **Semantic TypeScript Alias Resolution, 4-Hop Parameter-Aware Taint & Broken-Caller Graph Delta:**
-   Resolves `@/*` `tsconfig` path aliases via the TypeScript Compiler API, traces untrusted inputs up to 4 hops across routes/services/repositories while honoring Zod/DOMPurify/parameterized sanitizers, preserves broken unedited callers in PR diffs, replays SQL/Prisma/Drizzle migrations sequentially, and checks `.env` parity.
+2. **Local `sqlite-vec` Index, Graphology + Louvain Clusters & Opt-In WebLLM / Air-Gap Safety:**
+   Pairs local vector search and community clustering with optional user-initiated `@huggingface/transformers` or `@mlc-ai/web-llm` weights (zero weights bundled offline), fuzzy diff comparison (`ufuzzy` / `microdiff`), `<15ms` file watching, and `undici` DNS-pinning SSRF guards.
 
-3. **Adversarial `Red -> Green` Worktree Proof, Anti-Slopsquatting Shield & Project Brain FTS5:**
-   Proves bugs fail (`RED`) and multi-file patches pass (`GREEN`) inside isolated git worktrees with signed PR transcripts, blocks lookalike/404 AI-hallucinated packages & malicious postinstall scripts, summarizes behavioral diffs, persists ADRs in SQLite FTS5, runs a `<15ms` watch daemon, and verifies unsigned Windows auto-updater downloads via `SHA256SUMS.txt`.
+3. **Zero-CVE `fflate` OOXML Exporters, RTL/LTR Scorecards & Hardened Desktop Staging:**
+   Generates multi-sheet `.xlsx` reports via dependency-free `fflate` OOXML with XML control-char stripping and formula-injection neutralization (**0 `npm audit --omit=dev` CVEs**), Satori/`@resvg/resvg-js` scorecards, ECharts Treemap/Sunburst/Sankey analytics, and `--liftoff-only` Electron worker execution.
 
 4. **零截断 `Exhaustive Fortress` 深度引擎:**
    移除 `10,000` 字符与第 4 阶段 `30` 候选上限。采用 `250` 行重叠滑窗分片（`20` 行重叠、`[Lnnn]` 精确行号）、双人格 `2A/2B`（最多 4 轮 AST 工具调用）、第 4 阶段分组核验（`25/批`）、第 5 阶段同源漏洞变体追踪以及 SQLite `scan_checkpoints` 断点续扫（支持 `0` 无限制 / `1M+` 预算）。
@@ -108,7 +108,7 @@
 
 大多数 AI 代码审查工具会在 `10,000` 字符处静默截断代码，把源码上传至第三方云中转，并且缺乏 AST 调用链与影响半径感知。
 
-**CodePulse `v3.3.1`** 完全运行在本地设备或自建服务器中：借助 **Tree-sitter WASM + SQL + PageRank** 构建精确依赖图，由 **Zero-Leak 隐私防火墙**实时脱敏，经独立核验与同源变体清扫，直接运行受影响测试并生成可核验的 **PR 保障凭据**。
+**CodePulse `v3.3.2`** 完全运行在本地设备或自建服务器中：借助 **Tree-sitter WASM + SQL + PageRank** 构建精确依赖图，由 **Zero-Leak 隐私防火墙**实时脱敏，经独立核验与同源变体清扫，直接运行受影响测试并生成可核验的 **PR 保障凭据**。
 
 ```bash
 # 1. Initialize .codepulse.yml, GitHub SARIF gate, signed baseline & staged git hook
@@ -129,10 +129,11 @@ npx -y @codepulse-oss/cli@3 verify-runtime --url http://127.0.0.1:4310
 npx -y @codepulse-oss/cli@3 ui
 ```
 
-### Release Timeline (`v1.0.0` -> `v3.3.1`)
+### Release Timeline (`v1.0.0` -> `v3.3.2`)
 
 | Release | Key Engineering Milestones |
 | --- | --- |
+| `v3.3.2` | **98.7% F1** on 61-case real-world benchmark (`0.0% FP`), AST-to-Z3 SMT verifier (`z3-solver`), Spectral OpenAPI & `graphql` contract checks, `@zxcvbn-ts`, `magic-string` + `prettier`, `spdx-satisfies` / `ajv` / `sigstore`, `sqlite-vec` + Graphology Louvain + opt-in local embeddings & isolated WebLLM, `undici` DNS-pinning SSRF guard, `dompurify`, ECharts Treemap/Sunburst/Sankey, Satori/`@resvg/resvg-js` LTR/Arabic RTL Scorecards, dependency-free `fflate` OOXML `.xlsx` exporter with formula-injection neutralization (**0 `npm audit --omit=dev` CVEs**), & complete Desktop native/WASM staging with `--liftoff-only` worker stability |
 | `v3.3.1` | Semantic Core Hardening & 7 AI Engineering Pillars: Pre-Edit AI Guardrail + 1-click Claude/Cursor/Windsurf/Antigravity hooks, `.codepulse/constitution.yml` compiler, TypeScript Compiler API alias resolver, 4-hop parameter-aware Taint, Graph Delta broken-caller detection, Next.js/NestJS/FastAPI route extractor, SQL/Prisma/Drizzle Migration Replay, Env Parity, Adversarial `Red -> Green` worktree proof, Anti-Slopsquatting Shield, Behavioral Diff + `codepulse pre-pr`, `<15ms` watch daemon, SQLite FTS5 Project Brain, 52 full-parity MCP tools, Java/C#/Rust/PHP/Kotlin AST queries, compliance packs in `scanMainBranch`, & SHA-256-verified unsigned Windows auto-update fallback |
 | `v3.3.0` | Logo-only Row 2 header, tooltip-free top menubar + full workspace hover explanations, genuine zero-fake sidebar alert badges, reliable `Auto-Review PRs` ON/OFF persistence (default ON for remote repos), smooth slide/fade transitions across Terminal/drawers/modals, real CC0 studio `.mp3` chimes (`Chime`, `Pop`, `Bell`, `Ping`, `Drop`, `Glass`, `Alert`), and calm reorganized 9-section Settings (`General`, `AI Models`, `Scan & Rules`, `Git & Integrations`, `Sounds`, `Updates`, `Data & Advanced`, `Shortcuts`, `About & Credits`) |
 | `v3.2.6` | Custom frameless Desktop Chrome & SDF shield emblem, Top-Layer modal selects, reliable Auto-Restart installer + transfer speed & What’s New modal, Topbar Auto-Review PR toggle, Quick Add AI model & Parallel Multi-Model Comparison with independent verifier attribution, GitHub `[bot]` auto-resolution, `44` full-parity MCP tools (`<250ms` warm graph), green `Release Workflow` badge, and unclipped responsive UI (`1280×800`+) |
@@ -151,7 +152,7 @@ npx -y @codepulse-oss/cli@3 ui
 
 CodePulse 基于本地 Electron + Fastify + SQLite 运行，借助 Exhaustive Fortress 分片技术彻底消除大型文件的上下文截断。
 
-`v3.3.1` 的每一次深度审计均执行多阶段可恢复流水线，并通过 SQLite `scan_checkpoints` 记录分片状态：
+`v3.3.2` 的每一次深度审计均执行多阶段可恢复流水线，并通过 SQLite `scan_checkpoints` 记录分片状态：
 
 ```mermaid
 flowchart LR
@@ -190,7 +191,7 @@ flowchart LR
   IN --> IDX --> PIPE --> OUT
 ```
 
-| Mechanism | Legacy (`<=3.1.x`) | `v3.3.1` Unlimited Deep Engine | Source Module |
+| Mechanism | Legacy (`<=3.1.x`) | `v3.3.2` Unlimited Deep Engine | Source Module |
 | --- | --- | --- | --- |
 | File & diff chunking | `10,000`-char cutoff | Overlapping `250`-line (`20` overlap) line-anchored chunks — zero cutoff | `packages/core/src/review/pipeline-stages.ts` |
 | Pre-flight `Pollinations.ai` sizing | Occasional `HTTP 413` | Pre-flight `<= 11,000`B JSON body ceiling + recursive bisection | `packages/core/src/ai/provider.ts` |
@@ -201,9 +202,9 @@ flowchart LR
 
 ## 3. 多维度能力对比矩阵
 
-CodePulse v3.3.1 在隐私安全、零截断深度推理、运行时闭环验证与研发掌控力上的多维度对比：
+CodePulse v3.3.2 在隐私安全、零截断深度推理、运行时闭环验证与研发掌控力上的多维度对比：
 
-| Capability | CodePulse `v3.3.1` | CodeRabbit | SonarQube / SonarCloud | Semgrep | Snyk | GitHub Copilot Code Review |
+| Capability | CodePulse `v3.3.2` | CodeRabbit | SonarQube / SonarCloud | Semgrep | Snyk | GitHub Copilot Code Review |
 | --- | --- | --- | --- | --- | --- | --- |
 | **100% Local-First & Air-Gap** | Yes (Electron/SQLite/Ollama) | No (Cloud SaaS) | Self-hosted Server or Cloud | CLI Local / Cloud Platform | Cloud / Partial CLI | No (Cloud Hosted) |
 | **Zero-Cost Built-In Keyless AI** | Yes (`Pollinations.ai`) + 15 BYOK | Paid SaaS Tiers | Paid AI Add-ons | Paid Assistant Tiers | Paid DeepCode AI | Paid Copilot Seat |
@@ -225,11 +226,11 @@ CodePulse v3.3.1 在隐私安全、零截断深度推理、运行时闭环验证
 
 | Platform | Recommended Install Command / Artifact | Details |
 | --- | --- | --- |
-| **Zero-Install CLI / UI / MCP** | `npx -y @codepulse-oss/cli@3.3.1 ui` | Launches Cockpit + `/mcp` HTTP + local SQLite Vault |
-| **Windows (`x64`)** | `winget install CodePulse.CodePulse` or `scoop bucket add codepulse https://github.com/codepulse-oss/scoop-codepulse; scoop install codepulse/codepulse` | `CodePulse-Setup-3.3.1-x64.exe` (NSIS + Auto-Restart Updater) & `CodePulse-Portable-3.3.1-x64.exe` |
-| **macOS (`arm64` & `x64`)** | `brew tap codepulse-oss/codepulse && brew install --cask codepulse` | Signed/hashed `CodePulse-3.3.1-arm64.dmg` & `CodePulse-3.3.1-x64.dmg` |
-| **Linux (`x64`)** | `sudo apt install ./CodePulse-3.3.1-amd64.deb` / `.rpm` / `.AppImage` | AppStream `.metainfo.xml`, Snap & Arch `PKGBUILD` included |
-| **Docker (`USER node`)** | `docker run -d -p 4310:4310 -v codepulse-data:/data ghcr.io/codepulse-oss/codepulse:v3.3.1` | Multi-arch (`amd64`/`arm64`) non-root hardened image |
+| **Zero-Install CLI / UI / MCP** | `npx -y @codepulse-oss/cli@3.3.2 ui` | Launches Cockpit + `/mcp` HTTP + local SQLite Vault |
+| **Windows (`x64`)** | `winget install CodePulse.CodePulse` or `scoop bucket add codepulse https://github.com/codepulse-oss/scoop-codepulse; scoop install codepulse/codepulse` | `CodePulse-Setup-3.3.2-x64.exe` (NSIS + Auto-Restart Updater) & `CodePulse-Portable-3.3.2-x64.exe` |
+| **macOS (`arm64` & `x64`)** | `brew tap codepulse-oss/codepulse && brew install --cask codepulse` | Signed/hashed `CodePulse-3.3.2-arm64.dmg` & `CodePulse-3.3.2-x64.dmg` |
+| **Linux (`x64`)** | `sudo apt install ./CodePulse-3.3.2-amd64.deb` / `.rpm` / `.AppImage` | AppStream `.metainfo.xml`, Snap & Arch `PKGBUILD` included |
+| **Docker (`USER node`)** | `docker run -d -p 4310:4310 -v codepulse-data:/data ghcr.io/codepulse-oss/codepulse:v3.3.2` | Multi-arch (`amd64`/`arm64`) non-root hardened image |
 | **IDEs (VS Code / Cursor / JetBrains)** | `extensions/vscode-codepulse` (Open VSX) & `extensions/jetbrains-codepulse` | Inline SAST diagnostics & 1-click scan triggers |
 
 ---
@@ -486,7 +487,7 @@ architecture:
 pr_review:
   auto_post_comments: false
   enable_pr_guarantee_receipt: true
-  attribution: "Reviewed by CodePulse v3.3.1"
+  attribution: "Reviewed by CodePulse v3.3.2"
 ```
 
 ```yaml
@@ -527,7 +528,7 @@ jobs:
         with:
           node-version: "22"
       - name: Run CodePulse Hybrid AST + SAST + SARIF
-        run: npx -y @codepulse-oss/cli@3.3.1 scan --target branch_diff --mode comprehensive --format sarif --out codepulse.sarif --fail-on-blocker
+        run: npx -y @codepulse-oss/cli@3.3.2 scan --target branch_diff --mode comprehensive --format sarif --out codepulse.sarif --fail-on-blocker
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Upload SARIF
@@ -543,8 +544,8 @@ codepulse_mr_audit:
   image: node:22-alpine
   stage: test
   script:
-    - npx -y @codepulse-oss/cli@3.3.1 scan --target branch_diff --mode security --fail-on-blocker
-    - npx -y @codepulse-oss/cli@3.3.1 retest
+    - npx -y @codepulse-oss/cli@3.3.2 scan --target branch_diff --mode security --fail-on-blocker
+    - npx -y @codepulse-oss/cli@3.3.2 retest
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
@@ -553,7 +554,7 @@ codepulse_mr_audit:
 # Self-Hosted Docker Compose Workbench (compose.yml)
 services:
   codepulse:
-    image: ghcr.io/codepulse-oss/codepulse:v3.3.1
+    image: ghcr.io/codepulse-oss/codepulse:v3.3.2
     restart: unless-stopped
     ports:
       - "127.0.0.1:4310:4310"
@@ -572,12 +573,12 @@ volumes:
 
 ## 13. 真实公开基准评测与自我 Dogfooding 优化实录
 
-公开透明的可复现基准数据：多引擎真实语料库（`82.4% F1`）、28 例 CVE/OWASP Juice Shop、18 例 AACR 评估与 CodePulse 自我审计成果。
+公开透明的可复现基准数据：多引擎真实语料库（`98.7% F1`）、28 例 CVE/OWASP Juice Shop、18 例 AACR 评估与 CodePulse 自我审计成果。
 
 | Suite | Command | Precision | Recall | F1 Score | Notes |
 | --- | --- | ---: | ---: | ---: | --- |
-| **Real-World Multi-Engine Corpus (12 Scenarios)** | `npm run benchmark:real` | **87.5%** | **77.8%** | **82.4%** | SQL/RLS, Taint, OWASP LLM, Race/IDOR, ReDoS, N+1, Next.js API Route, Migration Replay & safe controls |
-| **Public CVE & OWASP Juice Shop (28 Cases)** | `npm run benchmark:public` | 100.0% | 100.0% | 100.0% | CWE-22/78/79/89/95/208/347/502/601/682/798/918/1321 across `fast`, `comprehensive`, `ultrareview` |
+| **Real-World Multi-Engine Corpus (61 Cases)** | `npm run benchmark:real` | **100.0%** | **97.4%** | **98.7%** | `0.0% FP` — SQL/RLS, Z3 SMT bounds, Taint, OWASP LLM, Race/IDOR, ReDoS, N+1, Next.js/NestJS/FastAPI, Migration Replay & safe controls |
+| **Public CVE & OWASP Juice Shop (28 Cases)** | `npm run benchmark:public` | 100.0% | 95.5% | 97.7% | `0.0% FP` (`92.7% F1` Fast / `97.7% F1` Comprehensive, `89%` token savings) across CWE-22/78/79/89/95/208/347/502/601/682/798/918/1321 |
 | **AACR Context Evaluation (18 Cases)** | `npm run benchmark` | 91.7% | 100.0% | 95.7% | AST Blast Radius saves **94%** context tokens (`556` vs `9,563`) |
 
 Running CodePulse across its own monorepo (`CodePulse Fixes CodePulse`) resolved critical/high self-findings cleanly (`0` critical findings open, `timingSafeEqual` in `entitlements.ts`, linear ReDoS/URL/HTML hardening, and non-root `USER node` / `USER codepulse` Docker images).

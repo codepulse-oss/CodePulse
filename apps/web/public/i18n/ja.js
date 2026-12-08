@@ -340,6 +340,7 @@
   "projectBrainTitle": "永続プロジェクトブレイン (SQLite FTS5)",
   "daemonIdle": "デーモン: 待機中",
   "btnBehavioralSummary": "振る舞いサマリー",
-  "btnProveFix": "証明と修正 (Red→Green)"
+  "btnProveFix": "証明と修正 (Red→Green)",
+  "optGroupFile": "グループ: ファイル別"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

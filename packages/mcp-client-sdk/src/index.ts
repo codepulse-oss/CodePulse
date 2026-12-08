@@ -4,9 +4,11 @@
  * and external AI agents to a local or remote CodePulse server/MCP instance.
  */
 export interface CodePulseJobRequest {
+  repoId?: string;
   repoPath: string;
   target?: 'local_uncommitted' | 'branch_diff' | 'pr' | 'main_full' | 'directory';
-  mode?: 'fast' | 'deep' | 'debate' | 'adversarial' | 'security' | 'docs';
+  mode?: 'fast' | 'deep' | 'comprehensive' | 'debate' | 'adversarial' | 'security' | 'docs' | 'seo-geo' | 'test-suite';
+  auditDepth?: 'standard' | 'exhaustive_fortress';
   baseRef?: string;
   headRef?: string;
 }

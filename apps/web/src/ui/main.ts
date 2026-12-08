@@ -1,4 +1,17 @@
+import uFuzzy from '@leeoniya/ufuzzy';
 import { api, openExternalDoc, showToast, streamChatSse, subscribeJobSse, withButtonLoading } from './api';
+import { renderMarkdownAstSafeHtml } from './markdown-renderer';
+import { generateRepoAvatarSvgUri, restoreSavedOklchTheme } from './theme-oklch';
+import {
+  animateSurfaceEntrance,
+  attachMermaidInteractiveControls,
+  celebrateGreenPassUi,
+  copyElementAsPngUi,
+  initSafeAutoAnimateLists,
+  panzoomBoxAction,
+  toggleAmbientParticlesUi,
+  toggleRoughSketchOnDiagram
+} from './ux-enhancements';
 import { initCustomSelects, syncCustomSelectFace } from './custom-select';
 import { initHoverTooltips } from './tooltip';
 import {
@@ -9,6 +22,7 @@ import {
   resetGraphZoom,
   runAffectedTestsUi,
   setGraphEdgeFilter,
+  setGraphViewMode,
   simulateGraphImpact,
   zoomGraph
 } from './blast-simulator';
@@ -77,6 +91,7 @@ import {
   setThemeFilter,
   stopDevicePolling,
   syncAutoReviewPrToggleBtn,
+  syncPrAuthorPreviewBadges,
   syncViewMenuState,
   testForgeConnectionUi,
   testTelemetryConnectionUi,
@@ -112,7 +127,16 @@ import {
   removeBaselineSuppressionUi
 } from './trends-dashboard';
 import { THEMES_CATALOG, escapeHtml, state, t } from './types';
-import { downloadSarif, renderSelectedJob, setAllFindingsExpanded, showMoreInGroup, toggleWalkthroughMode } from './virtual-list';
+import {
+  downloadSarif,
+  renderLiveJobStepperBanner,
+  renderSelectedJob,
+  setAllFindingsExpanded,
+  setQuickFilterChip,
+  showMoreInGroup,
+  syncBulkSelectionBar,
+  toggleWalkthroughMode
+} from './virtual-list';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const win = window as unknown as Record<string, any>;
@@ -245,10 +269,10 @@ function compareSemverClient(a: string, b: string): number {
 }
 
 win.openWhatsNewModal = () => {
-  const curVer = String((state as { appVersion?: string }).appVersion || '3.3.1').replace(/^v/i, '');
+  const curVer = String((state as { appVersion?: string }).appVersion || '3.3.2').replace(/^v/i, '');
   const badge = document.getElementById('whatsNewBadge');
   const span = document.getElementById('whatsNewVerSpan');
-  if (badge) badge.textContent = `CodePulse · v${curVer}`;
+  if (badge) badge.textContent = `Just Updated · v${curVer}`;
   if (span) span.textContent = `v${curVer}`;
   (document.getElementById('whatsNewModal') as HTMLDialogElement | null)?.showModal();
 };
@@ -256,7 +280,7 @@ win.openWhatsNewModal = () => {
 win.dismissWhatsNewModal = async () => {
   const modal = document.getElementById('whatsNewModal') as HTMLDialogElement | null;
   if (modal?.open) modal.close();
-  const ver = String((state as { appVersion?: string }).appVersion || '3.2.7').replace(/^v/i, '');
+  const ver = String((state as { appVersion?: string }).appVersion || '3.3.2').replace(/^v/i, '');
   localStorage.setItem('codepulse_last_launched_version', ver);
   await api('/api/settings', {
     method: 'PUT',
@@ -264,9 +288,34 @@ win.dismissWhatsNewModal = async () => {
   }).catch(() => undefined);
 };
 
+function syncQueueCounterUi(active: number, concurrency: number, queued = 0): void {
+  const safeActive = Math.max(0, Math.round(Number.isFinite(active) ? active : 0));
+  const safeConc = Math.max(1, Math.round(Number.isFinite(concurrency) ? concurrency : 4));
+  const safeQueued = Math.max(0, Math.round(Number.isFinite(queued) ? queued : 0));
+  const label = safeQueued > 0 ? `${safeActive}/${safeConc} (+${safeQueued})` : `${safeActive}/${safeConc}`;
+  const qPill = document.getElementById('queuePill');
+  if (qPill) qPill.textContent = `Queue: ${label}`;
+  const qCounter = document.getElementById('queueCounter');
+  if (qCounter) {
+    qCounter.textContent = label;
+    qCounter.title = safeQueued > 0
+      ? `${safeActive} running, ${safeQueued} queued (max concurrency ${safeConc})`
+      : `${safeActive} running of ${safeConc} concurrent scan slots`;
+  }
+}
+
 async function refreshHealth(): Promise<void> {
   const h = await api('/api/health');
-  if (h.version) (state as { appVersion?: string }).appVersion = String(h.version);
+  if (h.version) {
+    const cleanVer = String(h.version).replace(/^v/i, '');
+    (state as { appVersion?: string }).appVersion = cleanVer;
+    const updStatusEl = document.getElementById('settingsUpdateStatus');
+    if (updStatusEl && /^Current version:/i.test(updStatusEl.textContent || '')) {
+      updStatusEl.textContent = `Current version: v${cleanVer}`;
+    }
+    const wizBadge = document.getElementById('wizHeroBadge');
+    if (wizBadge) wizBadge.textContent = `v${cleanVer} · Local-First AI Intelligence`;
+  }
   const aiEl = document.getElementById('aiStatusPill');
   if (aiEl) {
     const profLabel = h.activeProfileName ? `[${h.activeProfileName}] ` : '';
@@ -278,10 +327,8 @@ async function refreshHealth(): Promise<void> {
   if (ghEl) {
     ghEl.innerHTML = `<span class="status-dot ${h.githubConnected ? 'ok' : ''}"></span><span>${h.githubConnected ? 'GitHub Connected' : 'GitHub: Connect'}</span>`;
   }
-  const qPill = document.getElementById('queuePill');
-  if (qPill) qPill.textContent = `Queue: ${h.activeJobs}/${h.concurrency}`;
-  const qCounter = document.getElementById('queueCounter');
-  if (qCounter) qCounter.textContent = `${h.activeJobs}/${h.concurrency}`;
+  syncPrAuthorPreviewBadges(h.githubPostsAs, Boolean(h.githubIsBotIdentity));
+  syncQueueCounterUi(Number(h.activeJobs ?? 0), Number(h.concurrency ?? 4), Number(h.queuedJobs ?? h.pendingJobs ?? 0));
 
   if (!state.onboardingChecked) {
     state.onboardingChecked = true;
@@ -460,6 +507,13 @@ async function hydrateAllWorkbenchTabs(jobId?: string | null): Promise<void> {
 async function refreshJobs(): Promise<void> {
   const data = await api('/api/jobs');
   state.jobs = data.jobs || [];
+  const runningInCards = state.jobs.filter((j) => j.status === 'running').length;
+  const queuedInCards = state.jobs.filter((j) => j.status === 'queued').length;
+  syncQueueCounterUi(
+    typeof data.activeCount === 'number' ? data.activeCount : runningInCards,
+    Number(data.concurrency ?? 4),
+    typeof data.pendingCount === 'number' ? data.pendingCount : queuedInCards
+  );
   if (!state.selectedJobId && state.jobs.length > 0 && !state.findingsViewCleared) {
     state.selectedJobId = state.jobs[0]!.id;
   }
@@ -519,9 +573,8 @@ async function refreshJobs(): Promise<void> {
         if (idx >= 0) {
           state.jobs[idx] = { ...state.jobs[idx]!, ...(ev.job as Partial<typeof state.jobs[number]>) };
           const banner = document.getElementById('jobHeaderBanner');
-          if (banner && state.jobs[idx]!.status === 'running') {
-            const elapsed = formatElapsedHhMmSs(state.jobs[idx]!.startedAt || state.jobs[idx]!.createdAt, null);
-            banner.innerHTML = `<div class="finding-top"><strong>Live SSE (${state.jobs[idx]!.progress}%):</strong> <span class="pill pill-accent mono" data-job-elapsed="${escapeHtml(activeSelected.id)}">⏱ Elapsed: ${elapsed}</span></div><div class="muted" style="margin-top:4px">${escapeHtml(state.jobs[idx]!.currentStep || '')}</div>`;
+          if (banner && (state.jobs[idx]!.status === 'running' || state.jobs[idx]!.status === 'queued')) {
+            renderLiveJobStepperBanner(banner, state.jobs[idx]!);
           }
         }
       }
@@ -595,6 +648,15 @@ async function refreshRepos(): Promise<void> {
   if ((!state.selectedRepoId || !state.repos.some((r) => r.id === state.selectedRepoId)) && state.repos.length > 0) {
     state.selectedRepoId = state.repos[0]!.id;
   }
+  const countLbl = document.getElementById('reposCountLabel');
+  if (countLbl) countLbl.textContent = `(${state.repos.length})`;
+  const expandBtn = document.getElementById('repoListExpandBtn');
+  if (expandBtn) expandBtn.classList.toggle('hidden', state.repos.length < 2);
+  const dropHint = document.getElementById('sidebarDropHint');
+  if (dropHint) {
+    dropHint.classList.toggle('is-compact', state.repos.length >= 1);
+    dropHint.textContent = state.repos.length >= 1 ? 'Drop folder to add' : 'Drop local folder here to add & scan';
+  }
   const el = document.getElementById('repoList');
   if (el) {
     el.innerHTML =
@@ -617,17 +679,32 @@ async function refreshRepos(): Promise<void> {
                           : r.githubOwner && r.githubRepo
                             ? '<span class="pill pill-muted">GitHub</span>'
                             : '<span class="pill pill-muted">Local</span>';
+                const hasRemoteIdentity = Boolean(
+                  r.sourceType &&
+                  r.sourceType !== 'local' &&
+                  (r.providerUrl || (r.githubOwner && r.githubRepo))
+                );
+                const remoteDisplayUrl =
+                  r.providerUrl ||
+                  (r.githubOwner && r.githubRepo ? `https://github.com/${r.githubOwner}/${r.githubRepo}` : '');
+                const fullSub = hasRemoteIdentity
+                  ? remoteDisplayUrl
+                  : (r.localPath || r.providerUrl || `${r.githubOwner}/${r.githubRepo}`);
+                const subTooltip = hasRemoteIdentity && r.localPath
+                  ? `${fullSub} · Managed Local Cache: ${r.localPath}`
+                  : fullSub;
                 return `
-      <div class="list-item ${r.id === state.selectedRepoId ? 'active' : ''}" onclick="selectRepo('${r.id}')">
+      <div class="list-item repo-item ${r.id === state.selectedRepoId ? 'active' : ''}" onclick="selectRepo('${r.id}')">
         <div class="finding-top">
-          <strong>${escapeHtml(r.name)}</strong>
-          <span class="row-gap">${roleBadge}<button type="button" class="btn btn-xs btn-ghost" title="Remove repo" onclick="event.stopPropagation(); removeRepo('${r.id}')">×</button></span>
+          <span class="row-gap" style="min-width:0"><img src="${generateRepoAvatarSvgUri(r.name)}" width="16" height="16" alt="" style="border-radius:4px;flex-shrink:0" /><strong title="${escapeHtml(r.name)}" style="overflow:hidden;text-overflow:ellipsis">${escapeHtml(r.name)}</strong></span>
+          <span class="row-gap">${roleBadge}<button type="button" class="btn btn-xs btn-ghost" title="Remove repo" onclick="event.stopPropagation(); removeRepo('${r.id}', this)">×</button></span>
         </div>
-        <div class="muted mono">${escapeHtml(r.localPath || r.providerUrl || `${r.githubOwner}/${r.githubRepo}`)}</div>
+        <div class="muted mono repo-path-sub" title="${escapeHtml(subTooltip)}">${escapeHtml(fullSub)}</div>
       </div>`;
               }
             )
             .join('');
+    initSafeAutoAnimateLists();
   }
   const activeRepo = state.repos.find((r) => r.id === state.selectedRepoId) || null;
   const wsTitle = document.getElementById('activeWorkspaceTitle');
@@ -894,156 +971,33 @@ win.exportMermaidDiagram = async (boxId: string, format: 'svg' | 'png' | 'mmd', 
   img.src = url;
 };
 
-function renderInlineMarkdown(rawLine: string, searchQuery: string): string {
-  let out = escapeHtml(rawLine)
-    .replace(/`([^`]+)`/g, '<code class="md-code-inline">$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
-  if (searchQuery) {
-    const escapedQ = searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    out = out.replace(new RegExp(`(${escapedQ})(?![^<]*>)`, 'gi'), '<mark class="md-search-hit">$1</mark>');
-  }
-  return out;
-}
-
-function highlightCodeHtml(code: string): string {
-  const tokRe =
-    /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b(?:const|let|var|function|async|await|return|import|export|from|if|else|for|while|switch|case|try|catch|throw|new|class|interface|type|extends|implements|def|async|fn|pub|struct)\b|\b\d+(?:\.\d+)?\b)/g;
-  let out = '';
-  let last = 0;
-  for (const m of code.matchAll(tokRe)) {
-    const idx = m.index ?? 0;
-    if (idx > last) out += escapeHtml(code.slice(last, idx));
-    const tok = m[0];
-    let cls = 'tok-kw';
-    if (tok.startsWith('//') || tok.startsWith('/*')) cls = 'tok-cmt';
-    else if (tok.startsWith('"') || tok.startsWith("'") || tok.startsWith('`')) cls = 'tok-str';
-    else if (/^\d/.test(tok)) cls = 'tok-num';
-    out += `<span class="${cls}">${escapeHtml(tok)}</span>`;
-    last = idx + tok.length;
-  }
-  if (last < code.length) out += escapeHtml(code.slice(last));
-  return out;
-}
-
 function renderMarkdownChunkToHtml(chunk: string, searchQuery = ''): string {
-  const lines = chunk.replace(/\r\n/g, '\n').split('\n');
-  const html: string[] = [];
-  let inList: 'ul' | 'ol' | null = null;
-  let inCode = false;
-  let codeLang = '';
-  let codeLines: string[] = [];
-
-  const closeList = () => {
-    if (inList) {
-      html.push(inList === 'ul' ? '</ul>' : '</ol>');
-      inList = null;
+  const safeHtml = renderMarkdownAstSafeHtml(chunk);
+  if (!searchQuery.trim()) return safeHtml;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = safeHtml;
+  const q = searchQuery.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(${q})`, 'gi');
+  const walk = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  let cur: Node | null;
+  while ((cur = walk.nextNode())) {
+    if (cur.parentElement && !['SCRIPT', 'STYLE', 'CODE', 'PRE'].includes(cur.parentElement.tagName)) {
+      nodes.push(cur as Text);
     }
-  };
-
-  for (let idx = 0; idx < lines.length; idx++) {
-    const line = lines[idx] ?? '';
-    const trimmed = line.trim();
-
-    if (trimmed.startsWith('```')) {
-      closeList();
-      if (!inCode) {
-        inCode = true;
-        codeLang = trimmed.slice(3).trim();
-        codeLines = [];
-      } else {
-        html.push(
-          `<div class="form-stack" style="margin:8px 0">${codeLang ? `<span class="pill pill-muted mono" style="align-self:flex-start">${escapeHtml(codeLang)}</span>` : ''}<pre class="code-block">${highlightCodeHtml(codeLines.join('\n'))}</pre></div>`
-        );
-        inCode = false;
-        codeLang = '';
-        codeLines = [];
-      }
-      continue;
-    }
-    if (inCode) {
-      codeLines.push(line);
-      continue;
-    }
-
-    if (!trimmed) {
-      closeList();
-      continue;
-    }
-
-    // GFM tables
-    if (trimmed.startsWith('|') && idx + 1 < lines.length && /^\|?[\s:|-]+\|?$/.test((lines[idx + 1] || '').trim())) {
-      closeList();
-      const splitRow = (r: string) =>
-        r
-          .trim()
-          .replace(/^\|/, '')
-          .replace(/\|$/, '')
-          .split('|')
-          .map((c) => c.trim());
-      const headers = splitRow(line);
-      idx += 1; // skip separator
-      const rows: string[][] = [];
-      while (idx + 1 < lines.length && (lines[idx + 1] || '').trim().startsWith('|')) {
-        idx += 1;
-        rows.push(splitRow(lines[idx]!));
-      }
-      html.push(
-        `<div class="md-table-wrap"><table class="md-table"><thead><tr>${headers.map((h) => `<th>${renderInlineMarkdown(h, searchQuery)}</th>`).join('')}</tr></thead><tbody>${rows
-          .map((r) => `<tr>${headers.map((_, cIdx) => `<td>${renderInlineMarkdown(r[cIdx] || '', searchQuery)}</td>`).join('')}</tr>`)
-          .join('')}</tbody></table></div>`
-      );
-      continue;
-    }
-
-    const heading = trimmed.match(/^(#{1,4})\s+(.+)$/);
-    if (heading) {
-      closeList();
-      const level = heading[1]!.length;
-      html.push(`<h${level}>${renderInlineMarkdown(heading[2]!, searchQuery)}</h${level}>`);
-      continue;
-    }
-
-    if (/^[-*_]{3,}$/.test(trimmed)) {
-      closeList();
-      html.push('<hr style="border:none;border-top:1px solid var(--border);margin:10px 0" />');
-      continue;
-    }
-
-    if (trimmed.startsWith('>')) {
-      closeList();
-      html.push(`<blockquote>${renderInlineMarkdown(trimmed.replace(/^>\s?/, ''), searchQuery)}</blockquote>`);
-      continue;
-    }
-
-    const ulMatch = trimmed.match(/^[-*+]\s+(.+)$/);
-    if (ulMatch) {
-      if (inList !== 'ul') {
-        closeList();
-        inList = 'ul';
-        html.push('<ul>');
-      }
-      html.push(`<li>${renderInlineMarkdown(ulMatch[1]!, searchQuery)}</li>`);
-      continue;
-    }
-
-    const olMatch = trimmed.match(/^\d+\.\s+(.+)$/);
-    if (olMatch) {
-      if (inList !== 'ol') {
-        closeList();
-        inList = 'ol';
-        html.push('<ol>');
-      }
-      html.push(`<li>${renderInlineMarkdown(olMatch[1]!, searchQuery)}</li>`);
-      continue;
-    }
-
-    closeList();
-    html.push(`<p>${renderInlineMarkdown(trimmed, searchQuery)}</p>`);
   }
-  closeList();
-  return `<div class="md-prose">${html.join('\n')}</div>`;
+  for (const txtNode of nodes) {
+    const val = txtNode.nodeValue || '';
+    if (!re.test(val)) continue;
+    re.lastIndex = 0;
+    const span = document.createElement('span');
+    span.innerHTML = val
+      .split(re)
+      .map((part, idx) => (idx % 2 === 1 ? `<mark class="md-hit">${escapeHtml(part)}</mark>` : escapeHtml(part)))
+      .join('');
+    txtNode.replaceWith(span);
+  }
+  return tpl.innerHTML;
 }
 
 function cleanupOrphanMermaidBombs(): void {
@@ -1096,6 +1050,7 @@ async function renderMarkdownWithMermaid(markdown: string, searchQuery = ''): Pr
           <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('${boxId}', 0.85)" data-tip="Zoom out diagram">-</button>
           <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('${boxId}', 1)" data-tip="Reset diagram zoom">Reset</button>
           <button type="button" class="btn btn-xs btn-ghost" onclick="zoomMermaidBox('${boxId}', 1.2)" data-tip="Zoom in diagram">+</button>
+          <button type="button" class="btn btn-xs btn-ghost" onclick="toggleRoughSketchOnDiagram('${boxId}')" data-tip="Hand-drawn roughjs frame">Sketch</button>
           <button type="button" class="btn btn-xs btn-secondary" onclick="openMermaidLightbox('${boxId}')" data-tip="Open diagram fullscreen">Fullscreen</button>
           <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'svg', '${enc}')" data-tip="Download SVG vector">SVG</button>
           <button type="button" class="btn btn-xs btn-ghost" onclick="exportMermaidDiagram('${boxId}', 'png', '${enc}')" data-tip="Download PNG image">PNG</button>
@@ -1123,6 +1078,7 @@ async function renderMarkdownWithMermaid(markdown: string, searchQuery = ''): Pr
             throw new Error('Invalid Mermaid SVG output');
           }
           box.innerHTML = svg;
+          attachMermaidInteractiveControls(boxId);
           box.querySelectorAll<SVGElement>('g.node, g.actor, .nodeLabel').forEach((nodeEl) => {
             nodeEl.addEventListener('click', () => {
               const label = (nodeEl.textContent || '').trim().split(/\s+/)[0] || '';
@@ -1168,10 +1124,21 @@ async function refreshAll(): Promise<void> {
   renderUpdateState(upd);
 }
 
+let activeWsSocket: WebSocket | null = null;
+let wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
 function connectWs(): void {
+  if (activeWsSocket && (activeWsSocket.readyState === WebSocket.OPEN || activeWsSocket.readyState === WebSocket.CONNECTING)) {
+    return;
+  }
+  if (wsReconnectTimer) {
+    clearTimeout(wsReconnectTimer);
+    wsReconnectTimer = null;
+  }
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const tokenParam = state.authToken ? `?token=${encodeURIComponent(state.authToken)}` : '';
   const ws = new WebSocket(`${proto}//${location.host}/ws${tokenParam}`);
+  activeWsSocket = ws;
   ws.onmessage = (ev) => {
     try {
       const parsed = JSON.parse(ev.data) as {
@@ -1213,10 +1180,18 @@ function connectWs(): void {
       if (parsed.type === 'trends_updated') {
         if (document.getElementById('tab-trends')?.classList.contains('active')) void loadSecurityTrends();
       }
-      if (parsed.type === 'queue_update') {
-        const qp = document.getElementById('queuePill');
-        if (qp && parsed.activeJobs !== undefined) {
-          qp.textContent = `Queue: ${parsed.activeJobs}/${parsed.concurrency || 4}`;
+      if (
+        parsed.type === 'queue_update' ||
+        parsed.type === 'job_created' ||
+        parsed.type === 'job_updated' ||
+        parsed.type === 'job_completed' ||
+        parsed.type === 'job_failed' ||
+        parsed.type === 'job_cancelled'
+      ) {
+        const rawActive = parsed.activeJobs ?? (parsed as { activeCount?: number }).activeCount;
+        const rawQueued = (parsed as { queuedJobs?: number; pendingCount?: number }).queuedJobs ?? (parsed as { pendingCount?: number }).pendingCount ?? 0;
+        if (rawActive !== undefined) {
+          syncQueueCounterUi(rawActive, parsed.concurrency || 4, rawQueued);
         }
       }
       if ((parsed.type === 'job_completed' || parsed.type === 'job_failed') && parsed.jobId) {
@@ -1244,7 +1219,11 @@ function connectWs(): void {
       void refreshHealth();
     }, 300);
   };
-  ws.onclose = () => setTimeout(connectWs, 3000);
+  ws.onclose = () => {
+    if (activeWsSocket === ws) activeWsSocket = null;
+    if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
+    wsReconnectTimer = setTimeout(connectWs, 3000);
+  };
 }
 
 // --- Register window globals for HTML & inline controls ---
@@ -1289,6 +1268,7 @@ win.setLastRunnerCommand = setLastRunnerCommand;
 win.zoomGraph = zoomGraph;
 win.resetGraphZoom = resetGraphZoom;
 win.setGraphEdgeFilter = setGraphEdgeFilter;
+win.setGraphViewMode = setGraphViewMode;
 win.exportBlastGraph = exportBlastGraph;
 win.loadGraph = loadGraph;
 win.renderGraphSvg = renderGraphSvg;
@@ -1300,13 +1280,17 @@ win.refreshJobs = refreshJobs;
 win.refreshAll = refreshAll;
 
 win.zoomMermaidBox = (boxId: string, factor: number) => {
+  panzoomBoxAction(boxId, factor);
   const svg = document.getElementById(boxId)?.querySelector('svg') as SVGElement | null;
   if (!svg) return;
   const cur = Number(svg.dataset.scale || '1');
   const next = factor === 1 ? 1 : Math.max(0.5, Math.min(2.8, Number((cur * factor).toFixed(2))));
   svg.dataset.scale = String(next);
-  svg.style.transform = `scale(${next})`;
 };
+win.toggleRoughSketchOnDiagram = toggleRoughSketchOnDiagram;
+win.copyElementAsPngUi = copyElementAsPngUi;
+win.celebrateGreenPassUi = celebrateGreenPassUi;
+win.toggleAmbientParticlesUi = toggleAmbientParticlesUi;
 
 win.openMermaidLightbox = (boxId: string) => {
   const srcSvg = document.getElementById(boxId)?.querySelector('svg');
@@ -1485,7 +1469,9 @@ win.switchTab = (tabName: string) => {
   });
   document.getElementById(`tabBadge-${tabName}`)?.classList.remove('has-unseen');
   document.querySelectorAll('.tab-content').forEach((c) => {
-    c.classList.toggle('active', c.id === `tab-${tabName}`);
+    const active = c.id === `tab-${tabName}`;
+    c.classList.toggle('active', active);
+    if (active) animateSurfaceEntrance(c as HTMLElement);
   });
   if (tabName === 'graph') void loadGraph();
   if (tabName === 'mainAudit') {
@@ -1549,8 +1535,9 @@ function normalizeSettingsPaneId(rawPane: string): string {
 
 win.openSettingsModal = async (paneName = 'general') => {
   const resolvedPane = normalizeSettingsPaneId(paneName);
+  const modal = document.getElementById('settingsModal') as HTMLDialogElement | null;
+  if (modal && !modal.open) modal.showModal();
   win.showSettingsPane(resolvedPane);
-  (document.getElementById('settingsModal') as HTMLDialogElement).showModal();
   await loadSettings();
   if (resolvedPane === 'advanced') await loadTelemetryPreview();
   if (resolvedPane === 'shortcuts') renderShortcutsSettingsUi();
@@ -1661,15 +1648,27 @@ win.renderCommandPaletteResults = () => {
   ];
 
   const recentSet = new Set(recentLabels);
-  const ordered = q
-    ? allCommands.filter((c) => c.label.toLowerCase().includes(q) || (c.hint || '').toLowerCase().includes(q))
-    : [
-        ...recentLabels
-          .map((lbl) => allCommands.find((c) => c.label === lbl))
-          .filter((x): x is (typeof allCommands)[number] => Boolean(x))
-          .map((c) => ({ ...c, hint: `Recent · ${c.hint || ''}` })),
-        ...allCommands.filter((c) => !recentSet.has(c.label))
-      ];
+  let ordered: typeof allCommands;
+  if (q.trim()) {
+    const uf = new uFuzzy({ intraMode: 1 });
+    const haystack = allCommands.map((c) => `${c.label} ${c.hint || ''}`);
+    const [idxs, info, order] = uf.search(haystack, q.trim(), 0, 1e3);
+    if (order && info) {
+      ordered = order.map((oIdx) => allCommands[info.idx[oIdx]!]!).filter(Boolean);
+    } else if (idxs && idxs.length > 0) {
+      ordered = idxs.map((i) => allCommands[i]!).filter(Boolean);
+    } else {
+      ordered = allCommands.filter((c) => c.label.toLowerCase().includes(q) || (c.hint || '').toLowerCase().includes(q));
+    }
+  } else {
+    ordered = [
+      ...recentLabels
+        .map((lbl) => allCommands.find((c) => c.label === lbl))
+        .filter((x): x is (typeof allCommands)[number] => Boolean(x))
+        .map((c) => ({ ...c, hint: `Recent · ${c.hint || ''}` })),
+      ...allCommands.filter((c) => !recentSet.has(c.label))
+    ];
+  }
 
   win.__paletteActions = ordered;
   const box = document.getElementById('cmdPaletteResults');
@@ -1678,6 +1677,38 @@ win.renderCommandPaletteResults = () => {
       .slice(0, 14)
       .map((c, idx) => `<div class="list-item" onclick="execPaletteAction(${idx})"><div class="finding-top"><strong>${escapeHtml(c.label)}</strong><span class="muted mono">${escapeHtml(c.hint || '')}</span></div></div>`)
       .join('');
+  }
+  const semTimerWin = win as unknown as { __cpSemTimer?: ReturnType<typeof setTimeout>; __cpSemSeq?: number };
+  if (semTimerWin.__cpSemTimer) clearTimeout(semTimerWin.__cpSemTimer);
+  if (q.length >= 2 && state.selectedRepoId && box) {
+    const seq = (semTimerWin.__cpSemSeq ?? 0) + 1;
+    semTimerWin.__cpSemSeq = seq;
+    const repoId = state.selectedRepoId;
+    semTimerWin.__cpSemTimer = setTimeout(() => {
+      void api<{ results?: Array<{ file: string; symbol: string; lineStart: number; similarity: number }> }>(
+        `/api/repos/${encodeURIComponent(repoId)}/semantic-search?q=${encodeURIComponent(q)}&limit=5`
+      )
+        .then((res) => {
+          if (semTimerWin.__cpSemSeq !== seq || !res.results?.length) return;
+          const modal = document.getElementById('cmdPaletteModal') as HTMLDialogElement | null;
+          if (!modal?.open) return;
+          const baseLen = (win.__paletteActions as unknown[]).length;
+          const semActions = res.results.map((hit) => ({
+            label: `Semantic Symbol: ${hit.symbol || hit.file}`,
+            hint: `${hit.file}:${hit.lineStart} · ${Math.round(hit.similarity * 100)}% match`,
+            run: () => win.codepulseOpenFromDiagram(hit.file)
+          }));
+          win.__paletteActions = [...(win.__paletteActions as unknown[]), ...semActions];
+          const extraHtml = semActions
+            .map(
+              (c, i) =>
+                `<div class="list-item" onclick="execPaletteAction(${baseLen + i})"><div class="finding-top"><strong>${escapeHtml(c.label)}</strong><span class="muted mono">${escapeHtml(c.hint)}</span></div></div>`
+            )
+            .join('');
+          box.insertAdjacentHTML('beforeend', extraHtml);
+        })
+        .catch(() => undefined);
+    }, 120);
   }
 };
 
@@ -1708,13 +1739,12 @@ win.checkUpdatesFromMenu = async () => {
   if (st.status === 'available') {
     showToast('info', `Update v${st.latestVersion} available!`);
   } else {
-    showToast('ok', `CodePulse v${st.currentVersion || '3.2.7'} is up to date.`);
+    showToast('ok', `CodePulse v${st.currentVersion || (state as { appVersion?: string }).appVersion || '3.3.2'} is up to date.`);
   }
 };
 
 win.openScanPrLauncherUi = () => {
-  const drawer = document.getElementById('scanConfigDrawer');
-  if (drawer?.classList.contains('hidden')) drawer.classList.remove('hidden');
+  win.toggleScanConfigDrawer?.(true);
   const tSel = document.getElementById('launchTarget') as HTMLSelectElement | null;
   if (tSel) {
     tSel.value = 'pr';
@@ -1723,9 +1753,9 @@ win.openScanPrLauncherUi = () => {
 };
 
 win.openCompareModelsLauncherUi = () => {
-  const drawer = document.getElementById('scanConfigDrawer');
-  if (drawer?.classList.contains('hidden')) drawer.classList.remove('hidden');
-  document.getElementById('compareModelsBtn')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  win.toggleScanConfigDrawer?.(true);
+  win.toggleCompareModelsBar?.(true);
+  document.getElementById('compareModelsBar')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 };
 win.downloadAppUpdate = async () => {
   if (state.lastUpdateState?.status === 'downloading') return;
@@ -2346,12 +2376,94 @@ win.browseLocalPathIntoModal = async () => {
 
 win.onLaunchTargetChange = () => {
   const tgt = (document.getElementById('launchTarget') as HTMLSelectElement).value;
-  document.getElementById('launchPrWrap')?.classList.toggle('hidden', tgt !== 'pr');
+  const isPr = tgt === 'pr';
+  document.getElementById('launchPrWrap')?.classList.toggle('hidden', !isPr);
+  document.getElementById('launchPrScopeWrap')?.classList.toggle('hidden', !isPr);
+  const scopeVal = (document.getElementById('launchPrScope') as HTMLSelectElement | null)?.value || 'auto_incremental';
+  document.getElementById('launchPrCommitWrap')?.classList.toggle('hidden', !isPr || scopeVal !== 'single_commit');
   document.getElementById('launchDirWrap')?.classList.toggle('hidden', tgt !== 'directory');
   const cb = document.getElementById('launchPostGh') as HTMLInputElement | null;
-  if (tgt === 'pr' && cb) cb.checked = true;
+  if (isPr && cb) cb.checked = true;
   syncLaunchPostGhVisibility();
+  if (isPr) void win.loadPrCommitsForLauncher?.();
   void win.refreshPreFlightEstimate();
+};
+
+win.onLaunchPrSelected = () => {
+  void win.loadPrCommitsForLauncher?.();
+  void win.refreshPreFlightEstimate();
+};
+
+win.onLaunchPrScopeChanged = () => {
+  const tgt = (document.getElementById('launchTarget') as HTMLSelectElement | null)?.value || 'local_uncommitted';
+  const scopeVal = (document.getElementById('launchPrScope') as HTMLSelectElement | null)?.value || 'auto_incremental';
+  document.getElementById('launchPrCommitWrap')?.classList.toggle('hidden', tgt !== 'pr' || scopeVal !== 'single_commit');
+};
+
+win.loadPrCommitsForLauncher = async () => {
+  const commitSel = document.getElementById('launchPrCommitSelect') as HTMLSelectElement | null;
+  const deltaBadge = document.getElementById('launchPrDeltaBadge');
+  const prSel = document.getElementById('launchPrSelect') as HTMLSelectElement | null;
+  const repo = state.repos.find((r) => r.id === state.selectedRepoId);
+  const prNum = prSel?.value ? Number(prSel.value) : 0;
+  if (!commitSel || !repo?.githubOwner || !repo?.githubRepo || !prNum) {
+    if (commitSel) {
+      commitSel.innerHTML = '<option value="">Select a PR first...</option>';
+      syncCustomSelectFace(commitSel);
+    }
+    if (deltaBadge) deltaBadge.classList.add('hidden');
+    return;
+  }
+  commitSel.innerHTML = '<option value="">Loading commits (newest first)...</option>';
+  syncCustomSelectFace(commitSel);
+  const res = await api<{
+    commits?: Array<{
+      sha: string;
+      shortSha: string;
+      message: string;
+      authorLogin: string;
+      isLatest: boolean;
+      isReviewedCheckpoint: boolean;
+    }>;
+    checkpoint?: {
+      shortSha: string;
+      newCommitsCount: number | null;
+      rebasedSinceCheckpoint?: boolean;
+    } | null;
+    error?: string;
+  }>(
+    `/api/github/repos/${encodeURIComponent(repo.githubOwner)}/${encodeURIComponent(repo.githubRepo)}/pulls/${prNum}/commits?repoId=${encodeURIComponent(repo.id)}`
+  ).catch(() => ({ commits: [], checkpoint: null, error: 'Failed to load commits' }));
+
+  const commits = res.commits || [];
+  if (commits.length === 0) {
+    commitSel.innerHTML = '<option value="">No commits found</option>';
+  } else {
+    commitSel.innerHTML = commits
+      .map((c) => {
+        const tags = [c.isLatest ? '(Latest)' : '', c.isReviewedCheckpoint ? '(Reviewed)' : ''].filter(Boolean).join(' ');
+        const msg = c.message.length > 52 ? `${c.message.slice(0, 52)}...` : c.message;
+        return `<option value="${escapeHtml(c.sha)}">${escapeHtml(c.shortSha)} ${tags ? `${escapeHtml(tags)} · ` : ''}${escapeHtml(msg)} (@${escapeHtml(c.authorLogin)})</option>`;
+      })
+      .join('');
+  }
+  syncCustomSelectFace(commitSel);
+
+  if (deltaBadge) {
+    if (res.checkpoint) {
+      deltaBadge.classList.remove('hidden');
+      if (res.checkpoint.rebasedSinceCheckpoint) {
+        deltaBadge.textContent = `Rebased since ${res.checkpoint.shortSha} · Full PR fallback`;
+      } else if (typeof res.checkpoint.newCommitsCount === 'number') {
+        deltaBadge.textContent = `${res.checkpoint.newCommitsCount} new commit(s) since ${res.checkpoint.shortSha}`;
+      } else {
+        deltaBadge.textContent = `Last reviewed at ${res.checkpoint.shortSha}`;
+      }
+    } else {
+      deltaBadge.classList.remove('hidden');
+      deltaBadge.textContent = 'First scan · runs Full PR';
+    }
+  }
 };
 
 win.toggleAutoReviewPrsUi = async (btnEl?: HTMLElement | null) => {
@@ -2518,6 +2630,9 @@ win.refreshOpenPrs = async (btnEl?: HTMLElement | null) => {
     }
     sel.innerHTML = res.pulls.map((p: { number: number; baseRef: string; headRef: string; title: string; author: string }) => `<option value="${p.number}" data-base="${escapeHtml(p.baseRef)}" data-head="${escapeHtml(p.headRef)}">#${p.number} ${escapeHtml(p.title)} (${escapeHtml(p.author)})</option>`).join('');
     syncCustomSelectFace(sel);
+    if ((document.getElementById('launchTarget') as HTMLSelectElement | null)?.value === 'pr') {
+      void win.loadPrCommitsForLauncher?.();
+    }
   };
   if (btnEl) await withButtonLoading(btnEl, run);
   else await run();
@@ -2534,6 +2649,21 @@ win.launchConfiguredScan = async (btnEl: HTMLElement | null) => {
     const selectedOpt = prSel.options[prSel.selectedIndex];
     const prNumber = target === 'pr' && prSel.value ? Number(prSel.value) : undefined;
     if (target === 'pr' && !prNumber) { showToast('err', 'Select an open Pull Request first.'); return; }
+    const prScope =
+      target === 'pr'
+        ? (((document.getElementById('launchPrScope') as HTMLSelectElement | null)?.value || 'auto_incremental') as
+            | 'auto_incremental'
+            | 'full_pr'
+            | 'single_commit')
+        : undefined;
+    const targetCommitSha =
+      target === 'pr' && prScope === 'single_commit'
+        ? (document.getElementById('launchPrCommitSelect') as HTMLSelectElement | null)?.value || undefined
+        : undefined;
+    if (target === 'pr' && prScope === 'single_commit' && !targetCommitSha) {
+      showToast('err', 'Select a commit from the PR commit dropdown.');
+      return;
+    }
     state.findingsViewCleared = false;
     const profileId = (document.getElementById('launcherAiSelect') as HTMLSelectElement | null)?.value || undefined;
     const verifierProfileId = (document.getElementById('launcherVerifierSelect') as HTMLSelectElement | null)?.value || undefined;
@@ -2546,6 +2676,8 @@ win.launchConfiguredScan = async (btnEl: HTMLElement | null) => {
         mode,
         auditDepth,
         prNumber,
+        ...(prScope ? { prScope } : {}),
+        ...(targetCommitSha ? { targetCommitSha } : {}),
         baseRef: selectedOpt?.dataset?.base,
         headRef: selectedOpt?.dataset?.head,
         directoryPath: target === 'directory' ? (document.getElementById('launchDirInput') as HTMLInputElement).value.trim() : undefined,
@@ -2584,7 +2716,31 @@ if (repoForm) {
   };
 }
 
-win.removeRepo = async (repoId: string) => { await api(`/api/repos/${repoId}`, { method: 'DELETE' }); if (state.selectedRepoId === repoId) state.selectedRepoId = null; showToast('info', 'Repository removed.'); await refreshRepos(); };
+const removingRepoIds = new Set<string>();
+win.removeRepo = async (repoId: string, btnEl?: HTMLElement | null) => {
+  if (removingRepoIds.has(repoId)) return;
+  removingRepoIds.add(repoId);
+  if (btnEl) (btnEl as HTMLButtonElement).disabled = true;
+  try {
+    const res = await api<{ ok?: boolean; error?: string }>(`/api/repos/${encodeURIComponent(repoId)}`, { method: 'DELETE' });
+    if (res?.error) {
+      showToast('err', res.error);
+      return;
+    }
+    if (state.selectedRepoId === repoId) {
+      state.selectedRepoId = null;
+      state.docsCache = null;
+    }
+    showToast('info', 'Repository removed.');
+    await Promise.all([refreshRepos(), refreshJobs()]);
+    updateWorkbenchTabBadges();
+  } catch (err) {
+    showToast('err', err instanceof Error ? err.message : 'Failed to remove repository.');
+  } finally {
+    removingRepoIds.delete(repoId);
+    if (btnEl) (btnEl as HTMLButtonElement).disabled = false;
+  }
+};
 win.selectRepo = async (id: string) => { state.selectedRepoId = id; state.docsCache = null; updateWorkbenchTabBadges(); await Promise.all([refreshRepos(), win.loadOutputRule(), win.loadMemoryRules()]); };
 win.clearCompletedJobs = async (btnEl: HTMLElement | null) => {
   const mustConfirm = (document.getElementById('settingsConfirmClearScans') as HTMLInputElement | null)?.checked !== false;
@@ -2608,6 +2764,68 @@ win.toggleFindingSelected = (findingId: string, checked: boolean) => {
   if (checked) next.add(findingId);
   else next.delete(findingId);
   state.selectedFindingIds = Array.from(next);
+  syncBulkSelectionBar();
+};
+
+win.selectAllVisibleFindings = () => {
+  state.selectedFindingIds = [...state.visibleFindingIds];
+  syncBulkSelectionBar();
+  void renderSelectedJob();
+};
+
+win.clearFindingSelection = () => {
+  state.selectedFindingIds = [];
+  syncBulkSelectionBar();
+  void renderSelectedJob();
+};
+
+win.bulkRevalidateSelected = async (btnEl?: HTMLElement | null) => {
+  if (state.selectedFindingIds.length === 0) return;
+  await win.revalidateAction?.(state.selectedFindingIds, btnEl || null);
+};
+
+win.setQuickFilterChip = setQuickFilterChip;
+
+win.copyFindingFixPrompt = async (findingId: string, btnEl?: HTMLElement | null) => {
+  const job = state.fullJobCache[state.selectedJobId || ''] || state.jobs.find((j) => j.id === state.selectedJobId);
+  const f = job?.resultJson?.findings?.find((x) => x.id === findingId);
+  if (!f) return showToast('warn', 'Finding details not loaded yet.');
+  const callers = f.blast_radius?.direct_callers?.slice(0, 6).join(', ') || 'none detected';
+  const trace = f.call_path?.length ? `\nCall/Taint Path: ${f.call_path.join(' -> ')}` : '';
+  const prompt = [
+    `Fix this verified ${f.severity.toUpperCase()} issue in \`${f.file}:${f.line_start}-${f.line_end}\`:`,
+    `- Rule: ${f.rule_id || f.source} (${f.category})`,
+    `- Issue: ${f.title}`,
+    `- Details: ${f.body}`,
+    `- Direct Callers (Blast Radius ${f.blast_radius?.risk_score ?? 0}/100): ${callers}${trace}`,
+    `- Required Fix: ${f.recommendation}`,
+    f.patch_suggestion ? `\nSuggested Patch Reference:\n\`\`\`\n${f.patch_suggestion}\n\`\`\`` : ''
+  ].filter(Boolean).join('\n');
+  await navigator.clipboard.writeText(prompt);
+  if (btnEl) {
+    const old = btnEl.textContent;
+    btnEl.textContent = 'Copied ✓';
+    setTimeout(() => { btnEl.textContent = old || 'Copy Fix Prompt'; }, 1400);
+  }
+  showToast('ok', 'Copied AI Fix Prompt to clipboard!');
+};
+
+win.applyScanPreset = (preset: string, btnEl?: HTMLElement | null) => {
+  document.querySelectorAll('#scanPresetsBar .scan-preset-pill').forEach((el) => el.classList.remove('active'));
+  btnEl?.classList.add('active');
+  const modeSel = document.getElementById('launchMode') as HTMLSelectElement | null;
+  const depthSel = document.getElementById('launchDepth') as HTMLSelectElement | null;
+  if (modeSel) {
+    modeSel.value =
+      preset === 'seo_geo_aeo' ? 'seo-geo'
+        : preset === 'supply_chain' ? 'security'
+          : preset === 'testing_perf' ? 'test-suite'
+            : 'comprehensive';
+  }
+  if (depthSel) {
+    depthSel.value = preset === 'security_code' ? 'exhaustive_fortress' : 'standard';
+  }
+  void win.refreshPreFlightEstimate?.();
 };
 
 win.openGitUrlModal = (prefillUrl = '') => {
@@ -2914,9 +3132,187 @@ win.toggleSidebarAccordion = (sectionId: string) => {
   const caret = sec.querySelector('.acc-caret');
   if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
   if (caret) caret.textContent = collapsed ? '▸' : '▾';
+  try {
+    localStorage.setItem(`codepulse_sidebar_acc_${sectionId}`, collapsed ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+  void api('/api/settings', {
+    method: 'PUT',
+    body: JSON.stringify({ sidebarAccordions: { [sectionId]: collapsed } })
+  }).catch(() => undefined);
 };
-win.cancelJob = async (jobId: string, btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { await api(`/api/jobs/${jobId}/cancel`, { method: 'POST', body: '{}' }); showToast('info', `Cancelled job ${jobId.slice(0, 8)}.`); await refreshJobs(); }); };
-win.retryJob = async (jobId: string, btnEl: HTMLElement | null) => { await withButtonLoading(btnEl, async () => { state.findingsViewCleared = false; const res = await api(`/api/jobs/${jobId}/retry`, { method: 'POST', body: '{}' }); if (res.job) state.selectedJobId = res.job.id; showToast('ok', 'Re-queued scan job.'); await refreshJobs(); }); };
+
+win.toggleRepoListExpand = () => {
+  const repoList = document.getElementById('repoList');
+  const btn = document.getElementById('repoListExpandBtn');
+  if (!repoList) return;
+  const expanded = repoList.classList.toggle('repo-list-expanded');
+  if (btn) btn.textContent = expanded ? 'Fit' : 'Expand';
+};
+
+function restoreSidebarAccordionFromLocalCache(): void {
+  for (const sectionId of ['sidebarReposSection', 'sidebarWorkbenchSection']) {
+    const val = localStorage.getItem(`codepulse_sidebar_acc_${sectionId}`);
+    if (val !== '1' && val !== '0') continue;
+    const collapsed = val === '1';
+    const sec = document.getElementById(sectionId);
+    if (!sec) continue;
+    sec.classList.toggle('collapsed', collapsed);
+    const btn = sec.querySelector<HTMLButtonElement>('.sidebar-collapse-btn');
+    const caret = sec.querySelector('.acc-caret');
+    if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
+    if (caret) caret.textContent = collapsed ? '▸' : '▾';
+  }
+}
+win.cancelJob = async (jobId: string, btnEl: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => {
+    const res = await api(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', body: '{}' });
+    if (!res || res.error) {
+      showToast('err', res?.error || `Failed to cancel job ${jobId.slice(0, 8)}.`);
+      await refreshJobs();
+      return;
+    }
+    showToast('info', `Cancelled job ${jobId.slice(0, 8)}.`);
+    await refreshJobs();
+  });
+};
+win.retryJob = async (jobId: string, btnEl: HTMLElement | null) => {
+  await withButtonLoading(btnEl, async () => {
+    state.findingsViewCleared = false;
+    const res = await api(`/api/jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST', body: '{}' });
+    if (!res || res.error) {
+      showToast('err', res?.error || 'Failed to retry scan job.');
+      await refreshJobs();
+      return;
+    }
+    if (res.job) state.selectedJobId = res.job.id;
+    showToast('ok', 'Re-queued scan job.');
+    await refreshJobs();
+  });
+};
+
+let activeBatchPrModalCtx: { prNumber: number; repoId: string; batchId: string } | null = null;
+
+win.openBatchPrAutofixModal = async (jobId: string, prNumber: number, btnEl?: HTMLElement | null) => {
+  const job = state.jobs.find((j) => j.id === jobId) || state.fullJobCache[jobId];
+  const repoId = job?.repoId || state.selectedRepoId;
+  if (!repoId || !prNumber) {
+    showToast('err', 'Select a Pull Request scan job first.');
+    return;
+  }
+  const modal = document.getElementById('batchPrAutofixModal') as HTMLDialogElement | null;
+  const statsEl = document.getElementById('batchPrFixStats');
+  const diffPre = document.getElementById('batchPrFixDiffPre');
+  const msgInput = document.getElementById('batchPrCommitMsgInput') as HTMLInputElement | null;
+  const confirmBtn = document.getElementById('confirmBatchPrCommitBtn') as HTMLButtonElement | null;
+  activeBatchPrModalCtx = null;
+  if (statsEl) statsEl.textContent = `Synthesizing & validating AST fixes for PR #${prNumber} inside isolated worktree...`;
+  if (diffPre) diffPre.textContent = 'Running worktree auto-fix & validation checks...';
+  if (confirmBtn) confirmBtn.disabled = true;
+  modal?.showModal();
+
+  await withButtonLoading(btnEl ?? null, async () => {
+    const res = await api<{
+      ok?: boolean;
+      batchId?: string;
+      totalFixed?: number;
+      skippedFindings?: Array<{ findingId: string; reason: string }>;
+      unifiedDiff?: string;
+      checksPassed?: boolean;
+      defaultCommitMessage?: string;
+      error?: string;
+    }>(`/api/prs/${prNumber}/autofix-batch`, {
+      method: 'POST',
+      body: JSON.stringify({
+        repoId,
+        jobId,
+        ...(state.selectedFindingIds.length > 0 ? { findingIds: state.selectedFindingIds, mode: 'selected' } : { mode: 'blockers' }),
+        optIn: true
+      })
+    }).catch((err: Error): {
+      ok?: boolean;
+      batchId?: string;
+      totalFixed?: number;
+      skippedFindings?: Array<{ findingId: string; reason: string }>;
+      unifiedDiff?: string;
+      checksPassed?: boolean;
+      defaultCommitMessage?: string;
+      error?: string;
+    } => ({ ok: false, error: err.message }));
+
+    if (!res.ok || !res.batchId) {
+      if (statsEl) statsEl.textContent = res.error || 'Batch PR Auto-Fix could not generate verified patches.';
+      if (diffPre) diffPre.textContent = res.error || 'No patchable diff generated.';
+      showToast('err', res.error || 'Batch PR Auto-Fix failed.');
+      return;
+    }
+
+    activeBatchPrModalCtx = { prNumber, repoId, batchId: res.batchId };
+    const skippedCount = res.skippedFindings?.length ?? 0;
+    if (statsEl) {
+      statsEl.textContent = `Ready: ${res.totalFixed ?? 0} verified fix(es) · ${skippedCount} skipped · Worktree Checks: ${res.checksPassed ? 'PASSED' : 'CHECKED'}`;
+    }
+    if (diffPre) {
+      diffPre.textContent = res.unifiedDiff || '(No diff changes produced)';
+    }
+    if (msgInput) {
+      msgInput.value = res.defaultCommitMessage || `fix(codepulse): resolve ${res.totalFixed ?? 1} verified blocker(s) in PR #${prNumber}`;
+    }
+    if (confirmBtn) {
+      confirmBtn.disabled = (res.totalFixed ?? 0) === 0;
+    }
+  });
+};
+
+win.confirmBatchPrCommitAndRescan = async (btnEl?: HTMLElement | null) => {
+  if (!activeBatchPrModalCtx) return;
+  const { prNumber, repoId, batchId } = activeBatchPrModalCtx;
+  const commitMessage = (document.getElementById('batchPrCommitMsgInput') as HTMLInputElement | null)?.value.trim() || undefined;
+  const autoRescan = Boolean((document.getElementById('batchPrAutoRescanChk') as HTMLInputElement | null)?.checked);
+  await withButtonLoading(btnEl ?? null, async () => {
+    const res = await api<{
+      ok?: boolean;
+      shortSha?: string;
+      commitSha?: string;
+      pushed?: boolean;
+      rescanJobId?: string | null;
+      error?: string;
+    }>(`/api/prs/${prNumber}/commit-and-rescan`, {
+      method: 'POST',
+      body: JSON.stringify({
+        repoId,
+        batchId,
+        commitMessage,
+        humanConfirmed: true,
+        autoRescan
+      })
+    }).catch((err: Error): {
+      ok?: boolean;
+      shortSha?: string;
+      commitSha?: string;
+      pushed?: boolean;
+      rescanJobId?: string | null;
+      error?: string;
+    } => ({ ok: false, error: err.message }));
+
+    if (!res.ok) {
+      showToast('err', res.error || 'Failed to commit & push batch PR fix.');
+      return;
+    }
+    (document.getElementById('batchPrAutofixModal') as HTMLDialogElement | null)?.close();
+    activeBatchPrModalCtx = null;
+    if (res.rescanJobId) {
+      state.selectedJobId = res.rescanJobId;
+    }
+    playSoundFx('autofix_ready');
+    showToast(
+      'ok',
+      `Committed ${res.shortSha || res.commitSha?.slice(0, 7) || ''}${res.pushed ? ' & pushed to PR' : ''}${res.rescanJobId ? ' — Incremental Verification Scan running!' : ''}`
+    );
+    await refreshJobs();
+  });
+};
 
 win.toggleFindingContext = async (findingId: string, btnEl: HTMLElement | null) => {
   const slot = document.getElementById(`ctx-${findingId}`);
@@ -3361,16 +3757,17 @@ win.runAstGrepUi = async (applyFixes: boolean, btnEl?: HTMLElement | null) => {
       return;
     }
     const diags = (res.diagnostics || []) as Array<{ ruleId: string; severity: string; file: string; line: number; title: string; fix?: unknown }>;
+    const fixedCount = Array.isArray(res.fixedFiles) ? res.fixedFiles.length : Number(res.fixedFiles || 0);
     box.innerHTML = `
       <div class="row-gap" style="margin-bottom:6px">
         <span class="pill pill-muted">Scanned Files: ${res.scannedFiles || 0}</span>
         <span class="pill ${diags.length > 0 ? 'pill-warn' : 'pill-success'}">AST Diagnostics: ${diags.length}</span>
-        ${applyFixes ? `<span class="pill pill-success">Auto-Fixed Files: ${res.fixedFiles || 0}</span>` : ''}
+        ${applyFixes ? `<span class="pill pill-success">Auto-Fixed Files: ${fixedCount}</span>` : ''}
       </div>
       ${diags.length === 0
         ? '<div class="muted">0 structural @ast-grep/napi violations matched.</div>'
         : diags.slice(0, 20).map((d) => `<div class="list-item"><div class="finding-top"><strong>${escapeHtml(d.title)}</strong><span class="pill pill-muted mono">${escapeHtml(d.ruleId)}</span></div><div class="muted mono">${escapeHtml(d.file)}:${d.line}</div></div>`).join('')}`;
-    showToast('ok', applyFixes ? `Applied 0-token AST auto-fixes to ${res.fixedFiles || 0} file(s).` : `ast-grep scanned ${res.scannedFiles || 0} files (${diags.length} matches).`);
+    showToast('ok', applyFixes ? `Applied 0-token AST auto-fixes to ${fixedCount} file(s).` : `ast-grep scanned ${res.scannedFiles || 0} files (${diags.length} matches).`);
   });
 };
 
@@ -3550,7 +3947,7 @@ win.insertChatMention = (tok: string) => {
 if (chatInputEl && mentionMenu) {
   chatInputEl.addEventListener('input', () => {
     const val = chatInputEl.value;
-    const match = /@([A-Za-z0-9_.-]*)$/.exec(val);
+    const match = /@([A-Za-z0-9_.:/-]*)$/.exec(val);
     if (!match) {
       mentionMenu.classList.add('hidden');
       return;
@@ -3576,11 +3973,18 @@ if (chatInputEl && mentionMenu) {
 }
 
 if (win.codepulseDesktop?.onDeepLink) {
-  win.codepulseDesktop.onDeepLink((payload: { action: string; file?: string; mode?: string }) => {
+  win.codepulseDesktop.onDeepLink((payload: { action: string; repo?: string; file?: string; mode?: string }) => {
     if (payload.action === 'settings') {
       void win.openSettingsModal('general');
     } else if (payload.action === 'sync-prs') {
       void win.pollGithubNow(null);
+    } else if (payload.action === 'scan') {
+      win.switchTab('findings');
+      if (!payload.repo && state.selectedRepoId) {
+        void win.runAction?.('directory', payload.mode || 'comprehensive', null);
+      } else if (!payload.repo) {
+        win.toggleScanConfigDrawer?.(true);
+      }
     } else if (payload.action === 'open' && payload.file) {
       win.codepulseOpenFromDiagram(payload.file);
     }
@@ -3630,7 +4034,9 @@ if (chatForm) {
     botEl.className = 'chat-msg bot';
     hist.appendChild(botEl);
 
-    if (/(?:scan|review|audit|revalidate|افحص|راجع|شامل|تحقق)/i.test(msg)) {
+    const isExplicitScanIntent =
+      /^(?:\/scan|\/review|\/audit|\/revalidate|(?:please\s+)?(?:run|start|launch|trigger)\s+(?:a\s+|an\s+)?(?:scan|review|audit|revalidate)|(?:scan|review|audit|revalidate)\s+(?:main|repo|repository|branch|pr|pull\s+request|local|directory|uncommitted|now)\b|افحص|شغّل\s*فحص|راجع\s*(?:الفرع|الطلب|المشروع))/i.test(msg);
+    if (isExplicitScanIntent) {
       const res = await api('/api/chat', { method: 'POST', body: JSON.stringify({ message: msg, repoId: state.selectedRepoId }) });
       botEl.textContent = String(res.reply || '');
       await refreshJobs();
@@ -3833,10 +4239,13 @@ win.toggleSubMenu = (btnEl: HTMLElement, ev?: Event) => {
   if (wasHidden) {
     if (panel.id === 'menuThemeSub') syncViewMenuState();
     panel.classList.remove('hidden');
+    const isRtl = document.documentElement.dir === 'rtl';
     const r = btnEl.getBoundingClientRect();
     const pw = panel.offsetWidth || 220;
     const ph = panel.offsetHeight || 220;
-    const left = r.right + pw + 8 > window.innerWidth ? Math.max(8, r.left - pw - 4) : r.right + 4;
+    const left = isRtl
+      ? (r.left - pw - 4 >= 8 ? r.left - pw - 4 : Math.min(window.innerWidth - pw - 8, r.right + 4))
+      : (r.right + pw + 8 > window.innerWidth ? Math.max(8, r.left - pw - 4) : r.right + 4);
     const top = r.top + ph + 8 > window.innerHeight ? Math.max(8, window.innerHeight - ph - 8) : r.top;
     panel.style.left = `${Math.round(left)}px`;
     panel.style.top = `${Math.round(top)}px`;
@@ -3852,13 +4261,15 @@ win.toggleDropdownMenu = (menuId: string) => {
     menu.classList.remove('hidden');
     const trigger = menu.closest('.dropdown-wrap')?.querySelector('button')?.getBoundingClientRect();
     if (trigger) {
+      const isRtl = document.documentElement.dir === 'rtl';
       menu.style.position = 'fixed';
       menu.style.zIndex = '900';
       menu.style.inset = 'auto';
       const menuHeight = menu.offsetHeight || 240;
       const menuWidth = menu.offsetWidth || 240;
       const top = trigger.bottom + menuHeight + 8 > window.innerHeight ? Math.max(8, trigger.top - menuHeight - 6) : trigger.bottom + 5;
-      const left = Math.max(8, Math.min(trigger.left, window.innerWidth - menuWidth - 8));
+      const preferredLeft = isRtl ? trigger.right - menuWidth : trigger.left;
+      const left = Math.max(8, Math.min(preferredLeft, window.innerWidth - menuWidth - 8));
       menu.style.top = `${Math.round(top)}px`;
       menu.style.left = `${Math.round(left)}px`;
     }
@@ -4137,6 +4548,15 @@ if (win.codepulseDesktop?.onOpenReportFile) {
   });
 }
 
+if (win.codepulseDesktop?.onWorkerCrashed) {
+  win.codepulseDesktop.onWorkerCrashed((payload: { code: number; attempt: number; maxAttempts: number; exhausted?: boolean }) => {
+    const msg = payload.exhausted
+      ? `CodePulse Engine stopped unexpectedly (exit ${payload.code}). Automatic restart limit reached.`
+      : `CodePulse Engine restarted automatically after unexpected exit (${payload.attempt}/${payload.maxAttempts}).`;
+    showToast('err', msg);
+  });
+}
+
 if (win.codepulseDesktop?.onMenuAction) {
   win.codepulseDesktop.onMenuAction((action: string) => {
     if (action.startsWith('tab:')) return win.switchTab(action.slice(4));
@@ -4371,7 +4791,12 @@ if (win.codepulseDesktop?.isDesktop) {
 }
 
 applyTheme(state.theme);
+restoreSavedOklchTheme();
 applyLang(renderUpdateState);
+if (localStorage.getItem('codepulse_particles_enabled') === '1') {
+  void toggleAmbientParticlesUi(true);
+}
+restoreSidebarAccordionFromLocalCache();
 initCustomSelects();
 initHoverTooltips();
 bindTerminalPromptKeys();

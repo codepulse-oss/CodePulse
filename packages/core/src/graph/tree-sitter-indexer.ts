@@ -3,9 +3,19 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import Parser from 'web-tree-sitter';
 import ignore from 'ignore';
+import { LRUCache } from 'lru-cache';
 import type { AstEdgeRecord, AstNodeRecord, BlastRadiusQueryResult } from '../types/review.js';
 import type { CodePulseDatabase } from '../db/database.js';
-import { resolveSafeDirectory, safeResolveInside, sha256, toPosixPath } from '../utils/platform.js';
+import {
+  IGNORED_WALK_DIRS,
+  extractSfcScriptPreservingLines,
+  isIgnoredAssetFile,
+  resolveSafeDirectory,
+  safeResolveInside,
+  sha256,
+  toPosixPath,
+  yieldEventLoop
+} from '../utils/platform.js';
 
 const require = createRequire(import.meta.url);
 
@@ -66,6 +76,8 @@ export const EXT_TO_LANGUAGE: Record<string, LanguageMapping> = {
 
   // Web / Templates / Config / Shell
   '.vue': { lang: 'vue', wasm: 'tree-sitter-vue.wasm' },
+  '.svelte': { lang: 'svelte', wasm: 'tree-sitter-tsx.wasm' },
+  '.astro': { lang: 'astro', wasm: 'tree-sitter-tsx.wasm' },
   '.erb': { lang: 'embedded_template', wasm: 'tree-sitter-embedded_template.wasm' },
   '.ejs': { lang: 'embedded_template', wasm: 'tree-sitter-embedded_template.wasm' },
   '.yaml': { lang: 'yaml', wasm: 'tree-sitter-yaml.wasm' },
@@ -84,11 +96,12 @@ export const EXT_TO_LANGUAGE: Record<string, LanguageMapping> = {
 };
 
 // Grammars whose binary in tree-sitter-wasms@0.1.13 has ABI/Emscripten/V8-Isolate incompatibility
-// on Node 24 / web-tree-sitter@0.24.x (swift triggers Zone OOM during Isolate teardown).
+// on Node 24 / web-tree-sitter@0.24.x (swift and ocaml trigger Zone OOM during Isolate teardown).
 // Keep mapped in EXT_TO_LANGUAGE and parse cleanly via extractFallback() unless explicitly enabled.
 const KNOWN_INCOMPAT_WASMS = new Set([
   'tree-sitter-dart.wasm',
   'tree-sitter-elm.wasm',
+  'tree-sitter-ocaml.wasm',
   'tree-sitter-ql.wasm',
   'tree-sitter-swift.wasm',
   'tree-sitter-yaml.wasm'
@@ -97,24 +110,8 @@ const KNOWN_INCOMPAT_WASMS = new Set([
 const MAX_CACHED_LANGUAGES = 14;
 
 const DEFAULT_IGNORE_DIRS = new Set([
-  '.git',
-  'node_modules',
-  'dist',
-  'build',
-  '.next',
-  '.nuxt',
-  '.output',
-  'out',
-  '.codepulse',
-  '.agents',
-  '.cache',
-  '.turbo',
-  '.vercel',
-  'coverage',
-  '__pycache__',
-  '.venv',
-  'venv',
-  'target'
+  ...IGNORED_WALK_DIRS,
+  '.vercel'
 ]);
 
 const SKIP_EXTENSIONS = new Set([
@@ -201,7 +198,12 @@ const CALL_NODE_TYPES = new Set([
 export class TreeSitterGraphIndexer {
   private static initialized = false;
   private static initPromise: Promise<void> | null = null;
-  private static languageCache = new Map<string, Parser.Language>();
+  private static languageCache = new LRUCache<string, Parser.Language>({ max: 6 });
+  private static astFileCache = new LRUCache<string, { nodes: AstNodeRecord[]; edges: AstEdgeRecord[] }>({
+    max: 600,
+    maxSize: 32 * 1024 * 1024,
+    sizeCalculation: (val) => Math.max(128, (val.nodes.length + val.edges.length) * 160)
+  });
   private static languagePromises = new Map<string, Promise<Parser.Language | null>>();
   private static failedWasms = new Set<string>();
   private static repoLocks = new Map<string, Promise<unknown>>();
@@ -262,9 +264,6 @@ export class TreeSitterGraphIndexer {
 
     const cached = TreeSitterGraphIndexer.languageCache.get(wasmName);
     if (cached) {
-      // Refresh LRU ordering
-      TreeSitterGraphIndexer.languageCache.delete(wasmName);
-      TreeSitterGraphIndexer.languageCache.set(wasmName, cached);
       return cached;
     }
 
@@ -278,10 +277,6 @@ export class TreeSitterGraphIndexer {
       try {
         await fs.access(wasmPath);
         const lang = await Parser.Language.load(wasmPath);
-        if (TreeSitterGraphIndexer.languageCache.size >= MAX_CACHED_LANGUAGES) {
-          const oldestKey = TreeSitterGraphIndexer.languageCache.keys().next().value;
-          if (oldestKey) TreeSitterGraphIndexer.languageCache.delete(oldestKey);
-        }
         TreeSitterGraphIndexer.languageCache.set(wasmName, lang);
         return lang;
       } catch {
@@ -320,7 +315,8 @@ export class TreeSitterGraphIndexer {
     const entries = await fs.readdir(absDir, { withFileTypes: true });
     const results: string[] = [];
 
-    for (const entry of entries) {
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]!;
       if (DEFAULT_IGNORE_DIRS.has(entry.name)) continue;
       const rel = toPosixPath(subDir ? path.join(subDir, entry.name) : entry.name);
       if (ig.ignores(entry.isDirectory() ? `${rel}/` : rel)) continue;
@@ -328,13 +324,15 @@ export class TreeSitterGraphIndexer {
       if (entry.isDirectory()) {
         results.push(...(await this.walkSourceFiles(repoPath, ig, rel)));
       } else if (entry.isFile()) {
-        const lower = entry.name.toLowerCase();
-        if (/\.(min\.js|min\.css|bundle\.js|chunk\.js|sql\.bak)$/i.test(lower)) continue;
+        if (isIgnoredAssetFile(entry.name)) continue;
         const ext = path.extname(entry.name).toLowerCase();
         if (SKIP_EXTENSIONS.has(ext)) continue;
         if (EXT_TO_LANGUAGE[ext] || ext === '.prisma') {
           results.push(rel);
         }
+      }
+      if ((i + 1) % 30 === 0) {
+        await yieldEventLoop();
       }
     }
     return results;
@@ -455,7 +453,43 @@ export class TreeSitterGraphIndexer {
         let nodes: AstNodeRecord[] = [];
         let edges: AstEdgeRecord[] = [];
 
-        if (language) {
+        const sfc = extractSfcScriptPreservingLines(relFile, content);
+        if (sfc?.hasScript) {
+          if (language) {
+            parser.setLanguage(language);
+            const sfcTree = parser.parse(content);
+            if (sfcTree) {
+              ({ nodes, edges } = this.extractFromSyntaxTree(repoId, relFile, langMeta.lang, content, sfcTree));
+              sfcTree.delete();
+            }
+          }
+          const tsxLang = useWasm
+            ? await TreeSitterGraphIndexer.loadLanguage(
+                sfc.virtualExt === '.tsx' ? 'tree-sitter-tsx.wasm' : 'tree-sitter-typescript.wasm'
+              )
+            : null;
+          let scriptRes: { nodes: AstNodeRecord[]; edges: AstEdgeRecord[] };
+          if (tsxLang) {
+            parser.setLanguage(tsxLang);
+            const tree = parser.parse(sfc.projectedContent);
+            if (tree) {
+              scriptRes = this.extractFromSyntaxTree(repoId, relFile, langMeta.lang, sfc.projectedContent, tree);
+              tree.delete();
+            } else {
+              scriptRes = { nodes: [], edges: [] };
+            }
+          } else {
+            scriptRes = this.extractFallback(repoId, relFile, 'typescript', sfc.projectedContent);
+          }
+          const seenNodeIds = new Set(nodes.map((n) => n.id));
+          for (const sn of scriptRes.nodes) {
+            if (!seenNodeIds.has(sn.id)) {
+              seenNodeIds.add(sn.id);
+              nodes.push(sn);
+            }
+          }
+          edges.push(...scriptRes.edges);
+        } else if (language) {
           parser.setLanguage(language);
           const tree = parser.parse(content);
           if (tree) {
@@ -1080,6 +1114,38 @@ export class TreeSitterGraphIndexer {
           });
         }
         continue;
+      }
+
+      if (language === 'ocaml') {
+        const ocamlOpen = /^\s*open\s+([A-Z][A-Za-z0-9_.]*)/.exec(line);
+        if (ocamlOpen?.[1]) {
+          edges.push({
+            id: `${moduleNodeId}:imports:${ocamlOpen[1]}:${ln}:${edges.length}`,
+            repoId,
+            sourceNodeId: moduleNodeId,
+            targetName: ocamlOpen[1],
+            kind: 'imports',
+            file,
+            line: ln
+          });
+          continue;
+        }
+        const ocamlLet = /^\s*(?:let(?:\s+rec)?|and|external)\s+([a-z_][A-Za-z0-9_']*)\b/.exec(line);
+        if (ocamlLet?.[1]) {
+          nodes.push({
+            id: `${repoId}:${file}:fn:${ocamlLet[1]}:${ln}`,
+            repoId,
+            file,
+            kind: 'function',
+            name: ocamlLet[1],
+            qualifiedName: `${file}#${ocamlLet[1]}`,
+            lineStart: ln,
+            lineEnd: ln,
+            signature: line.trim(),
+            language
+          });
+          continue;
+        }
       }
 
       const cls = /^\s*(?:public\s+|private\s+|internal\s+|open\s+|abstract\s+|final\s+)*(?:class|struct|protocol|extension|type|module|predicate|query)\s+([A-Za-z0-9_]+)/.exec(line);

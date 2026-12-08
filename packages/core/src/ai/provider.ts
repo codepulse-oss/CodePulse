@@ -1,6 +1,58 @@
+import net from 'node:net';
+import { createRequire } from 'node:module';
+import {
+  ConsecutiveBreaker,
+  DelegateBackoff,
+  circuitBreaker,
+  handleWhen,
+  retry,
+  type CircuitBreakerPolicy,
+  type IRetryBackoffContext
+} from 'cockatiel';
+import { jsonrepair } from 'jsonrepair';
+
+const requireCore = createRequire(import.meta.url);
+let cachedCountTokens: ((text: string) => number) | null | undefined;
+function getCountTokensFn(): ((text: string) => number) | null {
+  if (cachedCountTokens !== undefined) return cachedCountTokens;
+  try {
+    const mod = requireCore('gpt-tokenizer') as { countTokens?: (s: string) => number };
+    cachedCountTokens = typeof mod.countTokens === 'function' ? mod.countTokens : null;
+  } catch {
+    cachedCountTokens = null;
+  }
+  return cachedCountTokens;
+}
 import { maskSecrets } from '../utils/platform.js';
 import { PrivacyFirewall } from './privacy-firewall.js';
 import type { AuditDepth, ReviewMode } from '../types/review.js';
+
+/**
+ * Parse potentially malformed/fenced LLM JSON outputs deterministically via `jsonrepair`.
+ */
+export function parseRepairedJson<T = unknown>(raw: string): T {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/```\s*$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    return JSON.parse(jsonrepair(cleaned)) as T;
+  }
+}
+
+function isRetryableProviderError(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  return status === 429 || status === 502 || status === 503 || status === 504;
+}
+
+const sharedProviderBreakers = new Map<string, CircuitBreakerPolicy>();
+
+export function resetProviderCircuitBreakers(): void {
+  sharedProviderBreakers.clear();
+}
 
 export type AiProviderKind =
   | 'pollinations-free'
@@ -201,7 +253,7 @@ export const OPENAI_COMPATIBLE_BASE_URLS: Partial<Record<AiProviderKind, string>
 
 export const CURATED_AI_MODELS: Record<AiProviderKind, string[]> = {
   'pollinations-free': ['openai-fast', 'openai', 'gpt-oss'],
-  gemini: ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'],
+  gemini: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
   openai: ['gpt-4.1', 'gpt-4.1-mini', 'o4-mini'],
   anthropic: ['claude-sonnet-4-20250514', 'claude-3-5-haiku-20241022'],
   groq: ['llama-3.3-70b-versatile', 'deepseek-r1-distill-llama-70b'],
@@ -222,7 +274,7 @@ export const MODEL_PRICING_USD_PER_1M: Record<string, { input: number; output: n
   'gpt-oss': { input: 0, output: 0 },
   'gemini-2.5-pro': { input: 1.25, output: 10.0 },
   'gemini-2.5-flash': { input: 0.15, output: 0.6 },
-  'gemini-3.8-flash': { input: 0.15, output: 0.6 },
+  'gemini-2.0-flash': { input: 0.1, output: 0.4 },
   'gpt-4.1': { input: 2.0, output: 8.0 },
   'gpt-4.1-mini': { input: 0.4, output: 1.6 },
   'gpt-4o-mini': { input: 0.15, output: 0.6 },
@@ -242,16 +294,23 @@ export function isKeylessProvider(provider: AiProviderKind): boolean {
 export function isLocalOrLanHost(rawUrl: string): boolean {
   try {
     const u = new URL(rawUrl);
-    const h = u.hostname.toLowerCase();
-    return (
-      h === 'localhost' ||
-      h === '127.0.0.1' ||
-      h === '::1' ||
-      h === '[::1]' ||
-      /^10\./.test(h) ||
-      /^192\.168\./.test(h) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(h)
-    );
+    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (h === 'localhost' || h === '::1') return true;
+    if (net.isIPv4(h)) {
+      const parts = h.split('.').map(Number);
+      const a = parts[0] ?? -1;
+      const b = parts[1] ?? -1;
+      return (
+        a === 127 ||
+        a === 10 ||
+        (a === 192 && b === 168) ||
+        (a === 172 && b >= 16 && b <= 31)
+      );
+    }
+    if (net.isIPv6(h)) {
+      return /^::1$|^fc[0-9a-f]{2}:|^fd[0-9a-f]{2}:|^fe[89ab][0-9a-f]:/i.test(h);
+    }
+    return false;
   } catch {
     return false;
   }
@@ -409,7 +468,19 @@ export class TokenBudgeter {
 
   static estimateTokens(text: string): number {
     if (!text) return 0;
-    return Math.ceil(text.length / 3.8);
+    // Conservative budget estimate: never under-count below the legacy chars/3.8 floor,
+    // but use the exact BPE tokenizer (`gpt-tokenizer`) when it reports a HIGHER count
+    // (dense identifiers, CJK, minified code) so TokenBudgeter caps cannot be silently exceeded.
+    const floorEstimate = Math.ceil(text.length / 3.8);
+    if (text.length <= 300_000) {
+      try {
+        const fn = getCountTokensFn();
+        if (fn) return Math.max(floorEstimate, fn(text));
+      } catch {
+        // fallback if unusual surrogates trigger tokenizer error
+      }
+    }
+    return floorEstimate;
   }
 
   getUsedTokens(): number {
@@ -509,6 +580,9 @@ export function resolveAiConfigFromEnv(overrides: Partial<AiProviderConfig> = {}
     proxyUrl: overrides.proxyUrl ?? (process.env.HTTPS_PROXY || process.env.HTTP_PROXY || undefined),
     maxRetries: overrides.maxRetries ?? Number(process.env.CODEPULSE_AI_MAX_RETRIES ?? 5),
     maxTokensPerJob: overrides.maxTokensPerJob ?? Number(process.env.CODEPULSE_MAX_TOKENS_PER_JOB ?? 120_000),
+    paceIntervalMs:
+      overrides.paceIntervalMs ??
+      (envProvider === 'pollinations-free' && !overrides.fetchImpl ? 1200 : 0),
     privacyFirewall:
       envProvider === 'pollinations-free'
         ? true
@@ -530,12 +604,49 @@ function anonymizePublicFreeAiText(text: string): string {
 export class ByokAiClient {
   private readonly fetchImpl: typeof fetch;
   public readonly firewall = new PrivacyFirewall();
+  private lastDispatchedAtMs = 0;
+  private paceChain: Promise<void> = Promise.resolve();
+  private readonly localBreakers = new Map<string, CircuitBreakerPolicy>();
 
   constructor(
     public readonly config: AiProviderConfig,
     public readonly budgeter: TokenBudgeter = new TokenBudgeter(config.maxTokensPerJob ?? 120_000)
   ) {
     this.fetchImpl = config.fetchImpl ?? globalThis.fetch;
+  }
+
+  private getCircuitBreaker(cfg: AiProviderConfig): CircuitBreakerPolicy {
+    const map = cfg.fetchImpl || this.config.fetchImpl ? this.localBreakers : sharedProviderBreakers;
+    const key = `${cfg.provider}:${cfg.baseUrl || 'default'}`;
+    let breaker = map.get(key);
+    if (!breaker) {
+      breaker = circuitBreaker(
+        handleWhen((err) => {
+          const s = (err as { status?: number })?.status;
+          return s === 429 || s === 502 || s === 503 || s === 504 || s === undefined;
+        }),
+        {
+          halfOpenAfter: 30_000,
+          breaker: new ConsecutiveBreaker(5)
+        }
+      );
+      map.set(key, breaker);
+    }
+    return breaker;
+  }
+
+  private async waitForPaceSlot(paceIntervalMs?: number): Promise<void> {
+    if (!paceIntervalMs || paceIntervalMs <= 0) return;
+    const next = this.paceChain.then(async () => {
+      const now = Date.now();
+      const waitMs = this.lastDispatchedAtMs > 0 ? paceIntervalMs - (now - this.lastDispatchedAtMs) : 0;
+      if (waitMs > 0) {
+        await new Promise((r) => setTimeout(r, waitMs));
+      }
+      this.lastDispatchedAtMs = Date.now();
+    });
+    this.paceChain = next.catch(() => undefined);
+    await next;
   }
 
   isConfigured(): boolean {
@@ -547,9 +658,12 @@ export class ByokAiClient {
     return this.firewall.getSummary();
   }
 
-  private sanitizePrompts(req: AiCompletionRequest): { system: string; user: string; redactedCount: number } {
-    const isFreePublic = this.config.provider === 'pollinations-free';
-    const fwEnabled = isFreePublic || this.config.privacyFirewall !== false;
+  private sanitizePromptsForConfig(
+    cfg: AiProviderConfig,
+    req: AiCompletionRequest
+  ): { system: string; user: string; redactedCount: number } {
+    const isFreePublic = cfg.provider === 'pollinations-free';
+    const fwEnabled = isFreePublic || cfg.privacyFirewall !== false;
     if (!fwEnabled) {
       return {
         system: maskSecrets(req.systemPrompt),
@@ -570,6 +684,10 @@ export class ByokAiClient {
       user,
       redactedCount: sysRes.entries.length + usrRes.entries.length
     };
+  }
+
+  private sanitizePrompts(req: AiCompletionRequest): { system: string; user: string; redactedCount: number } {
+    return this.sanitizePromptsForConfig(this.config, req);
   }
 
   private assertAirGapPermitted(cfg: AiProviderConfig, targetUrl: string): void {
@@ -614,9 +732,8 @@ export class ByokAiClient {
     let parsedAnyJson = false;
 
     for (const r of responses) {
-      const cleaned = r.text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
       try {
-        const obj = JSON.parse(cleaned) as Record<string, unknown>;
+        const obj = parseRepairedJson<Record<string, unknown>>(r.text);
         parsedAnyJson = true;
         if (Array.isArray(obj.findings)) mergedFindings.push(...obj.findings);
         if (Array.isArray(obj.agreed)) mergedAgreed.push(...obj.agreed);
@@ -688,7 +805,7 @@ export class ByokAiClient {
     }
 
     try {
-      const res = await this.withRateLimitRetry(() => this.dispatchRequest(cfg, req, model));
+      const res = await this.withRateLimitRetry(() => this.dispatchRequest(cfg, req, model), cfg);
       req.onDiagnosticTrace?.({
         outcome: 'ok',
         provider: cfg.provider,
@@ -742,9 +859,7 @@ export class ByokAiClient {
     const estimatedInput = TokenBudgeter.estimateTokens(safeSystem + safeUser);
     this.budgeter.assertCanAfford(estimatedInput);
 
-    if (this.config.paceIntervalMs && this.config.paceIntervalMs > 0) {
-      await new Promise((r) => setTimeout(r, this.config.paceIntervalMs));
-    }
+    await this.waitForPaceSlot(this.config.paceIntervalMs);
 
     const model = req.useFastModel && this.config.fastModel ? this.config.fastModel : this.config.model;
     const sanitizedReq = {
@@ -758,7 +873,8 @@ export class ByokAiClient {
     try {
       const response = await this.dispatchWith413Bisect(this.config, sanitizedReq, model, 0);
       this.budgeter.recordUsage(response.totalTokens || estimatedInput + TokenBudgeter.estimateTokens(response.text));
-      return { ...response, redactedItemsCount: redactedCount, usedFallback: false };
+      const restoredText = redactedCount > 0 ? this.firewall.restoreNonSecrets(response.text) : response.text;
+      return { ...response, text: restoredText, redactedItemsCount: redactedCount, usedFallback: false };
     } catch (primaryErr) {
       const status = (primaryErr as { status?: number })?.status;
       const fallbacks = [
@@ -774,12 +890,28 @@ export class ByokAiClient {
       }
 
       let lastErr: unknown = primaryErr;
-      for (const fb of fallbacks) {
+      for (const rawFb of fallbacks) {
+        const fb: AiProviderConfig = {
+          ...rawFb,
+          airGapMode: rawFb.airGapMode ?? this.config.airGapMode,
+          privacyFirewall:
+            rawFb.provider === 'pollinations-free'
+              ? true
+              : (rawFb.privacyFirewall ?? this.config.privacyFirewall)
+        };
         try {
+          const fbSanitized = this.sanitizePromptsForConfig(fb, req);
+          const fbReq = {
+            ...sanitizedReq,
+            systemPrompt: fbSanitized.system,
+            userPrompt: fbSanitized.user
+          };
           const fbModel = req.useFastModel && fb.fastModel ? fb.fastModel : fb.model;
-          const fbRes = await this.dispatchWith413Bisect(fb, sanitizedReq, fbModel, 0);
+          const fbRes = await this.dispatchWith413Bisect(fb, fbReq, fbModel, 0);
           this.budgeter.recordUsage(fbRes.totalTokens || estimatedInput + TokenBudgeter.estimateTokens(fbRes.text));
-          return { ...fbRes, redactedItemsCount: redactedCount, usedFallback: true };
+          const totalRedacted = Math.max(redactedCount, fbSanitized.redactedCount);
+          const restoredText = totalRedacted > 0 ? this.firewall.restoreNonSecrets(fbRes.text) : fbRes.text;
+          return { ...fbRes, text: restoredText, redactedItemsCount: totalRedacted, usedFallback: true };
         } catch (err) {
           lastErr = err;
         }
@@ -797,9 +929,7 @@ export class ByokAiClient {
     const estimatedInput = TokenBudgeter.estimateTokens(safeSystem + safeUser);
     this.budgeter.assertCanAfford(estimatedInput);
 
-    if (this.config.paceIntervalMs && this.config.paceIntervalMs > 0) {
-      await new Promise((r) => setTimeout(r, this.config.paceIntervalMs));
-    }
+    await this.waitForPaceSlot(this.config.paceIntervalMs);
     const model = req.useFastModel && this.config.fastModel ? this.config.fastModel : this.config.model;
     const sanitizedReq = {
       ...req,
@@ -853,6 +983,7 @@ export class ByokAiClient {
     if (cfg.apiKey && cfg.provider !== 'pollinations-free') headers.Authorization = `Bearer ${cfg.apiKey}`;
 
     const timeoutMs = Math.max(5000, Math.min(300_000, cfg.timeoutMs ?? 90_000));
+    const isOpenAiReasoning = /^(?:openai\/)?o[134](?:[-_]|$)/i.test(model);
     const res = await this.fetchImpl(endpoint, {
       method: 'POST',
       headers,
@@ -860,8 +991,12 @@ export class ByokAiClient {
       body: JSON.stringify({
         model,
         stream: true,
-        temperature: req.temperature ?? 0.2,
-        max_tokens: req.maxOutputTokens ?? 4096,
+        ...(isOpenAiReasoning
+          ? { max_completion_tokens: req.maxOutputTokens ?? 4096 }
+          : {
+              temperature: req.temperature ?? 0.2,
+              max_tokens: req.maxOutputTokens ?? 4096
+            }),
         messages: [
           { role: 'system', content: req.systemPrompt },
           { role: 'user', content: req.userPrompt }
@@ -911,27 +1046,25 @@ export class ByokAiClient {
     return { text: fullText, promptTokens: pTok, completionTokens: cTok, totalTokens: pTok + cTok, model, provider: cfg.provider };
   }
 
-  private async withRateLimitRetry<T>(fn: () => Promise<T>): Promise<T> {
-    const maxRetries = Math.max(0, this.config.maxRetries ?? 5);
-    let lastError: unknown;
-
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      try {
-        return await fn();
-      } catch (err) {
-        lastError = err;
-        const status = (err as { status?: number })?.status;
-        const retryAfterMs = (err as { retryAfterMs?: number })?.retryAfterMs;
-        const isRetryable = status === 429 || status === 502 || status === 503 || status === 504;
-        if (!isRetryable || attempt === maxRetries) {
-          throw err;
-        }
-        const baseDelay = retryAfterMs ?? Math.min(30_000, 500 * Math.pow(2, attempt));
-        const jitter = Math.floor(Math.random() * 250);
-        await new Promise((r) => setTimeout(r, baseDelay + jitter));
-      }
+  private async withRateLimitRetry<T>(fn: () => Promise<T>, cfg: AiProviderConfig = this.config): Promise<T> {
+    const maxRetries = Math.max(0, cfg.maxRetries ?? this.config.maxRetries ?? 5);
+    const breaker = this.getCircuitBreaker(cfg);
+    if (maxRetries === 0) {
+      return breaker.execute(() => fn());
     }
-    throw lastError;
+    const backoff = new DelegateBackoff<IRetryBackoffContext<unknown>>((ctx) => {
+      const err = 'error' in ctx.result ? ctx.result.error : undefined;
+      const retryAfterMs = (err as { retryAfterMs?: number } | undefined)?.retryAfterMs;
+      const exponent = Math.max(0, ctx.attempt - 1);
+      const baseDelay = retryAfterMs ?? Math.min(30_000, 500 * Math.pow(2, exponent));
+      const jitter = Math.floor(Math.random() * 250);
+      return baseDelay + jitter;
+    });
+    const policy = retry(handleWhen(isRetryableProviderError), {
+      maxAttempts: maxRetries,
+      backoff
+    });
+    return policy.execute(() => breaker.execute(() => fn()));
   }
 
   private async dispatchRequest(cfg: AiProviderConfig, req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
@@ -961,7 +1094,7 @@ export class ByokAiClient {
   private async callGemini(cfg: AiProviderConfig, req: AiCompletionRequest, model: string): Promise<AiCompletionResponse> {
     const base = (cfg.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
     this.assertAirGapPermitted(cfg, base);
-    const url = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey ?? '')}`;
+    const url = `${base}/models/${encodeURIComponent(model)}:generateContent`;
     const timeoutMs = Math.max(5000, Math.min(300_000, cfg.timeoutMs ?? 90_000));
 
     const body: Record<string, unknown> = {
@@ -976,7 +1109,11 @@ export class ByokAiClient {
 
     const res = await this.fetchImpl(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(cfg.customHeaders ?? {}) },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(cfg.apiKey ? { 'x-goog-api-key': cfg.apiKey } : {}),
+        ...(cfg.customHeaders ?? {})
+      },
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify(body)
     });
@@ -1054,17 +1191,28 @@ export class ByokAiClient {
       headers.Authorization = `Bearer ${cfg.apiKey}`;
     }
 
+    const isOpenAiReasoning = /^(?:openai\/)?o[134](?:[-_]|$)/i.test(model);
+    const isReasonerNoJsonMode = /deepseek-reasoner|deepseek-r1/i.test(model);
+    const supportsJsonObject =
+      req.jsonMode &&
+      !isReasonerNoJsonMode &&
+      cfg.provider !== 'ollama' &&
+      cfg.provider !== 'lmstudio' &&
+      cfg.provider !== 'pollinations-free';
+
     const res = await this.fetchImpl(endpoint, {
       method: 'POST',
       headers,
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model,
-        temperature: req.temperature ?? 0.15,
-        max_tokens: req.maxOutputTokens ?? 8192,
-        ...(req.jsonMode && cfg.provider !== 'ollama' && cfg.provider !== 'lmstudio' && cfg.provider !== 'pollinations-free'
-          ? { response_format: { type: 'json_object' } }
-          : {}),
+        ...(isOpenAiReasoning
+          ? { max_completion_tokens: req.maxOutputTokens ?? 8192 }
+          : {
+              temperature: req.temperature ?? 0.15,
+              max_tokens: req.maxOutputTokens ?? 8192
+            }),
+        ...(supportsJsonObject ? { response_format: { type: 'json_object' } } : {}),
         messages: [
           { role: 'system', content: req.systemPrompt },
           { role: 'user', content: req.userPrompt }

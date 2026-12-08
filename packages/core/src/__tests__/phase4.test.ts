@@ -156,7 +156,7 @@ test('Controlled worktree auto-fix is opt-in, marks uncertain, and requires reva
       repoPath: tmpRepo,
       findingId: sqliFinding.id,
       optIn: true,
-      validationCommand: ['node', '-e', 'process.exit(0)']
+      validationCommand: ['node', '--version']
     });
     assert.equal(attempt.checksPassed, true);
     assert.equal(attempt.status, 'uncertain');

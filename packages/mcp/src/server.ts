@@ -1669,6 +1669,9 @@ export function createCodePulseMcpServer(deps: McpServerDeps): McpServer {
     },
     async ({ repoPath, repoId, findingId, customPatchByFile, reproTestPath, reproTestContent, testCommand }) => {
       try {
+        if (testCommand && testCommand.length > 0) {
+          parseSafeDeveloperCommand(testCommand.join(' '));
+        }
         const repo = resolveRepo(repoPath, repoId);
         const res = await proveFindingAndFix(db, {
           repoId: repo.id,

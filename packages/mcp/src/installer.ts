@@ -10,6 +10,7 @@ export type AgentPlatform =
   | 'cursor'
   | 'codex'
   | 'windsurf'
+  | 'vscode'
   | 'opencode'
   | 'gemini-cli'
   | 'copilot-cli'
@@ -65,7 +66,7 @@ export async function resolveMcpInvocation(options: {
     path.resolve(process.cwd(), 'packages/cli/dist/index.js')
   ];
 
-  let cliEntry = candidates[0]!;
+  let cliEntry: string | null = null;
   for (const cand of candidates) {
     try {
       await fs.access(cand);
@@ -77,10 +78,32 @@ export async function resolveMcpInvocation(options: {
   }
 
   const isElectron = Boolean((process.versions as Record<string, string | undefined>).electron);
+  if (cliEntry) {
+    return {
+      command: process.execPath,
+      args: [cliEntry, 'mcp', '--stdio'],
+      ...(isElectron ? { env: { ELECTRON_RUN_AS_NODE: '1' } } : {})
+    };
+  }
+
+  const resourcesPath = (process as { resourcesPath?: string }).resourcesPath;
+  if (resourcesPath) {
+    const standaloneStdio = path.join(resourcesPath, 'mcp-stdio.cjs');
+    try {
+      await fs.access(standaloneStdio);
+      return {
+        command: process.execPath,
+        args: [standaloneStdio],
+        ...(isElectron ? { env: { ELECTRON_RUN_AS_NODE: '1' } } : {})
+      };
+    } catch {
+      // fallback below
+    }
+  }
+
   return {
-    command: process.execPath,
-    args: [cliEntry, 'mcp', '--stdio'],
-    ...(isElectron ? { env: { ELECTRON_RUN_AS_NODE: '1' } } : {})
+    command: 'npx',
+    args: ['-y', '@codepulse-oss/mcp', '--stdio']
   };
 }
 
@@ -116,7 +139,7 @@ function getPlatformDescriptors(workspacePath = process.cwd()): Array<{
   displayName: string;
   detectPaths: string[];
   configPath: string;
-  format: 'mcpServers' | 'opencode' | 'zed' | 'codex_toml';
+  format: 'mcpServers' | 'vscode_mcp' | 'opencode' | 'zed' | 'codex_toml';
   skillPath?: string;
   hookPath?: string;
 }> {
@@ -163,6 +186,13 @@ function getPlatformDescriptors(workspacePath = process.cwd()): Array<{
       detectPaths: [path.join(home, '.codeium', 'windsurf')],
       configPath: path.join(home, '.codeium', 'windsurf', 'mcp_config.json'),
       format: 'mcpServers'
+    },
+    {
+      platform: 'vscode',
+      displayName: 'VS Code (Native MCP)',
+      detectPaths: [path.join(workspacePath, '.vscode'), path.join(appData, 'Code'), path.join(home, '.vscode')],
+      configPath: path.join(workspacePath, '.vscode', 'mcp.json'),
+      format: 'vscode_mcp'
     },
     {
       platform: 'opencode',
@@ -229,14 +259,82 @@ async function exists(p: string): Promise<boolean> {
   }
 }
 
+function stripJsonc(raw: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]!;
+    const next = raw[i + 1] ?? '';
+    if (inLineComment) {
+      if (ch === '\n' || ch === '\r') {
+        inLineComment = false;
+        out += ch;
+      }
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false;
+        i++;
+      } else if (ch === '\n') {
+        out += ch;
+      }
+      continue;
+    }
+    if (inString) {
+      out += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      inLineComment = true;
+      i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      i++;
+      continue;
+    }
+    out += ch;
+  }
+  return out.replace(/,\s*([}\]])/g, '$1');
+}
+
 async function readJsonSafe(p: string, workspacePath = process.cwd()): Promise<Record<string, unknown>> {
+  const safe = resolveAllowedBridgePath(p, workspacePath);
+  let raw = '';
   try {
-    const safe = resolveAllowedBridgePath(p, workspacePath);
-    const raw = await fs.readFile(safe.path, 'utf8');
+    raw = await fs.readFile(safe.path, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw err;
+  }
+  if (!raw.trim()) return {};
+  try {
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
   } catch {
-    return {};
+    try {
+      const parsed = JSON.parse(stripJsonc(raw));
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+    } catch (err) {
+      throw new Error(`Refusing to overwrite non-empty invalid JSON config at "${safe.path}": ${(err as Error).message}`);
+    }
   }
 }
 
@@ -326,6 +424,15 @@ export async function installAgentBridges(options: InstallOptions = {}): Promise
             ...(invocation.env ? { env: invocation.env } : {})
           };
           json.mcpServers = servers;
+        } else if (desc.format === 'vscode_mcp') {
+          const servers = (json.servers as Record<string, unknown>) ?? {};
+          servers.codepulse = {
+            type: 'stdio',
+            command: invocation.command,
+            args: invocation.args,
+            ...(invocation.env ? { env: invocation.env } : {})
+          };
+          json.servers = servers;
         } else if (desc.format === 'opencode') {
           const mcp = (json.mcp as Record<string, unknown>) ?? {};
           mcp.codepulse = {
@@ -369,7 +476,10 @@ export async function installAgentBridges(options: InstallOptions = {}): Promise
           invocation.args.length === 3
             ? `"${invocation.command}" "${invocation.args[0]}"`
             : `"${invocation.command}"`;
+        const existingStop = Array.isArray(hooks.Stop) ? hooks.Stop : [];
+        const filteredStop = existingStop.filter((item) => !JSON.stringify(item).includes('stop-gate'));
         hooks.Stop = [
+          ...filteredStop,
           {
             matcher: '',
             hooks: [
@@ -422,7 +532,7 @@ export async function uninstallAgentBridges(options: {
     } else {
       const json = await readJsonSafe(safeCfg.path, workspacePath);
       let changed = false;
-      for (const key of ['mcpServers', 'mcp', 'context_servers']) {
+      for (const key of ['mcpServers', 'servers', 'mcp', 'context_servers']) {
         const obj = json[key] as Record<string, unknown> | undefined;
         if (obj && 'codepulse' in obj) {
           delete obj.codepulse;
@@ -432,6 +542,25 @@ export async function uninstallAgentBridges(options: {
       if (changed) {
         await writeJsonAtomic(safeCfg.path, json, safeCfg.root);
         filesModified.push(safeCfg.path);
+      }
+    }
+
+    if (desc.skillPath && !desc.skillPath.endsWith('AGENTS.md') && (await exists(desc.skillPath))) {
+      const safeSkill = resolveAllowedBridgePath(desc.skillPath, workspacePath);
+      await fs.rm(safeSkill.path, { force: true });
+      filesModified.push(safeSkill.path);
+    }
+    if (desc.hookPath && desc.platform === 'claude-code' && (await exists(desc.hookPath))) {
+      const safeHook = resolveAllowedBridgePath(desc.hookPath, workspacePath);
+      const hookJson = await readJsonSafe(safeHook.path, workspacePath);
+      const hooks = hookJson.hooks as Record<string, unknown> | undefined;
+      if (hooks && Array.isArray(hooks.Stop)) {
+        const cleanedStop = hooks.Stop.filter((item) => !JSON.stringify(item).includes('stop-gate'));
+        if (cleanedStop.length !== hooks.Stop.length) {
+          hooks.Stop = cleanedStop;
+          await writeJsonAtomic(safeHook.path, hookJson, safeHook.root);
+          filesModified.push(safeHook.path);
+        }
       }
     }
 

@@ -1,0 +1,65 @@
+{
+  "name": "opengrep-web-taint",
+  "version": "1.0.0",
+  "tier": "community",
+  "description": "Opengrep-compatible multi-language web taint, SSTI, deserialization, header injection, and SSRF rule pack.",
+  "rules": [
+    {
+      "id": "OG-WEB-SSTI-001",
+      "severity": "critical",
+      "category": "security",
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".py"],
+      "pattern": "(?:nunjucks|ejs|pug|handlebars|jinja2|Template|mako)\\.(?:renderString|compile|Template)\\s*\\(\\s*(?:req\\.|request\\.|input|body|query|params|user)",
+      "message": "Server-Side Template Injection (SSTI) via untrusted input passed to template compilation/rendering.",
+      "suggestion": "Pass fixed template paths and bind user inputs strictly as template context variables with autoescaping enabled."
+    },
+    {
+      "id": "OG-WEB-DESER-001",
+      "severity": "critical",
+      "category": "security",
+      "extensions": [".py", ".js", ".ts", ".java", ".php"],
+      "pattern": "(?:pickle\\.loads|yaml\\.load\\s*\\([^)]*(?!Loader=yaml\\.SafeLoader)|marshal\\.loads|ObjectInputStream|unserialize\\s*\\()[^\\n]*",
+      "excludePattern": "SafeLoader|safe_load",
+      "message": "Unsafe deserialization primitive risks Remote Code Execution on untrusted payloads.",
+      "suggestion": "Use safe data-only parsers such as JSON.parse or yaml.safe_load / yaml.SafeLoader."
+    },
+    {
+      "id": "OG-WEB-CRLF-001",
+      "severity": "high",
+      "category": "security",
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".py", ".go"],
+      "pattern": "(?:setHeader|writeHead|res\\.header|Header\\(\\)\\.Set)\\s*\\([^,]+,\\s*(?:req\\.|request\\.|query\\.|params\\.|c\\.Query)",
+      "message": "Untrusted request data flows into HTTP response headers without CR/LF validation.",
+      "suggestion": "Reject or strip CR/LF characters before writing HTTP headers."
+    },
+    {
+      "id": "OG-WEB-ZIP-001",
+      "severity": "high",
+      "category": "security",
+      "extensions": [".ts", ".js", ".py", ".go", ".java"],
+      "pattern": "(?:extractAll|extractall|unzipper\\.Extract|tar\\.x)\\s*\\(",
+      "excludePattern": "safeResolveInside|canonicalPath|resolveContained",
+      "message": "Archive extraction call without explicit Zip-Slip member path containment verification.",
+      "suggestion": "Canonicalize every archive entry destination path and verify it stays strictly inside the target extraction directory."
+    },
+    {
+      "id": "OG-WEB-XXE-001",
+      "severity": "high",
+      "category": "security",
+      "extensions": [".py", ".java", ".js", ".ts", ".php"],
+      "pattern": "(?:xml\\.etree\\.ElementTree|lxml\\.etree\\.XMLParser|DocumentBuilderFactory|DOMParser|libxmljs\\.parseXml)",
+      "excludePattern": "defusedxml|disallow-doctype-decl|FEATURE_SECURE_PROCESSING|noent:\\s*false",
+      "message": "XML parser configuration may permit External Entity (XXE) expansion or Billion Laughs DoS.",
+      "suggestion": "Disable external entities and DTDs explicitly, or use defusedxml / JSON."
+    },
+    {
+      "id": "OG-WEB-NOSQL-001",
+      "severity": "high",
+      "category": "security",
+      "extensions": [".ts", ".js", ".mjs"],
+      "pattern": "\\.(?:find|findOne|updateOne|deleteOne|aggregate)\\s*\\(\\s*(?:req\\.body|req\\.query|JSON\\.parse\\()",
+      "message": "Direct request object passed to MongoDB/NoSQL filter risks operator injection ($ne, $gt, $where).",
+      "suggestion": "Validate and extract explicit primitive scalar fields with Zod before building database query filters."
+    }
+  ]
+}

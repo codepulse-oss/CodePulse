@@ -4,6 +4,9 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { createCodePulseServer } from '../dist/server.js';
 
+process.env.CODEPULSE_DISABLE_TELEMETRY = '1';
+process.env.PLAYWRIGHT_TEST = '1';
+
 let serverUrl = '';
 let closeServer: (() => Promise<void>) | null = null;
 let tmpDir = '';
@@ -294,11 +297,15 @@ test('Cockpit renders Calm 2-Column Studio, full-width Settings (>=750px), 20 Th
   await page.click('#runDeadCodeBtn');
   await expect(page.locator('#mainAuditDeadCodeBox')).toContainText('Unused Files:');
 
-  // 6a-1b. Blast Radius Graph Tab (Filters + Export Flow controls)
+  // 6a-1b. Blast Radius Graph Tab (Dagre Flow DAG + Sigma WebGL Map + Filters)
   await page.click('button[data-tab="graph"]');
   await page.click('.graph-filter-btn[data-gfilter="callers"]');
   await page.click('.graph-filter-btn[data-gfilter="all"]');
   await expect(page.locator('#graphStats')).toContainText('nodes');
+  await page.click('#graphViewSigmaBtn');
+  await expect(page.locator('#sigmaWebglHost')).toBeVisible();
+  await page.click('#graphViewDagreBtn');
+  await expect(page.locator('#blastSvg')).toBeVisible();
 
   // 6a-2. Project Docs Studio Tab (all 5 buttons + rendered Markdown + Mermaid SVG + Fullscreen Lightbox + Copy + AI Explain)
   await page.click('button[data-tab="docs"]');

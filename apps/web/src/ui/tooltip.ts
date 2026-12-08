@@ -1,3 +1,4 @@
+import { computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { state } from './types';
 
 type LocaleDict = Record<string, string>;
@@ -220,18 +221,23 @@ function positionAndShow(anchor: HTMLElement, text: string): void {
   }
   tipEl = box;
 
-  const aRect = anchor.getBoundingClientRect();
-  const bRect = box.getBoundingClientRect();
-  const pad = 8;
-  const aboveY = aRect.top - bRect.height - 8;
-  const belowY = aRect.bottom + 8;
-  const top = aboveY >= pad ? aboveY : Math.min(window.innerHeight - bRect.height - pad, belowY);
-  const centerX = aRect.left + aRect.width / 2 - bRect.width / 2;
-  const left = Math.max(pad, Math.min(centerX, window.innerWidth - bRect.width - pad));
-
-  box.style.top = `${Math.round(top)}px`;
-  box.style.left = `${Math.round(left)}px`;
-  requestAnimationFrame(() => box.classList.add('is-visible'));
+  // `@floating-ui/dom` flip + shift keeps tooltips fully on-screen at 1280x800 and in RTL Arabic
+  box.style.left = '0px';
+  box.style.top = '0px';
+  void computePosition(anchor, box, {
+    strategy: 'fixed',
+    placement: 'top',
+    middleware: [offset(8), flip({ padding: 8, fallbackPlacements: ['bottom', 'right', 'left'] }), shift({ padding: 8 })]
+  })
+    .then(({ x, y }) => {
+      if (tipEl !== box) return;
+      box.style.left = `${Math.round(x)}px`;
+      box.style.top = `${Math.round(y)}px`;
+      requestAnimationFrame(() => box.classList.add('is-visible'));
+    })
+    .catch(() => {
+      box.classList.add('is-visible');
+    });
 }
 
 function isSuppressedTooltipTarget(el: HTMLElement): boolean {

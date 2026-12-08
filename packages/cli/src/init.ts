@@ -14,6 +14,7 @@ export interface InitOptions {
   repoPath: string;
   withWorkflow?: boolean;
   withHooks?: boolean;
+  prBot?: boolean;
   force?: boolean;
   aiProvider?: string;
 }
@@ -94,7 +95,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npx -y @codepulse-oss/cli@latest review --repo . --mode debate --format sarif --out codepulse.sarif --wait
+      - shell: bash
+        run: |
+          if [ "\${{ github.event_name }}" = "pull_request" ]; then
+            npx -y @codepulse-oss/cli@latest review --from "origin/\${{ github.base_ref || 'main' }}" --to HEAD --mode debate --format sarif --out codepulse.sarif --wait
+          else
+            npx -y @codepulse-oss/cli@latest review --repo . --mode debate --format sarif --out codepulse.sarif --wait
+          fi
         env:
           CODEPULSE_AI_PROVIDER: ${provider}
           ${secretKey}: \${{ secrets.${secretKey} }}
@@ -105,6 +112,52 @@ jobs:
         with:
           sarif_file: codepulse.sarif
           category: codepulse-security
+`;
+}
+
+function buildPrBotWorkflowYaml(provider: string): string {
+  const secretKey =
+    provider === 'openai'
+      ? 'OPENAI_API_KEY'
+      : provider === 'anthropic'
+        ? 'ANTHROPIC_API_KEY'
+        : provider === 'openrouter'
+          ? 'OPENROUTER_API_KEY'
+          : 'GEMINI_API_KEY';
+
+  return `name: CodePulse PR Review Bot
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  checks: write
+
+jobs:
+  pr-review:
+    if: github.event_name == 'pull_request' || (github.event.issue.pull_request && startsWith(github.event.comment.body, '/codepulse') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run CodePulse PR Review (Posts as github-actions[bot])
+        run: |
+          PR_NUM="\${{ github.event.pull_request.number || github.event.issue.number }}"
+          npx -y @codepulse-oss/cli@3 review "https://github.com/\${{ github.repository }}/pull/\${PR_NUM}" --mode debate --post-pr --wait
+        env:
+          CODEPULSE_AI_PROVIDER: \${{ secrets.${secretKey} != '' && '${provider}' || 'pollinations-free' }}
+          ${secretKey}: \${{ secrets.${secretKey} }}
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
 `;
 }
 
@@ -121,6 +174,10 @@ export async function runCodePulseInit(options: InitOptions): Promise<InitResult
       '# CodePulse Repository Configuration (https://github.com/codepulse-oss/CodePulse)',
       `# Auto-detected stack: ${detectedStacks.join(', ')}`,
       'privacy_firewall: true',
+      '',
+      'pr_review:',
+      '  inlineLimit: 25',
+      '  incremental: true',
       '',
       'attribution:',
       `  enabled: ${DEFAULT_CODEPULSE_REPO_CONFIG.attribution.enabled}`,
@@ -154,8 +211,25 @@ export async function runCodePulseInit(options: InitOptions): Promise<InitResult
     skippedFiles.push('.codepulse/baseline.json');
   }
 
-  // 3. Scaffold .github/workflows/codepulse.yml
-  if (options.withWorkflow !== false) {
+  // 3. Scaffold .github/workflows/codepulse.yml or .github/workflows/codepulse-pr.yml (--pr-bot)
+  if (options.prBot) {
+    const prWfRel = path.join('.github', 'workflows', 'codepulse-pr.yml');
+    const prWfPath = safeResolveInside(safeRoot, prWfRel);
+    await fs.mkdir(path.dirname(prWfPath), { recursive: true });
+    const prContent = buildPrBotWorkflowYaml(options.aiProvider ?? 'gemini');
+    try {
+      await fs.access(prWfPath);
+      if (options.force) {
+        await fs.writeFile(prWfPath, prContent, 'utf8');
+        createdFiles.push('.github/workflows/codepulse-pr.yml');
+      } else {
+        skippedFiles.push('.github/workflows/codepulse-pr.yml');
+      }
+    } catch {
+      await fs.writeFile(prWfPath, prContent, 'utf8');
+      createdFiles.push('.github/workflows/codepulse-pr.yml');
+    }
+  } else if (options.withWorkflow !== false) {
     const wfRel = path.join('.github', 'workflows', 'codepulse.yml');
     const wfPath = safeResolveInside(safeRoot, wfRel);
     await fs.mkdir(path.dirname(wfPath), { recursive: true });

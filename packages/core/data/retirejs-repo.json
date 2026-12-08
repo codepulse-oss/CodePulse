@@ -1,0 +1,742 @@
+{
+  "schemaVersion": "1.0",
+  "source": "retirejs-curated-offline",
+  "generatedAt": "2026-12-07T19:58:46.086Z",
+  "libraries": [
+    {
+      "name": "jQuery",
+      "extractors": [
+        "jquery[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)",
+        "jQuery\\s+v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        3,
+        5,
+        0
+      ],
+      "severity": "high",
+      "cve": "CVE-2020-11022 / CVE-2020-11023",
+      "summary": "DOM XSS via HTML/selector prefetches in jQuery < 3.5.0"
+    },
+    {
+      "name": "jQuery UI",
+      "extractors": [
+        "jquery-ui[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)",
+        "jQuery UI\\s+v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        13,
+        2
+      ],
+      "severity": "medium",
+      "cve": "CVE-2022-31160",
+      "summary": "XSS in Checkboxradio widget label option in jQuery UI < 1.13.2"
+    },
+    {
+      "name": "jQuery Migrate",
+      "extractors": [
+        "jquery-migrate[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        3,
+        4,
+        0
+      ],
+      "severity": "medium",
+      "cve": "CVE-2020-11022",
+      "summary": "Legacy jQuery DOM XSS surface via outdated migrate shim"
+    },
+    {
+      "name": "Lodash",
+      "extractors": [
+        "lodash[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)",
+        "@license[\\s\\S]{0,40}Lodash\\s+(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        4,
+        17,
+        21
+      ],
+      "severity": "high",
+      "cve": "CVE-2021-23337",
+      "summary": "Prototype pollution & command injection in Lodash < 4.17.21"
+    },
+    {
+      "name": "Underscore.js",
+      "extractors": [
+        "underscore[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        13,
+        6
+      ],
+      "severity": "high",
+      "cve": "CVE-2021-23358",
+      "summary": "Arbitrary code injection via template variable in Underscore < 1.13.6"
+    },
+    {
+      "name": "Bootstrap",
+      "extractors": [
+        "bootstrap(?:\\.bundle)?[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        4,
+        3,
+        1
+      ],
+      "severity": "medium",
+      "cve": "CVE-2019-8331",
+      "summary": "XSS in tooltip/popover data-template in Bootstrap < 4.3.1"
+    },
+    {
+      "name": "AngularJS (1.x)",
+      "extractors": [
+        "angular(?:\\.min)?[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        8,
+        3
+      ],
+      "severity": "high",
+      "cve": "CVE-2022-25844",
+      "summary": "ReDoS / End-of-life XSS risks in AngularJS 1.x"
+    },
+    {
+      "name": "Moment.js",
+      "extractors": [
+        "moment[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        2,
+        29,
+        4
+      ],
+      "severity": "high",
+      "cve": "CVE-2022-31129",
+      "summary": "ReDoS & path traversal in Moment.js < 2.29.4"
+    },
+    {
+      "name": "Handlebars",
+      "extractors": [
+        "handlebars[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        4,
+        7,
+        7
+      ],
+      "severity": "critical",
+      "cve": "CVE-2021-23369",
+      "summary": "Prototype pollution leading to RCE in Handlebars < 4.7.7"
+    },
+    {
+      "name": "Mustache.js",
+      "extractors": [
+        "mustache[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        4,
+        2,
+        0
+      ],
+      "severity": "medium",
+      "cve": "RETIRE-MUSTACHE",
+      "summary": "Legacy Mustache < 4.2.0 unescaped attribute exposure"
+    },
+    {
+      "name": "Axios",
+      "extractors": [
+        "axios[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        6,
+        0
+      ],
+      "severity": "high",
+      "cve": "CVE-2023-45857",
+      "summary": "Cross-site request XSRF-TOKEN exposure in Axios < 1.6.0"
+    },
+    {
+      "name": "DOMPurify",
+      "extractors": [
+        "dompurify[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)",
+        "purify[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        2,
+        5,
+        0
+      ],
+      "severity": "high",
+      "cve": "CVE-2024-45801",
+      "summary": "mXSS sanitizer bypasses reported in DOMPurify < 2.5.0"
+    },
+    {
+      "name": "Marked",
+      "extractors": [
+        "marked[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        4,
+        0,
+        10
+      ],
+      "severity": "high",
+      "cve": "CVE-2022-21680",
+      "summary": "ReDoS vulnerability in Marked < 4.0.10"
+    },
+    {
+      "name": "Highlight.js",
+      "extractors": [
+        "highlight\\.js[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        10,
+        4,
+        1
+      ],
+      "severity": "medium",
+      "cve": "CVE-2020-26237",
+      "summary": "Prototype pollution in Highlight.js < 10.4.1"
+    },
+    {
+      "name": "D3.js",
+      "extractors": [
+        "d3[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        7,
+        0,
+        0
+      ],
+      "severity": "medium",
+      "cve": "CVE-2021-23445",
+      "summary": "DOM injection / prototype hardening updates in D3 >= 7.0.0"
+    },
+    {
+      "name": "Three.js",
+      "extractors": [
+        "three[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)",
+        "three@0\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        0,
+        145,
+        0
+      ],
+      "severity": "medium",
+      "cve": "CVE-2020-28496",
+      "summary": "ReDoS & legacy WebGL parser defects in old Three.js releases"
+    },
+    {
+      "name": "Chart.js",
+      "extractors": [
+        "chart\\.js[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        3,
+        9,
+        1
+      ],
+      "severity": "low",
+      "cve": "RETIRE-CHARTJS",
+      "summary": "Outdated Chart.js release (< 3.9.1) missing canvas hardening"
+    },
+    {
+      "name": "Socket.IO Client",
+      "extractors": [
+        "socket\\.io[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        4,
+        6,
+        2
+      ],
+      "severity": "high",
+      "cve": "CVE-2023-32695",
+      "summary": "Uncaught exception DoS in Engine.IO / Socket.IO < 4.6.2"
+    },
+    {
+      "name": "Vue.js (2.x EOL)",
+      "extractors": [
+        "vue[-./@]v?(2)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        3,
+        0,
+        0
+      ],
+      "severity": "medium",
+      "cve": "CVE-2024-9506",
+      "summary": "End-of-life Vue 2.x client bundle exposed (ReDoS in template compiler)"
+    },
+    {
+      "name": "React (Legacy < 18)",
+      "extractors": [
+        "react(?:-dom)?[-./@]v?(1[0-7])\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        18,
+        0,
+        0
+      ],
+      "severity": "low",
+      "cve": "CVE-2018-6341",
+      "summary": "Outdated React < 18 client bundle exposed in production HTML"
+    },
+    {
+      "name": "Ember.js",
+      "extractors": [
+        "ember[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        4,
+        12,
+        0
+      ],
+      "severity": "medium",
+      "cve": "CVE-2019-16779",
+      "summary": "XSS / out-of-support Ember.js release detected"
+    },
+    {
+      "name": "Backbone.js",
+      "extractors": [
+        "backbone[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        4,
+        1
+      ],
+      "severity": "low",
+      "cve": "RETIRE-BACKBONE",
+      "summary": "Legacy Backbone.js bundle detected"
+    },
+    {
+      "name": "Knockout.js",
+      "extractors": [
+        "knockout[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        3,
+        5,
+        1
+      ],
+      "severity": "medium",
+      "cve": "CVE-2019-14862",
+      "summary": "Client template XSS risk in Knockout < 3.5.1"
+    },
+    {
+      "name": "CKEditor 4",
+      "extractors": [
+        "ckeditor[-./@]v?(4)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        5,
+        0,
+        0
+      ],
+      "severity": "high",
+      "cve": "CVE-2023-28439",
+      "summary": "XSS vulnerability in CKEditor 4.x EOL branch"
+    },
+    {
+      "name": "TinyMCE",
+      "extractors": [
+        "tinymce[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        6,
+        8,
+        1
+      ],
+      "severity": "high",
+      "cve": "CVE-2024-29203",
+      "summary": "XSS in TinyMCE HTML/iframe sanitization < 6.8.1"
+    },
+    {
+      "name": "Quill",
+      "extractors": [
+        "quill[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        3,
+        7
+      ],
+      "severity": "high",
+      "cve": "CVE-2021-3163",
+      "summary": "XSS via custom attributes in Quill < 1.3.7"
+    },
+    {
+      "name": "DataTables",
+      "extractors": [
+        "datatables[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        13,
+        6
+      ],
+      "severity": "high",
+      "cve": "CVE-2021-23445",
+      "summary": "HTML escape / XSS fix required for DataTables < 1.13.6"
+    },
+    {
+      "name": "Select2",
+      "extractors": [
+        "select2[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        4,
+        0,
+        13
+      ],
+      "severity": "medium",
+      "cve": "CVE-2016-10744",
+      "summary": "HTML rendering risk in legacy Select2 < 4.0.13"
+    },
+    {
+      "name": "SweetAlert2",
+      "extractors": [
+        "sweetalert2[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        11,
+        7,
+        0
+      ],
+      "severity": "medium",
+      "cve": "RETIRE-SWAL2",
+      "summary": "Outdated SweetAlert2 release detected (< 11.7.0)"
+    },
+    {
+      "name": "Leaflet",
+      "extractors": [
+        "leaflet[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        9,
+        3
+      ],
+      "severity": "low",
+      "cve": "CVE-2021-3917",
+      "summary": "Legacy Leaflet map library < 1.9.3 detected"
+    },
+    {
+      "name": "Video.js",
+      "extractors": [
+        "video\\.js[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        8,
+        0,
+        0
+      ],
+      "severity": "medium",
+      "cve": "CVE-2021-23414",
+      "summary": "XSS via src track attributes in Video.js < 8.0.0"
+    },
+    {
+      "name": "PDF.js",
+      "extractors": [
+        "pdf\\.js[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)",
+        "pdfjs-dist[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        4,
+        2,
+        67
+      ],
+      "severity": "critical",
+      "cve": "CVE-2024-4367",
+      "summary": "Arbitrary JavaScript execution via malicious font Matrix in PDF.js < 4.2.67"
+    },
+    {
+      "name": "Dojo Toolkit",
+      "extractors": [
+        "dojo[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        16,
+        4
+      ],
+      "severity": "high",
+      "cve": "CVE-2021-23450",
+      "summary": "Prototype pollution in Dojo < 1.16.4"
+    },
+    {
+      "name": "YUI",
+      "extractors": [
+        "yui[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        3,
+        18,
+        2
+      ],
+      "severity": "high",
+      "cve": "CVE-2013-4942",
+      "summary": "Archived/EOL YUI client bundle exposed with known Flash/DOM XSS"
+    },
+    {
+      "name": "Prototype.js",
+      "extractors": [
+        "prototype[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        7,
+        4
+      ],
+      "severity": "high",
+      "cve": "RETIRE-PROTOTYPEJS",
+      "summary": "Legacy Prototype.js < 1.7.4 extends Object/Array prototypes unsafely"
+    },
+    {
+      "name": "Zepto.js",
+      "extractors": [
+        "zepto[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        2,
+        1
+      ],
+      "severity": "medium",
+      "cve": "RETIRE-ZEPTO",
+      "summary": "Legacy Zepto.js bundle with unpatched DOM helpers"
+    },
+    {
+      "name": "Plupload",
+      "extractors": [
+        "plupload[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        2,
+        3,
+        9
+      ],
+      "severity": "high",
+      "cve": "CVE-2021-23562",
+      "summary": "File upload XSS / CSRF surface in Plupload < 2.3.9"
+    },
+    {
+      "name": "MooTools",
+      "extractors": [
+        "mootools[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        6,
+        1
+      ],
+      "severity": "high",
+      "cve": "RETIRE-MOOTOOLS",
+      "summary": "Unmaintained MooTools release exposed with prototype extension issues"
+    },
+    {
+      "name": "markdown-it",
+      "extractors": [
+        "markdown-it[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        12,
+        3,
+        2
+      ],
+      "severity": "high",
+      "cve": "CVE-2022-21670",
+      "summary": "ReDoS vulnerability in markdown-it < 12.3.2"
+    },
+    {
+      "name": "PrismJS",
+      "extractors": [
+        "prismjs[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)",
+        "prism[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        27,
+        0
+      ],
+      "severity": "high",
+      "cve": "CVE-2022-23647",
+      "summary": "ReDoS vulnerability in PrismJS < 1.27.0"
+    },
+    {
+      "name": "MathJax",
+      "extractors": [
+        "mathjax[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        3,
+        2,
+        0
+      ],
+      "severity": "medium",
+      "cve": "CVE-2021-23440",
+      "summary": "XSS surface via untrusted macros in MathJax < 3.2.0"
+    },
+    {
+      "name": "Dropzone.js",
+      "extractors": [
+        "dropzone[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        5,
+        9,
+        3
+      ],
+      "severity": "medium",
+      "cve": "RETIRE-DROPZONE",
+      "summary": "Legacy Dropzone < 5.9.3 MIME type spoofing edge cases"
+    },
+    {
+      "name": "FullCalendar",
+      "extractors": [
+        "fullcalendar[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        5,
+        11,
+        0
+      ],
+      "severity": "medium",
+      "cve": "CVE-2021-3765",
+      "summary": "HTML event title XSS surface in FullCalendar < 5.11.0"
+    },
+    {
+      "name": "Plotly.js",
+      "extractors": [
+        "plotly[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        2,
+        16,
+        1
+      ],
+      "severity": "high",
+      "cve": "CVE-2022-25937",
+      "summary": "Prototype pollution in Plotly.js < 2.16.1"
+    },
+    {
+      "name": "SWFObject",
+      "extractors": [
+        "swfobject[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        2,
+        3,
+        0
+      ],
+      "severity": "high",
+      "cve": "CVE-2013-2249",
+      "summary": "Deprecated Adobe Flash SWFObject DOM XSS surface"
+    },
+    {
+      "name": "jPlayer",
+      "extractors": [
+        "jplayer[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        2,
+        9,
+        2
+      ],
+      "severity": "high",
+      "cve": "CVE-2015-9236",
+      "summary": "Flash fallback XSS in jPlayer < 2.9.2"
+    },
+    {
+      "name": "Showdown",
+      "extractors": [
+        "showdown[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        2,
+        0,
+        0
+      ],
+      "severity": "high",
+      "cve": "CVE-2021-41184",
+      "summary": "Markdown HTML injection risks in Showdown < 2.0.0"
+    },
+    {
+      "name": "Validator.js",
+      "extractors": [
+        "validator[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        13,
+        9,
+        0
+      ],
+      "severity": "high",
+      "cve": "CVE-2021-3765",
+      "summary": "URL validation bypass / ReDoS fixes in validator < 13.9.0"
+    },
+    {
+      "name": "Moment Timezone",
+      "extractors": [
+        "moment-timezone[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        0,
+        5,
+        35
+      ],
+      "severity": "medium",
+      "cve": "CVE-2022-31129",
+      "summary": "Legacy moment-timezone relies on vulnerable Moment.js parser"
+    },
+    {
+      "name": "Clipboard.js",
+      "extractors": [
+        "clipboard[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        2,
+        0,
+        11
+      ],
+      "severity": "low",
+      "cve": "RETIRE-CLIPBOARD",
+      "summary": "Outdated Clipboard.js < 2.0.11 lacking strict target cleanup"
+    },
+    {
+      "name": "Blueimp File Upload",
+      "extractors": [
+        "jquery\\.fileupload[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        10,
+        32,
+        0
+      ],
+      "severity": "critical",
+      "cve": "CVE-2018-9206",
+      "summary": "Unauthenticated file upload hazard in blueimp jQuery File Upload"
+    },
+    {
+      "name": "Velocity.js",
+      "extractors": [
+        "velocity[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)"
+      ],
+      "below": [
+        1,
+        5,
+        2
+      ],
+      "severity": "low",
+      "cve": "RETIRE-VELOCITY",
+      "summary": "Legacy Velocity.js < 1.5.2 jQuery/DOM animation shim"
+    }
+  ]
+}

@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   verify:
+    env:
+      CODEPULSE_DISABLE_TELEMETRY: "1"
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]

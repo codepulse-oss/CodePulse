@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import {
   app,
   BrowserWindow,
@@ -11,6 +12,7 @@ import {
   ipcMain,
   nativeImage,
   safeStorage,
+  screen,
   shell,
   utilityProcess,
   type MenuItemConstructorOptions,
@@ -20,12 +22,96 @@ import { autoUpdater, CancellationToken } from 'electron-updater';
 import { writeLocalCrashLogSync } from '@codepulse-oss/core';
 import type { DesktopPreferences } from '@codepulse-oss/web';
 import { DesktopUpdaterManager } from './updater.js';
+import {
+  acquireSingleInstanceLockWithRetry,
+  cleanupStaleEngineWorkerPid,
+  formatWorkerPidPayload,
+  isProcessAlive
+} from './worker-lifecycle.js';
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let workerProc: UtilityProcess | null = null;
+let workerPidFilePath: string | null = null;
+const MAX_WORKER_RESPAWN_ATTEMPTS = 3;
+let workerReady = false;
+let workerLastReadyAt = 0;
+let workerRespawnAttempts = 0;
+let workerShutdownWaiters: Array<() => void> = [];
+let installerTeardownActive = false;
+
+function resolveWorkerShutdownWaiters(): void {
+  if (workerShutdownWaiters.length === 0) return;
+  const waiters = workerShutdownWaiters.splice(0, workerShutdownWaiters.length);
+  for (const w of waiters) {
+    try {
+      w();
+    } catch {
+      // ignore waiter error
+    }
+  }
+}
+
+async function shutdownWorkerGracefully(timeoutMs = 1800): Promise<void> {
+  const proc = workerProc;
+  if (!proc || workerShutdownDone) {
+    removeWorkerPidFile();
+    return;
+  }
+  const pid = proc.pid;
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    workerShutdownWaiters.push(finish);
+    try {
+      proc.postMessage({ type: 'shutdown' });
+    } catch {
+      workerShutdownDone = true;
+      finish();
+      return;
+    }
+    setTimeout(finish, timeoutMs).unref();
+  });
+
+  if (!workerShutdownDone && workerProc === proc) {
+    workerShutdownDone = true;
+    try {
+      proc.kill();
+    } catch {
+      // ignore kill error
+    }
+    if (process.platform === 'win32' && pid && isProcessAlive(pid)) {
+      try {
+        execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+          timeout: 3000,
+          stdio: 'ignore',
+          windowsHide: true
+        });
+      } catch {
+        // ignore taskkill error
+      }
+    }
+    workerProc = null;
+  }
+  removeWorkerPidFile();
+}
+
+function removeWorkerPidFile(): void {
+  if (!workerPidFilePath) return;
+  try {
+    if (fs.existsSync(workerPidFilePath)) fs.unlinkSync(workerPidFilePath);
+  } catch {
+    // Ignore PID file unlink failures
+  }
+}
 let updaterManager: DesktopUpdaterManager | null = null;
 let isQuitting = false;
+let workerShutdownDone = false;
+const notifiedDoneJobIds = new Set<string>();
 let queueStats = { active: 0, pending: 0, concurrency: 4 };
 let recentScanEntries: Array<{ id: string; label: string }> = [];
 let pendingDeepLinkUrl: string | null = null;
@@ -365,7 +451,9 @@ function loadDesktopPrefs(prefsPath: string): DesktopPreferences {
         checkUpdatesOnStartup: parsed.checkUpdatesOnStartup !== false,
         autoDownloadUpdates: Boolean(parsed.autoDownloadUpdates),
         muteNotifications: Boolean(parsed.muteNotifications),
-        hwAccel: parsed.hwAccel !== false
+        hwAccel: parsed.hwAccel !== false,
+        ...(typeof parsed.theme === 'string' && parsed.theme ? { theme: parsed.theme } : {}),
+        ...(typeof parsed.language === 'string' && parsed.language ? { language: parsed.language } : {})
       };
     }
   } catch {
@@ -451,15 +539,10 @@ function resolveResourcesRoot(): string {
   return path.resolve(__dirname, '../resources');
 }
 
-function releaseLocksForInstaller(): void {
+async function releaseLocksForInstaller(): Promise<void> {
   isQuitting = true;
-  try {
-    workerProc?.postMessage({ type: 'shutdown' });
-    workerProc?.kill();
-  } catch {
-    // Ignore worker release warning
-  }
-  workerProc = null;
+  installerTeardownActive = true;
+  await shutdownWorkerGracefully(1800);
   try {
     tray?.destroy();
   } catch {
@@ -482,17 +565,22 @@ function createWindow(url: string): BrowserWindow {
   const iconPath = path.join(resourcesRoot, 'icon.png');
   const preloadPath = path.join(__dirname, 'preload.cjs');
   const isMac = process.platform === 'darwin';
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
+  const clampedMinWidth = Math.min(960, Math.max(640, workArea.width - 24));
+  const clampedMinHeight = Math.min(600, Math.max(480, workArea.height - 24));
+  const winWidth = Math.min(1400, Math.max(clampedMinWidth, workArea.width - 40));
+  const winHeight = Math.min(900, Math.max(clampedMinHeight, workArea.height - 40));
 
   const win = new BrowserWindow({
-    width: 1400,
-    height: 900,
-    minWidth: 1200,
-    minHeight: 780,
+    width: winWidth,
+    height: winHeight,
+    minWidth: clampedMinWidth,
+    minHeight: clampedMinHeight,
     show: false,
     frame: isMac ? true : false,
     ...(isMac ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 14, y: 12 } } : {}),
     title: `CodePulse v${app.getVersion()} — AI Code Intelligence, Security & Visibility Cockpit`,
-    backgroundColor: '#0c0e12',
+    backgroundColor: desktopPrefs.theme === 'light' || desktopPrefs.theme === 'paper' || desktopPrefs.theme === 'blush' ? '#f8f9fc' : '#0c0e12',
     ...(fs.existsSync(iconPath) ? { icon: iconPath } : {}),
     webPreferences: {
       preload: fs.existsSync(preloadPath) ? preloadPath : undefined,
@@ -688,6 +776,10 @@ async function boot(): Promise<void> {
   loadEncryptedVault(vaultPath);
   loadUserEnvFile(envPath);
   desktopPrefs = loadDesktopPrefs(prefsPath);
+  workerPidFilePath = path.join(userData, 'engine-worker.pid');
+  if (!smokeTest) {
+    cleanupStaleEngineWorkerPid(workerPidFilePath);
+  }
 
   const resourcesRoot = resolveResourcesRoot();
   const publicDir = path.join(resourcesRoot, 'public');
@@ -721,12 +813,13 @@ async function boot(): Promise<void> {
         }
         return await shell.openPath(filePath);
       },
-      onQuitApp: () => {
+      onQuitApp: async () => {
         isQuitting = true;
+        await shutdownWorkerGracefully(800);
         setTimeout(() => {
           app.quit();
-          setTimeout(() => app.exit(0), 350).unref();
-        }, 120).unref();
+          setTimeout(() => app.exit(0), 250).unref();
+        }, 80).unref();
       }
     }
   );
@@ -884,225 +977,358 @@ async function boot(): Promise<void> {
     note.show();
     return true;
   });
-
-  // Launch dedicated backend UtilityProcess (keeps Electron UI thread 100% responsive!)
-  const workerPath = path.join(__dirname, 'worker.cjs');
-  workerProc = utilityProcess.fork(workerPath, [], {
-    env: { ...process.env } as Record<string, string>,
-    serviceName: 'CodePulse Engine Worker'
+  ipcMain.handle('codepulse:get-desktop-prefs', () => desktopPrefs);
+  ipcMain.handle('codepulse:set-desktop-prefs', (_ev, rawPatch: Partial<DesktopPreferences>) => {
+    const patch = rawPatch && typeof rawPatch === 'object' ? rawPatch : {};
+    desktopPrefs = {
+      ...desktopPrefs,
+      ...(patch.closeAction === 'tray' || patch.closeAction === 'quit' ? { closeAction: patch.closeAction } : {}),
+      ...(patch.openAtLogin !== undefined ? { openAtLogin: Boolean(patch.openAtLogin) } : {}),
+      ...(patch.checkUpdatesOnStartup !== undefined ? { checkUpdatesOnStartup: Boolean(patch.checkUpdatesOnStartup) } : {}),
+      ...(patch.autoDownloadUpdates !== undefined ? { autoDownloadUpdates: Boolean(patch.autoDownloadUpdates) } : {}),
+      ...(patch.muteNotifications !== undefined ? { muteNotifications: Boolean(patch.muteNotifications) } : {}),
+      ...(patch.hwAccel !== undefined ? { hwAccel: Boolean(patch.hwAccel) } : {}),
+      ...(typeof patch.theme === 'string' && patch.theme ? { theme: patch.theme } : {}),
+      ...(typeof patch.language === 'string' && patch.language ? { language: patch.language } : {})
+    };
+    saveDesktopPrefs(prefsPath, desktopPrefs);
+    return desktopPrefs;
   });
 
-  workerProc.on('message', (rawMsg) => {
-    const msg = rawMsg as {
-      type: string;
-      url?: string;
-      version?: string;
-      message?: string;
-      active?: number;
-      pending?: number;
-      concurrency?: number;
-      recentScans?: Array<{ id: string; label: string }>;
-      jobId?: string;
-      repoName?: string;
-      mode?: string;
-      status?: string;
-      verdict?: string;
-      reqId?: string;
-      action?: string;
-      payload?: unknown;
-    };
-
-    if (msg.type === 'queue_stats') {
-      queueStats = {
-        active: msg.active ?? 0,
-        pending: msg.pending ?? 0,
-        concurrency: msg.concurrency ?? 4
-      };
-      if (Array.isArray(msg.recentScans)) {
-        recentScanEntries = msg.recentScans;
-        if (mainWindow && !mainWindow.isDestroyed()) buildApplicationMenu();
+  const workerPath = path.join(__dirname, 'worker.cjs');
+  const spawnEngineWorker = (): void => {
+    workerReady = false;
+    workerShutdownDone = false;
+    const child = utilityProcess.fork(workerPath, [], {
+      env: { ...process.env } as Record<string, string>,
+      execArgv: ['--liftoff-only'],
+      serviceName: 'CodePulse Engine Worker'
+    });
+    workerProc = child;
+    if (workerPidFilePath && child.pid) {
+      try {
+        fs.writeFileSync(workerPidFilePath, formatWorkerPidPayload(child.pid), 'utf8');
+      } catch {
+        // Optional PID tracking
       }
-      rebuildTrayMenu();
-      return;
     }
+    child.on('exit', (code) => {
+      if (workerProc === child) {
+        workerProc = null;
+      }
+      removeWorkerPidFile();
+      resolveWorkerShutdownWaiters();
 
-    if (msg.type === 'job_notification') {
-      if (!desktopPrefs.muteNotifications && Notification.isSupported()) {
-        const doneStatus = msg.status === 'failed' ? 'failed' : 'completed';
-        const note = new Notification({
-          title: `CodePulse ${doneStatus}: ${msg.repoName || 'Repository'}`,
-          body: `${msg.mode || 'scan'}${msg.verdict ? ` · Verdict: ${msg.verdict}` : ''}`
+      if (isQuitting || smokeTest || workerShutdownDone) return;
+
+      const wasReady = workerReady;
+      workerReady = false;
+      if (wasReady && workerLastReadyAt > 0 && Date.now() - workerLastReadyAt > 60_000) {
+        workerRespawnAttempts = 0;
+      }
+
+      if (wasReady) {
+        writeLocalCrashLogSync({
+          component: 'desktop-worker',
+          error: new Error(`Engine worker exited unexpectedly with code ${code}`)
         });
-        note.on('click', () => {
+        if (workerRespawnAttempts < MAX_WORKER_RESPAWN_ATTEMPTS) {
+          workerRespawnAttempts++;
           if (mainWindow && !mainWindow.isDestroyed()) {
-            if (mainWindow.isMinimized()) mainWindow.restore();
-            mainWindow.show();
-            mainWindow.focus();
-            if (msg.jobId) mainWindow.webContents.send('codepulse:menu-action', `open-job:${msg.jobId}`);
+            mainWindow.webContents.send('codepulse:worker-crashed', {
+              code,
+              attempt: workerRespawnAttempts,
+              maxAttempts: MAX_WORKER_RESPAWN_ATTEMPTS
+            });
           }
-        });
-        note.show();
-      }
-      return;
-    }
-
-    if (msg.type === 'smoke_ok') {
-      console.log(`DESKTOP_SMOKE_OK ${msg.url} v${msg.version}`);
-      isQuitting = true;
-      app.exit(0);
-      return;
-    }
-
-    if (msg.type === 'boot_error') {
-      dialog.showErrorBox('CodePulse Engine Error', msg.message || 'Unknown worker error');
-      app.exit(1);
-      return;
-    }
-
-    if (msg.type === 'ready' && msg.url) {
-      mainWindow = createWindow(msg.url);
-      buildApplicationMenu();
-      mainWindow.webContents.on('did-start-loading', () => {
-        rendererReady = false;
-      });
-      mainWindow.webContents.once('did-finish-load', () => {
-        rendererReady = true;
-        flushPendingMenuActions();
-        if (pendingDeepLinkUrl) {
-          const pending = pendingDeepLinkUrl;
-          pendingDeepLinkUrl = null;
-          handleDeepLink(pending);
-        }
-      });
-
-      const iconPath = path.join(resourcesRoot, 'icon.png');
-      const trayIcon = fs.existsSync(iconPath)
-        ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
-        : nativeImage.createEmpty();
-
-      tray = new Tray(trayIcon);
-      tray.on('double-click', () => {
-        if (mainWindow) {
-          mainWindow.show();
-          mainWindow.focus();
-        }
-      });
-      rebuildTrayMenu();
-
-      if (desktopPrefs.checkUpdatesOnStartup) {
-        setTimeout(() => {
-          void updaterManager?.checkForUpdates();
-        }, 3000);
-      }
-      return;
-    }
-
-    if (msg.type === 'rpc_request' && msg.reqId && msg.action) {
-      const reqId = msg.reqId;
-      void (async () => {
-        try {
-          let result: unknown = null;
-          switch (msg.action) {
-            case 'save-secrets':
-              result = saveEncryptedVault(vaultPath, (msg.payload as Record<string, string>) || {});
-              break;
-            case 'pick-folder':
-              result = await pickLocalFolder();
-              break;
-            case 'update-check':
-              result = await updaterManager!.checkForUpdates();
-              break;
-            case 'update-download':
-              result = await updaterManager!.downloadUpdate({ explicitUserRetry: true });
-              break;
-            case 'update-cancel':
-              result = await updaterManager!.cancelDownload();
-              break;
-            case 'update-install':
+          setTimeout(() => {
+            if (!isQuitting) spawnEngineWorker();
+          }, 600).unref();
+        } else {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('codepulse:worker-crashed', {
+              code,
+              attempt: workerRespawnAttempts,
+              maxAttempts: MAX_WORKER_RESPAWN_ATTEMPTS,
+              exhausted: true
+            });
+          }
+          const btnOpts = {
+            type: 'error' as const,
+            buttons: ['Restart Engine', 'Quit'],
+            defaultId: 0,
+            cancelId: 1,
+            title: 'CodePulse Engine Stopped',
+            message: `CodePulse Engine Worker exited unexpectedly (code ${code}).`,
+            detail: `Automatic restart failed after ${MAX_WORKER_RESPAWN_ATTEMPTS} attempts.`
+          };
+          const showPrompt =
+            mainWindow && !mainWindow.isDestroyed()
+              ? dialog.showMessageBox(mainWindow, btnOpts)
+              : dialog.showMessageBox(btnOpts);
+          void showPrompt.then((choice) => {
+            if (choice.response === 0 && !isQuitting) {
+              workerRespawnAttempts = 0;
+              spawnEngineWorker();
+            } else {
               isQuitting = true;
-              updaterManager!.installAndRestart();
-              result = true;
-              break;
-            case 'get-desktop-prefs':
-              result = desktopPrefs;
-              break;
-            case 'set-desktop-prefs': {
-              const patch = (msg.payload as Partial<DesktopPreferences>) || {};
-              desktopPrefs = {
-                closeAction: patch.closeAction ?? desktopPrefs.closeAction,
-                openAtLogin: patch.openAtLogin !== undefined ? Boolean(patch.openAtLogin) : desktopPrefs.openAtLogin,
-                checkUpdatesOnStartup:
-                  patch.checkUpdatesOnStartup !== undefined
-                    ? Boolean(patch.checkUpdatesOnStartup)
-                    : desktopPrefs.checkUpdatesOnStartup,
-                autoDownloadUpdates:
-                  patch.autoDownloadUpdates !== undefined
-                    ? Boolean(patch.autoDownloadUpdates)
-                    : desktopPrefs.autoDownloadUpdates,
-                muteNotifications:
-                  patch.muteNotifications !== undefined
-                    ? Boolean(patch.muteNotifications)
-                    : desktopPrefs.muteNotifications,
-                hwAccel: patch.hwAccel !== undefined ? Boolean(patch.hwAccel) : desktopPrefs.hwAccel
-              };
-              if (patch.openAtLogin !== undefined) {
-                app.setLoginItemSettings({ openAtLogin: desktopPrefs.openAtLogin });
-              }
-              saveDesktopPrefs(prefsPath, desktopPrefs);
-              rebuildTrayMenu();
-              result = desktopPrefs;
-              break;
+              app.quit();
             }
-            case 'export-pdf': {
-              const pdfPayload = (msg.payload as { html?: string; suggestedFilename?: string }) || {};
-              const saveOpts = {
-                title: 'Export Executive Audit PDF',
-                defaultPath: pdfPayload.suggestedFilename || 'codepulse-audit.pdf',
-                filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
-              };
-              const saveRes = mainWindow
-                ? await dialog.showSaveDialog(mainWindow, saveOpts)
-                : await dialog.showSaveDialog(saveOpts);
-              if (saveRes.canceled || !saveRes.filePath) {
-                result = { saved: false };
+          });
+        }
+      }
+    });
+
+    child.on('message', (rawMsg) => {
+      const msg = rawMsg as {
+        type: string;
+        url?: string;
+        version?: string;
+        message?: string;
+        active?: number;
+        pending?: number;
+        concurrency?: number;
+        recentScans?: Array<{ id: string; label: string }>;
+        jobId?: string;
+        repoName?: string;
+        mode?: string;
+        status?: string;
+        verdict?: string;
+        reqId?: string;
+        action?: string;
+        payload?: unknown;
+      };
+
+      if (msg.type === 'queue_stats') {
+        queueStats = {
+          active: msg.active ?? 0,
+          pending: msg.pending ?? 0,
+          concurrency: msg.concurrency ?? 4
+        };
+        if (Array.isArray(msg.recentScans)) {
+          recentScanEntries = msg.recentScans;
+          if (mainWindow && !mainWindow.isDestroyed()) buildApplicationMenu();
+        }
+        rebuildTrayMenu();
+        return;
+      }
+
+      if (msg.type === 'job_notification') {
+        if (msg.jobId && notifiedDoneJobIds.has(msg.jobId)) return;
+        if (msg.jobId) notifiedDoneJobIds.add(msg.jobId);
+        if (!desktopPrefs.muteNotifications && Notification.isSupported()) {
+          const doneStatus = msg.status === 'failed' ? 'failed' : 'completed';
+          const note = new Notification({
+            title: `CodePulse ${doneStatus}: ${msg.repoName || 'Repository'}`,
+            body: `${msg.mode || 'scan'}${msg.verdict ? ` · Verdict: ${msg.verdict}` : ''}`
+          });
+          note.on('click', () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              if (mainWindow.isMinimized()) mainWindow.restore();
+              mainWindow.show();
+              mainWindow.focus();
+              if (msg.jobId) mainWindow.webContents.send('codepulse:menu-action', `open-job:${msg.jobId}`);
+            }
+          });
+          note.show();
+        }
+        return;
+      }
+
+      if (msg.type === 'shutdown_complete') {
+        workerShutdownDone = true;
+        removeWorkerPidFile();
+        resolveWorkerShutdownWaiters();
+        if (!installerTeardownActive) {
+          app.quit();
+        }
+        return;
+      }
+
+      if (msg.type === 'smoke_ok') {
+        console.log(`DESKTOP_SMOKE_OK ${msg.url} v${msg.version}`);
+        isQuitting = true;
+        try {
+          child.kill();
+        } catch {
+          // ignore
+        }
+        if (workerProc === child) workerProc = null;
+        app.exit(0);
+        return;
+      }
+
+      if (msg.type === 'boot_error') {
+        dialog.showErrorBox('CodePulse Engine Error', msg.message || 'Unknown worker error');
+        app.exit(1);
+        return;
+      }
+
+      if (msg.type === 'ready' && msg.url) {
+        workerReady = true;
+        workerLastReadyAt = Date.now();
+        if (!mainWindow || mainWindow.isDestroyed()) {
+          mainWindow = createWindow(msg.url);
+          buildApplicationMenu();
+          mainWindow.webContents.on('did-start-loading', () => {
+            rendererReady = false;
+          });
+          mainWindow.webContents.on('did-finish-load', () => {
+            rendererReady = true;
+            flushPendingMenuActions();
+            if (pendingDeepLinkUrl) {
+              const pending = pendingDeepLinkUrl;
+              pendingDeepLinkUrl = null;
+              handleDeepLink(pending);
+            }
+          });
+        } else {
+          void mainWindow.loadURL(msg.url);
+        }
+
+        if (!tray) {
+          const iconPath = path.join(resourcesRoot, 'icon.png');
+          const trayIcon = fs.existsSync(iconPath)
+            ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
+            : nativeImage.createEmpty();
+
+          tray = new Tray(trayIcon);
+          tray.on('double-click', () => {
+            if (mainWindow) {
+              mainWindow.show();
+              mainWindow.focus();
+            }
+          });
+          rebuildTrayMenu();
+
+          if (desktopPrefs.checkUpdatesOnStartup) {
+            setTimeout(() => {
+              void updaterManager?.checkForUpdates();
+            }, 3000);
+          }
+        }
+        return;
+      }
+
+      if (msg.type === 'rpc_request' && msg.reqId && msg.action) {
+        const reqId = msg.reqId;
+        void (async () => {
+          try {
+            let result: unknown = null;
+            switch (msg.action) {
+              case 'save-secrets':
+                result = saveEncryptedVault(vaultPath, (msg.payload as Record<string, string>) || {});
+                break;
+              case 'pick-folder':
+                result = await pickLocalFolder();
+                break;
+              case 'update-check':
+                result = await updaterManager!.checkForUpdates();
+                break;
+              case 'update-download':
+                result = await updaterManager!.downloadUpdate({ explicitUserRetry: true });
+                break;
+              case 'update-cancel':
+                result = await updaterManager!.cancelDownload();
+                break;
+              case 'update-install':
+                isQuitting = true;
+                void updaterManager!.installAndRestart();
+                result = true;
+                break;
+              case 'get-desktop-prefs':
+                result = desktopPrefs;
+                break;
+              case 'set-desktop-prefs': {
+                const patch = (msg.payload as Partial<DesktopPreferences>) || {};
+                desktopPrefs = {
+                  closeAction: patch.closeAction ?? desktopPrefs.closeAction,
+                  openAtLogin: patch.openAtLogin !== undefined ? Boolean(patch.openAtLogin) : desktopPrefs.openAtLogin,
+                  checkUpdatesOnStartup:
+                    patch.checkUpdatesOnStartup !== undefined
+                      ? Boolean(patch.checkUpdatesOnStartup)
+                      : desktopPrefs.checkUpdatesOnStartup,
+                  autoDownloadUpdates:
+                    patch.autoDownloadUpdates !== undefined
+                      ? Boolean(patch.autoDownloadUpdates)
+                      : desktopPrefs.autoDownloadUpdates,
+                  muteNotifications:
+                    patch.muteNotifications !== undefined
+                      ? Boolean(patch.muteNotifications)
+                      : desktopPrefs.muteNotifications,
+                  hwAccel: patch.hwAccel !== undefined ? Boolean(patch.hwAccel) : desktopPrefs.hwAccel,
+                  ...(typeof patch.theme === 'string' && patch.theme
+                    ? { theme: patch.theme }
+                    : desktopPrefs.theme
+                      ? { theme: desktopPrefs.theme }
+                      : {}),
+                  ...(typeof patch.language === 'string' && patch.language
+                    ? { language: patch.language }
+                    : desktopPrefs.language
+                      ? { language: desktopPrefs.language }
+                      : {})
+                };
+                if (patch.openAtLogin !== undefined) {
+                  app.setLoginItemSettings({ openAtLogin: desktopPrefs.openAtLogin });
+                }
+                saveDesktopPrefs(prefsPath, desktopPrefs);
+                rebuildTrayMenu();
+                result = desktopPrefs;
                 break;
               }
-              const printWin = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
-              try {
-                await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(pdfPayload.html || '')}`);
-                const pdfBuffer = await printWin.webContents.printToPDF({
-                  printBackground: true,
-                  pageSize: 'A4',
-                  margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 }
-                });
-                fs.writeFileSync(saveRes.filePath, pdfBuffer);
-                result = { saved: true, path: saveRes.filePath };
-              } finally {
-                printWin.destroy();
+              case 'export-pdf': {
+                const pdfPayload = (msg.payload as { html?: string; suggestedFilename?: string }) || {};
+                const saveOpts = {
+                  title: 'Export Executive Audit PDF',
+                  defaultPath: pdfPayload.suggestedFilename || 'codepulse-audit.pdf',
+                  filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
+                };
+                const saveRes = mainWindow
+                  ? await dialog.showSaveDialog(mainWindow, saveOpts)
+                  : await dialog.showSaveDialog(saveOpts);
+                if (saveRes.canceled || !saveRes.filePath) {
+                  result = { saved: false };
+                  break;
+                }
+                const printWin = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+                try {
+                  await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(pdfPayload.html || '')}`);
+                  const pdfBuffer = await printWin.webContents.printToPDF({
+                    printBackground: true,
+                    pageSize: 'A4',
+                    margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 }
+                  });
+                  fs.writeFileSync(saveRes.filePath, pdfBuffer);
+                  result = { saved: true, path: saveRes.filePath };
+                } finally {
+                  printWin.destroy();
+                }
+                break;
               }
-              break;
             }
+            workerProc?.postMessage({ type: 'rpc_response', reqId, result });
+          } catch (err) {
+            workerProc?.postMessage({ type: 'rpc_response', reqId, error: (err as Error).message });
           }
-          workerProc?.postMessage({ type: 'rpc_response', reqId, result });
-        } catch (err) {
-          workerProc?.postMessage({ type: 'rpc_response', reqId, error: (err as Error).message });
-        }
-      })();
-    }
-  });
+        })();
+      }
+    });
 
-  workerProc.postMessage({
-    type: 'boot',
-    envPath,
-    dbPath: path.join(userData, 'codepulse.db'),
-    publicDir,
-    wasmDir: fs.existsSync(wasmDir) ? wasmDir : undefined,
-    exportRoot: process.env.CODEPULSE_EXPORT_ROOT || path.join(userData, 'reports'),
-    preferredPort: Number(process.env.CODEPULSE_PORT ?? 4310),
-    appVersion: app.getVersion(),
-    smokeTest,
-    initialUpdateStatus: updaterManager.getStatus()
-  });
+    child.postMessage({
+      type: 'boot',
+      envPath,
+      dbPath: path.join(userData, 'codepulse.db'),
+      publicDir,
+      wasmDir: fs.existsSync(wasmDir) ? wasmDir : undefined,
+      exportRoot: process.env.CODEPULSE_EXPORT_ROOT || path.join(userData, 'reports'),
+      preferredPort: Number(process.env.CODEPULSE_PORT ?? 4310),
+      appVersion: app.getVersion(),
+      smokeTest,
+      initialUpdateStatus: updaterManager!.getStatus()
+    });
+  };
+
+  spawnEngineWorker();
 }
 
 const isSmokeMode = process.argv.includes('--smoke-test') || process.env.CODEPULSE_DESKTOP_SMOKE === '1';
@@ -1125,7 +1351,12 @@ if (isSmokeMode) {
 const initialDeepLink = process.argv.find((arg) => arg.startsWith('codepulse://'));
 if (initialDeepLink) pendingDeepLinkUrl = initialDeepLink;
 
-const gotLock = isSmokeMode ? true : app.requestSingleInstanceLock();
+const gotLock = isSmokeMode
+  ? true
+  : acquireSingleInstanceLockWithRetry(() => app.requestSingleInstanceLock(), {
+      maxAttempts: 6,
+      retryDelayMs: 150
+    });
 if (!gotLock) {
   app.quit();
 } else {
@@ -1169,9 +1400,29 @@ if (!gotLock) {
     });
   });
 
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
     isQuitting = true;
-    workerProc?.postMessage({ type: 'shutdown' });
+    if (workerProc && !workerShutdownDone) {
+      event.preventDefault();
+      try {
+        workerProc.postMessage({ type: 'shutdown' });
+      } catch {
+        workerShutdownDone = true;
+        app.quit();
+        return;
+      }
+      setTimeout(() => {
+        if (!workerShutdownDone) {
+          workerShutdownDone = true;
+          try {
+            workerProc?.kill();
+          } catch {
+            // ignore kill error
+          }
+          app.quit();
+        }
+      }, 2500);
+    }
   });
 
   process.on('uncaughtException', (err) => {

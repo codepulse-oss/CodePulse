@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { buildSharedModuleGraph, UnifiedModuleResolver } from '../graph/module-resolver.js';
 import {
   mapSeverityToTier,
   type AstEdgeRecord,
@@ -61,7 +62,12 @@ export async function analyzeDeadCodeAndUnusedDeps(
 ): Promise<DeadCodeReport> {
   const allRepoFiles = Array.from(new Set(nodes.map((n) => toPosixPath(n.file))));
   const repoFiles = Number.isFinite(fileLimit) ? allRepoFiles.slice(0, fileLimit) : allRepoFiles;
-  const fileSet = new Set(repoFiles);
+  const resolver = new UnifiedModuleResolver({ repoPath, knownFiles: repoFiles });
+  const { graph } = buildSharedModuleGraph(nodes, edges, {
+    repoPath,
+    resolver,
+    extraFiles: repoFiles
+  });
   const importedFiles = new Set<string>();
   const importedOrCalledNames = new Set<string>();
 
@@ -70,21 +76,12 @@ export async function analyzeDeadCodeAndUnusedDeps(
     const bare = path.posix.basename(e.targetName);
     if (bare) importedOrCalledNames.add(bare);
     if (e.kind === 'imports') {
-      const spec = toPosixPath(e.targetName).replace(/^(?:\.\/)+/, '').replace(/\.(?:js|mjs|cjs|ts|tsx)$/, '');
-      for (const cand of repoFiles) {
-        const noExt = cand.replace(/\.[^.]+$/, '');
-        if (noExt === spec || noExt.endsWith(`/${spec}`) || cand.startsWith(spec)) {
-          importedFiles.add(cand);
-        }
-      }
-      if (e.targetName.startsWith('.')) {
-        const dir = path.posix.dirname(toPosixPath(e.file));
-        const joined = path.posix.normalize(path.posix.join(dir, spec));
-        for (const ext of ['.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.js', '.py', '.go']) {
-          if (fileSet.has(`${joined}${ext}`)) importedFiles.add(`${joined}${ext}`);
-        }
-      }
+      const resolved = resolver.resolve(e.file, e.targetName);
+      if (resolved) importedFiles.add(resolved);
     }
+  }
+  for (const edgeKey of graph.edges()) {
+    importedFiles.add(graph.target(edgeKey));
   }
 
   // Load package.json entrypoints & read sampled files for identifier usage + dep references
@@ -102,22 +99,57 @@ export async function analyzeDeadCodeAndUnusedDeps(
       dependencies?: Record<string, string>;
       scripts?: Record<string, string>;
     };
+    const addEntryCandidate = (raw: string): void => {
+      const resolved = resolver.resolve('package.json', raw.startsWith('.') ? raw : `./${raw}`);
+      if (resolved) pkgEntrypoints.add(resolved);
+      const mapped = toPosixPath(raw)
+        .replace(/^\.\//, '')
+        .replace(/^dist\//, 'src/')
+        .replace(/\.m?js$/, '.ts');
+      pkgEntrypoints.add(mapped);
+    };
     for (const candidate of [pkg.main, pkg.module]) {
-      if (typeof candidate === 'string') {
-        pkgEntrypoints.add(toPosixPath(candidate).replace(/^\.\//, '').replace(/^dist\//, 'src/').replace(/\.js$/, '.ts'));
-      }
+      if (typeof candidate === 'string') addEntryCandidate(candidate);
     }
     if (typeof pkg.bin === 'string') {
-      pkgEntrypoints.add(toPosixPath(pkg.bin).replace(/^\.\//, '').replace(/^dist\//, 'src/').replace(/\.js$/, '.ts'));
+      addEntryCandidate(pkg.bin);
     } else if (pkg.bin && typeof pkg.bin === 'object') {
-      for (const v of Object.values(pkg.bin)) {
-        pkgEntrypoints.add(toPosixPath(v).replace(/^\.\//, '').replace(/^dist\//, 'src/').replace(/\.js$/, '.ts'));
-      }
+      for (const v of Object.values(pkg.bin)) addEntryCandidate(v);
+    }
+    if (pkg.exports && typeof pkg.exports === 'object') {
+      const visitExports = (val: unknown): void => {
+        if (typeof val === 'string') addEntryCandidate(val);
+        else if (Array.isArray(val)) val.forEach(visitExports);
+        else if (val && typeof val === 'object') Object.values(val).forEach(visitExports);
+      };
+      visitExports(pkg.exports);
     }
     declaredDeps = pkg.dependencies ?? {};
     pkgScripts = Object.values(pkg.scripts ?? {}).join(' ');
   } catch {
     // non-Node repo or workspace root without dependencies
+  }
+
+  // Trace transitive reachability from known entrypoints across the shared graphology graph
+  const reachableFromEntrypoint = new Set<string>();
+  const bfsQueue: string[] = [];
+  for (const f of repoFiles) {
+    const isRouteFile = nodes.some((n) => toPosixPath(n.file) === f && n.kind === 'route');
+    if (ENTRYPOINT_FILE_RE.test(f) || pkgEntrypoints.has(f) || isRouteFile) {
+      reachableFromEntrypoint.add(f);
+      bfsQueue.push(f);
+    }
+  }
+  while (bfsQueue.length > 0) {
+    const cur = bfsQueue.shift()!;
+    if (!graph.hasNode(cur)) continue;
+    for (const neighbor of graph.outNeighbors(cur)) {
+      importedFiles.add(neighbor);
+      if (!reachableFromEntrypoint.has(neighbor)) {
+        reachableFromEntrypoint.add(neighbor);
+        bfsQueue.push(neighbor);
+      }
+    }
   }
 
   const fileContents = new Map<string, string>();

@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
-import path from 'node:path';
 import {
   loadCodePulseRepoConfig,
   type ArchitectureConfig,
   type CodePulseRepoConfig
 } from '../config/codepulse-config.js';
+import { buildSharedModuleGraph, UnifiedModuleResolver } from '../graph/module-resolver.js';
 import {
   mapSeverityToTier,
   type AstEdgeRecord,
@@ -20,7 +20,7 @@ export interface CircularDependencyCycle {
 }
 
 export interface ArchitectureViolation {
-  kind: 'circular_dependency' | 'layer_boundary';
+  kind: 'circular_dependency' | 'layer_boundary' | 'orphan_module' | 'reachability_violation' | 'instability_violation' | 'via_only_violation';
   ruleName: string;
   sourceFile: string;
   targetFile: string;
@@ -29,52 +29,49 @@ export interface ArchitectureViolation {
   cycle?: string[];
 }
 
-function resolveImportToRepoFile(fromFile: string, specifier: string, knownFiles: string[], knownSet: Set<string>): string | null {
-  const cleanSpec = toPosixPath(specifier).replace(/\.(?:js|mjs|cjs|ts|tsx|jsx)$/, '');
-  if (knownSet.has(specifier)) return toPosixPath(specifier);
-
-  // Resolve relative imports accurately from importing file's directory
-  if (specifier.startsWith('.')) {
-    const dir = path.posix.dirname(toPosixPath(fromFile));
-    const joined = path.posix.normalize(path.posix.join(dir, cleanSpec));
-    for (const ext of ['.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.tsx', '/index.js', '.py', '.go']) {
-      const cand = `${joined}${ext}`;
-      if (knownSet.has(cand)) return cand;
-    }
-  }
-
-  // Fallback suffix match for path aliases / non-relative imports
-  for (const cand of knownFiles) {
-    const noExt = cand.replace(/\.[^.]+$/, '');
-    if (noExt === cleanSpec || noExt.endsWith(`/${cleanSpec.replace(/^@\//, '')}`)) return cand;
-  }
-  return null;
-}
-
 /**
- * Build deterministic file-level import adjacency map from AST import edges.
+ * Build deterministic file-level import adjacency map using unified `oxc-resolver` + `graphology`.
  */
-function buildImportGraph(nodes: AstNodeRecord[], edges: AstEdgeRecord[]): Map<string, Array<{ target: string; line: number }>> {
-  const knownSet = new Set<string>();
-  for (const n of nodes) knownSet.add(toPosixPath(n.file));
-  for (const e of edges) knownSet.add(toPosixPath(e.file));
-  const knownFiles = Array.from(knownSet).sort();
+function buildImportGraph(
+  nodes: AstNodeRecord[],
+  edges: AstEdgeRecord[],
+  repoPath?: string
+): {
+  adj: Map<string, Array<{ target: string; line: number }>>;
+  instabilityByFile: Map<string, number>;
+  inDegreeByFile: Map<string, number>;
+  outDegreeByFile: Map<string, number>;
+} {
+  const knownFiles = new Set<string>();
+  for (const n of nodes) knownFiles.add(toPosixPath(n.file));
+  for (const e of edges) knownFiles.add(toPosixPath(e.file));
+  const resolver = new UnifiedModuleResolver({ repoPath, knownFiles });
+
+  const importOnlyEdges = edges.filter((e) => e.kind === 'imports');
+  const { graph } = buildSharedModuleGraph(nodes, importOnlyEdges, {
+    repoPath,
+    resolver,
+    extraFiles: Array.from(knownFiles)
+  });
 
   const adj = new Map<string, Array<{ target: string; line: number }>>();
-  for (const f of knownFiles) adj.set(f, []);
+  const instabilityByFile = new Map<string, number>();
+  const inDegreeByFile = new Map<string, number>();
+  const outDegreeByFile = new Map<string, number>();
 
-  for (const edge of edges) {
-    if (edge.kind !== 'imports') continue;
-    const from = toPosixPath(edge.file);
-    const target = resolveImportToRepoFile(from, edge.targetName, knownFiles, knownSet);
-    if (!target || target === from) continue;
-    const list = adj.get(from) ?? [];
-    if (!list.some((x) => x.target === target)) {
-      list.push({ target, line: edge.line });
-    }
-    adj.set(from, list);
+  for (const f of graph.nodes().sort()) {
+    const attrs = graph.getNodeAttributes(f);
+    instabilityByFile.set(f, attrs.instability);
+    inDegreeByFile.set(f, attrs.inDegree);
+    outDegreeByFile.set(f, attrs.outDegree);
+    const list: Array<{ target: string; line: number }> = [];
+    graph.forEachOutEdge(f, (_k, edgeAttrs, _s, target) => {
+      list.push({ target, line: edgeAttrs.line });
+    });
+    adj.set(f, list);
   }
-  return adj;
+
+  return { adj, instabilityByFile, inDegreeByFile, outDegreeByFile };
 }
 
 /**
@@ -82,9 +79,10 @@ function buildImportGraph(nodes: AstNodeRecord[], edges: AstEdgeRecord[]): Map<s
  */
 export function detectCircularDependencies(
   nodes: AstNodeRecord[],
-  edges: AstEdgeRecord[]
+  edges: AstEdgeRecord[],
+  repoPath?: string
 ): CircularDependencyCycle[] {
-  const adj = buildImportGraph(nodes, edges);
+  const { adj } = buildImportGraph(nodes, edges, repoPath);
   const visited = new Set<string>();
   const stack = new Set<string>();
   const pathList: string[] = [];
@@ -156,8 +154,8 @@ export async function detectArchitectureLayerViolations(options: {
     archCfg = { forbidCircular: true, rules: [] };
   }
 
-  const adj = buildImportGraph(nodes, edges);
-  const cycles = archCfg.forbidCircular ? detectCircularDependencies(nodes, edges) : [];
+  const { adj, instabilityByFile, inDegreeByFile, outDegreeByFile } = buildImportGraph(nodes, edges, repoPath);
+  const cycles = archCfg.forbidCircular ? detectCircularDependencies(nodes, edges, repoPath) : [];
   const violations: ArchitectureViolation[] = [];
 
   for (const c of cycles) {
@@ -178,10 +176,107 @@ export async function detectArchitectureLayerViolations(options: {
   for (const rule of archCfg.rules) {
     let fromRe: RegExp;
     let toRe: RegExp;
+    let viaRe: RegExp | null = null;
     try {
       fromRe = new RegExp(rule.from);
       toRe = new RegExp(rule.to);
+      if (rule.via) viaRe = new RegExp(rule.via);
     } catch {
+      continue;
+    }
+    const ruleType = rule.type ?? 'forbidden';
+
+    if (ruleType === 'circular') {
+      for (const c of cycles) {
+        if (c.cycle.some((node) => fromRe.test(node))) {
+          const src = c.cycle[0]!;
+          const tgt = c.cycle[1] ?? src;
+          violations.push({
+            kind: 'circular_dependency',
+            ruleName: rule.name,
+            sourceFile: src,
+            targetFile: tgt,
+            line: (adj.get(src) ?? []).find((x) => x.target === tgt)?.line ?? 1,
+            message: rule.message ?? `Circular dependency matched "${rule.name}": ${c.cycle.join(' -> ')}`,
+            cycle: c.cycle
+          });
+        }
+      }
+      continue;
+    }
+
+    if (ruleType === 'orphan') {
+      for (const file of adj.keys()) {
+        if (!fromRe.test(file)) continue;
+        if ((inDegreeByFile.get(file) ?? 0) === 0 && (outDegreeByFile.get(file) ?? 0) === 0) {
+          violations.push({
+            kind: 'orphan_module',
+            ruleName: rule.name,
+            sourceFile: file,
+            targetFile: file,
+            line: 1,
+            message: rule.message ?? `Orphan module "${file}" violates "${rule.name}" (in=0, out=0).`
+          });
+        }
+      }
+      continue;
+    }
+
+    if (ruleType === 'reachable') {
+      for (const start of adj.keys()) {
+        if (!fromRe.test(start)) continue;
+        const bfsQueue: Array<{ node: string; path: string[]; viaSeen: boolean }> = [
+          { node: start, path: [start], viaSeen: viaRe ? viaRe.test(start) : true }
+        ];
+        const visited = new Set<string>();
+        while (bfsQueue.length > 0) {
+          const cur = bfsQueue.shift()!;
+          for (const { target, line } of adj.get(cur.node) ?? []) {
+            const nextVia = cur.viaSeen || (viaRe ? viaRe.test(target) : true);
+            if (toRe.test(target) && target !== start && nextVia) {
+              violations.push({
+                kind: 'reachability_violation',
+                ruleName: rule.name,
+                sourceFile: start,
+                targetFile: target,
+                line,
+                message:
+                  rule.message ??
+                  `Forbidden transitive path "${rule.name}": ${[...cur.path, target].join(' -> ')}.`
+              });
+              bfsQueue.length = 0;
+              break;
+            }
+            const vKey = `${target}::${nextVia ? 1 : 0}`;
+            if (!visited.has(vKey) && cur.path.length < 10) {
+              visited.add(vKey);
+              bfsQueue.push({ node: target, path: [...cur.path, target], viaSeen: nextVia });
+            }
+          }
+        }
+      }
+      continue;
+    }
+
+    if (ruleType === 'viaOnly') {
+      for (const [src, outgoing] of adj.entries()) {
+        for (const { target, line } of outgoing) {
+          if (!toRe.test(target)) continue;
+          const allowedOrigin = viaRe ? viaRe.test(src) : fromRe.test(src);
+          if (!allowedOrigin) {
+            violations.push({
+              kind: 'via_only_violation',
+              ruleName: rule.name,
+              sourceFile: src,
+              targetFile: target,
+              line,
+              message:
+                rule.message ??
+                `Module "${target}" may only be imported via "${rule.via || rule.from}" (forbidden importer: "${src}").`
+            });
+          }
+        }
+      }
       continue;
     }
 
@@ -189,6 +284,23 @@ export async function detectArchitectureLayerViolations(options: {
       if (!fromRe.test(src)) continue;
       for (const { target, line } of outgoing) {
         if (!toRe.test(target)) continue;
+        if (ruleType === 'moreUnstable') {
+          const srcInstability = instabilityByFile.get(src) ?? 0;
+          const dstInstability = instabilityByFile.get(target) ?? 0;
+          if (dstInstability - srcInstability > 0.2 && dstInstability > 0.7) {
+            violations.push({
+              kind: 'instability_violation',
+              ruleName: rule.name,
+              sourceFile: src,
+              targetFile: target,
+              line,
+              message:
+                rule.message ??
+                `Stable-Dependencies violation "${rule.name}": stable "${src}" (I=${srcInstability.toFixed(2)}) imports more unstable "${target}" (I=${dstInstability.toFixed(2)}).`
+            });
+          }
+          continue;
+        }
         violations.push({
           kind: 'layer_boundary',
           ruleName: rule.name,

@@ -5,7 +5,7 @@
  */
 export const SQLITE_SCHEMA_SQL = `
 PRAGMA journal_mode = WAL;
-PRAGMA busy_timeout = 5000;
+PRAGMA busy_timeout = 10000;
 PRAGMA foreign_keys = ON;
 PRAGMA synchronous = NORMAL;
 
@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS findings (
   patch_suggestion TEXT,
   evidence TEXT,
   debate_json TEXT,
+  metadata_json TEXT,
   status TEXT NOT NULL DEFAULT 'open',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -276,4 +277,17 @@ CREATE TABLE IF NOT EXISTS api_cache (
 );
 
 CREATE INDEX IF NOT EXISTS idx_api_cache_key_exp ON api_cache(cache_key, expires_at);
+
+CREATE TABLE IF NOT EXISTS pr_review_checkpoints (
+  repo_id TEXT NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  pr_number INTEGER NOT NULL,
+  base_ref TEXT NOT NULL,
+  last_reviewed_head_sha TEXT NOT NULL,
+  last_reviewed_job_id TEXT REFERENCES jobs(id) ON DELETE SET NULL,
+  reviewed_commits_json TEXT NOT NULL DEFAULT '[]',
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (repo_id, pr_number)
+);
+
+CREATE INDEX IF NOT EXISTS idx_pr_review_checkpoints_repo ON pr_review_checkpoints(repo_id, pr_number);
 `;

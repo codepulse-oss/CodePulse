@@ -1,8 +1,8 @@
-// Localized rich chapter summaries and UI/table column labels for all 9 CodePulse v3.3.1 READMEs.
+// Localized rich chapter summaries and UI/table column labels for all 9 CodePulse v3.3.2 READMEs.
 export const SECTION_COPY = {
   en: {
     archIntro: 'CodePulse runs strictly local-first with Electron/Fastify/SQLite on your workstation and runs full multi-pass deep chunking without silent context truncation.',
-    matrixIntro: 'How CodePulse v3.3.1 compares across privacy, anti-truncation deep reasoning, runtime verification, and developer workflow ownership:',
+    matrixIntro: 'How CodePulse v3.3.2 compares across privacy, anti-truncation deep reasoning, runtime verification, and developer workflow ownership:',
     installIntro: 'Install CodePulse desktop binaries on Windows, macOS, and Linux, run zero-install CLI via `npx`, or self-host the Cockpit & Streamable `/mcp` endpoint with Docker.',
     cockpitIntro: 'Designed for zero-clutter focus: resizable 2-column studio workbench, live diffing, Apache ECharts analytics, 20 themes (including Sakura Pink and Blush Rose Light), and 9 complete languages.',
     modesIntro: 'Choose the exact trade-off between zero-token deterministic gates (`fast`, `seo-geo`, `test-suite`) and multi-stage Exhaustive Fortress reasoning (`comprehensive`, `exhaustive_fortress`).',
@@ -16,13 +16,13 @@ export const SECTION_COPY = {
     catalogIntro: 'Complete deterministic and agentic rule identifier reference covering security, data integrity, concurrency, LLM Top 10, IaC, SEO/GEO, Passive DAST, and Test Suite coverage.',
     apiIntro: 'Full Fastify HTTP REST, Server-Sent Events (SSE), and WebSocket event specification with strict bearer-token separation between internal server auth and upstream GitHub OAuth tokens.',
     storageIntro: 'Explore the local `node:sqlite` schema (including `scan_checkpoints`, `api_cache`, `seo_geo_runs`, `pulse_scores`), Zero-Leak Privacy Firewall redaction rules, and Air-Gap offline guarantees.',
-    benchIntro: 'Transparent benchmarks combining our honest multi-engine real-world corpus (`82.4% F1`), 28-case Public CVE & OWASP Juice Shop suite, 18-case AACR suite, and live CodePulse self-dogfooding improvements.',
+    benchIntro: 'Transparent benchmarks combining our honest multi-engine real-world corpus (`98.7% F1`), 28-case Public CVE & OWASP Juice Shop suite, 18-case AACR suite, and live CodePulse self-dogfooding improvements.',
     faqIntro: 'Solve common Electron, Playwright, SQLite, auth modal, GPU, or proxy issues quickly, master every keyboard shortcut, and build installers directly from source.',
     contribIntro: 'Inspect the monorepo package layout, chronological deduplicated contributors (`Oldest -> Newest` via `.mailmap`), good first issues, dual licensing (`AGPL-3.0-only` + `MIT` SDK/Templates), and security disclosure policy.'
   },
   ar: {
     archIntro: 'يعمل CodePulse محلياً بالكامل عبر Electron وFastify وSQLite مع تقسيم الحصن الشامل Exhaustive Fortress دون اقتطاع صامت للسياق.',
-    matrixIntro: 'مقارنة CodePulse v3.3.1 من حيث الخصوصية، التحليل العميق غير المقتطع، التحقق التشغيلي، واستقلالية المطور:',
+    matrixIntro: 'مقارنة CodePulse v3.3.2 من حيث الخصوصية، التحليل العميق غير المقتطع، التحقق التشغيلي، واستقلالية المطور:',
     installIntro: 'ثبّت حزم سطح المكتب على Windows وmacOS وLinux، أو شغّل CLI مباشرة عبر npx، أو استضف Cockpit وخادم /mcp عبر Docker.',
     cockpitIntro: 'مصمم لتركيز هادئ بلا فوضى: استوديو بعمودين قابل للطي، مقارنة فورية للفروقات، رسوم ECharts، 20 ثيم (بما فيها Sakura Pink وBlush Rose Light)، و9 لغات كاملة.',
     modesIntro: 'اختر التوازن الدقيق بين بوابات الفحص الحتمية بلا توكنز (`fast`, `seo-geo`, `test-suite`) والتحليل العميق متعدد المراحل (`comprehensive`, `exhaustive_fortress`).',
@@ -36,13 +36,13 @@ export const SECTION_COPY = {
     catalogIntro: 'مرجع كامل لمعرّفات القواعد الحتمية والذكية عبر الأمن وسلامة البيانات والتزامن وOWASP LLM Top 10 والبنية السحابية وSEO/GEO وPassive DAST وجودة الاختبارات.',
     apiIntro: 'توثيق كامل لواجهات HTTP REST وبث SSE وأحداث WebSocket مع فصل صارم بين رمز مصادقة الخادم المحلي ورمز GitHub OAuth.',
     storageIntro: 'استعرض جداول `node:sqlite` المحلية (بما فيها `scan_checkpoints` و`api_cache`)، وآلية حجب الأسرار في جدار الخصوصية، وضمانات العزل الهوائي Air-Gap.',
-    benchIntro: 'معايير قياس شفافة تشمل حزمة العالم الحقيقي متعددة المحركات (`82.4% F1`)، وحزمة الثغرات العامة 28 حالة، وحزمة AACR 18 حالة، ونتائج الفحص الذاتي لـ CodePulse.',
+    benchIntro: 'معايير قياس شفافة تشمل حزمة العالم الحقيقي متعددة المحركات (`98.7% F1`)، وحزمة الثغرات العامة 28 حالة، وحزمة AACR 18 حالة، ونتائج الفحص الذاتي لـ CodePulse.',
     faqIntro: 'حلول فورية لمشكلات Electron وPlaywright وSQLite و#authModal والوكيل، مع قائمة اختصارات لوحة المفاتيح وخطوات البناء والتغليف من المصدر.',
     contribIntro: 'استكشف حزم المستودع الأحادي، وسجل المساهمين المدمج من الأقدم إلى الأحدث عبر `.mailmap`، وقضايا البدء السهلة، والترخيص المزدوج (`AGPL-3.0-only` + `MIT`)، وسياسة الإفصاح الأمني.'
   },
   es: {
     archIntro: 'CodePulse opera de forma 100% local-first con Electron, Fastify y SQLite en tu equipo, ejecutando segmentación profunda Exhaustive Fortress sin cortes silenciosos.',
-    matrixIntro: 'Comparativa multidimensional de CodePulse v3.3.1 en privacidad, profundidad sin truncamiento, verificación en runtime y control del desarrollador:',
+    matrixIntro: 'Comparativa multidimensional de CodePulse v3.3.2 en privacidad, profundidad sin truncamiento, verificación en runtime y control del desarrollador:',
     installIntro: 'Instala los binarios de escritorio en Windows, macOS y Linux, ejecuta el CLI con npx o despliega el Cockpit y `/mcp` mediante Docker.',
     cockpitIntro: 'Estudio Calm de 2 columnas diseñado para enfocarte: comparador visual en vivo, gráficos Apache ECharts, 20 temas (incluyendo Sakura Pink y Blush Rose Light) y 9 idiomas.',
     modesIntro: 'Combina puertas deterministas de cero tokens (`fast`, `seo-geo`, `test-suite`) con análisis multiagente profundo (`comprehensive`, `exhaustive_fortress`).',
@@ -56,13 +56,13 @@ export const SECTION_COPY = {
     catalogIntro: 'Catálogo completo de identificadores deterministas y agénticos en seguridad, datos, concurrencia, LLM Top 10, IaC, SEO/GEO, Passive DAST y cobertura de pruebas.',
     apiIntro: 'Especificación completa HTTP REST, SSE y WebSocket con separación estricta entre autenticación interna y tokens de GitHub.',
     storageIntro: 'Consulta el esquema `node:sqlite` (`scan_checkpoints`, `api_cache`, `seo_geo_runs`), reglas del Privacy Firewall y aislamiento estricto Air-Gap.',
-    benchIntro: 'Métricas honestas y reproducibles: corpus real multimotor (`82.4% F1`), corpus 28 CVEs / OWASP Juice Shop, suite AACR 18 casos y mejoras reales por auto-auditoría.',
+    benchIntro: 'Métricas honestas y reproducibles: corpus real multimotor (`98.7% F1`), corpus 28 CVEs / OWASP Juice Shop, suite AACR 18 casos y mejoras reales por auto-auditoría.',
     faqIntro: 'Resuelve incidencias de Electron, Playwright, SQLite, modales o proxy, domina todos los atajos de teclado y compila instaladores desde el código fuente.',
     contribIntro: 'Explora la estructura monorepo, registro de contribuidores ordenado de más antiguo a más reciente vía `.mailmap`, good first issues y licencia dual.'
   },
   fr: {
     archIntro: 'CodePulse fonctionne localement avec Electron, Fastify et SQLite, offrant le découpage Exhaustive Fortress sans aucune troncature silencieuse.',
-    matrixIntro: 'Comparatif multidimensionnel de CodePulse v3.3.1 : confidentialité, raisonnement profond sans troncature, vérification runtime et maîtrise développeur :',
+    matrixIntro: 'Comparatif multidimensionnel de CodePulse v3.3.2 : confidentialité, raisonnement profond sans troncature, vérification runtime et maîtrise développeur :',
     installIntro: 'Installez les binaires Desktop sur Windows, macOS et Linux, lancez la CLI via npx ou hébergez le Cockpit et `/mcp` avec Docker.',
     cockpitIntro: 'Workbench 2 colonnes apaisé avec diff en direct, graphiques Apache ECharts, 20 thèmes (dont Sakura Pink et Blush Rose Light) et 9 langues complètes.',
     modesIntro: 'Choisissez entre des contrôles déterministes à 0 jeton (`fast`, `seo-geo`, `test-suite`) et l’audit approfondi multi-étapes (`comprehensive`, `exhaustive_fortress`).',
@@ -76,13 +76,13 @@ export const SECTION_COPY = {
     catalogIntro: 'Référentiel complet des identifiants de règles : sécurité, données, concurrence, LLM Top 10, IaC, SEO/GEO, Passive DAST et couverture de tests.',
     apiIntro: 'Référence complète REST HTTP, SSE et WebSocket incluant la séparation stricte entre l’authentification locale et les jetons GitHub.',
     storageIntro: 'Explorez le schéma `node:sqlite` (`scan_checkpoints`, `api_cache`, `seo_geo_runs`), les filtres Privacy Firewall et le mode Air-Gap.',
-    benchIntro: 'Benchmarks honnêtes et reproductibles : corpus réel multi-moteurs (`82.4% F1`), suite 28 CVE / OWASP Juice Shop, suite AACR 18 cas et résultats d’auto-audit.',
+    benchIntro: 'Benchmarks honnêtes et reproductibles : corpus réel multi-moteurs (`98.7% F1`), suite 28 CVE / OWASP Juice Shop, suite AACR 18 cas et résultats d’auto-audit.',
     faqIntro: 'Dépannage rapide Electron, Playwright, SQLite, modale auth ou proxy, raccourcis clavier complets et compilation des installeurs.',
     contribIntro: 'Architecture du monorepo, registre chronologique des contributeurs (`Oldest -> Newest` via `.mailmap`), good first issues et double licence.'
   },
   de: {
     archIntro: 'CodePulse arbeitet lokal mit Electron, Fastify und SQLite und führt Exhaustive-Fortress-Chunking ohne stilles Kontext-Abschneiden durch.',
-    matrixIntro: 'Mehrdimensionaler Vergleich von CodePulse v3.3.1 bei Datenschutz, tiefer nicht-gekappten Analyse, Laufzeitprüfung und Entwicklerkontrolle:',
+    matrixIntro: 'Mehrdimensionaler Vergleich von CodePulse v3.3.2 bei Datenschutz, tiefer nicht-gekappten Analyse, Laufzeitprüfung und Entwicklerkontrolle:',
     installIntro: 'Installieren Sie Desktop-Binaries für Windows, macOS und Linux, nutzen Sie die CLI per npx oder betreiben Sie Cockpit und `/mcp` im Docker-Container.',
     cockpitIntro: 'Ruhige 2-Spalten-Workbench mit Live-Diffs, Apache-ECharts-Analysen, 20 Themes (inkl. Sakura Pink & Blush Rose Light) sowie 9 Sprachen.',
     modesIntro: 'Wählen Sie zwischen deterministischen Zero-Token-Prüfungen (`fast`, `seo-geo`, `test-suite`) und mehrstufigen Tiefen-Audits (`comprehensive`, `exhaustive_fortress`).',
@@ -96,13 +96,13 @@ export const SECTION_COPY = {
     catalogIntro: 'Vollständiger Regelkatalog für Sicherheit, Datenintegrität, Nebenläufigkeit, LLM Top 10, IaC, SEO/GEO, Passive DAST und Testabdeckung.',
     apiIntro: 'Vollständige REST-, SSE- und WebSocket-API-Referenz inklusive sauberer Trennung zwischen lokaler Server-Auth und GitHub-OAuth-Tokens.',
     storageIntro: 'Übersicht über das `node:sqlite`-Schema (`scan_checkpoints`, `api_cache`, `seo_geo_runs`), Privacy-Firewall-Redaktion und strengen Air-Gap-Modus.',
-    benchIntro: 'Ehrliche reproduzierbare Benchmarks: Real-World Multi-Engine-Korpus (`82.4% F1`), 28-CVE/Juice-Shop-Suite, 18-AACR-Suite und Self-Dogfooding-Befunde.',
+    benchIntro: 'Ehrliche reproduzierbare Benchmarks: Real-World Multi-Engine-Korpus (`98.7% F1`), 28-CVE/Juice-Shop-Suite, 18-AACR-Suite und Self-Dogfooding-Befunde.',
     faqIntro: 'Lösungen für Electron-, Playwright-, SQLite-, Auth-Modal- und Proxy-Fragen sowie alle Tastenkürzel und lokale Installer-Builds.',
     contribIntro: 'Monorepo-Übersicht, chronologische Contributors (`Oldest -> Newest` via `.mailmap`), Good First Issues, Dual-Lizenzierung (`AGPL-3.0-only` + `MIT`) und Security Policy.'
   },
   zh: {
     archIntro: 'CodePulse 基于本地 Electron + Fastify + SQLite 运行，借助 Exhaustive Fortress 分片技术彻底消除大型文件的上下文截断。',
-    matrixIntro: 'CodePulse v3.3.1 在隐私安全、零截断深度推理、运行时闭环验证与研发掌控力上的多维度对比：',
+    matrixIntro: 'CodePulse v3.3.2 在隐私安全、零截断深度推理、运行时闭环验证与研发掌控力上的多维度对比：',
     installIntro: '支持 Windows、macOS、Linux 桌面安装包，npx 零安装启动 CLI，以及 Docker 自托管 Cockpit 与 `/mcp` 端点。',
     cockpitIntro: '双栏沉浸式工作台整合实时 Diff 对比、Apache ECharts 趋势图表、20 款精致主题（含樱花粉与腮红浅色）与 9 种语言界面。',
     modesIntro: '自由切换零 Token 确定性门禁（`fast`, `seo-geo`, `test-suite`）与全流程多智能体深层审计（`comprehensive`, `exhaustive_fortress`）。',
@@ -116,13 +116,13 @@ export const SECTION_COPY = {
     catalogIntro: '完整收录安全漏洞、SQL/RLS、数据完整性、并发竞态、OWASP LLM Top 10、云原生 IaC、SEO/GEO、被动 DAST 与测试覆盖规则编号。',
     apiIntro: '详尽的 REST API、SSE 事件流与 WebSocket 消息规范，并明确区分本地鉴权令牌与上游 GitHub 访问令牌。',
     storageIntro: '深入解析本地 `node:sqlite` 数据表（含 `scan_checkpoints`、`api_cache`、`seo_geo_runs`）、隐私防火墙脱敏算法及 Air-Gap 离线隔离机制。',
-    benchIntro: '公开透明的可复现基准数据：多引擎真实语料库（`82.4% F1`）、28 例 CVE/OWASP Juice Shop、18 例 AACR 评估与 CodePulse 自我审计成果。',
+    benchIntro: '公开透明的可复现基准数据：多引擎真实语料库（`98.7% F1`）、28 例 CVE/OWASP Juice Shop、18 例 AACR 评估与 CodePulse 自我审计成果。',
     faqIntro: '涵盖 Electron、Playwright、SQLite、认证弹窗及代理问题排查方案、全量快捷键表以及本地安装包构建指南。',
     contribIntro: '展示 Monorepo 子包职责、基于 `.mailmap` 的去重贡献者时序榜（`Oldest -> Newest`）、新手友好议题与双许可合规模型。'
   },
   ja: {
     archIntro: 'CodePulse は Electron / Fastify / SQLite による完全ローカル実行を採用し、Exhaustive Fortress 分割でサイレント切り捨てを排除します。',
-    matrixIntro: 'プライバシー、非切り捨て深層推論、ランタイム検証、開発者主導ワークフローにおける CodePulse v3.3.1 の多次元比較：',
+    matrixIntro: 'プライバシー、非切り捨て深層推論、ランタイム検証、開発者主導ワークフローにおける CodePulse v3.3.2 の多次元比較：',
     installIntro: 'Windows / macOS / Linux デスクトップインストーラー、npx CLI 即時起動、または Docker による `/mcp` セルフホスティングを選択できます。',
     cockpitIntro: '洗練された2カラム Cockpit にリアルタイム差分、Apache ECharts 分析、20テーマ（Sakura Pink・Blush Rose Light含む）、9言語UIを統合しました。',
     modesIntro: 'ゼロトークン静的ゲート（`fast`, `seo-geo`, `test-suite`）と多段階ディープ監査（`comprehensive`, `exhaustive_fortress`）を用途に応じて使い分けられます。',
@@ -136,13 +136,13 @@ export const SECTION_COPY = {
     catalogIntro: 'セキュリティ、SQL/RLS、データ整合性、競合/IDOR、OWASP LLM Top 10、IaC、SEO/GEO、Passive DAST、テスト品質の全ルール ID リファレンス。',
     apiIntro: 'HTTP REST API・SSE ストリーミング・WebSocket イベント完全仕様と、ローカルサーバー認証と GitHub トークンの厳格な分離モデル。',
     storageIntro: '`node:sqlite` スキーマ（`scan_checkpoints` / `api_cache` / `seo_geo_runs`）、Privacy Firewall 難読化仕様、Air-Gap 完全オフライン保証を詳解。',
-    benchIntro: '正直で再現可能なベンチマーク：実世界マルチエンジンコーパス（`82.4% F1`）、28件 CVE/Juice Shop、18件 AACR、セルフドッグフーディング改善結果。',
+    benchIntro: '正直で再現可能なベンチマーク：実世界マルチエンジンコーパス（`98.7% F1`）、28件 CVE/Juice Shop、18件 AACR、セルフドッグフーディング改善結果。',
     faqIntro: 'Electron・Playwright・SQLite・認証モーダル・プロキシ問題の解決手順、キーボードショートカット一覧、ソースからのビルド手順を網羅。',
     contribIntro: 'モノレポ構成、`.mailmap` による重複排除済みコントリビューター順（最古→最新）、Good First Issues、デュアルライセンス規定を案内します。'
   },
   pt: {
     archIntro: 'O CodePulse roda localmente via Electron, Fastify e SQLite com fragmentação Exhaustive Fortress sem cortes silenciosos de contexto.',
-    matrixIntro: 'Comparativo multidimensional do CodePulse v3.3.1 em privacidade, profundidade sem truncamento, verificação runtime e autonomia do dev:',
+    matrixIntro: 'Comparativo multidimensional do CodePulse v3.3.2 em privacidade, profundidade sem truncamento, verificação runtime e autonomia do dev:',
     installIntro: 'Instale os binários Desktop no Windows, macOS e Linux, rode a CLI via npx ou hospede o Cockpit e `/mcp` com Docker.',
     cockpitIntro: 'Workbench calma de 2 colunas com diff em tempo real, gráficos Apache ECharts, 20 temas (incl. Sakura Pink e Blush Rose Light) e 9 idiomas.',
     modesIntro: 'Combine portões determinísticos de zero tokens (`fast`, `seo-geo`, `test-suite`) com raciocínio profundo multiagente (`comprehensive`, `exhaustive_fortress`).',
@@ -156,13 +156,13 @@ export const SECTION_COPY = {
     catalogIntro: 'Catálogo completo de identificadores de regras cobrindo segurança, dados, concorrência, LLM Top 10, IaC, SEO/GEO, Passive DAST e testes.',
     apiIntro: 'Especificação completa REST HTTP, SSE e WebSocket com separação rigorosa entre autenticação do servidor local e tokens do GitHub.',
     storageIntro: 'Explore o esquema `node:sqlite` (`scan_checkpoints`, `api_cache`, `seo_geo_runs`), mascaramento no Privacy Firewall e modo estrito Air-Gap.',
-    benchIntro: 'Benchmarks transparentes e reprodutíveis: corpus real multimotor (`82.4% F1`), 28 CVEs / OWASP Juice Shop, suíte AACR 18 casos e ganhos reais de auto-auditoria.',
+    benchIntro: 'Benchmarks transparentes e reprodutíveis: corpus real multimotor (`98.7% F1`), 28 CVEs / OWASP Juice Shop, suíte AACR 18 casos e ganhos reais de auto-auditoria.',
     faqIntro: 'Soluções rápidas para Electron, Playwright, SQLite, modal de auth ou proxy, lista completa de atalhos e guia de empacotamento local.',
     contribIntro: 'Visão do monorepo, registro cronológico de contribuidores (`Oldest -> Newest` via `.mailmap`), good first issues e licenciamento dual.'
   },
   ko: {
     archIntro: 'CodePulse는 Electron, Fastify, SQLite 기반의 완전 로컬 환경에서 동작하며 Exhaustive Fortress 청킹으로 컨텍스트 잘림을 원천 차단합니다.',
-    matrixIntro: '프라이버시, 비절단 심층 분석, 런타임 검증, 개발자 주도 워크플로 측면의 CodePulse v3.3.1 다차원 비교:',
+    matrixIntro: '프라이버시, 비절단 심층 분석, 런타임 검증, 개발자 주도 워크플로 측면의 CodePulse v3.3.2 다차원 비교:',
     installIntro: 'Windows, macOS, Linux 데스크톱 설치 파일을 내려받거나 npx CLI 실행 또는 Docker로 Cockpit과 `/mcp` 엔드포인트를 셀프 호스팅하세요.',
     cockpitIntro: '집중에 최적화된 2컬럼 스튜디오 워크벤치: 실시간 Diff, Apache ECharts 분석, 20개 테마(Sakura Pink 및 Blush Rose Light 포함), 9개 완전 언어를 제공합니다.',
     modesIntro: '제로 토큰 결정론적 게이트(`fast`, `seo-geo`, `test-suite`)와 다단계 심층 감사(`comprehensive`, `exhaustive_fortress`) 중 목적에 맞게 선택하세요.',
@@ -176,7 +176,7 @@ export const SECTION_COPY = {
     catalogIntro: '보안, SQL/RLS, 데이터 무결성, 동시성/IDOR, OWASP LLM Top 10, 클라우드 IaC, SEO/GEO, Passive DAST, 테스트 커버리지 규칙 ID 전체 목록입니다.',
     apiIntro: '로컬 서버 인증 토큰과 GitHub OAuth 토큰을 철저히 분리한 REST HTTP, SSE 스트리밍, WebSocket 전체 이벤트 명세입니다.',
     storageIntro: '`node:sqlite` 스키마(`scan_checkpoints`, `api_cache`, `seo_geo_runs`), Privacy Firewall 마스킹 규칙 및 Air-Gap 완전 오프라인 격리를 설명합니다.',
-    benchIntro: '실제 다중 엔진 코퍼스(`82.4% F1`), 28개 공개 CVE / OWASP Juice Shop, 18개 AACR 스위트 및 자체 Dogfooding 최적화 결과를 투명하게 공개합니다.',
+    benchIntro: '실제 다중 엔진 코퍼스(`98.7% F1`), 28개 공개 CVE / OWASP Juice Shop, 18개 AACR 스위트 및 자체 Dogfooding 최적화 결과를 투명하게 공개합니다.',
     faqIntro: 'Electron, Playwright, SQLite, 인증 모달, 프록시 오류 해결법과 단축키 전체 목록 및 소스 빌드 방법을 안내합니다.',
     contribIntro: '모노레포 패키지 구조, `.mailmap` 기준 오래된 순 기여자 레지스트리, Good First Issues, 듀얼 라이선스 및 보안 취약점 제보 절차를 확인하세요.'
   }

@@ -146,10 +146,17 @@ export async function runArchitectureAndI18nAudit(options: {
     if (!['.ts', '.tsx', '.js', '.jsx', '.py', '.go'].includes(ext)) continue;
 
     let lineCount = 0;
+    let codeLineCount = 0;
     try {
       const abs = safeResolveInside(safeRoot, file);
       const raw = await fs.readFile(abs, 'utf8');
-      lineCount = raw.split(/\r?\n/).length;
+      const allLines = raw.split(/\r?\n/);
+      lineCount = allLines.length;
+      for (const l of allLines) {
+        const trimmed = l.trim();
+        if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) continue;
+        codeLineCount++;
+      }
     } catch {
       continue;
     }
@@ -165,12 +172,12 @@ export async function runArchitectureAndI18nAudit(options: {
       ca,
       ce,
       instability,
-      lineCount,
+      lineCount: codeLineCount,
       symbolCount: fileNodes.length
     };
     metrics.push(metric);
 
-    if (lineCount >= 650 || (lineCount >= 400 && ce >= 12) || (ca >= 8 && ce >= 10)) {
+    if ((codeLineCount >= 650 && fileNodes.length >= 2) || (codeLineCount >= 400 && ce >= 12) || (ca >= 8 && ce >= 10)) {
       const plan = buildSplitPlanForFile(file, metric, fileNodes);
       splitPlans.push(plan);
       findings.push({

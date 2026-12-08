@@ -6,6 +6,7 @@
   <title>CodePulse — AI Code Intelligence, Security &amp; PR Verification</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/vendor/xterm.css" />
+  <link rel="stylesheet" href="/vendor/driver.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -200,8 +201,11 @@
           <button type="button" id="toggleReposAccordionBtn" class="sidebar-collapse-btn" onclick="toggleSidebarAccordion('sidebarReposSection')" aria-expanded="true" data-tip="Expand or collapse your connected repositories list">
             <span class="acc-caret">▾</span>
             <span data-i18n="projects">Repositories</span>
+            <span id="reposCountLabel" class="muted mono" style="font-size:10px">(0)</span>
           </button>
-          <div class="dropdown-wrap">
+          <div class="row-gap" style="gap:4px">
+            <button type="button" id="repoListExpandBtn" class="btn btn-xs btn-ghost hidden" onclick="toggleRepoListExpand()" data-tip="Expand or fit the repositories list height">Expand</button>
+            <div class="dropdown-wrap">
             <button type="button" id="connectMenuBtn" class="btn btn-xs btn-primary" onclick="toggleDropdownMenu('connectDropdown')" data-i18n="btnConnectMenu" data-tip-key="connectRepoMenu">+ Connect ▾</button>
             <div id="connectDropdown" class="dropdown-menu hidden">
               <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); document.getElementById('addRepoBtn').click()">Local Folder...</button>
@@ -210,7 +214,8 @@
               <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openGitUrlModal()">Paste Public Git / PR URL</button>
               <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); switchTab('seoGeo'); setSeoStudioSubMode('live')">Scan Any Live Website URL...</button>
               <div class="dropdown-sep"></div>
-              <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSavedReportUi()" data-i18n="btnOpenSavedReport">Open Saved Report...</button>
+                <button type="button" class="dropdown-item" onclick="closeAllDropdowns(); openSavedReportUi()" data-i18n="btnOpenSavedReport">Open Saved Report...</button>
+              </div>
             </div>
           </div>
         </div>
@@ -220,8 +225,8 @@
             <button id="pickRepoBtn" class="btn btn-xs btn-ghost" onclick="openOnboardingWizard(3)" data-i18n="btnGithubRepo" data-tip-key="addGithubRepo">GitHub</button>
             <button id="importGitUrlBtn" class="btn btn-xs btn-ghost" onclick="openGitUrlModal()" data-i18n="btnGitUrl" data-tip-key="importGitUrl">+ Git URL</button>
           </div>
-          <div id="repoList" class="list" style="max-height:115px"></div>
-          <div class="sidebar-drop-hint">Drop local folder here to add &amp; scan</div>
+          <div id="repoList" class="list"></div>
+          <div id="sidebarDropHint" class="sidebar-drop-hint">Drop local folder here to add &amp; scan</div>
         </div>
       </div>
 
@@ -269,7 +274,7 @@
         </nav>
       </div>
 
-      <div class="sidebar-section" style="flex:1;min-height:0">
+      <div class="sidebar-section" id="sidebarRunsSection" style="flex:1;min-height:0">
         <div class="sidebar-section-hdr">
           <span data-i18n="liveQueue">Recent &amp; Live Runs</span>
           <div class="row-gap">
@@ -318,6 +323,13 @@
       <div id="scanConfigDrawer" class="scan-config-drawer" aria-hidden="true">
         <div class="scan-config-inner">
           <div class="scan-config-card">
+            <div class="scan-presets-bar" id="scanPresetsBar">
+              <span class="muted" style="font-size:11px;font-weight:600">Quick Presets:</span>
+              <button type="button" class="scan-preset-pill" onclick="applyScanPreset('security_code', this)">Security + Code</button>
+              <button type="button" class="scan-preset-pill" onclick="applyScanPreset('seo_geo_aeo', this)">SEO + GEO + AEO</button>
+              <button type="button" class="scan-preset-pill" onclick="applyScanPreset('supply_chain', this)">Supply Chain + Licenses</button>
+              <button type="button" class="scan-preset-pill" onclick="applyScanPreset('testing_perf', this)">Test Coverage + Perf</button>
+            </div>
             <div class="launcher-grid">
               <label><span data-i18n="lblScanTarget">Scan Target</span>
                 <select id="launchTarget" onchange="onLaunchTargetChange()" data-tip="Choose what code or branch to scan">
@@ -329,8 +341,21 @@
                 </select>
               </label>
               <label id="launchPrWrap" class="hidden"><span data-i18n="lblOpenPr">Open Pull Request</span>
-                <select id="launchPrSelect" data-tip="Pick an open Pull Request from the connected GitHub repository">
+                <select id="launchPrSelect" onchange="onLaunchPrSelected()" data-tip="Pick an open Pull Request from the connected GitHub repository">
                   <option value="">Select a GitHub repo to load PRs...</option>
+                </select>
+              </label>
+              <label id="launchPrScopeWrap" class="hidden"><span>PR Review Scope</span>
+                <select id="launchPrScope" onchange="onLaunchPrScopeChanged()" data-tip="Audit only new commits since last scan, the full PR diff, or one specific commit">
+                  <option value="auto_incremental">New Commits Only (Auto Delta)</option>
+                  <option value="full_pr">Full Pull Request (base..head)</option>
+                  <option value="single_commit">Specific Commit</option>
+                </select>
+                <span id="launchPrDeltaBadge" class="pill pill-accent mono hidden" style="margin-top:4px;font-size:10.5px;align-self:flex-start"></span>
+              </label>
+              <label id="launchPrCommitWrap" class="hidden"><span>Commit (Newest → Oldest)</span>
+                <select id="launchPrCommitSelect" data-tip="Pick a specific PR commit sorted newest first">
+                  <option value="">Select a PR first...</option>
                 </select>
               </label>
               <label id="launchDirWrap" class="hidden"><span data-i18n="lblDirPath">Directory Path</span>
@@ -381,7 +406,7 @@
             </div>
             <div class="launcher-footer">
               <div class="pill-toggles">
-                <label class="toggle-pill hidden" id="launchPostGhWrap" data-tip="Automatically publish verified review comments directly to the GitHub PR"><input type="checkbox" id="launchPostGh" checked /> <span data-i18n="lblPostGhPr">Post Comments to PR</span></label>
+                <label class="toggle-pill hidden" id="launchPostGhWrap" data-tip="Automatically publish verified review comments directly to the GitHub PR"><input type="checkbox" id="launchPostGh" checked /> <span data-i18n="lblPostGhPr">Post Comments to PR</span> <span id="launchPrAuthorBadge" class="pill pill-muted mono" style="font-size:10px;margin-left:4px" onclick="event.preventDefault(); event.stopPropagation(); openSettingsModal('github')" title="Click to configure GitHub PR comment author identity ([bot] vs personal account)">Posts as: Account</span></label>
                 <label class="toggle-pill" data-tip="Save a Markdown summary report inside the workspace reports folder"><input type="checkbox" id="launchSaveMd" /> <span data-i18n="lblSaveMdReport">Save .md Report</span></label>
               </div>
               <div class="row-gap">
@@ -418,8 +443,9 @@
             <svg class="cp-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
             <input type="search" id="findingsSearchInput" placeholder="Filter findings (/)..." oninput="debouncedRenderSelectedJob()" />
           </div>
-          <select id="findingsGroupBy" onchange="renderSelectedJob()" data-tip="Group findings by audit category or severity level">
+          <select id="findingsGroupBy" onchange="renderSelectedJob()" data-tip="Group findings by audit category, file, or severity level">
             <option value="category" data-i18n="optGroupCategory">Group: By Category</option>
+            <option value="file" data-i18n="optGroupFile">Group: By File</option>
             <option value="severity" data-i18n="optGroupSeverity">Group: By Severity</option>
           </select>
           <select id="findingsSeverityFilter" onchange="renderSelectedJob()" data-tip="Filter to show all findings or only Critical/High blockers">
@@ -460,6 +486,24 @@
         </div>
 
         <div id="walkthroughPanel" class="card form-stack hidden" style="margin-bottom:8px"></div>
+        <div id="findingsQuickFilters" class="quick-filter-chips">
+          <button type="button" class="quick-chip-btn active" data-qchip="all" onclick="setQuickFilterChip('all')">All</button>
+          <button type="button" class="quick-chip-btn" data-qchip="blockers" onclick="setQuickFilterChip('blockers')">Critical / High</button>
+          <button type="button" class="quick-chip-btn" data-qchip="corroborated" onclick="setQuickFilterChip('corroborated')">Corroborated (2+ Tools)</button>
+          <button type="button" class="quick-chip-btn" data-qchip="autofixable" onclick="setQuickFilterChip('autofixable')">Auto-Fixable</button>
+          <button type="button" class="quick-chip-btn" data-qchip="verified_fixed" onclick="setQuickFilterChip('verified_fixed')">Verified Fixed</button>
+        </div>
+        <div id="bulkSelectionBar" class="bulk-selection-bar hidden">
+          <div class="row-gap">
+            <strong id="bulkSelectionCount" style="font-size:12px">0 selected</strong>
+            <button type="button" class="btn btn-xs btn-ghost" onclick="selectAllVisibleFindings()">Select Visible</button>
+            <button type="button" class="btn btn-xs btn-ghost" onclick="clearFindingSelection()">Clear</button>
+          </div>
+          <div class="row-gap">
+            <button type="button" class="btn btn-xs btn-secondary" onclick="bulkRevalidateSelected(this)">Revalidate Selected</button>
+            <button type="button" class="btn btn-xs btn-primary" onclick="openContributePrModal(this)">Fix / PR Selected</button>
+          </div>
+        </div>
         <div id="jobHeaderBanner" class="banner muted-banner" data-i18n="emptyFindingsBanner">
           Select or run a scan to inspect verified findings, blast radius, and patch suggestions.
         </div>
@@ -472,6 +516,10 @@
           <div class="cp-search-inline" style="max-width:220px">
             <svg class="cp-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
             <input type="search" id="graphSearchInput" data-i18n-placeholder="phGraphSearch" placeholder="Filter file or symbol..." oninput="renderGraphSvg()" />
+          </div>
+          <div class="row-gap">
+            <button type="button" id="graphViewDagreBtn" class="btn btn-xs btn-primary" onclick="setGraphViewMode('dagre')" data-tip="Hierarchical Dagre DAG flow view">Flow DAG</button>
+            <button type="button" id="graphViewSigmaBtn" class="btn btn-xs btn-ghost" onclick="setGraphViewMode('sigma')" data-tip="60fps WebGL Whole-Repo ForceAtlas2 topology map">WebGL Map</button>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-xs btn-primary graph-filter-btn" data-gfilter="all" onclick="setGraphEdgeFilter('all')" data-tip="Show all callers, callees, and test dependencies">All</button>
@@ -1297,10 +1345,16 @@
         <div id="spane-github" class="settings-pane form-stack hidden">
           <div class="setting-section">
             <h4 class="setting-section-title">GitHub &amp; Pull Request Automation</h4>
-            <div class="row-gap">
-              <button type="button" class="btn btn-secondary" onclick="openGithubConnectModal()" data-i18n="btnConnectGh" data-tip="Sign in via 1-Click Device Flow, Personal Access Token, or gh CLI">Connect GitHub</button>
-              <a class="btn btn-ghost" href="https://github.com/apps/codepulsebot/installations/new" onclick="openExternalDoc(event, this.href)" data-i18n="btnInstallBotRepos" data-tip="Install the CodePulsebot GitHub App on selected repositories">Install CodePulsebot on Repos</a>
+            <div class="row-gap" style="justify-content:space-between;flex-wrap:wrap">
+              <div class="row-gap">
+                <button type="button" class="btn btn-secondary" onclick="openGithubConnectModal()" data-i18n="btnConnectGh" data-tip="Sign in via 1-Click Device Flow, Personal Access Token, or gh CLI">Connect GitHub</button>
+                <a class="btn btn-ghost" href="https://github.com/apps/codepulsebot/installations/new" onclick="openExternalDoc(event, this.href)" data-i18n="btnInstallBotRepos" data-tip="Install the CodePulsebot GitHub App on selected repositories">Install CodePulsebot on Repos</a>
+              </div>
+              <span id="settingsGhAuthorPreviewBadge" class="pill pill-muted mono" data-tip="Identity shown on GitHub PR review comments">Posts as: Not signed in</span>
             </div>
+            <label><span>Bot Relay Broker URL (Optional — post as <code>codepulsebot [bot]</code> without local <code>.pem</code>, auto-bypassed in offline mode)</span>
+              <input type="url" id="settingsBotBrokerUrl" placeholder="https://codepulse-github-bot-broker.<your-domain>.workers.dev" />
+            </label>
             <label><span data-i18n="lblPollInterval">GitHub Check Interval (seconds, 0 disables)</span>
               <input type="number" id="settingsPollSeconds" min="0" max="3600" value="60" />
             </label>
@@ -1393,7 +1447,7 @@
                   <option value="alert">Urgent Alert</option>
                 </select>
               </label>
-              <label><span data-i18n="lblSoundVolume">Volume (<span id="soundFxVolLabel">65%</span>)</span>
+              <label><span><span data-i18n="lblSoundVolume">Volume</span> (<span id="soundFxVolLabel">65%</span>)</span>
                 <input type="range" id="settingsSoundFxVolume" min="0" max="100" value="65" oninput="onSoundFxUiChanged()" onchange="previewSoundFxUi('done')" data-tip="Adjust notification volume level and preview on release" />
               </label>
             </div>
@@ -1457,14 +1511,14 @@
         <div id="spane-updates" class="settings-pane form-stack hidden">
           <div class="setting-section">
             <h4 class="setting-section-title" data-i18n="setTabUpdates">Software Updates</h4>
-            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.3.0</div>
+            <div id="settingsUpdateStatus" class="card muted mono">Current version: v3.3.2</div>
             <label class="switch-row" data-tip="Download new releases automatically in the background (asks before restarting)">
               <span class="switch-meta"><span class="switch-title" data-i18n="lblAutoDownloadUpdates">Auto-download updates in background (asks before restart)</span></span>
               <span class="switch-control"><input type="checkbox" id="settingsAutoDownload" /><span class="switch-slider"></span></span>
             </label>
             <div class="row-gap">
               <button type="button" class="btn btn-primary" onclick="checkForUpdatesFromSettings(this)" data-i18n="btnCheckUpdatesNow" data-tip="Check GitHub Releases right now for a newer version">Check for Updates</button>
-              <button type="button" class="btn btn-secondary" onclick="document.getElementById('settingsModal').close(); openWhatsNewModal()" data-tip="View improvements and changes in v3.3.0">What's New in v3.3.0</button>
+              <button type="button" id="btnWhatsNewSettings" class="btn btn-secondary" onclick="document.getElementById('settingsModal').close(); openWhatsNewModal()" data-tip="View improvements and changes in this release">What's New</button>
             </div>
           </div>
         </div>
@@ -1680,7 +1734,7 @@
       <!-- Stage 0: Flagship Welcome Screen -->
       <div id="wizStep0" class="form-stack">
         <div class="wizard-hero">
-          <div class="wizard-hero-badge">v3.3.0 · Local-First AI Intelligence</div>
+          <div class="wizard-hero-badge" id="wizHeroBadge">v3.3.2 · Local-First AI Intelligence</div>
           <h2 style="margin:6px 0 4px" data-i18n="wizHeroTitle">Ship Safer Code, Docs &amp; Visibility — Privately on Your Machine</h2>
           <p class="muted" style="margin:0" data-i18n="wizHeroSub">Zero cloud lock-in. Tree-sitter AST graphs across 36+ languages, multi-agent SAST review, and Dual SEO/GEO/Core Web Vitals in one calm cockpit.</p>
           <div class="wizard-trust-strip">
@@ -2165,13 +2219,38 @@
     </div>
   </dialog>
 
+  <!-- Batch PR Auto-Fix Preview & Atomic Commit Modal -->
+  <dialog id="batchPrAutofixModal" class="modal modal-lg" aria-labelledby="batchPrAutofixTitle">
+    <div class="form-stack">
+      <div class="card-header">
+        <div>
+          <h3 id="batchPrAutofixTitle" style="margin:0">Batch PR Auto-Fix Preview &amp; Atomic Commit</h3>
+          <div id="batchPrFixStats" class="muted mono" style="font-size:11.5px;margin-top:3px">Synthesizing &amp; validating AST fixes inside isolated worktree...</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('batchPrAutofixModal').close()" data-i18n="btnClose">Close</button>
+      </div>
+      <pre id="batchPrFixDiffPre" class="code-block" style="max-height:42vh;overflow:auto;font-size:12px">Preparing unified multi-file diff preview...</pre>
+      <label><span>Commit Message</span>
+        <input type="text" id="batchPrCommitMsgInput" placeholder="fix(codepulse): resolve verified blocker(s) in PR" />
+      </label>
+      <label class="toggle-pill" style="align-self:flex-start">
+        <input type="checkbox" id="batchPrAutoRescanChk" checked />
+        <span>Auto-run Incremental Verification Scan on new commit</span>
+      </label>
+      <div class="modal-actions" style="justify-content:flex-end;gap:8px">
+        <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('batchPrAutofixModal').close()">Cancel</button>
+        <button type="button" id="confirmBatchPrCommitBtn" class="btn btn-sm btn-primary" onclick="confirmBatchPrCommitAndRescan(this)">Commit, Push &amp; Verify</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Post-Update What's New Screen -->
   <dialog id="whatsNewModal" class="modal modal-wide" aria-labelledby="whatsNewTitle">
     <div class="form-stack">
       <div class="card-header">
         <div>
-          <div class="pill pill-accent" id="whatsNewBadge">Just Updated · v3.3.0</div>
-          <h3 id="whatsNewTitle" style="margin:6px 0 2px">What's New in CodePulse <span id="whatsNewVerSpan">v3.3.0</span></h3>
+          <div class="pill pill-accent" id="whatsNewBadge">Just Updated · v3.3.2</div>
+          <h3 id="whatsNewTitle" style="margin:6px 0 2px">What's New in CodePulse <span id="whatsNewVerSpan">v3.3.2</span></h3>
           <div class="muted" style="font-size:12px">Your repositories, API keys, themes, and preferences stayed intact. Here is what improved:</div>
         </div>
         <button type="button" class="btn btn-sm btn-ghost" onclick="dismissWhatsNewModal()" aria-label="Close">&times;</button>

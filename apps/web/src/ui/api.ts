@@ -156,10 +156,22 @@ export async function api<T = any>(url: string, opts: RequestInit = {}): Promise
     headers.Authorization = `Bearer ${state.authToken}`;
   }
   const res = await fetch(url, { ...opts, headers });
-  const json = (await res.json().catch(() => ({}))) as T & { errorCode?: string; error?: string };
+  const rawJson = (await res.json().catch(() => null)) as (T & { errorCode?: string; error?: string }) | null;
+  const json = (rawJson && typeof rawJson === 'object' ? rawJson : {}) as T & {
+    errorCode?: string;
+    error?: string;
+    httpStatus?: number;
+  };
   if (res.status === 401 && json?.errorCode === 'CODEPULSE_AUTH_REQUIRED') {
     const dlg = document.getElementById('authModal') as HTMLDialogElement | null;
     if (dlg && !dlg.open) dlg.showModal();
+  }
+  if (!res.ok) {
+    return {
+      ...json,
+      error: json.error || res.statusText || `Request failed (HTTP ${res.status})`,
+      httpStatus: res.status
+    } as T;
   }
   return json;
 }
@@ -181,7 +193,8 @@ export function subscribeJobSse(
     state.activeSse = null;
   }
   if (typeof EventSource === 'undefined') return;
-  const es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/stream`);
+  const qs = state.authToken ? `?token=${encodeURIComponent(state.authToken)}` : '';
+  const es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/stream${qs}`);
   state.activeSse = es;
   es.onmessage = (msg) => {
     try {

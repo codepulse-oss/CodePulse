@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import fsSync from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { FindingSeverity, NormalizedDiagnostic, ReviewFinding } from '../types/review.js';
 import { mapSeverityToTier } from '../types/review.js';
 import { maskSecrets } from '../utils/platform.js';
@@ -18,50 +21,141 @@ export interface PassiveDastResult {
   exposedEndpoints: string[];
   vulnerableClientLibs: PassiveDastLibEntry[];
   corsMisconfigured: boolean;
+  nucleiRulesMatched?: string[];
   findings: ReviewFinding[];
   diagnostics: NormalizedDiagnostic[];
   skippedReason?: string;
 }
 
-interface KnownVulnerableLibRule {
+interface RetireJsEntry {
   name: string;
-  regex: RegExp;
-  minSafe: [number, number, number];
-  advisory: string;
+  extractors: string[];
+  below: [number, number, number];
+  severity: FindingSeverity;
+  cve: string;
+  summary: string;
 }
 
-const CLIENT_LIB_RULES: KnownVulnerableLibRule[] = [
-  {
-    name: 'jQuery',
-    regex: /jquery[-./@]v?(\d+)\.(\d+)\.(\d+)/i,
-    minSafe: [3, 5, 0],
-    advisory: 'CVE-2020-11022 / CVE-2020-11023 (DOM XSS in jQuery < 3.5.0)'
-  },
-  {
-    name: 'Lodash',
-    regex: /lodash[-./@]v?(\d+)\.(\d+)\.(\d+)/i,
-    minSafe: [4, 17, 21],
-    advisory: 'CVE-2021-23337 (Command injection / prototype pollution in Lodash < 4.17.21)'
-  },
-  {
-    name: 'Bootstrap',
-    regex: /bootstrap[-./@]v?(\d+)\.(\d+)\.(\d+)/i,
-    minSafe: [4, 3, 1],
-    advisory: 'CVE-2019-8331 (XSS in tooltip/popover in Bootstrap < 4.3.1)'
-  },
-  {
-    name: 'Axios',
-    regex: /axios[-./@]v?(\d+)\.(\d+)\.(\d+)/i,
-    minSafe: [1, 6, 0],
-    advisory: 'CVE-2023-45857 (XSRF token exposure in Axios < 1.6.0)'
-  },
-  {
-    name: 'DOMPurify',
-    regex: /dompurify[-./@]v?(\d+)\.(\d+)\.(\d+)/i,
-    minSafe: [2, 5, 0],
-    advisory: 'mXSS sanitizer bypasses reported in older DOMPurify < 2.5.0'
+interface NucleiPassiveRule {
+  id: string;
+  type: 'probe' | 'header' | 'html';
+  method?: 'HEAD' | 'GET';
+  path?: string;
+  bodyMatch?: string;
+  expectNonHtml?: boolean;
+  header?: string;
+  pattern?: string;
+  severity: FindingSeverity;
+  title: string;
+  rec: string;
+  cwe: string;
+}
+
+let cachedRetireRules: RetireJsEntry[] | null = null;
+let cachedNucleiRules: NucleiPassiveRule[] | null = null;
+
+function resolveDataJsonPath(filename: string): string | null {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  const candidates = [
+    path.resolve(__dirname, `../../data/${filename}`),
+    path.resolve(__dirname, `../../../data/${filename}`),
+    path.resolve(process.cwd(), `packages/core/data/${filename}`),
+    ...(resourcesPath ? [path.join(resourcesPath, 'data', filename)] : [])
+  ];
+  for (const p of candidates) {
+    try {
+      if (fsSync.existsSync(p)) return p;
+    } catch {
+      // try next
+    }
   }
-];
+  return null;
+}
+
+function loadRetireJsRules(): RetireJsEntry[] {
+  if (cachedRetireRules) return cachedRetireRules;
+  const fp = resolveDataJsonPath('retirejs-repo.json');
+  if (fp) {
+    try {
+      const parsed = JSON.parse(fsSync.readFileSync(fp, 'utf8')) as { libraries?: RetireJsEntry[] };
+      if (Array.isArray(parsed.libraries) && parsed.libraries.length > 0) {
+        cachedRetireRules = parsed.libraries;
+        return cachedRetireRules;
+      }
+    } catch {
+      // fallback below
+    }
+  }
+  cachedRetireRules = [
+    {
+      name: 'jQuery',
+      extractors: ['jquery[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)'],
+      below: [3, 5, 0],
+      severity: 'high',
+      cve: 'CVE-2020-11022 / CVE-2020-11023',
+      summary: 'DOM XSS in jQuery < 3.5.0'
+    },
+    {
+      name: 'Lodash',
+      extractors: ['lodash[-./@]v?(\\d+)\\.(\\d+)\\.(\\d+)'],
+      below: [4, 17, 21],
+      severity: 'high',
+      cve: 'CVE-2021-23337',
+      summary: 'Command injection / prototype pollution in Lodash < 4.17.21'
+    }
+  ];
+  return cachedRetireRules;
+}
+
+function loadNucleiPassiveRules(): NucleiPassiveRule[] {
+  if (cachedNucleiRules) return cachedNucleiRules;
+  const fp = resolveDataJsonPath('nuclei-passive-rules.json');
+  if (fp) {
+    try {
+      const parsed = JSON.parse(fsSync.readFileSync(fp, 'utf8')) as { rules?: NucleiPassiveRule[] };
+      if (Array.isArray(parsed.rules) && parsed.rules.length > 0) {
+        cachedNucleiRules = parsed.rules;
+        return cachedNucleiRules;
+      }
+    } catch {
+      // fallback below
+    }
+  }
+  cachedNucleiRules = [
+    {
+      id: 'CP-NUC-GIT-HEAD',
+      type: 'probe',
+      method: 'HEAD',
+      path: '/.git/HEAD',
+      severity: 'critical',
+      title: 'Exposed Git repository HEAD (/.git/HEAD)',
+      rec: 'Block public access to .git directories immediately.',
+      cwe: 'CWE-538',
+      expectNonHtml: true
+    },
+    {
+      id: 'CP-NUC-ENV-FILE',
+      type: 'probe',
+      method: 'GET',
+      path: '/.env',
+      severity: 'critical',
+      title: 'Publicly readable .env configuration file',
+      bodyMatch: '(?:=|DB_|API_KEY|SECRET)',
+      rec: 'Deny access to dotfiles at reverse proxy edge.',
+      cwe: 'CWE-215',
+      expectNonHtml: true
+    }
+  ];
+  return cachedNucleiRules;
+}
+
+export function getBundledPassiveRuleCounts(): { retireLibraries: number; nucleiPassiveRules: number } {
+  return {
+    retireLibraries: loadRetireJsRules().length,
+    nucleiPassiveRules: loadNucleiPassiveRules().length
+  };
+}
 
 function isSemverOlder(v: [number, number, number], minSafe: [number, number, number]): boolean {
   if (v[0] !== minSafe[0]) return v[0] < minSafe[0];
@@ -95,7 +189,7 @@ function makeDastHit(
     cwe,
     compliance_tags: ['OWASP-A05', 'PASSIVE-DAST'],
     blast_radius: {
-      risk_score: severity === 'critical' ? 90 : severity === 'high' ? 74 : 46,
+      risk_score: severity === 'critical' ? 90 : severity === 'high' ? 74 : severity === 'medium' ? 48 : 28,
       direct_callers: [],
       affected_tests: [],
       impacted_files: [url]
@@ -119,8 +213,8 @@ function makeDastHit(
 }
 
 /**
- * Run strictly passive, read-only (`GET`/`HEAD`, 4s timeout) DAST & Client JS library audit:
- * inspects HTTP headers, cookies, CORS, exposed `.git/HEAD`/`.env` paths, and outdated JS libs.
+ * Run strictly passive, read-only (`GET`/`HEAD`, bounded timeout) DAST,
+ * bundled Nuclei passive rules, and RetireJS Client JS fingerprinting.
  */
 export async function runPassiveDastAndClientLibAudit(options: {
   url: URL;
@@ -128,6 +222,7 @@ export async function runPassiveDastAndClientLibAudit(options: {
   setCookies?: string[];
   rawHtml: string;
   airGapMode?: boolean;
+  fetchImpl?: typeof fetch;
 }): Promise<PassiveDastResult> {
   const host = options.url.hostname.toLowerCase();
   const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '::1';
@@ -145,15 +240,21 @@ export async function runPassiveDastAndClientLibAudit(options: {
     };
   }
 
+  const fetchFn = options.fetchImpl ?? globalThis.fetch;
   const findings: ReviewFinding[] = [];
   const diagnostics: NormalizedDiagnostic[] = [];
+  const nucleiRulesMatched: string[] = [];
   const add = (hit: { finding: ReviewFinding; diag: NormalizedDiagnostic }) => {
     findings.push(hit.finding);
     diagnostics.push(hit.diag);
   };
 
+  // 1. Missing security headers
   const securityHeadersMissing: string[] = [];
-  const h = options.headers;
+  const h: Record<string, string> = {};
+  for (const [k, v] of Object.entries(options.headers)) {
+    h[k.toLowerCase()] = v;
+  }
   const requiredHeaders: Array<[string, string]> = [
     ['x-frame-options', 'X-Frame-Options'],
     ['x-content-type-options', 'X-Content-Type-Options'],
@@ -198,6 +299,7 @@ export async function runPassiveDastAndClientLibAudit(options: {
     );
   }
 
+  // 2. Session Cookie Hardening
   const cookieIssues: string[] = [];
   for (const rawCookie of options.setCookies ?? []) {
     const cname = rawCookie.split('=')[0]?.trim() || 'cookie';
@@ -224,66 +326,162 @@ export async function runPassiveDastAndClientLibAudit(options: {
     );
   }
 
-  // Passive read-only HEAD probes for exposed sensitive files
-  const exposedEndpoints: string[] = [];
-  for (const probePath of ['/.git/HEAD', '/.env']) {
-    try {
-      const target = `${options.url.origin}${probePath}`;
-      const r = await fetch(target, { method: 'HEAD', signal: AbortSignal.timeout(4000) });
-      if (r.status === 200) {
-        const ctype = (r.headers.get('content-type') || '').toLowerCase();
-        if (!ctype.includes('text/html')) {
-          exposedEndpoints.push(probePath);
+  // 3. Offline Bundled Passive Nuclei Rules (Header + HTML + Bounded Read-Only Endpoint Probes)
+  const nucleiRules = loadNucleiPassiveRules();
+  for (const rule of nucleiRules) {
+    if (rule.type === 'header' && rule.header && rule.pattern) {
+      const val = h[rule.header.toLowerCase()];
+      if (val) {
+        try {
+          if (new RegExp(rule.pattern, 'i').test(val)) {
+            nucleiRulesMatched.push(rule.id);
+            add(
+              makeDastHit(
+                rule.id,
+                rule.severity,
+                options.url.href,
+                rule.title,
+                `Passive header rule \`${rule.id}\` matched \`${rule.header}: ${maskSecrets(val.slice(0, 120))}\`.`,
+                rule.rec,
+                rule.cwe
+              )
+            );
+          }
+        } catch {
+          // ignore malformed regex
         }
       }
-    } catch {
-      // ignore timeout/network
+    } else if (rule.type === 'html' && rule.pattern) {
+      try {
+        if (new RegExp(rule.pattern, 'i').test(options.rawHtml.slice(0, 250_000))) {
+          nucleiRulesMatched.push(rule.id);
+          add(
+            makeDastHit(
+              rule.id,
+              rule.severity,
+              options.url.href,
+              rule.title,
+              `Passive HTML inspection rule \`${rule.id}\` matched served markup on ${options.url.href}.`,
+              rule.rec,
+              rule.cwe
+            )
+          );
+        }
+      } catch {
+        // ignore
+      }
     }
   }
-  if (exposedEndpoints.length > 0) {
-    add(
-      makeDastHit(
-        'CP-DAST-EXPOSED-FILE',
-        'critical',
-        options.url.href,
-        `Sensitive repository/config artifact publicly reachable (${exposedEndpoints.join(', ')})`,
-        `Read-only HEAD probe received HTTP 200 (non-HTML) for ${exposedEndpoints.join(', ')}.`,
-        'Block public web access to dotfiles and `.git` directories at reverse-proxy/CDN edge immediately.',
-        'CWE-538'
-      )
+
+  const probeRules = nucleiRules.filter((r) => r.type === 'probe' && r.path);
+  const exposedEndpoints: string[] = [];
+  const CONCURRENCY = 5;
+  for (let i = 0; i < probeRules.length; i += CONCURRENCY) {
+    const chunk = probeRules.slice(i, i + CONCURRENCY);
+    await Promise.all(
+      chunk.map(async (rule) => {
+        try {
+          const target = `${options.url.origin}${rule.path}`;
+          const r = await fetchFn(target, {
+            method: rule.method ?? 'HEAD',
+            signal: AbortSignal.timeout(2500)
+          });
+          if (r.status !== 200) return;
+          const ctype = (r.headers.get('content-type') || '').toLowerCase();
+          if (rule.expectNonHtml && ctype.includes('text/html')) return;
+          let matched = true;
+          if (rule.bodyMatch) {
+            const text = await r.text().catch(() => '');
+            if (!text || text.length > 500_000) return;
+            matched = new RegExp(rule.bodyMatch, 'i').test(text);
+          }
+          if (!matched) return;
+          exposedEndpoints.push(rule.path!);
+          nucleiRulesMatched.push(rule.id);
+          add(
+            makeDastHit(
+              rule.id,
+              rule.severity,
+              `${options.url.origin}${rule.path}`,
+              rule.title,
+              `Strictly read-only passive probe (${rule.method ?? 'HEAD'} ${rule.path}) returned HTTP 200.`,
+              rule.rec,
+              rule.cwe
+            )
+          );
+        } catch {
+          // ignore network timeout/unreachable probe path
+        }
+      })
     );
   }
 
-  // Client JS library version fingerprinting from HTML <script src="..."> tags
+  // 4. Full Offline RetireJS Client JS Library Vulnerability Database
+  const retireLibs = loadRetireJsRules();
   const vulnerableClientLibs: PassiveDastLibEntry[] = [];
+  const seenLibs = new Set<string>();
+  const scriptSources: string[] = [];
   for (const scMatch of options.rawHtml.matchAll(/<script\b[^>]{0,400}\bsrc\s*=\s*['"]([^'"]+)['"]/gi)) {
-    const srcUrl = scMatch[1] ?? '';
-    for (const rule of CLIENT_LIB_RULES) {
-      const vm = rule.regex.exec(srcUrl);
-      if (!vm) continue;
-      const detected: [number, number, number] = [Number(vm[1]), Number(vm[2]), Number(vm[3])];
-      if (isSemverOlder(detected, rule.minSafe)) {
-        const verStr = detected.join('.');
-        const minStr = rule.minSafe.join('.');
-        vulnerableClientLibs.push({
-          library: rule.name,
-          detectedVersion: verStr,
-          minSafeVersion: minStr,
-          advisory: rule.advisory,
-          sourceUrl: srcUrl
-        });
-        add(
-          makeDastHit(
-            'CP-DAST-CLIENT-LIB',
-            'high',
-            options.url.href,
-            `Outdated client JS dependency: ${rule.name} v${verStr} (< ${minStr})`,
-            `Script tag \`${srcUrl}\` loads ${rule.name} v${verStr}. Known advisory: ${rule.advisory}.`,
-            `Upgrade ${rule.name} to >= ${minStr} with Subresource Integrity (\`integrity="sha384-..."\`).`,
-            'CWE-1104'
-          )
-        );
+    if (scMatch[1]) scriptSources.push(scMatch[1]);
+  }
+  const htmlSample = options.rawHtml.slice(0, 150_000);
+
+  for (const rule of retireLibs) {
+    let matchedVer: [number, number, number] | null = null;
+    let sourceUrl = '';
+    for (const srcUrl of scriptSources) {
+      for (const pat of rule.extractors) {
+        try {
+          const m = new RegExp(pat, 'i').exec(srcUrl);
+          if (m?.[1] !== undefined && m?.[2] !== undefined && m?.[3] !== undefined) {
+            matchedVer = [Number(m[1]), Number(m[2]), Number(m[3])];
+            sourceUrl = srcUrl;
+            break;
+          }
+        } catch {
+          // ignore
+        }
       }
+      if (matchedVer) break;
+    }
+    if (!matchedVer) {
+      for (const pat of rule.extractors) {
+        try {
+          const m = new RegExp(pat, 'i').exec(htmlSample);
+          if (m?.[1] !== undefined && m?.[2] !== undefined && m?.[3] !== undefined) {
+            matchedVer = [Number(m[1]), Number(m[2]), Number(m[3])];
+            sourceUrl = options.url.href;
+            break;
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (matchedVer && isSemverOlder(matchedVer, rule.below)) {
+      const key = `${rule.name}:${matchedVer.join('.')}`;
+      if (seenLibs.has(key)) continue;
+      seenLibs.add(key);
+      const verStr = matchedVer.join('.');
+      const minStr = rule.below.join('.');
+      vulnerableClientLibs.push({
+        library: rule.name,
+        detectedVersion: verStr,
+        minSafeVersion: minStr,
+        advisory: `${rule.cve}: ${rule.summary}`,
+        sourceUrl
+      });
+      add(
+        makeDastHit(
+          'CP-DAST-CLIENT-LIB',
+          rule.severity,
+          options.url.href,
+          `Outdated client JS dependency: ${rule.name} v${verStr} (< ${minStr})`,
+          `Detected ${rule.name} v${verStr} in \`${sourceUrl}\`. Known advisory: ${rule.cve} — ${rule.summary}.`,
+          `Upgrade ${rule.name} to >= ${minStr} with Subresource Integrity (\`integrity="sha384-..."\`).`,
+          'CWE-1104'
+        )
+      );
     }
   }
 
@@ -294,6 +492,7 @@ export async function runPassiveDastAndClientLibAudit(options: {
     exposedEndpoints,
     vulnerableClientLibs,
     corsMisconfigured,
+    nucleiRulesMatched,
     findings,
     diagnostics
   };

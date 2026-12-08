@@ -340,6 +340,7 @@
   "projectBrainTitle": "지속형 프로젝트 브레인 (SQLite FTS5)",
   "daemonIdle": "데몬: 대기 중",
   "btnBehavioralSummary": "동작 요약",
-  "btnProveFix": "검증 및 수정 (Red→Green)"
+  "btnProveFix": "검증 및 수정 (Red→Green)",
+  "optGroupFile": "그룹: 파일별"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

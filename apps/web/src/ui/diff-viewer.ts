@@ -16,6 +16,10 @@ interface SplitDiffResponse {
   vscodeUri?: string;
   cursorUri?: string;
   startLine: number;
+  snippetStartLine?: number;
+  snippetEndLine?: number;
+  monacoOriginalSnippet?: string;
+  monacoModifiedSnippet?: string;
   highlightStart: number;
   highlightEnd: number;
   beforeLines: DiffLineEntry[];
@@ -103,6 +107,13 @@ function parseClientSearchReplace(text: string): Array<{ index: number; search: 
 }
 
 async function ensureMonacoScriptLoaded(): Promise<void> {
+  if (!document.getElementById('codepulseMonacoCss')) {
+    const link = document.createElement('link');
+    link.id = 'codepulseMonacoCss';
+    link.rel = 'stylesheet';
+    link.href = '/dist/monaco-diff.bundle.css';
+    document.head.appendChild(link);
+  }
   const g = globalThis as unknown as { CodePulseMonacoDiff?: unknown };
   if (g.CodePulseMonacoDiff) return;
   await new Promise<void>((resolve, reject) => {
@@ -112,6 +123,13 @@ async function ensureMonacoScriptLoaded(): Promise<void> {
     s.onerror = () => reject(new Error('Failed to load offline Monaco Diff Editor bundle'));
     document.head.appendChild(s);
   });
+}
+
+export function disposeSplitDiffWidgets(): void {
+  activeMonacoEditor?.dispose();
+  activeMonacoEditor = null;
+  activeDiffWidget?.cleanUp();
+  activeDiffWidget = null;
 }
 
 function getDiffReadingComfort() {
@@ -163,11 +181,19 @@ function renderDiffBody(): void {
   activeMonacoEditor = null;
 
   if (diffModalMode === 'monaco') {
-    const origText = d.afterLines.map((l) => l.text).join('\n');
-    const modText = d.patchSuggestion || origText;
+    const snippetStart = d.snippetStartLine ?? d.startLine ?? 1;
+    const snippetEnd = d.snippetEndLine ?? (snippetStart + Math.max(0, d.afterLines.length - 1));
+    const origText =
+      typeof d.monacoOriginalSnippet === 'string'
+        ? d.monacoOriginalSnippet
+        : d.afterLines.map((l) => l.text).join('\n');
+    const modText =
+      typeof d.monacoModifiedSnippet === 'string' && d.monacoModifiedSnippet.length > 0
+        ? d.monacoModifiedSnippet
+        : origText;
     container.innerHTML = `
       <div class="card-header" style="margin-bottom:8px">
-        <span class="pill pill-accent">${iconSvg('code', 13)} Live Manual Patch Refinement (Monaco Diff Editor · Offline)</span>
+        <span class="pill pill-accent">${iconSvg('code', 13)} Live Manual Patch Refinement (Lines ${snippetStart}–${snippetEnd} · Monaco Offline)</span>
         <button type="button" id="applyMonacoPatchBtn" class="btn btn-sm btn-primary">${iconSvg('check', 13)} Apply Edited Patch to Worktree</button>
       </div>
       <div id="monacoDiffHost" class="monaco-diff-host"><div class="muted" style="padding:14px">Loading offline Monaco Diff Editor...</div></div>`;
@@ -208,7 +234,7 @@ function renderDiffBody(): void {
               ...(d.finding
                 ? {
                     marker: {
-                      line: Math.max(1, d.highlightStart - Math.max(1, d.startLine) + 1),
+                      line: Math.max(1, d.highlightStart - Math.max(1, snippetStart) + 1),
                       severity: d.finding.severity,
                       message: `[${d.finding.severity.toUpperCase()}] ${d.finding.title}`
                     }
@@ -226,13 +252,18 @@ function renderDiffBody(): void {
     if (applyBtn && d.finding) {
       applyBtn.onclick = async () => {
         const edited = activeMonacoEditor?.getModifiedValue();
-        if (!edited || !d.finding) return;
+        if (edited === undefined || !d.finding) return;
         await withButtonLoading(applyBtn, async () => {
           const res = await api<{ attempt?: { branchName?: string; checksOutput?: string; checksPassed?: boolean }; snapshotId?: string; error?: string }>(
             `/api/findings/${encodeURIComponent(d.finding!.id)}/autofix`,
             {
               method: 'POST',
-              body: JSON.stringify({ optIn: true, manualPatchedContent: edited })
+              body: JSON.stringify({
+                optIn: true,
+                manualPatchedContent: edited,
+                snippetStartLine: snippetStart,
+                snippetEndLine: snippetEnd
+              })
             }
           );
           if (res.error) return showToast('err', res.error);
@@ -440,6 +471,12 @@ export async function openSplitDiffModal(findingId: string): Promise<void> {
 
   selectedHunkIndices = null;
   diffModalMode = 'split';
+  if (!(modal as unknown as { _cpCloseHooked?: boolean })._cpCloseHooked) {
+    (modal as unknown as { _cpCloseHooked?: boolean })._cpCloseHooked = true;
+    modal.addEventListener('close', () => {
+      disposeSplitDiffWidgets();
+    });
+  }
   if (titleEl) titleEl.textContent = 'Loading Diff...';
   body.innerHTML = '<div class="muted" style="padding:16px">Loading HEAD vs Working Tree diff...</div>';
   modal.showModal();

@@ -109,14 +109,14 @@ test('Onboarding APIs: curated models, AI connection test, Device Flow auth + ma
     // 1. Models catalog & AI test connection
     const modelsRes = await fetch(`${srv.url}/api/settings/models`);
     const modelsJson = (await modelsRes.json()) as { models: Record<string, string[]> };
-    assert.ok(modelsJson.models.gemini?.includes('gemini-3.8-flash'));
+    assert.ok(modelsJson.models.gemini?.includes('gemini-2.5-flash'));
 
     await fetch(`${srv.url}/api/settings/secrets`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         provider: 'gemini',
-        model: 'gemini-3.8-flash',
+        model: 'gemini-2.5-flash',
         apiKey: 'AIzaSyMockOnboardingKey1234567890'
       })
     });

@@ -8,10 +8,23 @@ declare const __CODEPULSE_TELEMETRY_ENDPOINT__: string | undefined;
 export const DEFAULT_TELEMETRY_ENDPOINT = 'https://codepulse-telemetry.codepulse-telemetry-ops.workers.dev';
 const HEARTBEAT_INTERVAL_MS = 86_400_000;
 
+export function isNonProdOrTestTelemetryEnvironment(): boolean {
+  return Boolean(
+    process.env.CODEPULSE_DISABLE_TELEMETRY === '1' ||
+    process.env.CI === 'true' ||
+    process.env.GITHUB_ACTIONS === 'true' ||
+    process.env.NODE_ENV === 'test' ||
+    process.env.NODE_TEST_CONTEXT ||
+    process.env.PLAYWRIGHT_TEST ||
+    process.env.CODEPULSE_DESKTOP_SMOKE === '1' ||
+    process.argv.includes('--smoke-test')
+  );
+}
+
 export function resolveTelemetryEndpoint(explicit?: string): string | undefined {
   if (explicit) return explicit;
+  if (isNonProdOrTestTelemetryEnvironment()) return undefined;
   if (process.env.CODEPULSE_TELEMETRY_ENDPOINT) return process.env.CODEPULSE_TELEMETRY_ENDPOINT;
-  if (process.env.CODEPULSE_DISABLE_TELEMETRY === '1') return undefined;
   if (typeof __CODEPULSE_TELEMETRY_ENDPOINT__ !== 'undefined' && __CODEPULSE_TELEMETRY_ENDPOINT__) {
     return __CODEPULSE_TELEMETRY_ENDPOINT__;
   }

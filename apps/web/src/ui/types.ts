@@ -37,6 +37,7 @@ export interface FindingItem {
   evidence?: string;
   reachability?: string;
   call_path?: string[];
+  corroborated_by?: string[];
   compliance_tags?: string[];
   cveId?: string;
   epssScore?: number;
@@ -92,6 +93,9 @@ export interface ReviewOutputPayload {
     resumedFromCheckpoint?: boolean;
     budgetStoppedEarly?: boolean;
     budgetWarning?: string;
+    lastAiError?: string;
+    prScopeNote?: string;
+    prEffectiveScope?: string;
     elapsedMs?: number;
     totalLinesScanned?: number;
     filesPerMin?: number;

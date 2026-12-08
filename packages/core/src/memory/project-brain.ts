@@ -1,4 +1,8 @@
 import crypto from 'node:crypto';
+import {
+  computeDeterministicEmbedding,
+  generateLocalEmbedding
+} from '../ai/local-embeddings.js';
 import type { CodePulseDatabase } from '../db/database.js';
 import { toPosixPath } from '../utils/platform.js';
 
@@ -78,25 +82,42 @@ export class ProjectBrain {
     const tags = Array.isArray(input.tags) ? input.tags.filter(Boolean) : [];
     const tagsJson = JSON.stringify(tags);
 
-    this.db.db.exec('BEGIN');
-    try {
-      this.db.db
-        .prepare(
-          `INSERT INTO project_brain_entries (id, repo_id, kind, module_path, title, body, tags_json, outcome, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(id, input.repoId, input.kind, modulePath, input.title, input.body, tagsJson, input.outcome ?? null, createdAt);
+    this.db.withWriteRetry(() => {
+      this.db.db.exec('BEGIN IMMEDIATE;');
+      try {
+        this.db.db
+          .prepare(
+            `INSERT INTO project_brain_entries (id, repo_id, kind, module_path, title, body, tags_json, outcome, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(id, input.repoId, input.kind, modulePath, input.title, input.body, tagsJson, input.outcome ?? null, createdAt);
 
-      this.db.db
-        .prepare(
-          `INSERT INTO project_brain_fts (entry_id, repo_id, module_path, title, body, tags)
-           VALUES (?, ?, ?, ?, ?, ?)`
-        )
-        .run(id, input.repoId, modulePath, input.title, input.body, tags.join(' '));
-      this.db.db.exec('COMMIT');
-    } catch (err) {
-      this.db.db.exec('ROLLBACK');
-      throw err;
+        this.db.db
+          .prepare(
+            `INSERT INTO project_brain_fts (entry_id, repo_id, module_path, title, body, tags)
+             VALUES (?, ?, ?, ?, ?, ?)`
+          )
+          .run(id, input.repoId, modulePath, input.title, input.body, tags.join(' '));
+        this.db.db.exec('COMMIT');
+      } catch (err) {
+        try {
+          this.db.db.exec('ROLLBACK');
+        } catch {
+          // Ignore rollback failure
+        }
+        throw err;
+      }
+    });
+
+    const embeddingText = [modulePath, input.title, input.body, ...tags].filter(Boolean).join('\n');
+    try {
+      this.db.upsertBrainMemoryEmbedding({
+        entryId: id,
+        repoId: input.repoId,
+        embedding: computeDeterministicEmbedding(embeddingText)
+      });
+    } catch {
+      // Non-fatal if standalone mock db lacks vector tables
     }
 
     return {
@@ -124,10 +145,13 @@ export class ProjectBrain {
       .filter((w) => w.length >= 2);
 
     let rows: Array<Record<string, unknown>> = [];
+    const rrfScores = new Map<string, number>();
+    const rowById = new Map<string, Record<string, unknown>>();
+
     if (terms.length > 0) {
       const ftsQuery = terms.slice(0, 8).map((t) => `"${t.replace(/"/g, '')}"`).join(' OR ');
       try {
-        rows = this.db.db
+        const ftsRows = this.db.db
           .prepare(
             `SELECT e.* FROM project_brain_fts f
              JOIN project_brain_entries e ON e.id = f.entry_id
@@ -135,13 +159,48 @@ export class ProjectBrain {
              ORDER BY bm25(project_brain_fts), e.created_at DESC
              LIMIT ?`
           )
-          .all(options.repoId, ftsQuery, limit) as Array<Record<string, unknown>>;
+          .all(options.repoId, ftsQuery, Math.max(limit * 2, 20)) as Array<Record<string, unknown>>;
+        ftsRows.forEach((r, idx) => {
+          const eid = String(r.id);
+          rowById.set(eid, r);
+          rrfScores.set(eid, (rrfScores.get(eid) ?? 0) + 1 / (60 + idx + 1));
+        });
       } catch {
-        rows = [];
+        // Fallback to vector/recent scan
       }
     }
 
-    if (rows.length === 0) {
+    const queryText = [options.modulePath, options.query].filter(Boolean).join(' ').trim();
+    if (queryText) {
+      try {
+        const vecHits = this.db.searchSimilarBrainEntries(
+          options.repoId,
+          computeDeterministicEmbedding(queryText),
+          Math.max(limit * 2, 20)
+        );
+        const filteredVec = vecHits.filter((h) => h.similarity >= 0.12);
+        if (filteredVec.length > 0) {
+          const stmt = this.db.db.prepare('SELECT * FROM project_brain_entries WHERE id = ? AND repo_id = ?');
+          filteredVec.forEach((hit, idx) => {
+            if (!rowById.has(hit.entryId)) {
+              const r = stmt.get(hit.entryId, options.repoId) as Record<string, unknown> | undefined;
+              if (r) rowById.set(hit.entryId, r);
+            }
+            if (rowById.has(hit.entryId)) {
+              rrfScores.set(hit.entryId, (rrfScores.get(hit.entryId) ?? 0) + (1 + hit.similarity) / (60 + idx + 1));
+            }
+          });
+        }
+      } catch {
+        // Ignore if vector table unavailable
+      }
+    }
+
+    if (rowById.size > 0) {
+      rows = Array.from(rowById.values())
+        .sort((a, b) => (rrfScores.get(String(b.id)) ?? 0) - (rrfScores.get(String(a.id)) ?? 0))
+        .slice(0, limit);
+    } else {
       rows = this.db.db
         .prepare(
           `SELECT * FROM project_brain_entries
@@ -181,5 +240,30 @@ export class ProjectBrain {
           ? 'No Project Brain decisions recorded yet for this repository.'
           : `Retrieved ${entries.length} architectural decision(s) & learning(s) (${suppressedPatternsCount} intentionally rejected pattern(s)).`
     };
+  }
+
+  /**
+   * Optional async neural WASM embedding refresh for cached MiniLM environments.
+   */
+  async reindexRepoEmbeddings(
+    repoId: string,
+    opts: { allowModelDownload?: boolean; airGapMode?: boolean } = {}
+  ): Promise<{ indexed: number; backend: 'transformers-wasm' | 'deterministic-384' }> {
+    this.ensureSchema();
+    const rows = this.db.db
+      .prepare('SELECT id, module_path, title, body, tags_json FROM project_brain_entries WHERE repo_id = ?')
+      .all(repoId) as Array<Record<string, unknown>>;
+    let backend: 'transformers-wasm' | 'deterministic-384' = 'deterministic-384';
+    for (const r of rows) {
+      const text = `${String(r.module_path ?? '')}\n${String(r.title ?? '')}\n${String(r.body ?? '')}\n${String(r.tags_json ?? '')}`;
+      const emb = await generateLocalEmbedding(text, opts);
+      backend = emb.backend;
+      this.db.upsertBrainMemoryEmbedding({
+        entryId: String(r.id),
+        repoId,
+        embedding: emb.vector
+      });
+    }
+    return { indexed: rows.length, backend };
   }
 }

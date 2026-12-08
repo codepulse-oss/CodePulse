@@ -82,10 +82,21 @@ export function buildReviewBundles(
     const srcIdx = fileIndex.get(toPosixPath(srcNode.file));
     if (srcIdx === undefined) continue;
 
+    if (edge.targetName.includes('::')) {
+      const sep = edge.targetName.indexOf('::');
+      const targetFile = toPosixPath(edge.targetName.slice(0, sep));
+      const directIdx = fileIndex.get(targetFile);
+      if (directIdx !== undefined && directIdx !== srcIdx) {
+        union(srcIdx, directIdx);
+        continue;
+      }
+    }
+    const bareTarget = edge.targetName.includes('::') ? edge.targetName.split('::').pop()! : edge.targetName;
+
     for (const [candidatePath, candIdx] of fileIndex) {
       if (candIdx === srcIdx) continue;
       const base = path.basename(candidatePath, path.extname(candidatePath));
-      if (edge.targetName === base || edge.targetName.endsWith(`/${base}`)) {
+      if (bareTarget === base || bareTarget.endsWith(`/${base}`)) {
         union(srcIdx, candIdx);
       }
     }

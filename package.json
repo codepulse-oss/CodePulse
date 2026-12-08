@@ -1,6 +1,6 @@
 {
   "name": "codepulse",
-  "version": "3.3.1",
+  "version": "3.3.2",
   "private": true,
   "description": "Production-grade, self-hostable & Windows-native AI Code Intelligence, Hybrid AST+SAST Review, Full-Repo Audit, Auto-Documentation, Controlled Auto-Fix, and Closed-Loop Agent Verification Platform.",
   "homepage": "https://github.com/codepulse-oss/CodePulse",
@@ -21,21 +21,23 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace=packages/core && npm run build --workspace=packages/github && npm run build --workspace=packages/mcp && npm run build --workspace=packages/mcp-client-sdk && npm run build --workspace=apps/web && npm run build --workspace=packages/cli && npm run build --workspace=apps/desktop",
-    "test": "npm run test --workspace=packages/core && npm run test --workspace=packages/github && npm run test --workspace=packages/mcp && npm run test --workspace=packages/mcp-client-sdk && npm run test --workspace=apps/web && npm run test --workspace=packages/cli && npm run test --workspace=apps/desktop && npm test --prefix infra/telemetry-worker",
-    "typecheck": "npm run typecheck --workspace=packages/core && npm run typecheck --workspace=packages/github && npm run typecheck --workspace=packages/mcp && npm run typecheck --workspace=packages/mcp-client-sdk && npm run typecheck --workspace=apps/web && npm run typecheck --workspace=packages/cli && npm run typecheck --workspace=apps/desktop && npm run typecheck --prefix infra/telemetry-worker",
+    "build": "npm run build --workspace=packages/core && npm run build --workspace=packages/github && npm run build --workspace=packages/mcp && npm run build --workspace=packages/mcp-client-sdk && npm run build --workspace=apps/web && npm run build --workspace=packages/cli && npm run build --workspace=apps/desktop && npm run build --prefix infra/github-bot-broker",
+    "test": "npm run test --workspace=packages/core && npm run test --workspace=packages/github && npm run test --workspace=packages/mcp && npm run test --workspace=packages/mcp-client-sdk && npm run test --workspace=apps/web && npm run test --workspace=packages/cli && npm run test --workspace=apps/desktop && npm test --prefix infra/telemetry-worker && npm test --prefix infra/github-bot-broker",
+    "typecheck": "npm run typecheck --workspace=packages/core && npm run typecheck --workspace=packages/github && npm run typecheck --workspace=packages/mcp && npm run typecheck --workspace=packages/mcp-client-sdk && npm run typecheck --workspace=apps/web && npm run typecheck --workspace=packages/cli && npm run typecheck --workspace=apps/desktop && npm run typecheck --prefix infra/telemetry-worker && npm run typecheck --prefix infra/github-bot-broker",
     "test:e2e": "npm run test:e2e --workspace=apps/web",
-    "benchmark": "node benchmarks/run-eval.ts",
-    "benchmark:public": "node benchmarks/run-public-cves.ts",
-    "benchmark:real": "node benchmarks/run-real-world-bench.ts",
+    "benchmark": "node --liftoff-only benchmarks/run-eval.ts",
+    "benchmark:public": "node --liftoff-only benchmarks/run-public-cves.ts",
+    "benchmark:real": "node --liftoff-only benchmarks/run-real-world-bench.ts",
     "benchmark:report": "node benchmarks/generate-report.ts",
+    "benchmark:promptfoo": "promptfoo eval -c benchmarks/promptfoo/promptfooconfig.yaml --no-cache",
     "sync:contributors": "node scripts/sync-contributors.mjs",
     "record:demo": "node scripts/record-real-demo.mjs",
     "dev": "npm run dev --workspace=apps/web",
     "codepulse": "node packages/cli/dist/index.js"
   },
   "devDependencies": {
-    "typescript": "^5.8.2",
-    "@types/node": "^22.13.10"
+    "@types/node": "^22.13.10",
+    "promptfoo": "^0.127.0",
+    "typescript": "^5.8.2"
   }
 }

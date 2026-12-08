@@ -165,7 +165,7 @@ export class AzureDevOpsForgeProvider implements GitForgeProvider {
       title: `PR #${prId}`,
       headSha: latest?.sourceRefCommit?.commitId ?? '',
       baseSha: latest?.targetRefCommit?.commitId ?? '',
-      unifiedDiff: files.map((f) => `--- ${f.path}\n+++ ${f.path}`).join('\n'),
+      unifiedDiff: files.map((f) => `diff --git a/${f.path} b/${f.path}\n--- a/${f.path}\n+++ b/${f.path}`).join('\n'),
       files
     };
   }

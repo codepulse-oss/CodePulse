@@ -3,13 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import {
-  CodePulseDatabase,
-  EXT_TO_LANGUAGE,
-  TreeSitterGraphIndexer,
-  runAstQueryRules
-} from '../index.js';
+import { EXT_TO_LANGUAGE, TreeSitterGraphIndexer } from '../index.js';
 
 const LANGUAGE_SAMPLES: Array<{ file: string; wasm?: string; code: string }> = [
   { file: 'app.ts', wasm: 'tree-sitter-typescript.wasm', code: 'import { z } from "zod";\nexport class Api { run(): void { helper(); } }\n' },
@@ -64,11 +60,12 @@ test('EXT_TO_LANGUAGE maps every bundled tree-sitter-wasms grammar without missi
 
 test('TreeSitterGraphIndexer parses and extracts real symbols across all 36 WASM grammars + SQL', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cp-all-wasm-'));
-  const indexDistUrl = new URL('../index.js', import.meta.url).href;
+  const dbDistUrl = new URL('../db/database.js', import.meta.url).href;
+  const indexerDistUrl = new URL('../graph/tree-sitter-indexer.js', import.meta.url).href;
 
   try {
-    // Run in bounded batches of 3 languages per child process so large multi-MB WebAssembly grammars stay comfortably under V8 Zone limits
-    const batchSize = 3;
+    // Run 1 WASM grammar per bounded child process so Node 24 Emscripten WASM Isolate teardown never accumulates cross-grammar Zones on Windows
+    const batchSize = 1;
     for (let start = 0, idx = 0; start < LANGUAGE_SAMPLES.length; start += batchSize, idx++) {
       const batch = LANGUAGE_SAMPLES.slice(start, start + batchSize);
       const batchDir = path.join(tmpDir, `batch-${idx}`);
@@ -82,7 +79,8 @@ test('TreeSitterGraphIndexer parses and extracts real symbols across all 36 WASM
         runnerScript,
         `import assert from 'node:assert/strict';
 import path from 'node:path';
-import { CodePulseDatabase, TreeSitterGraphIndexer } from ${JSON.stringify(indexDistUrl)};
+import { CodePulseDatabase } from ${JSON.stringify(dbDistUrl)};
+import { TreeSitterGraphIndexer } from ${JSON.stringify(indexerDistUrl)};
 
 const batchDir = ${JSON.stringify(batchDir)};
 const files = ${JSON.stringify(batch.map((b) => b.file))};
@@ -104,7 +102,11 @@ try {
         'utf8'
       );
 
-      const res = spawnSync(process.execPath, [runnerScript], { encoding: 'utf8' });
+      const res = spawnSync(
+        process.execPath,
+        ['--liftoff-only', '--no-concurrent-recompilation', '--v8-pool-size=1', '--max-semi-space-size=2', '--max-old-space-size=512', runnerScript],
+        { encoding: 'utf8' }
+      );
       assert.equal(res.status, 0, `Batch ${idx} (${batch.map((b) => b.file).join(', ')}) failed:\nSTDOUT: ${res.stdout}\nSTDERR: ${res.stderr}`);
     }
   } finally {
@@ -113,38 +115,46 @@ try {
 });
 
 test('Structural AST .scm queries flag real sinks across JS/TS/TSX/Python/Go and ignore comments', async () => {
-  const tsBad = [
-    '// Comment mentioning db.query(`SELECT * FROM users WHERE id = ${id}`) and innerHTML = bad',
-    'async function handler(req, res, db) {',
-    '  const rows = await db.query(`SELECT * FROM users WHERE id = ${req.params.id}`);',
-    '  el.innerHTML = req.body.bio;',
-    '  if (req.headers["x-sig"] === expectedSignature) {}',
-    '  try { await db.save(rows); } catch (err) {}',
-    '  db.update(rows);',
-    '  return rows;',
-    '}'
-  ].join('\n');
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cp-ast-scm-'));
+  const runnerScript = path.join(tmpDir, 'ast-queries.mjs');
+  const distIndexUrl = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../index.js')).href;
+  try {
+    await fs.writeFile(
+      runnerScript,
+      `import assert from 'node:assert/strict';
+import { runAstQueryRules } from ${JSON.stringify(distIndexUrl)};
 
-  const tsDiags = await runAstQueryRules('routes/auth.ts', tsBad);
-  const ids = new Set(tsDiags.map((d) => d.ruleId));
-  assert.ok(ids.has('CP-AST-SQLI-TEMPLATE'), 'Expected CP-AST-SQLI-TEMPLATE');
-  assert.ok(ids.has('CP-AST-XSS-INNERHTML'), 'Expected CP-AST-XSS-INNERHTML');
-  assert.ok(ids.has('CP-AST-TIMING-COMPARE'), 'Expected CP-AST-TIMING-COMPARE');
-  assert.ok(ids.has('CP-AST-EMPTY-CATCH'), 'Expected CP-AST-EMPTY-CATCH');
-  assert.ok(ids.has('CP-AST-UNAWAITED-MUTATION'), 'Expected CP-AST-UNAWAITED-MUTATION');
-  // Ensure line 1 comment was ignored!
-  assert.equal(tsDiags.some((d) => d.lineStart === 1), false, 'Comment line must never trigger AST queries');
+const tsBad = [
+  '// Comment mentioning db.query(\`SELECT * FROM users WHERE id = \${id}\`) and innerHTML = bad',
+  'async function handler(req, res, db) {',
+  '  const rows = await db.query(\`SELECT * FROM users WHERE id = \${req.params.id}\`);',
+  '  el.innerHTML = req.body.bio;',
+  '  if (req.headers["x-sig"] === expectedSignature) {}',
+  '  try { await db.save(rows); } catch (err) {}',
+  '  db.update(rows);',
+  '  return rows;',
+  '}'
+].join('\\n');
 
-  const tsxBad = `import React, { useEffect } from 'react';
+const tsDiags = await runAstQueryRules('routes/auth.ts', tsBad);
+const ids = new Set(tsDiags.map((d) => d.ruleId));
+assert.ok(ids.has('CP-AST-SQLI-TEMPLATE'), 'Expected CP-AST-SQLI-TEMPLATE');
+assert.ok(ids.has('CP-AST-XSS-INNERHTML'), 'Expected CP-AST-XSS-INNERHTML');
+assert.ok(ids.has('CP-AST-TIMING-COMPARE'), 'Expected CP-AST-TIMING-COMPARE');
+assert.ok(ids.has('CP-AST-EMPTY-CATCH'), 'Expected CP-AST-EMPTY-CATCH');
+assert.ok(ids.has('CP-AST-UNAWAITED-MUTATION'), 'Expected CP-AST-UNAWAITED-MUTATION');
+assert.equal(tsDiags.some((d) => d.lineStart === 1), false, 'Comment line must never trigger AST queries');
+
+const tsxBad = \`import React, { useEffect } from 'react';
 export function Widget({ html }) {
   useEffect(() => { window.addEventListener('resize', () => {}); }, []);
   return <div dangerouslySetInnerHTML={{ __html: html }} />;
-}`;
-  const tsxDiags = await runAstQueryRules('components/Widget.tsx', tsxBad);
-  assert.ok(tsxDiags.some((d) => d.ruleId === 'CP-AST-REACT-USEEFFECT'));
-  assert.ok(tsxDiags.some((d) => d.ruleId === 'CP-AST-XSS-DANGEROUSLY'));
+}\`;
+const tsxDiags = await runAstQueryRules('components/Widget.tsx', tsxBad);
+assert.ok(tsxDiags.some((d) => d.ruleId === 'CP-AST-REACT-USEEFFECT'));
+assert.ok(tsxDiags.some((d) => d.ruleId === 'CP-AST-XSS-DANGEROUSLY'));
 
-  const pyBad = `import subprocess, yaml, pickle
+const pyBad = \`import subprocess, yaml, pickle
 def run_job(cmd, payload, cursor, user_id):
     cursor.execute(f"SELECT * FROM users WHERE id = {user_id}")
     subprocess.run(cmd, shell=True)
@@ -154,23 +164,35 @@ def run_job(cmd, payload, cursor, user_id):
         do_work()
     except Exception:
         pass
-`;
-  const pyDiags = await runAstQueryRules('jobs/worker.py', pyBad);
-  const pyIds = new Set(pyDiags.map((d) => d.ruleId));
-  assert.ok(pyIds.has('CP-AST-SQLI-PY-FSTRING'));
-  assert.ok(pyIds.has('CP-AST-CMD-PY-SHELL'));
-  assert.ok(pyIds.has('CP-AST-INSECURE-YAML'));
-  assert.ok(pyIds.has('CP-AST-PICKLE-LOADS'));
-  assert.ok(pyIds.has('CP-AST-PY-BARE-EXCEPT'));
+\`;
+const pyDiags = await runAstQueryRules('jobs/worker.py', pyBad);
+const pyIds = new Set(pyDiags.map((d) => d.ruleId));
+assert.ok(pyIds.has('CP-AST-SQLI-PY-FSTRING'));
+assert.ok(pyIds.has('CP-AST-CMD-PY-SHELL'));
+assert.ok(pyIds.has('CP-AST-INSECURE-YAML'));
+assert.ok(pyIds.has('CP-AST-PICKLE-LOADS'));
+assert.ok(pyIds.has('CP-AST-PY-BARE-EXCEPT'));
 
-  const goBad = `package main
+const goBad = \`package main
 import ("fmt"; "os/exec")
 func handler(db any, id string) {
   q := fmt.Sprintf("SELECT * FROM accounts WHERE id = %s", id)
   _ = exec.Command("sh", "-c", q)
-}`;
-  const goDiags = await runAstQueryRules('cmd/server.go', goBad);
-  const goIds = new Set(goDiags.map((d) => d.ruleId));
-  assert.ok(goIds.has('CP-AST-SQLI-GO-SPRINTF'));
-  assert.ok(goIds.has('CP-AST-CMD-GO-SH'));
+}\`;
+const goDiags = await runAstQueryRules('cmd/server.go', goBad);
+const goIds = new Set(goDiags.map((d) => d.ruleId));
+assert.ok(goIds.has('CP-AST-SQLI-GO-SPRINTF'));
+assert.ok(goIds.has('CP-AST-CMD-GO-SH'));
+`,
+      'utf8'
+    );
+    const res = spawnSync(
+      process.execPath,
+      ['--liftoff-only', '--no-concurrent-recompilation', '--v8-pool-size=1', '--max-semi-space-size=2', '--max-old-space-size=512', runnerScript],
+      { encoding: 'utf8' }
+    );
+    assert.equal(res.status, 0, `Structural AST queries failed:\nSTDOUT: ${res.stdout}\nSTDERR: ${res.stderr}`);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
 });

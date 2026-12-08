@@ -11,6 +11,75 @@ import {
 } from '../types/review.js';
 import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
 
+type PgParserModule = typeof import('@libpg-query/parser');
+let pgParserLoadPromise: Promise<PgParserModule | null> | null = null;
+
+async function ensurePgParserLoaded(): Promise<PgParserModule | null> {
+  if (!pgParserLoadPromise) {
+    pgParserLoadPromise = (async () => {
+      try {
+        const mod = await import('@libpg-query/parser');
+        await mod.loadModule();
+        return mod;
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return pgParserLoadPromise;
+}
+
+function isNonPostgresSqlDialect(sql: string): boolean {
+  // Explicitly detect MySQL, SQLite PRAGMA, or MSSQL T-SQL batches that diverge from PG DDL
+  if (/^\s*PRAGMA\s+/im.test(sql) || /\bAUTOINCREMENT\b/i.test(sql)) return true;
+  if (/^\s*GO\s*$/im.test(sql) && /\b(?:NVARCHAR|DATETIME2|IDENTITY\s*\()/i.test(sql)) return true;
+  if (/`[A-Za-z0-9_]+`/.test(sql) && /\bENGINE\s*=\s*InnoDB\b/i.test(sql)) return true;
+  return false;
+}
+
+function isAstBoolTrue(node: unknown): boolean {
+  if (!node || typeof node !== 'object') return false;
+  const obj = node as Record<string, unknown>;
+  const aConst = obj.A_Const as { boolval?: { boolval?: boolean }; ival?: { ival?: number } } | undefined;
+  if (aConst?.boolval?.boolval === true) return true;
+  const aExpr = obj.A_Expr as { name?: Array<{ String?: { sval?: string } }>; lexpr?: unknown; rexpr?: unknown } | undefined;
+  if (aExpr) {
+    const op = aExpr.name?.[0]?.String?.sval;
+    if (op === '=') {
+      const l = (aExpr.lexpr as { A_Const?: { ival?: { ival?: number } } } | undefined)?.A_Const?.ival?.ival;
+      const r = (aExpr.rexpr as { A_Const?: { ival?: { ival?: number } } } | undefined)?.A_Const?.ival?.ival;
+      if (l !== undefined && r !== undefined && l === r) return true;
+    }
+  }
+  return false;
+}
+
+function walkPlPgSqlDynExecs(node: unknown, out: Array<{ lineno: number; query: string }>): void {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) walkPlPgSqlDynExecs(item, out);
+    return;
+  }
+  const obj = node as Record<string, unknown>;
+  const dyn = obj.PLpgSQL_stmt_dynexecute as
+    | { lineno?: number; query?: { PLpgSQL_expr?: { query?: string } }; params?: unknown[] }
+    | undefined;
+  if (dyn) {
+    const qText = String(dyn.query?.PLpgSQL_expr?.query ?? '');
+    const hasConcat = /\|\|/.test(qText) || /\bformat\s*\(/i.test(qText);
+    const hasSafeUsingOrEscape =
+      (Array.isArray(dyn.params) && dyn.params.length > 0) ||
+      /\bquote_(?:ident|literal|nullable)\s*\(/i.test(qText) ||
+      /%[IL]/i.test(qText);
+    if (hasConcat && !hasSafeUsingOrEscape) {
+      out.push({ lineno: Math.max(1, Number(dyn.lineno ?? 1)), query: qText });
+    }
+  }
+  for (const val of Object.values(obj)) {
+    if (val && typeof val === 'object') walkPlPgSqlDynExecs(val, out);
+  }
+}
+
 export interface SqlRlsAuditOptions {
   repoPath: string;
   files: string[];
@@ -87,6 +156,10 @@ export async function runSqlAndRlsAudit(options: SqlRlsAuditOptions): Promise<Re
   let hasPermissiveSqlRls = false;
   let permissiveRlsLocation: { file: string; line: number; snippet: string } | null = null;
   const appRbacFiles: Array<{ file: string; line: number; snippet: string }> = [];
+  const createdTables = new Map<string, { file: string; line: number }>();
+  const rlsEnabledTables = new Set<string>();
+  const hasSqlFiles = options.files.some((rel) => toPosixPath(rel).toLowerCase().endsWith('.sql'));
+  const pgParser = hasSqlFiles ? await ensurePgParserLoaded() : null;
 
   for (const rel of options.files) {
     const posix = toPosixPath(rel);
@@ -109,6 +182,177 @@ export async function runSqlAndRlsAudit(options: SqlRlsAuditOptions): Promise<Re
     const blast = options.blastLookup?.(posix);
 
     if (isSql) {
+      let astParsed = false;
+      if (pgParser && !isNonPostgresSqlDialect(content)) {
+        try {
+          const parsed = pgParser.parseSync(content) as {
+            stmts?: Array<{ stmt?: Record<string, unknown>; stmt_location?: number }>;
+          };
+          astParsed = Array.isArray(parsed?.stmts);
+          for (const entry of parsed.stmts ?? []) {
+            const stmt = entry.stmt;
+            if (!stmt || typeof stmt !== 'object') continue;
+            const stmtLoc = Math.max(0, Number(entry.stmt_location ?? 0));
+            const line = lineNumberAt(content, stmtLoc);
+
+            if (stmt.CreateStmt && typeof stmt.CreateStmt === 'object') {
+              const cs = stmt.CreateStmt as { relation?: { relname?: string; relpersistence?: string } };
+              const relName = cs.relation?.relname?.toLowerCase();
+              const isTemp = cs.relation?.relpersistence === 't';
+              if (relName && !isTemp && !/^(?:schema_migrations|_prisma_migrations|drizzle_migrations)$/i.test(relName)) {
+                createdTables.set(relName, { file: posix, line });
+              }
+            }
+
+            if (stmt.AlterTableStmt && typeof stmt.AlterTableStmt === 'object') {
+              const ats = stmt.AlterTableStmt as {
+                relation?: { relname?: string };
+                cmds?: Array<{ AlterTableCmd?: { subtype?: string } }>;
+              };
+              const relName = ats.relation?.relname?.toLowerCase();
+              if (
+                relName &&
+                (ats.cmds ?? []).some((c) => c.AlterTableCmd?.subtype === 'AT_EnableRowSecurity')
+              ) {
+                rlsEnabledTables.add(relName);
+              }
+            }
+
+            if (stmt.CreatePolicyStmt && typeof stmt.CreatePolicyStmt === 'object') {
+              const cps = stmt.CreatePolicyStmt as {
+                policy_name?: string;
+                table?: { relname?: string };
+                roles?: Array<{ RoleSpec?: { roletype?: string; rolename?: string } }>;
+                qual?: unknown;
+                with_check?: unknown;
+              };
+              const tableName = cps.table?.relname ?? 'table';
+              const roles = (cps.roles ?? []).map((r) =>
+                r.RoleSpec?.roletype === 'ROLESPEC_PUBLIC' ? 'public' : (r.RoleSpec?.rolename ?? '').toLowerCase()
+              );
+              const isPublicRole = roles.length === 0 || roles.some((r) => r === 'public' || r === 'anon' || r === 'authenticated');
+              const isAlwaysTrueQual = isAstBoolTrue(cps.qual) || isAstBoolTrue(cps.with_check);
+              if (isAlwaysTrueQual && !roles.includes('service_role')) {
+                hasPermissiveSqlRls = true;
+                if (!permissiveRlsLocation) {
+                  permissiveRlsLocation = {
+                    file: posix,
+                    line,
+                    snippet: `CREATE POLICY ${cps.policy_name ?? ''} ON ${tableName} ... (${isPublicRole ? 'PUBLIC/broad role' : roles.join(',')}, constant true predicate)`
+                  };
+                }
+              }
+            }
+
+            if (stmt.CreateFunctionStmt && typeof stmt.CreateFunctionStmt === 'object') {
+              const cfs = stmt.CreateFunctionStmt as {
+                funcname?: Array<{ String?: { sval?: string } }>;
+                parameters?: Array<{ FunctionParameter?: { name?: string } }>;
+                options?: Array<{ DefElem?: { defname?: string; arg?: Record<string, unknown> } }>;
+              };
+              const fnName =
+                (cfs.funcname ?? [])
+                  .map((p) => p.String?.sval)
+                  .filter(Boolean)
+                  .join('.') || 'rpc_function';
+              const opts = cfs.options ?? [];
+              const isSecDefiner = opts.some(
+                (o) =>
+                  o.DefElem?.defname === 'security' &&
+                  (o.DefElem?.arg?.Boolean as { boolval?: boolean } | undefined)?.boolval === true
+              );
+              const hasSearchPathSet = opts.some(
+                (o) =>
+                  o.DefElem?.defname === 'set' &&
+                  (o.DefElem?.arg?.VariableSetStmt as { name?: string } | undefined)?.name === 'search_path'
+              );
+              const langName = String(
+                (
+                  opts.find((o) => o.DefElem?.defname === 'language')?.DefElem?.arg?.String as
+                    | { sval?: string }
+                    | undefined
+                )?.sval ?? ''
+              ).toLowerCase();
+              const paramNames = (cfs.parameters ?? [])
+                .map((p) => p.FunctionParameter?.name ?? '')
+                .filter(Boolean);
+              const bodyRaw = String(
+                (
+                  (opts.find((o) => o.DefElem?.defname === 'as')?.DefElem?.arg?.List as
+                    | { items?: Array<{ String?: { sval?: string } }> }
+                    | undefined)?.items?.[0]?.String?.sval ?? ''
+                )
+              );
+
+              if (isSecDefiner) {
+                const trustsCallerParam =
+                  paramNames.some((n) => /^(?:p_user_id|p_org_id|p_tenant_id|p_role|p_payload|payload)$/i.test(n)) &&
+                  !/\bauth\.uid\(\)/i.test(bodyRaw);
+                const grantsBroadExec = new RegExp(
+                  `GRANT\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+${fnName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]{0,120}?TO\\s+(?:authenticated|anon|PUBLIC)`,
+                  'i'
+                ).test(content);
+
+                if (!hasSearchPathSet || trustsCallerParam || grantsBroadExec) {
+                  const reasons: string[] = [];
+                  if (!hasSearchPathSet) reasons.push('missing `SET search_path = pg_catalog, public` (search_path hijack risk)');
+                  if (trustsCallerParam) reasons.push('trusts caller-supplied identity/role parameter without checking `auth.uid()`');
+                  if (grantsBroadExec) reasons.push('explicitly grants `EXECUTE` to `authenticated`/`anon`/`PUBLIC`');
+                  pushUnique(
+                    makeFinding(
+                      'CP-SQL-RPC-001',
+                      'critical',
+                      'security',
+                      posix,
+                      line,
+                      `Privilege-escalation risk in SECURITY DEFINER RPC "${fnName}"`,
+                      `PostgreSQL AST audit for \`${fnName}\` (` +
+                        `SECURITY DEFINER): ${reasons.join('; ')}.`,
+                      'Pin `SET search_path = pg_catalog, public`, derive user identity strictly from `auth.uid()`, and revoke `PUBLIC` execute privileges.',
+                      'CWE-863',
+                      content.slice(stmtLoc, stmtLoc + 220),
+                      blast
+                    )
+                  );
+                }
+              }
+
+              if ((langName === 'plpgsql' || /\bEXECUTE\b/i.test(bodyRaw)) && bodyRaw.trim()) {
+                try {
+                  const fnSlice = content.slice(stmtLoc, stmtLoc + Number(entry.stmt_location !== undefined ? 4000 : 4000));
+                  const semiIdx = fnSlice.indexOf('$$;');
+                  const fullFnSql = semiIdx > 0 ? fnSlice.slice(0, semiIdx + 3) : content;
+                  const plAst = pgParser.parsePlPgSQLSync(fullFnSql);
+                  const dynHits: Array<{ lineno: number; query: string }> = [];
+                  walkPlPgSqlDynExecs(plAst, dynHits);
+                  for (const hit of dynHits) {
+                    pushUnique(
+                      makeFinding(
+                        'CP-SQL-DYN-001',
+                        'critical',
+                        'security',
+                        posix,
+                        Math.max(1, line + hit.lineno - 1),
+                        `Dynamic PL/pgSQL EXECUTE concatenation SQL injection in "${fnName}"`,
+                        `PL/pgSQL function \`${fnName}\` builds dynamic \`EXECUTE\` SQL via unescaped string concatenation (\`${hit.query.slice(0, 120)}\`).`,
+                        'Use `EXECUTE ... USING param` parameterized placeholders or `format(\'... %I ... %L\', ident, val)` safely.',
+                        'CWE-89',
+                        hit.query,
+                        blast
+                      )
+                    );
+                  }
+                } catch {
+                  // Ignore partial PL/pgSQL snippet parse error cleanly
+                }
+              }
+            }
+          }
+        } catch {
+          astParsed = false;
+        }
+      }
+
       // 1. CP-SQL-UNIQ-001: Fragile single-column UNIQUE constraint on multi-tenant / workflow keys
       const uniqRe = /(?:CREATE\s+UNIQUE\s+INDEX\s+[^(\n]+ON\s+[^\s(]+\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)(?!\s*WHERE)|\b(payment_reference|payment_ref|order_code|invoice_number|slug|external_id|session_token|webhook_id)\b[^\n;]*\bUNIQUE\b)/gi;
       for (const m of content.matchAll(uniqRe)) {
@@ -135,50 +379,51 @@ export async function runSqlAndRlsAudit(options: SqlRlsAuditOptions): Promise<Re
         }
       }
 
-      // 2. CP-SQL-RPC-001: Unsafe SECURITY DEFINER SQL RPCs
-      const rpcBlockRe = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([A-Za-z0-9_."`]+)[\s\S]{0,1600}?SECURITY\s+DEFINER[\s\S]{0,1600}?(?:\$\$;|\$function\$;|END;)/gi;
-      for (const m of content.matchAll(rpcBlockRe)) {
-        const block = m[0] ?? '';
-        const fnName = m[1] ?? 'rpc_function';
-        const line = lineNumberAt(content, m.index ?? 0);
-        const missingSearchPath = !/SET\s+search_path\s*=/i.test(block);
-        const trustsCallerParam = /\b(p_user_id|p_org_id|p_tenant_id|p_role|p_payload|payload)\b/i.test(block) && !/\bauth\.uid\(\)/i.test(block);
-        const grantsBroadExec = new RegExp(`GRANT\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+${fnName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]{0,120}?TO\\s+(?:authenticated|anon|PUBLIC)`, 'i').test(content);
+      if (!astParsed) {
+        // Fallback regex checks ONLY when @libpg-query/parser could not parse (e.g., non-PG dialect / templated migration)
+        const rpcBlockRe = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([A-Za-z0-9_."`]+)[\s\S]{0,1600}?SECURITY\s+DEFINER[\s\S]{0,1600}?(?:\$\$;|\$function\$;|END;)/gi;
+        for (const m of content.matchAll(rpcBlockRe)) {
+          const block = m[0] ?? '';
+          const fnName = m[1] ?? 'rpc_function';
+          const line = lineNumberAt(content, m.index ?? 0);
+          const missingSearchPath = !/SET\s+search_path\s*=/i.test(block);
+          const trustsCallerParam = /\b(p_user_id|p_org_id|p_tenant_id|p_role|p_payload|payload)\b/i.test(block) && !/\bauth\.uid\(\)/i.test(block);
+          const grantsBroadExec = new RegExp(`GRANT\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+${fnName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]{0,120}?TO\\s+(?:authenticated|anon|PUBLIC)`, 'i').test(content);
 
-        if (missingSearchPath || trustsCallerParam || grantsBroadExec) {
-          const reasons: string[] = [];
-          if (missingSearchPath) reasons.push('missing `SET search_path = public, pg_temp` (search_path hijack risk)');
-          if (trustsCallerParam) reasons.push('trusts caller-supplied identity/role JSON parameter without checking `auth.uid()`');
-          if (grantsBroadExec) reasons.push('explicitly grants `EXECUTE` to `authenticated`/`anon`/`PUBLIC`');
-          pushUnique(
-            makeFinding(
-              'CP-SQL-RPC-001',
-              'critical',
-              'security',
-              posix,
-              line,
-              `Privilege-escalation risk in SECURITY DEFINER RPC "${fnName}"`,
-              `PostgreSQL function \`${fnName}\` uses \`SECURITY DEFINER\` and exhibits high-risk defects: ${reasons.join('; ')}.`,
-              'Pin `SET search_path = pg_catalog, public`, derive user identity strictly from `auth.uid()` instead of caller parameters, and restrict `REVOKE ALL / GRANT EXECUTE`.',
-              'CWE-863',
-              block.slice(0, 220),
-              blast
-            )
-          );
+          if (missingSearchPath || trustsCallerParam || grantsBroadExec) {
+            const reasons: string[] = [];
+            if (missingSearchPath) reasons.push('missing `SET search_path = public, pg_temp` (search_path hijack risk)');
+            if (trustsCallerParam) reasons.push('trusts caller-supplied identity/role JSON parameter without checking `auth.uid()`');
+            if (grantsBroadExec) reasons.push('explicitly grants `EXECUTE` to `authenticated`/`anon`/`PUBLIC`');
+            pushUnique(
+              makeFinding(
+                'CP-SQL-RPC-001',
+                'critical',
+                'security',
+                posix,
+                line,
+                `Privilege-escalation risk in SECURITY DEFINER RPC "${fnName}"`,
+                `PostgreSQL function \`${fnName}\` uses \`SECURITY DEFINER\` and exhibits high-risk defects: ${reasons.join('; ')}.`,
+                'Pin `SET search_path = pg_catalog, public`, derive user identity strictly from `auth.uid()` instead of caller parameters, and restrict `REVOKE ALL / GRANT EXECUTE`.',
+                'CWE-863',
+                block.slice(0, 220),
+                blast
+              )
+            );
+          }
         }
-      }
 
-      // 3. Detect overly permissive SQL RLS policy (`USING (true)` / `WITH CHECK (true)`)
-      const rlsRe = /CREATE\s+POLICY\s+[^\n;]+[\s\S]{0,280}?(?:USING|WITH\s+CHECK)\s*\(\s*true\s*\)/gi;
-      const rlsMatch = rlsRe.exec(content);
-      if (rlsMatch && !/service_role/i.test(rlsMatch[0])) {
-        hasPermissiveSqlRls = true;
-        if (!permissiveRlsLocation) {
-          permissiveRlsLocation = {
-            file: posix,
-            line: lineNumberAt(content, rlsMatch.index),
-            snippet: rlsMatch[0]
-          };
+        const rlsRe = /CREATE\s+POLICY\s+[^\n;]+[\s\S]{0,280}?(?:USING|WITH\s+CHECK)\s*\(\s*true\s*\)/gi;
+        const rlsMatch = rlsRe.exec(content);
+        if (rlsMatch && !/service_role/i.test(rlsMatch[0])) {
+          hasPermissiveSqlRls = true;
+          if (!permissiveRlsLocation) {
+            permissiveRlsLocation = {
+              file: posix,
+              line: lineNumberAt(content, rlsMatch.index),
+              snippet: rlsMatch[0]
+            };
+          }
         }
       }
     }
@@ -218,7 +463,7 @@ export async function runSqlAndRlsAudit(options: SqlRlsAuditOptions): Promise<Re
         }
       }
 
-      const fakeFailoverRe = /\bcatch\s*(?:\([^)]*\))?\s*\{[\s\S]{0,260}?(?:ok\s*:\s*true|status\s*:\s*['"](?:ok|healthy|success)['"]|failover(?:Used|Triggered)?\s*:\s*true)[\s\S]{0,120}?(?:return|resolve)\b/gi;
+      const fakeFailoverRe = /\bcatch\s*(?:\([^)]*\))?\s*\{[\s\S]{0,260}?(?:(?:return\b[\s\S]{0,60}|resolve\s*\()?(?:ok\s*:\s*true|status\s*:\s*['"](?:ok|healthy|success)['"]|failover(?:Used|Triggered)?\s*:\s*true))[\s\S]{0,120}?(?:return|resolve|;|\})/gi;
       for (const m of content.matchAll(fakeFailoverRe)) {
         pushUnique(
           makeFinding(
@@ -233,6 +478,29 @@ export async function runSqlAndRlsAudit(options: SqlRlsAuditOptions): Promise<Re
             'CWE-755',
             m[0],
             blast
+          )
+        );
+      }
+    }
+  }
+
+  // Report created PostgreSQL tables without ENABLE ROW LEVEL SECURITY when Supabase/RLS policies are present
+  if (rlsEnabledTables.size > 0 || appRbacFiles.length > 0 || hasPermissiveSqlRls) {
+    for (const [tableName, loc] of createdTables.entries()) {
+      if (!rlsEnabledTables.has(tableName)) {
+        pushUnique(
+          makeFinding(
+            'CP-SQL-RLS-002',
+            'high',
+            'auth',
+            loc.file,
+            loc.line,
+            `PostgreSQL table "${tableName}" created without ENABLE ROW LEVEL SECURITY`,
+            `Table \`${tableName}\` lacks an \`ALTER TABLE ${tableName} ENABLE ROW LEVEL SECURITY\` statement across scanned migrations.`,
+            `Add \`ALTER TABLE ${tableName} ENABLE ROW LEVEL SECURITY;\` and explicit tenant/user ownership policies.`,
+            'CWE-284',
+            `CREATE TABLE ${tableName}`,
+            options.blastLookup?.(loc.file)
           )
         );
       }

@@ -1,4 +1,9 @@
 import { Position, getBezierPath } from '@xyflow/system';
+import * as dagre from '@dagrejs/dagre';
+import { DirectedGraph } from 'graphology';
+import circular from 'graphology-layout/circular';
+import forceAtlas2 from 'graphology-layout-forceatlas2';
+import Sigma from 'sigma';
 import { api, showToast, withButtonLoading } from './api';
 import { logToRunnerTerminal, setLastRunnerCommand } from './terminal-runner';
 import { escapeHtml, state } from './types';
@@ -18,9 +23,31 @@ let simulatedFiles = new Set<string>();
 let cycleEdgeKeys = new Set<string>();
 let selectedNodeFile: string | null = null;
 let graphEdgeFilter: 'all' | 'callers' | 'callees' | 'tests' | 'delta' = 'all';
+let graphViewMode: 'dagre' | 'sigma' = 'dagre';
+let activeSigmaRenderer: Sigma | null = null;
 let graphDeltaBrokenFiles = new Set<string>();
 let graphDeltaSummaryHtml = '';
 let archSummaryHtml = '';
+
+function destroyActiveSigma(): void {
+  if (activeSigmaRenderer) {
+    try {
+      activeSigmaRenderer.kill();
+    } catch {
+      // Ignore WebGL cleanup errors
+    }
+    activeSigmaRenderer = null;
+  }
+}
+
+export function setGraphViewMode(mode: 'dagre' | 'sigma'): void {
+  graphViewMode = mode;
+  document.getElementById('graphViewDagreBtn')?.classList.toggle('btn-primary', mode === 'dagre');
+  document.getElementById('graphViewDagreBtn')?.classList.toggle('btn-ghost', mode !== 'dagre');
+  document.getElementById('graphViewSigmaBtn')?.classList.toggle('btn-primary', mode === 'sigma');
+  document.getElementById('graphViewSigmaBtn')?.classList.toggle('btn-ghost', mode !== 'sigma');
+  renderGraphSvg();
+}
 
 export function setGraphEdgeFilter(filter: 'all' | 'callers' | 'callees' | 'tests' | 'delta'): void {
   graphEdgeFilter = filter;
@@ -158,6 +185,7 @@ export async function loadGraph(btnEl?: HTMLElement | null): Promise<void> {
 export function renderGraphSvg(): void {
   const wrap = document.getElementById('graphContainer');
   if (!wrap) return;
+  destroyActiveSigma();
   const filter = ((document.getElementById('graphSearchInput') as HTMLInputElement | null)?.value || '').toLowerCase();
   const filesMap = new Map<string, GraphFileRenderNode['syms']>();
 
@@ -168,7 +196,97 @@ export function renderGraphSvg(): void {
     filesMap.set(n.file, arr);
   }
 
-  // Group files cleanly by top-level directory cluster (xyflow cluster lanes)
+  const cachedJob =
+    (state.selectedJobId && state.fullJobCache[state.selectedJobId]) || state.jobs.find((j) => j.id === state.selectedJobId);
+  const jobFindings = cachedJob?.resultJson?.findings || [];
+
+  // Whole-Repo 60fps WebGL Map via Sigma + Graphology Circular Seed + ForceAtlas2
+  if (graphViewMode === 'sigma') {
+    const allEntries = Array.from(filesMap.entries()).sort(([a], [b]) => a.localeCompare(b));
+    if (allEntries.length === 0) {
+      wrap.innerHTML = '<div class="muted" style="padding:20px">Run a scan to populate the interactive AST graph.</div>';
+      return;
+    }
+
+    const g = new DirectedGraph();
+    const symToFile = new Map<string, string>();
+    const palette = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#f97316'];
+    const dirList = Array.from(new Set(allEntries.map(([f]) => f.split('/').slice(0, 2).join('/') || 'root')));
+    const allRendered: GraphFileRenderNode[] = [];
+
+    for (const [file, syms] of allEntries) {
+      const cluster = file.split('/').slice(0, 2).join('/') || 'root';
+      const fCount = jobFindings.filter((f) => f.file === file).length;
+      const isSim = simulatedFiles.has(file);
+      const color = fCount > 0 ? '#f85149' : isSim ? '#d29922' : palette[dirList.indexOf(cluster) % palette.length] || '#3b82f6';
+      g.addNode(file, {
+        label: file.split('/').pop() || file,
+        size: Math.min(18, Math.max(5, 4 + Math.sqrt(syms.length * 2) + fCount * 2)),
+        color,
+        x: 0,
+        y: 0
+      });
+      allRendered.push({
+        id: file,
+        label: file.split('/').pop() || file,
+        fullFile: file,
+        cluster,
+        syms,
+        x: 0,
+        y: 0
+      });
+      for (const s of syms) {
+        if (!symToFile.has(s.name)) symToFile.set(s.name, file);
+      }
+    }
+
+    let edgeSeq = 0;
+    for (const e of state.graphData.edges.slice(0, 1200)) {
+      const src = e.file;
+      const dst = symToFile.get(e.targetName);
+      if (src && dst && src !== dst && g.hasNode(src) && g.hasNode(dst) && !g.hasEdge(src, dst)) {
+        const isCycle = cycleEdgeKeys.has(`${src}->${dst}`);
+        g.addDirectedEdgeWithKey(`e-${edgeSeq++}`, src, dst, {
+          size: isCycle ? 2.2 : 1,
+          color: isCycle ? '#f85149' : '#4b5563'
+        });
+      }
+    }
+
+    try {
+      circular.assign(g);
+      if (g.order >= 2) {
+        forceAtlas2.assign(g, {
+          iterations: Math.min(120, Math.max(40, g.order * 3)),
+          settings: forceAtlas2.inferSettings(g)
+        });
+      }
+    } catch {
+      // keep circular seed if graphology layout throws on degenerate inputs
+    }
+
+    renderedNodes = allRendered;
+    wrap.innerHTML = `
+      <div style="position:relative;width:100%;height:100%;min-height:420px">
+        <div id="sigmaWebglHost" style="width:100%;height:420px;background:var(--surface);border-radius:8px"></div>
+        <div class="pill pill-muted mono" style="position:absolute;top:10px;right:10px;pointer-events:none">Sigma WebGL Map · ${g.order} files · ${g.size} edges</div>
+      </div>`;
+    const host = document.getElementById('sigmaWebglHost');
+    if (host) {
+      try {
+        activeSigmaRenderer = new Sigma(g, host);
+        activeSigmaRenderer.on('clickNode', ({ node }) => {
+          const idx = renderedNodes.findIndex((r) => r.fullFile === node);
+          if (idx >= 0) inspectGraphNode(idx);
+        });
+      } catch {
+        host.innerHTML = `<div class="muted" style="padding:18px">WebGL unavailable in current viewport — ${g.order} files indexed (${g.size} cross-file edges). Switch to Flow DAG view for SVG drilldown.</div>`;
+      }
+    }
+    return;
+  }
+
+  // Focused Flow View arranged cleanly via `@dagrejs/dagre` (fallback grid slots for isolates)
   const fileNodes: GraphFileRenderNode[] = Array.from(filesMap.entries())
     .sort(([a], [b]) => a.localeCompare(b))
     .slice(0, 28)
@@ -188,37 +306,63 @@ export function renderGraphSvg(): void {
   }
 
   const posMap = new Map(fileNodes.map((n) => [n.id, n]));
-  const focusFiles = new Set(simulatedFiles.size > 0 ? Array.from(simulatedFiles) : selectedNodeFile ? [selectedNodeFile] : []);
-  const edgeSvg: string[] = [];
+  const matchedEdges: Array<{ src: GraphFileRenderNode; dst: GraphFileRenderNode }> = [];
   for (const e of state.graphData.edges.slice(0, 140)) {
     const src = posMap.get(e.file);
     const dst = fileNodes.find((fn) => fn.syms.some((s) => s.name === e.targetName));
     if (src && dst && src.id !== dst.id) {
-      if (graphEdgeFilter === 'callers' && focusFiles.size > 0 && !focusFiles.has(dst.fullFile)) continue;
-      if (graphEdgeFilter === 'callees' && focusFiles.size > 0 && !focusFiles.has(src.fullFile)) continue;
-      if (graphEdgeFilter === 'tests' && !/test|spec|__tests__/i.test(src.fullFile) && !/test|spec|__tests__/i.test(dst.fullFile)) continue;
-      if (graphEdgeFilter === 'delta' && graphDeltaBrokenFiles.size > 0 && !graphDeltaBrokenFiles.has(src.fullFile) && !graphDeltaBrokenFiles.has(dst.fullFile)) continue;
-      const isBrokenDelta = graphEdgeFilter === 'delta' && (graphDeltaBrokenFiles.has(src.fullFile) || graphDeltaBrokenFiles.has(dst.fullFile));
-      const isCycle = isBrokenDelta || cycleEdgeKeys.has(`${src.fullFile}->${dst.fullFile}`);
-      const highlighted = isCycle || simulatedFiles.has(src.fullFile) || simulatedFiles.has(dst.fullFile);
-      const [pathD] = getBezierPath({
-        sourceX: src.x + 175,
-        sourceY: src.y + 22,
-        sourcePosition: Position.Right,
-        targetX: dst.x,
-        targetY: dst.y + 22,
-        targetPosition: Position.Left
-      });
-      const strokeCol = isCycle ? 'var(--red)' : highlighted ? 'var(--amber)' : 'var(--border-strong)';
-      edgeSvg.push(
-        `<path d="${pathD}" fill="none" stroke="${strokeCol}" stroke-width="${highlighted ? '2.4' : '1.4'}" ${isCycle ? 'stroke-dasharray="4 3"' : highlighted ? 'class="sim-pulse-edge" stroke-dasharray="6 4"' : ''} />`
-      );
+      matchedEdges.push({ src, dst });
     }
   }
 
-  const cachedJob =
-    (state.selectedJobId && state.fullJobCache[state.selectedJobId]) || state.jobs.find((j) => j.id === state.selectedJobId);
-  const jobFindings = cachedJob?.resultJson?.findings || [];
+  if (matchedEdges.length > 0) {
+    try {
+      const dg = new dagre.graphlib.Graph();
+      dg.setGraph({ rankdir: 'LR', nodesep: 28, ranksep: 64, marginx: 24, marginy: 24 });
+      dg.setDefaultEdgeLabel(() => ({}));
+      for (const fn of fileNodes) {
+        dg.setNode(fn.id, { width: 178, height: 46 });
+      }
+      for (const { src, dst } of matchedEdges) {
+        dg.setEdge(src.id, dst.id);
+      }
+      dagre.layout(dg);
+      for (const fn of fileNodes) {
+        const laid = dg.node(fn.id);
+        if (laid && Number.isFinite(laid.x) && Number.isFinite(laid.y)) {
+          fn.x = Math.round(laid.x - 89);
+          fn.y = Math.round(laid.y - 23);
+        }
+      }
+    } catch {
+      // Keep clean grid fallback positions if dagre throws on malformed IDs
+    }
+  }
+
+  const focusFiles = new Set(simulatedFiles.size > 0 ? Array.from(simulatedFiles) : selectedNodeFile ? [selectedNodeFile] : []);
+  const edgeSvg: string[] = [];
+  for (const { src, dst } of matchedEdges) {
+    if (graphEdgeFilter === 'callers' && focusFiles.size > 0 && !focusFiles.has(dst.fullFile)) continue;
+    if (graphEdgeFilter === 'callees' && focusFiles.size > 0 && !focusFiles.has(src.fullFile)) continue;
+    if (graphEdgeFilter === 'tests' && !/test|spec|__tests__/i.test(src.fullFile) && !/test|spec|__tests__/i.test(dst.fullFile)) continue;
+    if (graphEdgeFilter === 'delta' && graphDeltaBrokenFiles.size > 0 && !graphDeltaBrokenFiles.has(src.fullFile) && !graphDeltaBrokenFiles.has(dst.fullFile)) continue;
+    const isBrokenDelta = graphEdgeFilter === 'delta' && (graphDeltaBrokenFiles.has(src.fullFile) || graphDeltaBrokenFiles.has(dst.fullFile));
+    const isCycle = isBrokenDelta || cycleEdgeKeys.has(`${src.fullFile}->${dst.fullFile}`);
+    const highlighted = isCycle || simulatedFiles.has(src.fullFile) || simulatedFiles.has(dst.fullFile);
+    const [pathD] = getBezierPath({
+      sourceX: src.x + 175,
+      sourceY: src.y + 22,
+      sourcePosition: Position.Right,
+      targetX: dst.x,
+      targetY: dst.y + 22,
+      targetPosition: Position.Left
+    });
+    const strokeCol = isCycle ? 'var(--red)' : highlighted ? 'var(--amber)' : 'var(--border-strong)';
+    edgeSvg.push(
+      `<path d="${pathD}" fill="none" stroke="${strokeCol}" stroke-width="${highlighted ? '2.4' : '1.4'}" ${isCycle ? 'stroke-dasharray="4 3"' : highlighted ? 'class="sim-pulse-edge" stroke-dasharray="6 4"' : ''} />`
+    );
+  }
+
   const nodeSvg = fileNodes
     .map((n, i) => {
       const fCount = jobFindings.filter((f) => f.file === n.fullFile).length;

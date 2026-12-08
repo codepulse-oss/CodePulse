@@ -22,7 +22,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npx -y @codepulse-oss/cli@3 review --repo . --mode debate --format sarif --out codepulse.sarif
+      - shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            npx -y @codepulse-oss/cli@3 review --from "origin/${{ github.base_ref || 'main' }}" --to HEAD --mode debate --format sarif --out codepulse.sarif
+          else
+            npx -y @codepulse-oss/cli@3 review --repo . --mode debate --format sarif --out codepulse.sarif
+          fi
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - name: Upload SARIF to GitHub Code Scanning

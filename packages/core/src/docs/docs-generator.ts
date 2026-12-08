@@ -167,12 +167,53 @@ export async function generateProjectDocs(options: {
     ...tables.map((t) => `| \`${t.name}\` | \`${t.file}\` | ${t.lineStart} |`),
     ''
   ];
-  // Add interactive clickable ERD nodes for tables
+  // Add interactive clickable ERD nodes for tables with real SQL/Prisma columns
   if (tables.length > 0) {
+    const fileCache = new Map<string, string>();
+    const extractTableColumns = async (tbl: { name: string; file: string; lineStart: number; signature?: string }): Promise<string[]> => {
+      let src = fileCache.get(tbl.file);
+      if (src === undefined) {
+        src = await fs.readFile(safeResolveInside(repoPath, tbl.file), 'utf8').catch(() => '');
+        fileCache.set(tbl.file, src);
+      }
+      const cols: string[] = [];
+      const windowText =
+        src
+          .split(/\r?\n/)
+          .slice(Math.max(0, tbl.lineStart - 1), tbl.lineStart + 45)
+          .join('\n') ||
+        tbl.signature ||
+        '';
+      const parenStart = windowText.indexOf('(');
+      const block = parenStart >= 0 ? windowText.slice(parenStart + 1, windowText.indexOf(');') > parenStart ? windowText.indexOf(');') : parenStart + 1800) : windowText;
+      for (const rawLine of block.split(/\r?\n|,/)) {
+        const clean = rawLine.trim().replace(/["`]/g, '');
+        if (!clean || /^(?:PRIMARY|FOREIGN|UNIQUE|CONSTRAINT|CHECK|INDEX|KEY|\))/i.test(clean)) continue;
+        const m = /^([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z0-9_]+)/.exec(clean);
+        if (!m) continue;
+        const colName = sanitizeMermaidId(m[1]!);
+        const rawType = m[2]!.toLowerCase();
+        const erdType = /int|serial|num|real|float|double|dec/.test(rawType)
+          ? 'int'
+          : /bool/.test(rawType)
+            ? 'boolean'
+            : /time|date/.test(rawType)
+              ? 'datetime'
+              : 'string';
+        const tag = /PRIMARY\s+KEY/i.test(clean) || colName === 'id' ? ' PK' : /REFERENCES|_id$/i.test(clean) ? ' FK' : '';
+        if (!cols.some((c) => c.includes(` ${colName}`))) {
+          cols.push(`    ${erdType} ${colName}${tag}`);
+        }
+        if (cols.length >= 12) break;
+      }
+      return cols.length > 0 ? cols : ['    string id PK'];
+    };
+
     dbLines.push('```mermaid', 'erDiagram');
     for (const t of tables.slice(0, 25)) {
       dbLines.push(`  ${sanitizeMermaidId(t.name)} {`);
-      dbLines.push('    string id PK');
+      const cols = await extractTableColumns(t);
+      dbLines.push(...cols);
       dbLines.push('  }');
     }
     dbLines.push('```', '');
@@ -236,8 +277,9 @@ export async function generateProjectDocs(options: {
     if (/(?:password|secret|token|hash|salt|api_key|private_key)/i.test(colText)) classes.push('CREDENTIAL');
     if (classes.length === 0) classes.push('INTERNAL');
     const matchingRoute = routes.find((r) => colText.toLowerCase().includes(path.basename(r.file, path.extname(r.file)).toLowerCase()));
-    const guarded = authNodes.some((a) => !matchingRoute || a.file === matchingRoute.file);
-    exposureRows.push(`| \`${t.name}\` | \`${classes.join(', ')}\` | \`${t.file}\` | ${matchingRoute ? `\`${matchingRoute.name}\`` : 'N/A'} | ${guarded ? 'Protected' : 'Review Auth'} |`);
+    const guarded = matchingRoute ? authNodes.some((a) => a.file === matchingRoute.file) : false;
+    const postureLabel = !matchingRoute ? 'No Direct Route' : guarded ? 'Protected' : 'Review Auth';
+    exposureRows.push(`| \`${t.name}\` | \`${classes.join(', ')}\` | \`${t.file}\` | ${matchingRoute ? `\`${matchingRoute.name}\`` : 'N/A'} | ${postureLabel} |`);
   }
 
   const rbacLines: string[] = [

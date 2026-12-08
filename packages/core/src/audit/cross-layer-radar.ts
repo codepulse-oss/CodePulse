@@ -212,7 +212,8 @@ export async function runCrossLayerDriftRadar(
       }
     }
 
-    if (!isPublicAllowlist && /(?:cookies?|session)/i.test(route.handlerWindow)) {
+    // Next.js Server Actions (/action/*) enforce built-in Origin === Host CSRF validation at the framework boundary
+    if (!isPublicAllowlist && !route.routePath.startsWith('/action/') && /(?:cookies?|session)/i.test(route.handlerWindow)) {
       const hasCsrf = /(?:csrf|xsrf|x-csrf-token|sameSite|origin)/i.test(route.handlerWindow);
       if (!hasCsrf) {
         findings.push({

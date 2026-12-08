@@ -1,7 +1,9 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { cosineSimilarityFloat32, LOCAL_EMBEDDING_DIM } from '../ai/local-embeddings.js';
 import { SQLITE_SCHEMA_SQL } from './schema.js';
 import type {
   AstEdgeRecord,
@@ -10,7 +12,12 @@ import type {
   ReviewFinding,
   ReviewOutput
 } from '../types/review.js';
-import { maskSecrets } from '../utils/platform.js';
+import { maskSecrets, yieldEventLoop, isSameFsPath } from '../utils/platform.js';
+import {
+  computeGiniCoefficient,
+  computeLinearForecastAndAnomalies,
+  type TimeSeriesAnalytics
+} from '../math/math-engine.js';
 
 export type RepoSourceType =
   | 'local'
@@ -118,23 +125,122 @@ export interface PrThreadRecord {
   updatedAt: string;
 }
 
+function isSqliteBusyError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /SQLITE_BUSY|database is locked|database table is locked/i.test(msg);
+}
+
+function sleepSyncMs(ms: number): void {
+  const safeMs = Math.max(10, Math.min(2000, Math.floor(ms)));
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, safeMs);
+  } catch {
+    const deadline = Date.now() + safeMs;
+    while (Date.now() < deadline) {
+      // fallback wait
+    }
+  }
+}
+
 export class CodePulseDatabase {
   public readonly db: DatabaseSync;
   public readonly dbPath: string;
+  public readonly vecExtensionLoaded: boolean = false;
 
   constructor(dbPath: string = ':memory:') {
     this.dbPath = dbPath;
     if (dbPath !== ':memory:') {
       fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
     }
-    this.db = new DatabaseSync(dbPath);
-    this.db.exec('PRAGMA busy_timeout = 5000;');
-    if (dbPath !== ':memory:') {
-      this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
+    try {
+      this.db = new DatabaseSync(dbPath, { allowExtension: true });
+    } catch {
+      this.db = new DatabaseSync(dbPath);
     }
-    this.db.exec('PRAGMA foreign_keys = ON;');
-    this.db.exec(SQLITE_SCHEMA_SQL);
-    this.ensureAdditiveSchemaColumns();
+    try {
+      const req = createRequire(import.meta.url);
+      const sqliteVec = req('sqlite-vec') as { load?: (db: DatabaseSync) => void };
+      if (typeof sqliteVec?.load === 'function') {
+        sqliteVec.load(this.db);
+        this.vecExtensionLoaded = true;
+      }
+    } catch {
+      this.vecExtensionLoaded = false;
+    }
+    this.db.exec('PRAGMA busy_timeout = 15000;');
+    this.withWriteRetry(() => {
+      if (dbPath !== ':memory:') {
+        const jmRow = this.db.prepare('PRAGMA journal_mode').get() as { journal_mode?: string } | undefined;
+        const currentJm = String(jmRow?.journal_mode ?? '').toLowerCase();
+        if (currentJm !== 'wal') {
+          this.db.exec('PRAGMA journal_mode = WAL;');
+        }
+        this.db.exec('PRAGMA synchronous = NORMAL;');
+      }
+      this.db.exec('PRAGMA foreign_keys = ON;');
+      const schemaWithoutJournal = SQLITE_SCHEMA_SQL.replace(/PRAGMA journal_mode = WAL;\s*/i, '');
+      this.db.exec(schemaWithoutJournal);
+      this.ensureVectorTables();
+      this.ensureAdditiveSchemaColumns();
+    });
+  }
+
+  private ensureVectorTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS code_chunk_vectors (
+        vec_rowid INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL UNIQUE,
+        repo_id TEXT NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+        file TEXT NOT NULL,
+        symbol TEXT NOT NULL DEFAULT '',
+        line_start INTEGER NOT NULL DEFAULT 1,
+        line_end INTEGER NOT NULL DEFAULT 1,
+        preview TEXT NOT NULL DEFAULT '',
+        embedding_blob BLOB NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_code_chunk_vectors_repo ON code_chunk_vectors(repo_id);
+
+      CREATE TABLE IF NOT EXISTS brain_memory_vectors (
+        vec_rowid INTEGER PRIMARY KEY AUTOINCREMENT,
+        entry_id TEXT NOT NULL UNIQUE,
+        repo_id TEXT NOT NULL,
+        embedding_blob BLOB NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_brain_memory_vectors_repo ON brain_memory_vectors(repo_id);
+    `);
+
+    if (this.vecExtensionLoaded) {
+      try {
+        this.db.exec(`
+          CREATE VIRTUAL TABLE IF NOT EXISTS vec_code_chunks USING vec0(
+            embedding float[${LOCAL_EMBEDDING_DIM}]
+          );
+          CREATE VIRTUAL TABLE IF NOT EXISTS vec_brain_memory USING vec0(
+            embedding float[${LOCAL_EMBEDDING_DIM}]
+          );
+        `);
+      } catch {
+        // Ignore if extension table creation fails on restricted builds
+      }
+    }
+  }
+
+  withWriteRetry<T>(fn: () => T, maxRetries = 6): T {
+    const backoffMs = [120, 220, 350, 500, 600, 600];
+    let attempt = 0;
+    while (true) {
+      try {
+        return fn();
+      } catch (err) {
+        if (!isSqliteBusyError(err) || attempt >= maxRetries) {
+          throw err;
+        }
+        sleepSyncMs(backoffMs[Math.min(attempt, backoffMs.length - 1)] ?? 500);
+        attempt++;
+      }
+    }
   }
 
   private ensureAdditiveSchemaColumns(): void {
@@ -159,6 +265,11 @@ export class CodePulseDatabase {
     }
     if (!astCols.has('line_count')) {
       this.db.exec('ALTER TABLE ast_nodes ADD COLUMN line_count INTEGER NOT NULL DEFAULT 1');
+    }
+    const findingRows = this.db.prepare('PRAGMA table_info(findings)').all() as Array<{ name?: string }>;
+    const findingCols = new Set(findingRows.map((r) => String(r.name ?? '')));
+    if (!findingCols.has('metadata_json')) {
+      this.db.exec('ALTER TABLE findings ADD COLUMN metadata_json TEXT');
     }
   }
 
@@ -205,50 +316,61 @@ export class CodePulseDatabase {
           ? (existing.isOwnedByUser ? 1 : 0)
           : 1;
 
-    if (existing) {
-      this.db
-        .prepare(
-          `UPDATE repos SET name = ?, local_path = ?, github_owner = ?, github_repo = ?,
-           default_branch = ?, auth_mode = ?, source_type = ?, is_owned_by_user = ?, provider_url = ?,
-           autofix_enabled = ?, updated_at = ? WHERE id = ?`
-        )
-        .run(
-          input.name,
-          input.localPath ?? existing.localPath,
-          input.githubOwner ?? existing.githubOwner,
-          input.githubRepo ?? existing.githubRepo,
-          input.defaultBranch ?? existing.defaultBranch,
-          input.authMode ?? existing.authMode,
-          inferredSourceType,
-          inferredOwned,
-          input.providerUrl !== undefined ? input.providerUrl : existing.providerUrl,
-          input.autofixEnabled !== undefined ? (input.autofixEnabled ? 1 : 0) : (existing.autofixEnabled ? 1 : 0),
-          now,
-          id
-        );
-    } else {
-      this.db
-        .prepare(
-          `INSERT INTO repos (id, name, local_path, github_owner, github_repo, default_branch, auth_mode, source_type, is_owned_by_user, provider_url, autofix_enabled, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(
-          id,
-          input.name,
-          input.localPath ?? null,
-          input.githubOwner ?? null,
-          input.githubRepo ?? null,
-          input.defaultBranch ?? 'main',
-          input.authMode ?? 'local',
-          inferredSourceType,
-          inferredOwned,
-          input.providerUrl ?? null,
-          input.autofixEnabled ? 1 : 0,
-          now,
-          now
-        );
-    }
-    return this.getRepo(id)!;
+    return this.withWriteRetry(() => {
+      if (existing) {
+        this.db
+          .prepare(
+            `UPDATE repos SET name = ?, local_path = ?, github_owner = ?, github_repo = ?,
+             default_branch = ?, auth_mode = ?, source_type = ?, is_owned_by_user = ?, provider_url = ?,
+             autofix_enabled = ?, updated_at = ? WHERE id = ?`
+          )
+          .run(
+            input.name,
+            input.localPath === null ? null : (input.localPath ?? existing.localPath),
+            input.githubOwner ?? existing.githubOwner,
+            input.githubRepo ?? existing.githubRepo,
+            input.defaultBranch ?? existing.defaultBranch,
+            input.authMode ?? existing.authMode,
+            inferredSourceType,
+            inferredOwned,
+            input.providerUrl !== undefined ? input.providerUrl : existing.providerUrl,
+            input.autofixEnabled !== undefined ? (input.autofixEnabled ? 1 : 0) : (existing.autofixEnabled ? 1 : 0),
+            now,
+            id
+          );
+      } else {
+        this.db
+          .prepare(
+            `INSERT INTO repos (id, name, local_path, github_owner, github_repo, default_branch, auth_mode, source_type, is_owned_by_user, provider_url, autofix_enabled, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            id,
+            input.name,
+            input.localPath ?? null,
+            input.githubOwner ?? null,
+            input.githubRepo ?? null,
+            input.defaultBranch ?? 'main',
+            input.authMode ?? 'local',
+            inferredSourceType,
+            inferredOwned,
+            input.providerUrl ?? null,
+            input.autofixEnabled ? 1 : 0,
+            now,
+            now
+          );
+      }
+      return this.getRepo(id)!;
+    });
+  }
+
+  clearRepoLocalPath(repoId: string): boolean {
+    return this.withWriteRetry(() => {
+      const info = this.db
+        .prepare('UPDATE repos SET local_path = NULL, updated_at = ? WHERE id = ? AND local_path IS NOT NULL')
+        .run(new Date().toISOString(), repoId);
+      return Number(info.changes ?? 0) > 0;
+    });
   }
 
   getRepo(id: string): RepoRecord | null {
@@ -258,7 +380,16 @@ export class CodePulseDatabase {
 
   getRepoByLocalPath(localPath: string): RepoRecord | null {
     const row = this.db.prepare('SELECT * FROM repos WHERE local_path = ?').get(localPath) as Record<string, unknown> | undefined;
-    return row ? this.mapRepo(row) : null;
+    if (row) return this.mapRepo(row);
+    const allWithPaths = this.db
+      .prepare('SELECT * FROM repos WHERE local_path IS NOT NULL ORDER BY updated_at DESC')
+      .all() as Array<Record<string, unknown>>;
+    for (const candidate of allWithPaths) {
+      if (isSameFsPath(String(candidate.local_path ?? ''), localPath)) {
+        return this.mapRepo(candidate);
+      }
+    }
+    return null;
   }
 
   listRepos(): RepoRecord[] {
@@ -267,12 +398,16 @@ export class CodePulseDatabase {
   }
 
   updateRepoIndexedSha(repoId: string, sha: string): void {
-    this.db.prepare('UPDATE repos SET last_indexed_sha = ?, updated_at = ? WHERE id = ?').run(sha, new Date().toISOString(), repoId);
+    this.withWriteRetry(() => {
+      this.db.prepare('UPDATE repos SET last_indexed_sha = ?, updated_at = ? WHERE id = ?').run(sha, new Date().toISOString(), repoId);
+    });
   }
 
   deleteRepo(repoId: string): boolean {
-    const info = this.db.prepare('DELETE FROM repos WHERE id = ?').run(repoId);
-    return Number(info.changes ?? 0) > 0;
+    return this.withWriteRetry(() => {
+      const info = this.db.prepare('DELETE FROM repos WHERE id = ?').run(repoId);
+      return Number(info.changes ?? 0) > 0;
+    });
   }
 
   private mapRepo(row: Record<string, unknown>): RepoRecord {
@@ -306,13 +441,15 @@ export class CodePulseDatabase {
   }): JobRow {
     const id = input.id ?? crypto.randomUUID();
     const now = new Date().toISOString();
-    this.db
-      .prepare(
-        `INSERT INTO jobs (id, repo_id, target, mode, status, progress, base_ref, head_ref, pr_number, created_at)
-         VALUES (?, ?, ?, ?, 'queued', 0, ?, ?, ?, ?)`
-      )
-      .run(id, input.repoId, input.target, input.mode, input.baseRef ?? null, input.headRef ?? null, input.prNumber ?? null, now);
-    return this.getJob(id)!;
+    return this.withWriteRetry(() => {
+      this.db
+        .prepare(
+          `INSERT INTO jobs (id, repo_id, target, mode, status, progress, base_ref, head_ref, pr_number, created_at)
+           VALUES (?, ?, ?, ?, 'queued', 0, ?, ?, ?, ?)`
+        )
+        .run(id, input.repoId, input.target, input.mode, input.baseRef ?? null, input.headRef ?? null, input.prNumber ?? null, now);
+      return this.getJob(id)!;
+    });
   }
 
   updateJobProgress(
@@ -346,45 +483,47 @@ export class CodePulseDatabase {
     const resultJson =
       patch.result !== undefined
         ? patch.result
-          ? maskSecrets(JSON.stringify(patch.result))
+          ? JSON.stringify(maskSecretsDeep(patch.result))
           : null
         : existing.resultJson
-          ? JSON.stringify(existing.resultJson)
+          ? JSON.stringify(maskSecretsDeep(existing.resultJson))
           : null;
 
-    this.db
-      .prepare(
-        `UPDATE jobs SET
-          status = ?, progress = ?, current_step = ?, verdict = ?, merge_gate_passed = ?,
-          summary = ?, result_json = ?, tokens_used = ?, estimated_cost_usd = ?,
-          error_message = ?, started_at = ?, completed_at = ?
-         WHERE id = ?`
-      )
-      .run(
-        nextStatus,
-        patch.progress ?? existing.progress,
-        patch.currentStep !== undefined ? patch.currentStep : existing.currentStep,
-        patch.verdict !== undefined ? patch.verdict : existing.verdict,
-        patch.mergeGatePassed !== undefined
-          ? patch.mergeGatePassed === null
-            ? null
-            : patch.mergeGatePassed
-              ? 1
-              : 0
-          : existing.mergeGatePassed === null
-            ? null
-            : existing.mergeGatePassed
-              ? 1
-              : 0,
-        safeSummary,
-        resultJson,
-        patch.tokensUsed ?? existing.tokensUsed,
-        patch.estimatedCostUsd ?? existing.estimatedCostUsd,
-        safeError,
-        startedAt,
-        completedAt,
-        jobId
-      );
+    this.withWriteRetry(() => {
+      this.db
+        .prepare(
+          `UPDATE jobs SET
+            status = ?, progress = ?, current_step = ?, verdict = ?, merge_gate_passed = ?,
+            summary = ?, result_json = ?, tokens_used = ?, estimated_cost_usd = ?,
+            error_message = ?, started_at = ?, completed_at = ?
+           WHERE id = ?`
+        )
+        .run(
+          nextStatus,
+          patch.progress ?? existing.progress,
+          patch.currentStep !== undefined ? patch.currentStep : existing.currentStep,
+          patch.verdict !== undefined ? patch.verdict : existing.verdict,
+          patch.mergeGatePassed !== undefined
+            ? patch.mergeGatePassed === null
+              ? null
+              : patch.mergeGatePassed
+                ? 1
+                : 0
+            : existing.mergeGatePassed === null
+              ? null
+              : existing.mergeGatePassed
+                ? 1
+                : 0,
+          safeSummary,
+          resultJson,
+          patch.tokensUsed ?? existing.tokensUsed,
+          patch.estimatedCostUsd ?? existing.estimatedCostUsd,
+          safeError,
+          startedAt,
+          completedAt,
+          jobId
+        );
+    });
 
     return this.getJob(jobId);
   }
@@ -466,10 +605,12 @@ export class CodePulseDatabase {
   }
 
   clearCompletedJobs(): number {
-    const info = this.db
-      .prepare(`DELETE FROM jobs WHERE status IN ('completed', 'failed', 'cancelled')`)
-      .run();
-    return Number(info.changes ?? 0);
+    return this.withWriteRetry(() => {
+      const info = this.db
+        .prepare(`DELETE FROM jobs WHERE status IN ('completed', 'failed', 'cancelled')`)
+        .run();
+      return Number(info.changes ?? 0);
+    });
   }
 
   private mapJob(row: Record<string, unknown>): JobRow {
@@ -491,7 +632,14 @@ export class CodePulseDatabase {
           ? Number(row.merge_gate_passed) === 1
           : null,
       summary: row.summary ? String(row.summary) : null,
-      resultJson: row.result_json ? (JSON.parse(String(row.result_json)) as ReviewOutput) : null,
+      resultJson: (() => {
+        if (!row.result_json) return null;
+        try {
+          return JSON.parse(String(row.result_json)) as ReviewOutput;
+        } catch {
+          return null;
+        }
+      })(),
       tokensUsed: Number(row.tokens_used ?? 0),
       estimatedCostUsd: Number(row.estimated_cost_usd ?? 0),
       errorMessage: row.error_message ? String(row.error_message) : null,
@@ -520,60 +668,79 @@ export class CodePulseDatabase {
     edges: AstEdgeRecord[]
   ): void {
     const now = new Date().toISOString();
-    this.db.exec('BEGIN');
-    try {
-      this.db.prepare('DELETE FROM ast_edges WHERE repo_id = ? AND file = ?').run(repoId, file);
-      this.db.prepare('DELETE FROM ast_nodes WHERE repo_id = ? AND file = ?').run(repoId, file);
+    this.withWriteRetry(() => {
+      this.db.exec('BEGIN IMMEDIATE;');
+      try {
+        this.db.prepare('DELETE FROM ast_edges WHERE repo_id = ? AND file = ?').run(repoId, file);
+        this.db.prepare('DELETE FROM ast_nodes WHERE repo_id = ? AND file = ?').run(repoId, file);
 
-      const insertNode = this.db.prepare(
-        `INSERT INTO ast_nodes (id, repo_id, file, kind, name, qualified_name, line_start, line_end, signature, language, cyclomatic_complexity, cognitive_complexity, line_count)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      );
-      for (const n of nodes) {
-        insertNode.run(
-          n.id,
-          repoId,
-          n.file,
-          n.kind,
-          n.name,
-          n.qualifiedName,
-          n.lineStart,
-          n.lineEnd,
-          n.signature ?? null,
-          n.language,
-          n.cyclomaticComplexity ?? 1,
-          n.cognitiveComplexity ?? 0,
-          n.lineCount ?? Math.max(1, n.lineEnd - n.lineStart + 1)
+        const insertNode = this.db.prepare(
+          `INSERT INTO ast_nodes (id, repo_id, file, kind, name, qualified_name, line_start, line_end, signature, language, cyclomatic_complexity, cognitive_complexity, line_count)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         );
+        for (const n of nodes) {
+          insertNode.run(
+            n.id,
+            repoId,
+            n.file,
+            n.kind,
+            n.name,
+            n.qualifiedName,
+            n.lineStart,
+            n.lineEnd,
+            n.signature ?? null,
+            n.language,
+            n.cyclomaticComplexity ?? 1,
+            n.cognitiveComplexity ?? 0,
+            n.lineCount ?? Math.max(1, n.lineEnd - n.lineStart + 1)
+          );
+        }
+
+        const insertEdge = this.db.prepare(
+          `INSERT INTO ast_edges (id, repo_id, source_node_id, target_name, target_node_id, kind, file, line)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const e of edges) {
+          insertEdge.run(e.id, repoId, e.sourceNodeId, e.targetName, e.targetNodeId ?? null, e.kind, e.file, e.line);
+        }
+
+        this.db
+          .prepare(
+            `INSERT INTO file_index_cache (repo_id, file, sha256, language, indexed_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(repo_id, file) DO UPDATE SET sha256 = excluded.sha256, language = excluded.language, indexed_at = excluded.indexed_at`
+          )
+          .run(repoId, file, fileSha, language, now);
+
+        this.db.exec('COMMIT');
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // Ignore rollback failure
+        }
+        throw err;
       }
-
-      const insertEdge = this.db.prepare(
-        `INSERT INTO ast_edges (id, repo_id, source_node_id, target_name, target_node_id, kind, file, line)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      );
-      for (const e of edges) {
-        insertEdge.run(e.id, repoId, e.sourceNodeId, e.targetName, e.targetNodeId ?? null, e.kind, e.file, e.line);
-      }
-
-      this.db
-        .prepare(
-          `INSERT INTO file_index_cache (repo_id, file, sha256, language, indexed_at)
-           VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT(repo_id, file) DO UPDATE SET sha256 = excluded.sha256, language = excluded.language, indexed_at = excluded.indexed_at`
-        )
-        .run(repoId, file, fileSha, language, now);
-
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
+    });
   }
 
   removeFileAst(repoId: string, file: string): void {
-    this.db.prepare('DELETE FROM ast_edges WHERE repo_id = ? AND file = ?').run(repoId, file);
-    this.db.prepare('DELETE FROM ast_nodes WHERE repo_id = ? AND file = ?').run(repoId, file);
-    this.db.prepare('DELETE FROM file_index_cache WHERE repo_id = ? AND file = ?').run(repoId, file);
+    this.withWriteRetry(() => {
+      this.db.exec('BEGIN IMMEDIATE;');
+      try {
+        this.db.prepare('DELETE FROM ast_edges WHERE repo_id = ? AND file = ?').run(repoId, file);
+        this.db.prepare('DELETE FROM ast_nodes WHERE repo_id = ? AND file = ?').run(repoId, file);
+        this.db.prepare('DELETE FROM file_index_cache WHERE repo_id = ? AND file = ?').run(repoId, file);
+        this.db.exec('COMMIT');
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // Ignore rollback failure
+        }
+        throw err;
+      }
+    });
   }
 
   getAstNodesForRepo(repoId: string): AstNodeRecord[] {
@@ -613,45 +780,95 @@ export class CodePulseDatabase {
   saveFindings(jobId: string, repoId: string, findings: ReviewFinding[]): void {
     const now = new Date().toISOString();
     const stmt = this.db.prepare(
-      `INSERT OR REPLACE INTO findings (
+      `INSERT INTO findings (
         id, job_id, repo_id, severity, tier, confidence, category, title, body,
         file, line_start, line_end, symbol, source, rule_id, blast_radius_json,
-        recommendation, patch_suggestion, evidence, debate_json, status, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        recommendation, patch_suggestion, evidence, debate_json, metadata_json, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        job_id = excluded.job_id,
+        repo_id = excluded.repo_id,
+        severity = excluded.severity,
+        tier = excluded.tier,
+        confidence = excluded.confidence,
+        category = excluded.category,
+        title = excluded.title,
+        body = excluded.body,
+        file = excluded.file,
+        line_start = excluded.line_start,
+        line_end = excluded.line_end,
+        symbol = excluded.symbol,
+        source = excluded.source,
+        rule_id = excluded.rule_id,
+        blast_radius_json = excluded.blast_radius_json,
+        recommendation = excluded.recommendation,
+        patch_suggestion = excluded.patch_suggestion,
+        evidence = excluded.evidence,
+        debate_json = excluded.debate_json,
+        metadata_json = excluded.metadata_json,
+        status = excluded.status,
+        updated_at = excluded.updated_at`
     );
-    this.db.exec('BEGIN');
-    try {
-      for (const f of findings) {
-        stmt.run(
-          f.id,
-          jobId,
-          repoId,
-          f.severity,
-          f.tier ?? null,
-          f.confidence,
-          f.category,
-          maskSecrets(f.title),
-          maskSecrets(f.body),
-          f.file,
-          f.line_start,
-          f.line_end,
-          f.symbol ?? null,
-          f.source,
-          f.rule_id ?? null,
-          JSON.stringify(f.blast_radius),
-          maskSecrets(f.recommendation),
-          f.patch_suggestion ? maskSecrets(f.patch_suggestion) : null,
-          f.evidence ? maskSecrets(f.evidence) : null,
-          f.debate ? JSON.stringify(f.debate) : null,
-          f.status,
-          now,
-          now
-        );
+    this.withWriteRetry(() => {
+      this.db.exec('BEGIN IMMEDIATE;');
+      try {
+        for (const f of findings) {
+          const metaObj = {
+            ...(f.cwe ? { cwe: f.cwe } : {}),
+            ...(f.cveId ? { cveId: f.cveId } : {}),
+            ...(f.epssScore !== undefined ? { epssScore: f.epssScore } : {}),
+            ...(f.epssPercentile !== undefined ? { epssPercentile: f.epssPercentile } : {}),
+            ...(f.cisaKev !== undefined ? { cisaKev: f.cisaKev } : {}),
+            ...(f.reachability ? { reachability: f.reachability } : {}),
+            ...(f.call_path?.length ? { call_path: f.call_path } : {}),
+            ...(f.corroborated_by?.length ? { corroborated_by: f.corroborated_by } : {}),
+            ...(f.compliance_tags?.length ? { compliance_tags: f.compliance_tags } : {}),
+            ...(f.archeology ? { archeology: f.archeology } : {})
+          };
+          stmt.run(
+            f.id,
+            jobId,
+            repoId,
+            f.severity,
+            f.tier ?? null,
+            f.confidence,
+            f.category,
+            maskSecrets(f.title),
+            maskSecrets(f.body),
+            f.file,
+            f.line_start,
+            f.line_end,
+            f.symbol ?? null,
+            f.source,
+            f.rule_id ?? null,
+            JSON.stringify(maskSecretsDeep(f.blast_radius)),
+            maskSecrets(f.recommendation),
+            f.patch_suggestion ? maskSecrets(f.patch_suggestion) : null,
+            f.evidence ? maskSecrets(f.evidence) : null,
+            f.debate ? JSON.stringify(maskSecretsDeep(f.debate)) : null,
+            Object.keys(metaObj).length > 0 ? JSON.stringify(maskSecretsDeep(metaObj)) : null,
+            f.status,
+            now,
+            now
+          );
+        }
+        this.db.exec('COMMIT');
+      } catch (err) {
+        this.db.exec('ROLLBACK');
+        throw err;
       }
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
+    });
+  }
+
+  async saveFindingsAsync(jobId: string, repoId: string, findings: ReviewFinding[]): Promise<void> {
+    if (findings.length <= 80) {
+      this.saveFindings(jobId, repoId, findings);
+      return;
+    }
+    const BATCH = 80;
+    for (let i = 0; i < findings.length; i += BATCH) {
+      this.saveFindings(jobId, repoId, findings.slice(i, i + BATCH));
+      await yieldEventLoop();
     }
   }
 
@@ -682,6 +899,14 @@ export class CodePulseDatabase {
   }
 
   private mapFinding(row: Record<string, unknown>): ReviewFinding {
+    let extra: Record<string, unknown> = {};
+    if (row.metadata_json) {
+      try {
+        extra = JSON.parse(String(row.metadata_json)) as Record<string, unknown>;
+      } catch {
+        extra = {};
+      }
+    }
     return {
       id: String(row.id),
       severity: row.severity as ReviewFinding['severity'],
@@ -696,11 +921,34 @@ export class CodePulseDatabase {
       symbol: row.symbol ? String(row.symbol) : undefined,
       source: row.source as ReviewFinding['source'],
       rule_id: row.rule_id ? String(row.rule_id) : undefined,
-      blast_radius: JSON.parse(String(row.blast_radius_json)),
+      ...(typeof extra.cwe === 'string' ? { cwe: extra.cwe } : {}),
+      ...(typeof extra.cveId === 'string' ? { cveId: extra.cveId } : {}),
+      ...(typeof extra.epssScore === 'number' ? { epssScore: extra.epssScore } : {}),
+      ...(typeof extra.epssPercentile === 'number' ? { epssPercentile: extra.epssPercentile } : {}),
+      ...(typeof extra.cisaKev === 'boolean' ? { cisaKev: extra.cisaKev } : {}),
+      ...(typeof extra.reachability === 'string' ? { reachability: extra.reachability as ReviewFinding['reachability'] } : {}),
+      ...(Array.isArray(extra.call_path) ? { call_path: extra.call_path as string[] } : {}),
+      ...(Array.isArray(extra.corroborated_by) ? { corroborated_by: extra.corroborated_by as string[] } : {}),
+      ...(Array.isArray(extra.compliance_tags) ? { compliance_tags: extra.compliance_tags as string[] } : {}),
+      ...(extra.archeology && typeof extra.archeology === 'object' ? { archeology: extra.archeology as ReviewFinding['archeology'] } : {}),
+      blast_radius: (() => {
+        try {
+          return JSON.parse(String(row.blast_radius_json));
+        } catch {
+          return { risk_score: 0, direct_callers: [], affected_tests: [], impacted_files: [] };
+        }
+      })(),
       recommendation: String(row.recommendation),
       patch_suggestion: row.patch_suggestion ? String(row.patch_suggestion) : undefined,
       evidence: row.evidence ? String(row.evidence) : undefined,
-      debate: row.debate_json ? JSON.parse(String(row.debate_json)) : undefined,
+      debate: (() => {
+        if (!row.debate_json) return undefined;
+        try {
+          return JSON.parse(String(row.debate_json));
+        } catch {
+          return undefined;
+        }
+      })(),
       status: row.status as FindingStatus
     };
   }
@@ -1030,6 +1278,14 @@ export class CodePulseDatabase {
 
     const latestScore = series.length > 0 ? series[series.length - 1]!.pulseScore : 100;
     const firstScore = series.length > 0 ? series[0]!.pulseScore : latestScore;
+    const fileCountRows = this.db
+      .prepare('SELECT file, COUNT(*) AS cnt FROM findings WHERE repo_id = ? GROUP BY file')
+      .all(repoId) as Array<{ file: string; cnt: number }>;
+    const giniConcentration = computeGiniCoefficient(fileCountRows.map((r) => Number(r.cnt ?? 0)));
+    const analytics = computeLinearForecastAndAnomalies(
+      series.map((s) => s.pulseScore),
+      5
+    );
 
     return {
       repoId,
@@ -1040,7 +1296,9 @@ export class CodePulseDatabase {
       fixedCount,
       mttrHours,
       topCategories,
-      series
+      series,
+      analytics,
+      giniConcentration
     };
   }
 
@@ -1309,7 +1567,7 @@ export class CodePulseDatabase {
         } catch {
           val = s.value_json;
         }
-        return { key: s.key, value: val };
+        return { key: s.key, value: maskSecretsDeep(val) };
       });
     const outputRules = this.db.prepare('SELECT * FROM output_rules').all() as Array<Record<string, unknown>>;
     const pulseRows = this.db.prepare('SELECT * FROM pulse_history ORDER BY created_at DESC LIMIT 200').all() as Array<
@@ -1318,7 +1576,7 @@ export class CodePulseDatabase {
     return {
       schemaVersion: '3.2.0',
       exportedAt: new Date().toISOString(),
-      repos: this.listRepos(),
+      repos: maskSecretsDeep(this.listRepos()),
       settings: cleanSettings,
       outputRules: outputRules.map((r) => ({
         id: String(r.id),
@@ -1483,78 +1741,133 @@ export class CodePulseDatabase {
     };
   }
 
-  optimizeDatabase(): { beforeBytes: number; afterBytes: number } {
+  optimizeDatabase(): { ok: boolean; beforeBytes: number; afterBytes: number; error?: string } {
     const beforeBytes = this.getStorageHealth().dbSizeBytes;
     try {
-      this.db.prepare('DELETE FROM api_cache WHERE expires_at <= ?').run(Date.now());
-      if (this.dbPath !== ':memory:') {
-        this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
-        this.db.exec('VACUUM;');
-      }
-    } catch {
-      // Ignore optimize error in restricted handles
+      this.withWriteRetry(() => {
+        this.db.prepare('DELETE FROM api_cache WHERE expires_at <= ?').run(Date.now());
+        if (this.dbPath !== ':memory:') {
+          this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+          this.db.exec('VACUUM;');
+        }
+      });
+      const afterBytes = this.getStorageHealth().dbSizeBytes;
+      return { ok: true, beforeBytes, afterBytes };
+    } catch (err) {
+      const afterBytes = this.getStorageHealth().dbSizeBytes;
+      return {
+        ok: false,
+        beforeBytes,
+        afterBytes,
+        error: err instanceof Error ? err.message : String(err)
+      };
     }
-    const afterBytes = this.getStorageHealth().dbSizeBytes;
-    return { beforeBytes, afterBytes };
   }
 
   pruneOldJobs(keepLast = 50): number {
     const safeKeep = Math.max(0, Math.min(5000, Math.round(keepLast)));
-    const rows = this.db
-      .prepare(
-        `SELECT id FROM jobs
-         WHERE status IN ('completed', 'failed', 'cancelled')
-         ORDER BY created_at DESC
-         LIMIT -1 OFFSET ?`
-      )
-      .all(safeKeep) as Array<{ id?: string }>;
-    if (rows.length === 0) return 0;
-    const del = this.db.prepare('DELETE FROM jobs WHERE id = ?');
-    let deleted = 0;
-    for (const r of rows) {
-      if (r.id) {
-        del.run(r.id);
-        deleted++;
+    return this.withWriteRetry(() => {
+      const rows = this.db
+        .prepare(
+          `SELECT id FROM jobs
+           WHERE status IN ('completed', 'failed', 'cancelled')
+           ORDER BY created_at DESC
+           LIMIT -1 OFFSET ?`
+        )
+        .all(safeKeep) as Array<{ id?: string }>;
+      if (rows.length === 0) return 0;
+      const del = this.db.prepare('DELETE FROM jobs WHERE id = ?');
+      let deleted = 0;
+      this.db.exec('BEGIN IMMEDIATE;');
+      try {
+        for (const r of rows) {
+          if (r.id) {
+            del.run(r.id);
+            deleted++;
+          }
+        }
+        this.db.exec('COMMIT');
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // ignore
+        }
+        throw err;
       }
-    }
-    return deleted;
+      return deleted;
+    });
   }
 
   clearApiCache(): number {
-    const info = this.db.prepare('DELETE FROM api_cache').run();
-    return Number(info.changes ?? 0);
+    return this.withWriteRetry(() => {
+      const info = this.db.prepare('DELETE FROM api_cache').run();
+      return Number(info.changes ?? 0);
+    });
   }
 
-  purgeScanHistory(): { removedJobs: number } {
-    const info = this.db.prepare("DELETE FROM jobs WHERE status IN ('completed', 'failed', 'cancelled')").run();
-    this.db.prepare('DELETE FROM scan_checkpoints').run();
-    this.optimizeDatabase();
-    return { removedJobs: Number(info.changes ?? 0) };
+  purgeScanHistory(): { removedJobs: number; compactOk: boolean; compactError?: string } {
+    const removedJobs = this.withWriteRetry(() => {
+      this.db.exec('BEGIN IMMEDIATE;');
+      try {
+        const info = this.db.prepare("DELETE FROM jobs WHERE status IN ('completed', 'failed', 'cancelled')").run();
+        this.db.prepare('DELETE FROM scan_checkpoints').run();
+        this.db.prepare('DELETE FROM pr_review_checkpoints').run();
+        this.db.exec('COMMIT');
+        return Number(info.changes ?? 0);
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // ignore
+        }
+        throw err;
+      }
+    });
+    const opt = this.optimizeDatabase();
+    return { removedJobs, compactOk: opt.ok, ...(opt.error ? { compactError: opt.error } : {}) };
   }
 
   factoryReset(): void {
-    this.db.exec(
-      `BEGIN IMMEDIATE;
-       DELETE FROM findings;
-       DELETE FROM jobs;
-       DELETE FROM slices;
-       DELETE FROM file_index_cache;
-       DELETE FROM scan_checkpoints;
-       DELETE FROM patch_attempts;
-       DELETE FROM pr_threads;
-       DELETE FROM output_rules;
-       DELETE FROM pulse_history;
-       DELETE FROM seo_geo_runs;
-       DELETE FROM repo_schedules;
-       DELETE FROM repo_group_members;
-       DELETE FROM repo_groups;
-       DELETE FROM ast_edges;
-       DELETE FROM ast_nodes;
-       DELETE FROM repos;
-       DELETE FROM api_cache;
-       DELETE FROM settings;
-       COMMIT;`
-    );
+    this.withWriteRetry(() => {
+      this.db.exec('BEGIN IMMEDIATE;');
+      try {
+        this.db.exec(
+          `DELETE FROM patch_attempts;
+           DELETE FROM findings;
+           DELETE FROM jobs;
+           DELETE FROM slices;
+           DELETE FROM file_index_cache;
+           DELETE FROM scan_checkpoints;
+           DELETE FROM pr_review_checkpoints;
+           DELETE FROM pr_threads;
+           DELETE FROM output_rules;
+           DELETE FROM pulse_history;
+           DELETE FROM seo_geo_runs;
+           DELETE FROM repo_schedules;
+           DELETE FROM repo_group_members;
+           DELETE FROM repo_groups;
+           DELETE FROM ast_edges;
+           DELETE FROM ast_nodes;
+           DELETE FROM repos;
+           DELETE FROM api_cache;
+           DELETE FROM settings;`
+        );
+        this.db.exec('COMMIT;');
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK;');
+        } catch {
+          // ignore
+        }
+        throw err;
+      }
+      try {
+        this.db.exec('DELETE FROM project_brain_entries; DELETE FROM project_brain_fts;');
+      } catch {
+        // Optional lazy ProjectBrain / FTS5 tables may not exist yet
+      }
+    });
     this.optimizeDatabase();
   }
 
@@ -1643,6 +1956,330 @@ export class CodePulseDatabase {
     const info = this.db.prepare('DELETE FROM scan_checkpoints WHERE repo_id = ?').run(repoId);
     return Number(info.changes ?? 0);
   }
+
+  // --- PR Review Checkpoints (Incremental Delta & Commit History) ---
+  getPrReviewCheckpoint(repoId: string, prNumber: number): PrReviewCheckpointRecord | null {
+    const row = this.db
+      .prepare('SELECT * FROM pr_review_checkpoints WHERE repo_id = ? AND pr_number = ?')
+      .get(repoId, prNumber) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    let reviewedCommits: string[] = [];
+    try {
+      const parsed = JSON.parse(String(row.reviewed_commits_json || '[]'));
+      if (Array.isArray(parsed)) reviewedCommits = parsed.map((x) => String(x)).filter(Boolean);
+    } catch {
+      reviewedCommits = [];
+    }
+    return {
+      repoId: String(row.repo_id),
+      prNumber: Number(row.pr_number),
+      baseRef: String(row.base_ref),
+      lastReviewedHeadSha: String(row.last_reviewed_head_sha),
+      lastReviewedJobId: row.last_reviewed_job_id ? String(row.last_reviewed_job_id) : null,
+      reviewedCommits,
+      updatedAt: String(row.updated_at)
+    };
+  }
+
+  upsertPrReviewCheckpoint(input: {
+    repoId: string;
+    prNumber: number;
+    baseRef: string;
+    lastReviewedHeadSha?: string;
+    lastReviewedJobId?: string | null;
+    additionalReviewedCommits?: string[];
+  }): PrReviewCheckpointRecord {
+    const existing = this.getPrReviewCheckpoint(input.repoId, input.prNumber);
+    const now = new Date().toISOString();
+    const headSha = input.lastReviewedHeadSha || existing?.lastReviewedHeadSha || '';
+    const jobId = input.lastReviewedJobId !== undefined ? input.lastReviewedJobId : (existing?.lastReviewedJobId ?? null);
+    const mergedCommits = Array.from(
+      new Set([
+        ...(existing?.reviewedCommits ?? []),
+        ...(headSha ? [headSha] : []),
+        ...(input.additionalReviewedCommits ?? [])
+      ].filter(Boolean))
+    ).slice(-200);
+    this.db
+      .prepare(
+        `INSERT INTO pr_review_checkpoints (
+           repo_id, pr_number, base_ref, last_reviewed_head_sha, last_reviewed_job_id, reviewed_commits_json, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(repo_id, pr_number) DO UPDATE SET
+           base_ref = excluded.base_ref,
+           last_reviewed_head_sha = excluded.last_reviewed_head_sha,
+           last_reviewed_job_id = excluded.last_reviewed_job_id,
+           reviewed_commits_json = excluded.reviewed_commits_json,
+           updated_at = excluded.updated_at`
+      )
+      .run(
+        input.repoId,
+        input.prNumber,
+        input.baseRef,
+        headSha,
+        jobId,
+        JSON.stringify(mergedCommits),
+        now
+      );
+    return {
+      repoId: input.repoId,
+      prNumber: input.prNumber,
+      baseRef: input.baseRef,
+      lastReviewedHeadSha: headSha,
+      lastReviewedJobId: jobId,
+      reviewedCommits: mergedCommits,
+      updatedAt: now
+    };
+  }
+
+  // --- Local Vector Embeddings (`sqlite-vec` vec0 + Float32 BLOB fallback) ---
+  upsertCodeChunkEmbedding(input: {
+    id: string;
+    repoId: string;
+    file: string;
+    symbol?: string;
+    lineStart?: number;
+    lineEnd?: number;
+    preview: string;
+    embedding: Float32Array;
+  }): void {
+    const now = new Date().toISOString();
+    const vecBytes = new Uint8Array(
+      input.embedding.buffer,
+      input.embedding.byteOffset,
+      input.embedding.byteLength
+    );
+
+    this.withWriteRetry(() => {
+      this.db.exec('BEGIN IMMEDIATE;');
+      try {
+        this.db
+          .prepare(
+            `INSERT INTO code_chunk_vectors (id, repo_id, file, symbol, line_start, line_end, preview, embedding_blob, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               file = excluded.file,
+               symbol = excluded.symbol,
+               line_start = excluded.line_start,
+               line_end = excluded.line_end,
+               preview = excluded.preview,
+               embedding_blob = excluded.embedding_blob,
+               updated_at = excluded.updated_at`
+          )
+          .run(
+            input.id,
+            input.repoId,
+            input.file,
+            input.symbol ?? '',
+            Math.max(1, input.lineStart ?? 1),
+            Math.max(1, input.lineEnd ?? 1),
+            maskSecrets(input.preview).slice(0, 600),
+            vecBytes,
+            now
+          );
+
+        if (this.vecExtensionLoaded) {
+          const row = this.db
+            .prepare('SELECT vec_rowid FROM code_chunk_vectors WHERE id = ?')
+            .get(input.id) as { vec_rowid?: number | bigint } | undefined;
+          if (row?.vec_rowid !== undefined) {
+            const pk = BigInt(row.vec_rowid);
+            this.db.prepare('DELETE FROM vec_code_chunks WHERE rowid = ?').run(pk);
+            this.db.prepare('INSERT INTO vec_code_chunks(rowid, embedding) VALUES (?, ?)').run(pk, vecBytes);
+          }
+        }
+        this.db.exec('COMMIT');
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // ignore
+        }
+        throw err;
+      }
+    });
+  }
+
+  searchSimilarCodeChunks(
+    repoId: string,
+    queryVec: Float32Array,
+    limit = 10
+  ): Array<{
+    id: string;
+    file: string;
+    symbol: string;
+    lineStart: number;
+    lineEnd: number;
+    preview: string;
+    similarity: number;
+    backend: 'sqlite-vec' | 'cosine-fallback';
+  }> {
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+    const qBytes = new Uint8Array(queryVec.buffer, queryVec.byteOffset, queryVec.byteLength);
+
+    if (this.vecExtensionLoaded) {
+      try {
+        const kNeighbors = BigInt(Math.min(200, Math.max(safeLimit * 6, 30)));
+        const rows = this.db
+          .prepare(
+            `SELECT c.id, c.file, c.symbol, c.line_start, c.line_end, c.preview, v.distance
+             FROM vec_code_chunks v
+             JOIN code_chunk_vectors c ON c.vec_rowid = v.rowid
+             WHERE v.embedding MATCH ? AND k = ? AND c.repo_id = ?
+             ORDER BY v.distance ASC
+             LIMIT ?`
+          )
+          .all(qBytes, kNeighbors, repoId, safeLimit) as Array<Record<string, unknown>>;
+        if (rows.length > 0) {
+          return rows.map((r) => {
+            const dist = Number(r.distance ?? 1);
+            const similarity = Number(Math.max(0, 1 - (dist * dist) / 2).toFixed(4));
+            return {
+              id: String(r.id),
+              file: String(r.file),
+              symbol: String(r.symbol ?? ''),
+              lineStart: Number(r.line_start ?? 1),
+              lineEnd: Number(r.line_end ?? 1),
+              preview: String(r.preview ?? ''),
+              similarity,
+              backend: 'sqlite-vec' as const
+            };
+          });
+        }
+      } catch {
+        // Fall through to exact JS cosine scan
+      }
+    }
+
+    const candidates = this.db
+      .prepare(
+        `SELECT id, file, symbol, line_start, line_end, preview, embedding_blob
+         FROM code_chunk_vectors WHERE repo_id = ? LIMIT 1500`
+      )
+      .all(repoId) as Array<Record<string, unknown>>;
+    return candidates
+      .map((r) => {
+        const raw = r.embedding_blob as Uint8Array;
+        const vec = new Float32Array(raw.buffer, raw.byteOffset, Math.floor(raw.byteLength / 4));
+        const similarity = Number(cosineSimilarityFloat32(queryVec, vec).toFixed(4));
+        return {
+          id: String(r.id),
+          file: String(r.file),
+          symbol: String(r.symbol ?? ''),
+          lineStart: Number(r.line_start ?? 1),
+          lineEnd: Number(r.line_end ?? 1),
+          preview: String(r.preview ?? ''),
+          similarity,
+          backend: 'cosine-fallback' as const
+        };
+      })
+      .sort((a, b) => b.similarity - a.similarity)
+      .slice(0, safeLimit);
+  }
+
+  upsertBrainMemoryEmbedding(input: { entryId: string; repoId: string; embedding: Float32Array }): void {
+    const now = new Date().toISOString();
+    const vecBytes = new Uint8Array(
+      input.embedding.buffer,
+      input.embedding.byteOffset,
+      input.embedding.byteLength
+    );
+    this.withWriteRetry(() => {
+      this.db.exec('BEGIN IMMEDIATE;');
+      try {
+        this.db
+          .prepare(
+            `INSERT INTO brain_memory_vectors (entry_id, repo_id, embedding_blob, updated_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(entry_id) DO UPDATE SET
+               embedding_blob = excluded.embedding_blob,
+               updated_at = excluded.updated_at`
+          )
+          .run(input.entryId, input.repoId, vecBytes, now);
+        if (this.vecExtensionLoaded) {
+          const row = this.db
+            .prepare('SELECT vec_rowid FROM brain_memory_vectors WHERE entry_id = ?')
+            .get(input.entryId) as { vec_rowid?: number | bigint } | undefined;
+          if (row?.vec_rowid !== undefined) {
+            const pk = BigInt(row.vec_rowid);
+            this.db.prepare('DELETE FROM vec_brain_memory WHERE rowid = ?').run(pk);
+            this.db.prepare('INSERT INTO vec_brain_memory(rowid, embedding) VALUES (?, ?)').run(pk, vecBytes);
+          }
+        }
+        this.db.exec('COMMIT');
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // ignore
+        }
+        throw err;
+      }
+    });
+  }
+
+  searchSimilarBrainEntries(
+    repoId: string,
+    queryVec: Float32Array,
+    limit = 10
+  ): Array<{ entryId: string; similarity: number; backend: 'sqlite-vec' | 'cosine-fallback' }> {
+    const safeLimit = Math.max(1, Math.min(40, Math.floor(limit)));
+    const qBytes = new Uint8Array(queryVec.buffer, queryVec.byteOffset, queryVec.byteLength);
+
+    if (this.vecExtensionLoaded) {
+      try {
+        const kNeighbors = BigInt(Math.min(120, Math.max(safeLimit * 4, 20)));
+        const rows = this.db
+          .prepare(
+            `SELECT b.entry_id, v.distance
+             FROM vec_brain_memory v
+             JOIN brain_memory_vectors b ON b.vec_rowid = v.rowid
+             WHERE v.embedding MATCH ? AND k = ? AND b.repo_id = ?
+             ORDER BY v.distance ASC
+             LIMIT ?`
+          )
+          .all(qBytes, kNeighbors, repoId, safeLimit) as Array<Record<string, unknown>>;
+        if (rows.length > 0) {
+          return rows.map((r) => {
+            const dist = Number(r.distance ?? 1);
+            return {
+              entryId: String(r.entry_id),
+              similarity: Number(Math.max(0, 1 - (dist * dist) / 2).toFixed(4)),
+              backend: 'sqlite-vec' as const
+            };
+          });
+        }
+      } catch {
+        // Fall through to exact cosine scan
+      }
+    }
+
+    const candidates = this.db
+      .prepare('SELECT entry_id, embedding_blob FROM brain_memory_vectors WHERE repo_id = ? LIMIT 800')
+      .all(repoId) as Array<Record<string, unknown>>;
+    return candidates
+      .map((r) => {
+        const raw = r.embedding_blob as Uint8Array;
+        const vec = new Float32Array(raw.buffer, raw.byteOffset, Math.floor(raw.byteLength / 4));
+        return {
+          entryId: String(r.entry_id),
+          similarity: Number(cosineSimilarityFloat32(queryVec, vec).toFixed(4)),
+          backend: 'cosine-fallback' as const
+        };
+      })
+      .sort((a, b) => b.similarity - a.similarity)
+      .slice(0, safeLimit);
+  }
+}
+
+export interface PrReviewCheckpointRecord {
+  repoId: string;
+  prNumber: number;
+  baseRef: string;
+  lastReviewedHeadSha: string;
+  lastReviewedJobId: string | null;
+  reviewedCommits: string[];
+  updatedAt: string;
 }
 
 export interface ScanCheckpointRecord {
@@ -1733,6 +2370,8 @@ export interface SecurityTrendsReport {
     low: number;
     totalFindings: number;
   }>;
+  analytics?: TimeSeriesAnalytics;
+  giniConcentration?: number;
 }
 
 export function computePulseScore(counts: {
@@ -1744,4 +2383,21 @@ export function computePulseScore(counts: {
   const penalty =
     counts.critical * 22 + counts.high * 10 + counts.medium * 4 + counts.low * 1;
   return Math.max(0, Math.min(100, 100 - penalty));
+}
+
+function maskSecretsDeep<T>(val: T): T {
+  if (typeof val === 'string') {
+    return maskSecrets(val) as unknown as T;
+  }
+  if (Array.isArray(val)) {
+    return val.map((item) => maskSecretsDeep(item)) as unknown as T;
+  }
+  if (val && typeof val === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      out[k] = maskSecretsDeep(v);
+    }
+    return out as T;
+  }
+  return val;
 }

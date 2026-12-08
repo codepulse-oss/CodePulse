@@ -130,11 +130,34 @@ async function discoverRuleMarkdownFiles(safeRoot: string): Promise<string[]> {
 export function extractRulesFromInstructionText(sourceFile: string, content: string): ConstitutionRule[] {
   const rules: ConstitutionRule[] = [];
   const lines = content.split(/\r?\n/);
+  let inFence = false;
+  const AMBIGUOUS_DOTTED_TAILS = new Set([
+    'log',
+    'info',
+    'warn',
+    'error',
+    'debug',
+    'get',
+    'set',
+    'run',
+    'map',
+    'env',
+    'now',
+    'parse',
+    'stringify',
+    'exec',
+    'push',
+    'join'
+  ]);
 
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i] ?? '';
     const line = rawLine.trim();
-    if (!line || line.startsWith('```') || line.startsWith('<!--')) continue;
+    if (line.startsWith('```')) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence || !line || line.startsWith('<!--')) continue;
     const lineNum = i + 1;
     const plain = line.replace(/\*\*/g, '');
 
@@ -147,7 +170,9 @@ export function extractRulesFromInstructionText(sourceFile: string, content: str
       const preferred = notSwap[1];
       const forbidden = (notSwap[2] ?? notSwap[3])!;
       if (preferred !== forbidden && forbidden.length >= 2) {
-        const cleanForbidden = forbidden.split('.').pop() ?? forbidden;
+        const tail = forbidden.split('.').pop() ?? forbidden;
+        const keepFullDotted = forbidden.includes('.') && (tail.length < 6 || AMBIGUOUS_DOTTED_TAILS.has(tail.toLowerCase()));
+        const cleanForbidden = keepFullDotted ? forbidden : tail;
         rules.push({
           id: makeRuleId(`${sourceFile}:not-swap:${forbidden}:${preferred}`),
           title: `Use "${preferred}" instead of forbidden "${forbidden}"`,

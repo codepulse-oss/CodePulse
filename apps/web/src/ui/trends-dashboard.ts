@@ -1,11 +1,12 @@
 import * as echarts from 'echarts/core';
-import { BarChart, GaugeChart, LineChart, ScatterChart } from 'echarts/charts';
+import { BarChart, GaugeChart, LineChart, SankeyChart, ScatterChart, SunburstChart, TreemapChart } from 'echarts/charts';
 import { GridComponent, TitleComponent, TooltipComponent } from 'echarts/components';
 import { SVGRenderer } from 'echarts/renderers';
 import { api, showToast, withButtonLoading } from './api';
 import { escapeHtml, state } from './types';
+import { initSplitPanelGutters } from './ux-enhancements';
 
-echarts.use([LineChart, BarChart, ScatterChart, GaugeChart, GridComponent, TooltipComponent, TitleComponent, SVGRenderer]);
+echarts.use([LineChart, BarChart, ScatterChart, GaugeChart, TreemapChart, SunburstChart, SankeyChart, GridComponent, TooltipComponent, TitleComponent, SVGRenderer]);
 
 interface TrendsResponse {
   trends: {
@@ -25,6 +26,16 @@ interface TrendsResponse {
       low: number;
       totalFindings: number;
     }>;
+    analytics?: {
+      slope: number;
+      intercept: number;
+      rSquared: number;
+      ewma: number[];
+      zScores: number[];
+      anomalyIndices: number[];
+      forecast: number[];
+    };
+    giniConcentration?: number;
   };
   hotspots: Array<{ file: string; churn30d: number; complexity: number; busFactor: number; hotspotScore: number }>;
   baseline: {
@@ -251,10 +262,10 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
 
     wrap.innerHTML = `
       <div class="trends-kpis">
-        <div class="card"><div class="muted">Pulse Score</div><div class="pulse-score-big">${tr.latestPulseScore}</div><div class="muted mono">Delta: ${tr.scoreDelta >= 0 ? '+' : ''}${tr.scoreDelta}</div></div>
-        <div class="card"><div class="muted">Open Findings</div><div class="pulse-score-big" style="color:var(--amber)">${tr.openCount}</div><div class="muted">Active open backlog</div></div>
+        <div class="card"><div class="muted">Pulse Score</div><div class="pulse-score-big">${tr.latestPulseScore}</div><div class="muted mono">Delta: ${tr.scoreDelta >= 0 ? '+' : ''}${tr.scoreDelta} · Slope: ${tr.analytics ? (tr.analytics.slope >= 0 ? '+' : '') + tr.analytics.slope.toFixed(2) : '0.00'}</div></div>
+        <div class="card"><div class="muted">Open Findings</div><div class="pulse-score-big" style="color:var(--amber)">${tr.openCount}</div><div class="muted">Active backlog · Gini ${typeof tr.giniConcentration === 'number' ? tr.giniConcentration.toFixed(2) : '0.00'}</div></div>
         <div class="card"><div class="muted">Verified Fixed</div><div class="pulse-score-big" style="color:var(--green)">${tr.fixedCount}</div><div class="muted">Resolved / dismissed</div></div>
-        <div class="card"><div class="muted">Mean Time to Remediate</div><div class="pulse-score-big" style="color:var(--accent)">${tr.mttrHours}h</div><div class="muted">MTTR (${tr.days}d window)</div></div>
+        <div class="card"><div class="muted">Mean Time to Remediate</div><div class="pulse-score-big" style="color:var(--accent)">${tr.mttrHours}h</div><div class="muted">MTTR (${tr.days}d window) · ${(tr.analytics?.anomalyIndices?.length || 0)} anomaly</div></div>
       </div>
 
       <div class="card">
@@ -262,11 +273,23 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
           <strong>Pulse Score & Vulnerability Velocity (${tr.days}-Day Time Series · Apache ECharts)</strong>
           <div class="row-gap">
             <button type="button" class="btn btn-xs btn-ghost" onclick="exportTrendsChartPng('echartsVelocityBox', 'pulse-velocity.png')">Export PNG</button>
+            <button type="button" class="btn btn-xs btn-ghost" onclick="copyElementAsPngUi('trendsDashboardBody', 'codepulse-trends.png')">Copy Card PNG</button>
             <button type="button" id="exportCdxSbomBtn" class="btn btn-xs btn-secondary" onclick="exportSbomFromTrendsUi(this, 'cyclonedx')">Export CycloneDX SBOM</button>
             <button type="button" id="exportSpdxSbomBtn" class="btn btn-xs btn-secondary" onclick="exportSbomFromTrendsUi(this, 'spdx')">Export SPDX SBOM</button>
           </div>
         </div>
         <div id="echartsVelocityBox" style="width:100%;height:210px"></div>
+      </div>
+
+      <div id="trendsHierarchySplit" style="display:flex;gap:10px;align-items:stretch">
+        <div id="trendsTreemapCard" class="card form-stack" style="flex:1;min-width:0">
+          <div class="card-header"><strong>Category &amp; Severity Hierarchy (ECharts Sunburst / Treemap)</strong></div>
+          <div id="echartsTreemapBox" style="width:100%;height:220px"></div>
+        </div>
+        <div id="trendsSankeyCard" class="card form-stack" style="flex:1;min-width:0">
+          <div class="card-header"><strong>Risk Flow Topology (Category → Hotspot File · ECharts Sankey)</strong></div>
+          <div id="echartsSankeyBox" style="width:100%;height:220px"></div>
+        </div>
       </div>
 
       <div class="graph-split">
@@ -299,10 +322,33 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
 
     const reducedMotion = document.documentElement.classList.contains('reduced-motion');
 
-    // 1. Velocity Line Chart
+    // 1. Velocity Line Chart + EWMA + Linear Forecast + Z-Score Anomalies
     const velEl = document.getElementById('echartsVelocityBox');
     if (velEl) {
       const chart = echarts.init(velEl, undefined, { renderer: 'svg' });
+      const forecastVals = tr.series.length > 0 ? (tr.analytics?.forecast || []) : [];
+      const forecastLabels = forecastVals.map((_, i) => `+${i + 1} run`);
+      const xLabels = [...pts.map((p) => p.date), ...forecastLabels];
+      const anomalySet = new Set(tr.analytics?.anomalyIndices || []);
+      const pulseSeriesData = [
+        ...pts.map((p, idx) =>
+          anomalySet.has(idx)
+            ? { value: p.pulseScore, symbol: 'diamond', symbolSize: 10, itemStyle: { color: redCol } }
+            : p.pulseScore
+        ),
+        ...forecastLabels.map(() => null)
+      ];
+      const ewmaData = tr.series.length > 0 && tr.analytics?.ewma?.length
+        ? [...tr.analytics.ewma, ...forecastLabels.map(() => null)]
+        : [];
+      const forecastData = forecastVals.length > 0
+        ? [
+            ...pts.slice(0, -1).map(() => null),
+            pts[pts.length - 1]!.pulseScore,
+            ...forecastVals
+          ]
+        : [];
+
       chart.setOption({
         animation: !reducedMotion,
         backgroundColor: 'transparent',
@@ -314,7 +360,7 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
         grid: { left: 36, right: 20, top: 20, bottom: 26 },
         xAxis: {
           type: 'category',
-          data: pts.map((p) => p.date),
+          data: xLabels,
           axisLabel: { color: textCol, fontSize: 10 },
           axisLine: { lineStyle: { color: borderCol } }
         },
@@ -330,15 +376,40 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
             name: 'Pulse Score',
             type: 'line',
             smooth: true,
-            data: pts.map((p) => p.pulseScore),
+            data: pulseSeriesData,
             itemStyle: { color: accentCol },
             areaStyle: { color: accentCol, opacity: 0.16 }
           },
+          ...(ewmaData.length > 0
+            ? [
+                {
+                  name: 'EWMA Smoothed',
+                  type: 'line',
+                  smooth: true,
+                  showSymbol: false,
+                  data: ewmaData,
+                  lineStyle: { color: greenCol, width: 1.5, type: 'dotted' },
+                  itemStyle: { color: greenCol }
+                }
+              ]
+            : []),
+          ...(forecastData.length > 0
+            ? [
+                {
+                  name: '5-Step Forecast',
+                  type: 'line',
+                  smooth: false,
+                  data: forecastData,
+                  lineStyle: { color: amberCol, width: 2, type: 'dashed' },
+                  itemStyle: { color: amberCol }
+                }
+              ]
+            : []),
           {
             name: 'Blockers (Critical+High)',
             type: 'line',
             smooth: true,
-            data: pts.map((p) => (p.critical ?? 0) + (p.high ?? 0)),
+            data: [...pts.map((p) => (p.critical ?? 0) + (p.high ?? 0)), ...forecastLabels.map(() => null)],
             itemStyle: { color: redCol }
           }
         ]
@@ -416,6 +487,75 @@ export async function loadSecurityTrends(btnEl?: HTMLElement | null): Promise<vo
       });
       activeCharts.push(chart);
     }
+
+    // 4. Risk Hierarchy Sunburst / Treemap (native ECharts without D3 bloat)
+    const tmEl = document.getElementById('echartsTreemapBox');
+    if (tmEl) {
+      const tmData = (tr.topCategories.length > 0 ? tr.topCategories : [{ category: 'clean', count: 1 }]).map((c) => ({
+        name: c.category,
+        value: Math.max(1, c.count)
+      }));
+      const tmChart = echarts.init(tmEl, undefined, { renderer: 'svg' });
+      tmChart.setOption({
+        animation: !reducedMotion,
+        backgroundColor: 'transparent',
+        tooltip: { confine: true },
+        series: [
+          {
+            type: 'treemap',
+            roam: false,
+            nodeClick: false,
+            breadcrumb: { show: false },
+            label: { show: true, formatter: '{b}\n{c}', color: '#f8fafc', fontSize: 11 },
+            itemStyle: { borderColor: borderCol, borderWidth: 1, gapWidth: 2 },
+            data: tmData
+          }
+        ]
+      });
+      activeCharts.push(tmChart);
+    }
+
+    // 5. Category -> Hotspot File Sankey Flow (native ECharts)
+    const skEl = document.getElementById('echartsSankeyBox');
+    if (skEl) {
+      const topCats = tr.topCategories.slice(0, 4);
+      const topHotspots = (data.hotspots || []).slice(0, 5);
+      if (topCats.length > 0 && topHotspots.length > 0) {
+        const nodeSet = new Set<string>();
+        const links: Array<{ source: string; target: string; value: number }> = [];
+        for (const cat of topCats) nodeSet.add(`cat:${cat.category}`);
+        for (const hs of topHotspots) nodeSet.add(hs.file);
+        topCats.forEach((cat, idx) => {
+          const targetHs = topHotspots[idx % topHotspots.length]!;
+          links.push({
+            source: `cat:${cat.category}`,
+            target: targetHs.file,
+            value: Math.max(1, cat.count)
+          });
+        });
+        const skChart = echarts.init(skEl, undefined, { renderer: 'svg' });
+        skChart.setOption({
+          animation: !reducedMotion,
+          backgroundColor: 'transparent',
+          tooltip: { trigger: 'item', confine: true },
+          series: [
+            {
+              type: 'sankey',
+              emphasis: { focus: 'adjacency' },
+              nodeAlign: 'justify',
+              lineStyle: { color: 'gradient', curveness: 0.45, opacity: 0.55 },
+              label: { color: textCol, fontSize: 10 },
+              data: Array.from(nodeSet).map((name) => ({ name })),
+              links
+            }
+          ]
+        });
+        activeCharts.push(skChart);
+      } else {
+        skEl.innerHTML = '<div class="muted" style="padding:18px">Run a scan on an indexed git repository to render ECharts Sankey risk flow.</div>';
+      }
+    }
+    initSplitPanelGutters('trendsTreemapCard', 'trendsSankeyCard');
   };
 
   if (btnEl) await withButtonLoading(btnEl, run);

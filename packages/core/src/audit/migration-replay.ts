@@ -92,9 +92,31 @@ export async function runMigrationReplayAudit(options: {
       }
 
       // DROP TABLE
-      const dropTblRe = /DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?["`[]?([A-Za-z0-9_.]+)["`\]]?/gi;
+      const dropTblRe = /DROP\s+TABLE\s+(IF\s+EXISTS\s+)?["`[]?([A-Za-z0-9_.]+)["`\]]?/gi;
       for (const m of content.matchAll(dropTblRe)) {
-        tableMap.delete(m[1]!.replace(/^public\./i, '').toLowerCase());
+        const hasIfExists = Boolean(m[1]);
+        const tblName = m[2]!.replace(/^public\./i, '').toLowerCase();
+        tableMap.delete(tblName);
+        if (!hasIfExists && !/(?:down|rollback)/i.test(rel)) {
+          const line = content.slice(0, m.index ?? 0).split(/\r?\n/).length;
+          findings.push({
+            id: makeMigrationId(`drop-tbl:${rel}:${line}:${tblName}`),
+            severity: 'high',
+            tier: mapSeverityToTier('high'),
+            confidence: 0.9,
+            category: 'migration-drift',
+            title: `[CP-MIG-DESTRUCTIVE] Unguarded destructive DROP TABLE "${tblName}" without IF EXISTS`,
+            body: `Forward migration \`${rel}:${line}\` executes an unconditional \`DROP TABLE ${tblName}\` without \`IF EXISTS\` or archive guard, risking irreversible production data loss and failed replays.`,
+            file: rel,
+            line_start: line,
+            line_end: line,
+            source: 'ast',
+            rule_id: 'CP-MIG-DESTRUCTIVE',
+            blast_radius: { risk_score: 78, direct_callers: [], affected_tests: [], impacted_files: [rel] },
+            recommendation: `Archive or verify table state before dropping and use \`DROP TABLE IF EXISTS ${tblName}\` in idempotent migrations.`,
+            status: 'open'
+          });
+        }
       }
 
       // ALTER TABLE ADD/DROP/RENAME COLUMN

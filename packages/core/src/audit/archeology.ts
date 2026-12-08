@@ -1,7 +1,8 @@
+import fsSync from 'node:fs';
 import path from 'node:path';
 import type { AstNodeRecord, ReviewFinding } from '../types/review.js';
 import { toPosixPath } from '../utils/platform.js';
-import { runCommand } from '../utils/process.js';
+import { commandExists, runCommand } from '../utils/process.js';
 
 export interface FindingArcheology {
   commitSha: string;
@@ -129,6 +130,27 @@ export async function computeHotspotMatrix(
       const set = authorsByFile.get(rel) ?? new Set<string>();
       set.add(curAuthor);
       authorsByFile.set(rel, set);
+    }
+  } else if (!(await commandExists('git')) && fsSync.existsSync(path.join(repoPath, '.git'))) {
+    // Pure-JS isomorphic-git commit history fallback when git CLI binary is unavailable
+    try {
+      const ig = await import('isomorphic-git');
+      const commits = await ig.log({ fs: fsSync, dir: repoPath, depth: 30 });
+      const cutoffSec = Math.floor(Date.now() / 1000) - 30 * 86_400;
+      for (const c of commits) {
+        if ((c.commit.author?.timestamp ?? 0) < cutoffSec) continue;
+        const author = c.commit.author?.email || c.commit.author?.name || 'unknown';
+        const tracked = await ig.listFiles({ fs: fsSync, dir: repoPath, ref: c.oid }).catch(() => []);
+        for (const rel of tracked.slice(0, 100)) {
+          const p = toPosixPath(rel);
+          churnMap.set(p, (churnMap.get(p) ?? 0) + 1);
+          const set = authorsByFile.get(p) ?? new Set<string>();
+          set.add(author);
+          authorsByFile.set(p, set);
+        }
+      }
+    } catch {
+      // ignore invalid or unborn .git repo
     }
   }
 

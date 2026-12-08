@@ -1,7 +1,106 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import type { FindingCategory, FindingSeverity, NormalizedDiagnostic } from '../types/review.js';
 import { maskSecrets, readTextLinesStreaming, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
+
+const require = createRequire(import.meta.url);
+
+interface RedosVerdict {
+  vulnerable: boolean;
+  complexity?: string;
+  witness?: string;
+}
+
+const redosCache = new Map<string, RedosVerdict>();
+
+/**
+ * Verify a regular expression mathematically using `recheck` strictly in pure-JS backend
+ * (zero worker threads / zero Java binary spawned, safe inside tinypool workers).
+ */
+export async function verifyRegexRedos(source: string, flags = '', timeoutMs = 450): Promise<RedosVerdict> {
+  const key = `${flags}::${source}`;
+  if (redosCache.has(key)) return redosCache.get(key)!;
+  if (!/[+*]|{\d+,/.test(source) || source.length > 400) {
+    const safe = { vulnerable: false };
+    redosCache.set(key, safe);
+    return safe;
+  }
+
+  // Never allow recheck to spawn nested worker threads inside tinypool or load Java
+  process.env.RECHECK_BACKEND = 'pure';
+  try {
+    const recheckMod = require('recheck') as typeof import('recheck');
+    const res = await recheckMod.check(source, flags, {
+      timeout: timeoutMs,
+      checker: 'auto',
+      accelerationMode: 'auto'
+    });
+    if (res.status === 'vulnerable') {
+      const out: RedosVerdict = {
+        vulnerable: true,
+        complexity: res.complexity?.summary || res.complexity?.type || 'super-linear backtracking',
+        witness: res.attack?.pattern || ''
+      };
+      if (redosCache.size > 500) redosCache.clear();
+      redosCache.set(key, out);
+      return out;
+    }
+  } catch {
+    // Fall back safely on malformed regex syntax
+  }
+  const safe = { vulnerable: false };
+  if (redosCache.size > 500) redosCache.clear();
+  redosCache.set(key, safe);
+  return safe;
+}
+
+export async function scanContentForRedosDiagnostics(
+  relFile: string,
+  content: string
+): Promise<NormalizedDiagnostic[]> {
+  if (/extended-detectors\.ts$/.test(relFile) || TEST_PATH_RE.test(relFile)) return [];
+  const regexLitRe = /(?:^|[\s=(:,!])(\/(?![/*])((?:[^/\n\\]|\\.)+)\/([gimsuy]*))/gm;
+  const candidateRegexes: Array<{ display: string; source: string; flags: string; index: number }> = [];
+  for (const m of content.matchAll(regexLitRe)) {
+    const display = m[1] ?? '';
+    const src = m[2] ?? '';
+    const flags = m[3] ?? '';
+    if (/https?:\/\/|^\/*\*$/.test(display)) continue;
+    if (/\([^)]*[+*][^)]*\)[+*?{]/.test(src) || /(?:\.\*|\.\+)[^{]*[+*]/.test(src)) {
+      candidateRegexes.push({ display, source: src, flags, index: m.index ?? 0 });
+    }
+  }
+  const newRegExpRe = /\bnew\s+RegExp\s*\(\s*['"`]((?:[^'"`\\]|\\.)+)['"`]\s*(?:,\s*['"`]([gimsuy]*)['"`])?\s*\)/g;
+  for (const m of content.matchAll(newRegExpRe)) {
+    const src = m[1] ?? '';
+    const flags = m[2] ?? '';
+    if (/\([^)]*[+*][^)]*\)[+*?{]/.test(src)) {
+      candidateRegexes.push({ display: m[0], source: src, flags, index: m.index ?? 0 });
+    }
+  }
+  const out: NormalizedDiagnostic[] = [];
+  for (const cand of candidateRegexes.slice(0, 6)) {
+    const verdict = await verifyRegexRedos(cand.source, cand.flags, 450);
+    if (verdict.vulnerable) {
+      const witnessText = verdict.witness ? ` Attack witness: ${verdict.witness.slice(0, 90)}.` : '';
+      out.push(
+        makeDiag(
+          'CP-SEC-REDOS-001',
+          'high',
+          'security',
+          relFile,
+          lineNumberAt(content, cand.index),
+          `Mathematically confirmed ReDoS (${verdict.complexity || 'catastrophic backtracking'}).${witnessText}`,
+          'Rewrite as a non-ambiguous linear regex or limit input length cleanly before matching.',
+          `${cand.display}${verdict.witness ? `  /* witness: ${verdict.witness.slice(0, 60)} */` : ''}`
+        )
+      );
+      break;
+    }
+  }
+  return out;
+}
 
 export interface ExtendedDetectorOptions {
   repoPath: string;
@@ -732,27 +831,8 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
     }
 
     // Whole-file checks (run once per file — NEVER inside per-line loop!)
-    if (!/extended-detectors\.ts$/.test(relFile)) {
-      // ReDoS nested quantifier regex patterns (e.g. (\w+)+, (.*)*, ([a-z]+)+)
-      const redosRe = /(?:^|[\s=(:,!])(\/(?![/*])[^/\n]*\([^)\n]*[+*][^)\n]*\)[+*][^/\n]*\/[gimsuy]*)/gm;
-      for (const redosMatch of content.matchAll(redosRe)) {
-        const pat = redosMatch[1] ?? redosMatch[0];
-        if (/https?:\/\/|^\/*\*$/.test(pat)) continue;
-        diagnostics.push(
-          makeDiag(
-            'CP-SEC-REDOS-001',
-            'high',
-            'security',
-            relFile,
-            lineNumberAt(content, redosMatch.index ?? 0),
-            'Regular expression contains nested quantifiers vulnerable to catastrophic backtracking (ReDoS).',
-            'Rewrite as a non-ambiguous linear regex or limit input length cleanly before matching.',
-            pat
-          )
-        );
-        break;
-      }
-    }
+    const redosHits = await scanContentForRedosDiagnostics(relFile, content);
+    if (redosHits.length > 0) diagnostics.push(...redosHits);
 
     // Sequential await query inside `for` / `while` loop (N+1)
     const loopAwaitRe = /\bfor\s*(?:\([^)]+\)|await\s*\([^)]+\))\s*\{[\s\S]{0,280}?\bawait\s+(?:fetch|db\.|prisma\.|supabase\.|\w+\.(?:query|execute|findMany|findUnique|findOne|select))\s*\(/g;
@@ -851,10 +931,11 @@ export async function runExtendedDetectors(options: ExtendedDetectorOptions): Pr
     // GraphQL missing depth/complexity guard or unconditional introspection (CP-SEC-GQL-001)
     if (
       isCode &&
-      /\b(?:ApolloServer|createYoga|graphqlHTTP|makeExecutableSchema)\b/.test(content) &&
+      !/(?:extended-detectors|api-schema-auditor|universal-domain-scanners)\.ts$/i.test(relFile) &&
+      /\b(?:new\s+ApolloServer|createYoga|graphqlHTTP|makeExecutableSchema)\s*\(/.test(content) &&
       (/introspection\s*:\s*true/.test(content) || !/(?:depthLimit|complexityLimit|queryComplexity|validationRules|disableIntrospection)/i.test(content))
     ) {
-      const gqlIdx = content.search(/\b(?:ApolloServer|createYoga|graphqlHTTP|makeExecutableSchema)\b/);
+      const gqlIdx = content.search(/\b(?:new\s+ApolloServer|createYoga|graphqlHTTP|makeExecutableSchema)\s*\(/);
       diagnostics.push(
         makeDiag(
           'CP-SEC-GQL-001',

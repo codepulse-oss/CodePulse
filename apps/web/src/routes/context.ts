@@ -53,6 +53,8 @@ export interface DesktopPreferences {
   autoDownloadUpdates: boolean;
   muteNotifications?: boolean;
   hwAccel?: boolean;
+  theme?: string;
+  language?: string;
 }
 
 export interface DesktopBridge {
@@ -149,6 +151,8 @@ export interface WebServerContext {
   isPollerActive: () => boolean;
   isServerClosing: () => boolean;
   applyRepoAutomationRuntime?: (repoId: string) => void;
+  stopRepoAutomation?: (repoId: string) => void;
+  stopAllRepoAutomation?: () => void;
 }
 
 export function verifyAuthToken(provided: string | undefined, expected: string): boolean {

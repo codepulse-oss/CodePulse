@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createCodePulseServer } from '../index.js';
 
+process.env.CODEPULSE_DISABLE_TELEMETRY = '1';
+
 test('v1.1 Settings Center, Theme/Concurrency/Telemetry APIs, lightweight jobs list, and Legal Docs', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'codepulse-v11-web-'));
   const repoDir = path.join(tmpDir, 'web-app');

@@ -340,6 +340,7 @@
   "projectBrainTitle": "Persistent Project Brain (SQLite FTS5 ADRs & Memory)",
   "daemonIdle": "Daemon: Standby",
   "btnBehavioralSummary": "Behavioral Summary",
-  "btnProveFix": "Prove & Fix (Red→Green)"
+  "btnProveFix": "Prove & Fix (Red→Green)",
+  "optGroupFile": "Group: By File"
 };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

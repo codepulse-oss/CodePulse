@@ -1,7 +1,8 @@
-import { spawn } from 'node:child_process';
+import spawn from 'cross-spawn';
 import { runLiveRuntimeAccessibilityAndSeoAudit, type LiveAccessibilityResult } from '../audit/live-accessibility.js';
 import type { AstEdgeRecord, AstNodeRecord } from '../types/review.js';
 import { maskSecrets, resolveSafeDirectory } from '../utils/platform.js';
+import { buildChildSafeEnv, killProcessTree } from '../utils/process.js';
 import { runDiffAwareSelectiveRetest, type SelectiveRetestResult } from './selective-retest.js';
 
 export interface RuntimeVerificationOptions {
@@ -61,10 +62,15 @@ export async function verifyRuntimeAndTests(options: RuntimeVerificationOptions)
       const [bin, ...args] = options.serverCommand;
       child = spawn(bin, args, {
         cwd: safeRoot,
-        shell: false,
+        env: buildChildSafeEnv(process.env),
+        windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe']
       });
       serverStarted = Boolean(child.pid);
+      child.on('error', (err) => {
+        serverStarted = false;
+        if (logs.length < 40) logs.push(`Server spawn error: ${maskSecrets(err.message)}`);
+      });
       child.stdout?.on('data', (d: Buffer) => {
         if (logs.length < 40) logs.push(maskSecrets(d.toString('utf8')));
       });
@@ -108,12 +114,8 @@ export async function verifyRuntimeAndTests(options: RuntimeVerificationOptions)
       summary: `Runtime loop ${passed ? 'PASSED' : 'ATTENTION REQUIRED'} in ${durationMs}ms (Tests: ${selectiveRetest.affectedTests.length} affected / ${selectiveRetest.executed ? (selectiveRetest.passed ? 'passed' : 'failed') : 'skipped'}; Live Criticals: ${criticalLive}).`
     };
   } finally {
-    if (child && !child.killed) {
-      try {
-        child.kill('SIGTERM');
-      } catch {
-        // ignore teardown race
-      }
+    if (child?.pid) {
+      await killProcessTree(child.pid);
     }
   }
 }

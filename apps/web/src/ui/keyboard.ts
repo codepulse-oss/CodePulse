@@ -1,3 +1,4 @@
+import { tinykeys } from 'tinykeys';
 import { api, showToast } from './api';
 import { openSplitDiffModal } from './diff-viewer';
 import { escapeHtml, state } from './types';
@@ -242,6 +243,29 @@ export function registerKeyboardShortcuts(deps: {
 }): void {
   const TAB_ORDER = ['findings', 'graph', 'mainAudit', 'trends', 'seoGeo', 'docs', 'rules', 'bridge'];
   syncShortcutHintsInDom();
+
+  const canRunChord = () => {
+    if (listeningShortcutId) return false;
+    const tag = document.activeElement?.tagName.toLowerCase() || '';
+    if (['input', 'textarea', 'select'].includes(tag)) return false;
+    if ((document.activeElement as HTMLElement | null)?.isContentEditable) return false;
+    if (document.querySelector('dialog[open]')) return false;
+    return true;
+  };
+  const chordTab = (tab: string) => () => {
+    if (!canRunChord()) return;
+    deps.switchTab(tab);
+  };
+  tinykeys(window, {
+    'g f': chordTab('findings'),
+    'g g': chordTab('graph'),
+    'g m': chordTab('mainAudit'),
+    'g t': chordTab('trends'),
+    'g s': chordTab('seoGeo'),
+    'g d': chordTab('docs'),
+    'g r': chordTab('rules'),
+    'g b': chordTab('bridge')
+  });
 
   document.addEventListener('keydown', (e) => {
     // Capture custom keybinding while user clicked "Press keys..." inside Settings -> Shortcuts

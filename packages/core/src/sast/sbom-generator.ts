@@ -1,7 +1,20 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import satisfies from 'spdx-satisfies';
 import { toPosixPath } from '../utils/platform.js';
+
+const PERMISSIVE_SPDX_ALLOWLIST = [
+  'MIT',
+  'Apache-2.0',
+  'ISC',
+  'BSD-2-Clause',
+  'BSD-3-Clause',
+  'Unlicense',
+  '0BSD',
+  'CC0-1.0',
+  'BlueOak-1.0.0'
+];
 
 export type SbomFormat = 'cyclonedx' | 'spdx';
 
@@ -228,7 +241,14 @@ export async function generateProjectSbom(options: {
   } catch {
     // optional package.json
   }
-  const rootPermissive = /^(?:MIT|Apache-2\.0|ISC|BSD-2-Clause|BSD-3-Clause|Unlicense|0BSD)$/i.test(rootLic);
+  let rootPermissive = false;
+  if (rootLic) {
+    try {
+      rootPermissive = satisfies(rootLic, PERMISSIVE_SPDX_ALLOWLIST);
+    } catch {
+      rootPermissive = /^(?:MIT|Apache-2\.0|ISC|BSD-2-Clause|BSD-3-Clause|Unlicense|0BSD)$/i.test(rootLic);
+    }
+  }
 
   for (const c of components) {
     const rawLic = (c.license || '').trim();
@@ -248,13 +268,21 @@ export async function generateProjectSbom(options: {
                   ? 'GPL'
                   : rawLic.slice(0, 32);
     licenseBreakdown[bucket] = (licenseBreakdown[bucket] ?? 0) + 1;
-    if (rootPermissive && (bucket === 'AGPL' || bucket === 'GPL' || /\b(?:SSPL|BSL|Elastic-2\.0)/i.test(rawLic))) {
-      licenseConflicts.push({
-        packageName: c.name,
-        version: c.version,
-        license: rawLic,
-        reason: `Copyleft license ${rawLic} inside ${rootLic} repository`
-      });
+    if (rootPermissive && rawLic) {
+      let spdxCompatible = false;
+      try {
+        spdxCompatible = satisfies(rawLic, PERMISSIVE_SPDX_ALLOWLIST);
+      } catch {
+        spdxCompatible = !(/\b(?:AGPL|GPL|SSPL|BSL|Elastic-2\.0)\b/i.test(rawLic));
+      }
+      if (!spdxCompatible && /\b(?:AGPL|GPL|LGPL|SSPL|BSL|Elastic-2\.0|MPL-2\.0|EPL|CDDL)\b/i.test(rawLic)) {
+        licenseConflicts.push({
+          packageName: c.name,
+          version: c.version,
+          license: rawLic,
+          reason: `SPDX expression "${rawLic}" does not satisfy permissive license policy of "${rootLic}" repository`
+        });
+      }
     }
   }
 

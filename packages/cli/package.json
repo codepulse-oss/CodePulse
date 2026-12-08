@@ -1,6 +1,6 @@
 {
   "name": "@codepulse-oss/cli",
-  "version": "3.3.1",
+  "version": "3.3.2",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -29,9 +29,17 @@
     "postinstall": "node -e \"console.log('CodePulse installed! Run: codepulse doctor  |  codepulse install  |  codepulse ui')\""
   },
   "dependencies": {
-    "@codepulse-oss/core": "^3.3.1",
-    "@codepulse-oss/github": "^3.3.1",
-    "@codepulse-oss/mcp": "^3.3.1",
-    "@codepulse-oss/web": "^3.3.1"
+    "@clack/prompts": "^1.9.0",
+    "@codepulse-oss/core": "^3.3.2",
+    "@codepulse-oss/github": "^3.3.2",
+    "@codepulse-oss/mcp": "^3.3.2",
+    "@codepulse-oss/web": "^3.3.2",
+    "boxen": "^9.0.0",
+    "figlet": "^1.13.0",
+    "gradient-string": "^3.0.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6"
   }
 }

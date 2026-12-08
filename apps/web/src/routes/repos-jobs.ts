@@ -24,6 +24,7 @@ import {
   buildStandaloneHtmlReport,
   computeHotspotMatrix,
   computePulseScore,
+  computeScanDiff,
   computeWeightedPageRank,
   createPreFixSnapshot,
   detectArchitectureLayerViolations,
@@ -31,18 +32,25 @@ import {
   estimateScanPreFlight,
   explainFindingLikeImNew,
   fetchOfficialCveRecord,
+  generateComplianceEvidenceZip,
+  generateExcelAuditWorkbook,
   generateProjectDocs,
   generateProjectSbom,
+  generateScorecardPng,
   generateSeoGeoAssetsForRepo,
   generateSmartContextPack,
   generateUnitTestsForTarget,
   getRepoHookStatus,
   getSymbolCallHierarchy,
   installGitHooks,
+  isInsideFsDir,
+  isProtectedBranchName,
+  isSameFsPath,
   loadAstGrepRules,
   loadCachedProjectDocs,
   loadCodePulseRepoConfig,
   loadFeedbackMemory,
+  loadSavedBatchAutoFix,
   maskSecrets,
   persistEnvVariables,
   rankComplexityHotspots,
@@ -57,6 +65,7 @@ import {
   restorePreFixSnapshot,
   revalidateFindings,
   runAstGrepRulesOnFile,
+  runBatchPrAutoFix,
   runCommand,
   runControlledAutoFix,
   runCrossLayerDriftRadar,
@@ -109,6 +118,7 @@ import {
   pollGitHubDeviceFlow,
   publishPrReview,
   pushGuardedCommitFixToPrBranch,
+  commitAndPushBatchPrFix,
   renderGitHubManifestRedirectHtml,
   resolveGitHubAuth,
   startGitHubDeviceFlow,
@@ -295,14 +305,39 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
 
   app.delete('/api/repos/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
+    const existing = db.getRepo(id);
+    if (!existing) return reply.code(404).send({ error: 'Repository not found' });
+
+    ctx.stopRepoAutomation?.(id);
+    await queue.cancelJobsForRepo(id, 600);
+
     const deleted = db.deleteRepo(id);
     if (!deleted) return reply.code(404).send({ error: 'Repository not found' });
-    void refreshPoller().catch(() => undefined);
-    return { ok: true, deleted: true, repoId: id };
+
+    // Clean up managed remote cache folder strictly inside reposCacheRoot when no remaining repo uses it
+    let removedCacheDir = false;
+    if (existing.localPath && ctx.reposCacheRoot) {
+      const cacheRootResolved = path.resolve(ctx.reposCacheRoot);
+      const repoPathResolved = path.resolve(existing.localPath);
+      const isInsideManagedCache =
+        isInsideFsDir(cacheRootResolved, repoPathResolved) &&
+        !isSameFsPath(cacheRootResolved, repoPathResolved);
+      const stillReferenced = db
+        .listRepos()
+        .some((other) => other.localPath && isSameFsPath(other.localPath, repoPathResolved));
+      if (isInsideManagedCache && !stillReferenced) {
+        await fs.rm(repoPathResolved, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+        removedCacheDir = true;
+      }
+    }
+
+    await refreshPoller().catch(() => undefined);
+    return { ok: true, deleted: true, repoId: id, removedCacheDir };
   });
 
   // --- Jobs & Concurrent Queue ---
   app.get('/api/jobs', async () => {
+    queue.reconcileOrphanJobs();
     return {
       jobs: db.listJobSummaries(60),
       activeCount: queue.getActiveCount(),
@@ -328,6 +363,8 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       baseRef?: string;
       headRef?: string;
       prNumber?: number;
+      prScope?: 'auto_incremental' | 'full_pr' | 'single_commit';
+      targetCommitSha?: string;
       directoryPath?: string;
       saveMarkdownOnce?: boolean;
       exportDir?: string;
@@ -345,67 +382,22 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       return reply.code(403).send({ error: (err as Error).message });
     }
 
-    if (!repoPath && repo?.githubOwner && repo?.githubRepo && !options.skipRemoteSync) {
-      const ghClient = await resolveRepoOctokit({ owner: repo.githubOwner, repo: repo.githubRepo });
-      const repoProvider: GitForgeId =
-        repo.sourceType === 'gitlab' ||
-        repo.sourceType === 'bitbucket' ||
-        repo.sourceType === 'azure-devops' ||
-        repo.sourceType === 'gitea' ||
-        repo.sourceType === 'generic-git'
-          ? repo.sourceType
-          : 'github';
-      repoPath = await ensureManagedRepoClone({
-        reposCacheRoot,
-        provider: repoProvider,
-        owner: repo.githubOwner,
-        repo: repo.githubRepo,
-        cloneUrl: repo.providerUrl ?? undefined,
-        token: ghClient?.token,
-        prNumber: body.prNumber,
-        baseRef: body.baseRef ?? repo.defaultBranch
-      });
-      repo = db.upsertRepo({
-        id: repo.id,
-        name: repo.name,
-        localPath: repoPath,
-        githubOwner: repo.githubOwner,
-        githubRepo: repo.githubRepo,
-        defaultBranch: repo.defaultBranch,
-        authMode: repo.authMode,
-        sourceType: repo.sourceType,
-        isOwnedByUser: repo.isOwnedByUser,
-        providerUrl: repo.providerUrl,
-        autofixEnabled: repo.autofixEnabled
-      });
-    } else if (repoPath && repo?.githubOwner && repo?.githubRepo && body.target === 'pr' && body.prNumber && !options.skipRemoteSync) {
-      const ghClient = await resolveRepoOctokit({ owner: repo.githubOwner, repo: repo.githubRepo });
-      const repoProvider: GitForgeId =
-        repo.sourceType === 'gitlab' ||
-        repo.sourceType === 'bitbucket' ||
-        repo.sourceType === 'azure-devops' ||
-        repo.sourceType === 'gitea' ||
-        repo.sourceType === 'generic-git'
-          ? repo.sourceType
-          : 'github';
-      await ensureManagedRepoClone({
-        reposCacheRoot,
-        provider: repoProvider,
-        owner: repo.githubOwner,
-        repo: repo.githubRepo,
-        cloneUrl: repo.providerUrl ?? undefined,
-        token: ghClient?.token,
-        prNumber: body.prNumber,
-        baseRef: body.baseRef ?? repo.defaultBranch
-      }).catch(() => undefined);
-    }
+    const needsManagedCloneOrPrFetch = Boolean(
+      repo?.githubOwner &&
+      repo?.githubRepo &&
+      !options.skipRemoteSync &&
+      (!repoPath || (body.target === 'pr' && body.prNumber))
+    );
 
-    if (!repoPath) {
+    if (!repoPath && !needsManagedCloneOrPrFetch) {
       return reply.code(400).send({ error: 'Repository localPath or connected GitHub owner/repo is required to execute scan.' });
     }
 
-    const usesManagedPrRefs = repoPath.startsWith(path.resolve(reposCacheRoot));
     const effectiveTarget: ReviewTarget = body.target ?? 'local_uncommitted';
+    const cachedRootResolved = path.resolve(reposCacheRoot);
+    const usesManagedPrRefs = repoPath
+      ? isInsideFsDir(cachedRootResolved, repoPath)
+      : Boolean(repo?.githubOwner && repo?.githubRepo);
     const effectiveBase =
       effectiveTarget === 'pr' && usesManagedPrRefs && (body.baseRef ?? repo?.defaultBranch)
         ? `origin/${body.baseRef ?? repo?.defaultBranch}`
@@ -415,9 +407,87 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
         ? `origin/pr-${body.prNumber}`
         : body.headRef;
 
+    const repoSnapshot = repo;
+    const initialRepoPath = repoPath;
+    const prepareRepo = needsManagedCloneOrPrFetch && repoSnapshot?.githubOwner && repoSnapshot?.githubRepo
+      ? async ({
+          signal,
+          reportProgress
+        }: {
+          signal: AbortSignal;
+          reportProgress: (progress: number, message: string) => void;
+        }) => {
+          const owner = repoSnapshot.githubOwner!;
+          const ghRepoName = repoSnapshot.githubRepo!;
+          const ghClient = await resolveRepoOctokit({ owner, repo: ghRepoName });
+          const repoProvider: GitForgeId =
+            repoSnapshot.sourceType === 'gitlab' ||
+            repoSnapshot.sourceType === 'bitbucket' ||
+            repoSnapshot.sourceType === 'azure-devops' ||
+            repoSnapshot.sourceType === 'gitea' ||
+            repoSnapshot.sourceType === 'generic-git'
+              ? repoSnapshot.sourceType
+              : 'github';
+
+          const priorCp = body.prNumber ? db.getPrReviewCheckpoint(repoSnapshot.id, body.prNumber) : null;
+          const requiredCommits = [body.targetCommitSha, priorCp?.lastReviewedHeadSha].filter(
+            (s): s is string => Boolean(s && s.trim())
+          );
+          let clonedPath = initialRepoPath;
+          try {
+            clonedPath = await ensureManagedRepoClone({
+              reposCacheRoot,
+              provider: repoProvider,
+              owner,
+              repo: ghRepoName,
+              cloneUrl: repoSnapshot.providerUrl ?? undefined,
+              token: ghClient?.token,
+              prNumber: body.prNumber,
+              baseRef: body.baseRef ?? repoSnapshot.defaultBranch,
+              requiredCommits,
+              signal,
+              onProgress: reportProgress
+            });
+          } catch (err) {
+            if (!initialRepoPath || (err as Error)?.name === 'AbortError') throw err;
+            clonedPath = initialRepoPath;
+          }
+          if (clonedPath && clonedPath !== repoSnapshot.localPath) {
+            db.upsertRepo({
+              id: repoSnapshot.id,
+              name: repoSnapshot.name,
+              localPath: clonedPath,
+              githubOwner: owner,
+              githubRepo: ghRepoName,
+              defaultBranch: repoSnapshot.defaultBranch,
+              authMode: repoSnapshot.authMode,
+              sourceType: repoSnapshot.sourceType,
+              isOwnedByUser: repoSnapshot.isOwnedByUser,
+              providerUrl: repoSnapshot.providerUrl,
+              autofixEnabled: repoSnapshot.autofixEnabled
+            });
+          }
+          const isManaged = (() => {
+            const rel = path.relative(cachedRootResolved, path.resolve(clonedPath));
+            return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+          })();
+          return {
+            repoPath: clonedPath,
+            baseRef:
+              effectiveTarget === 'pr' && isManaged && (body.baseRef ?? repoSnapshot.defaultBranch)
+                ? `origin/${body.baseRef ?? repoSnapshot.defaultBranch}`
+                : body.baseRef,
+            headRef:
+              effectiveTarget === 'pr' && isManaged && body.prNumber
+                ? `origin/pr-${body.prNumber}`
+                : body.headRef
+          };
+        }
+      : undefined;
+
     const job = queue.enqueueScan({
       repoId: repo?.id,
-      repoPath,
+      ...(repoPath ? { repoPath } : {}),
       target: effectiveTarget,
       mode: body.mode ?? 'debate',
       auditDepth: body.auditDepth,
@@ -426,13 +496,16 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       baseRef: effectiveBase,
       headRef: effectiveHead,
       prNumber: body.prNumber,
+      prScope: body.prScope,
+      targetCommitSha: body.targetCommitSha,
       directoryPath: body.directoryPath,
       saveMarkdownOnce: body.saveMarkdownOnce,
       exportDir: body.exportDir,
       profileId: body.profileId,
       discoveryProfileId: body.discoveryProfileId,
       verifierProfileId: body.verifierProfileId,
-      autofixProfileId: body.autofixProfileId
+      autofixProfileId: body.autofixProfileId,
+      ...(prepareRepo ? { prepareRepo } : {})
     });
 
     const allowPrPublish = Boolean(
@@ -449,12 +522,14 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
         const owner = repo.githubOwner;
         const repoName = repo.githubRepo;
         const prNumber = body.prNumber;
-        const targetPath = repoPath;
+        const repoIdForPublish = repo.id;
         trackBackgroundTask(
           queue
-            .waitForJob(job.id, 180_000)
+            .waitForJob(job.id, 300_000)
             .then(async (done) => {
               if (!done.resultJson) return;
+              const freshRepo = db.getRepo(repoIdForPublish);
+              const targetPath = freshRepo?.localPath ?? repoPath ?? '';
               const pr = await ghClient.octokit.pulls.get({ owner, repo: repoName, pull_number: prNumber });
               const diffRes = await ghClient.octokit.pulls.get({
                 owner,
@@ -462,16 +537,39 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
                 pull_number: prNumber,
                 mediaType: { format: 'diff' }
               });
-              const repoCfg = await loadCodePulseRepoConfig(targetPath);
+              const repoCfg = targetPath
+                ? await loadCodePulseRepoConfig(targetPath)
+                : { attribution: undefined, prReview: undefined };
+              const botBrokerUrl = db.getSetting<string>('github.botBrokerUrl', process.env.CODEPULSE_BOT_BROKER_URL || '') || undefined;
               const prPublishRes = await publishPrReview({
                 octokit: ghClient.octokit,
                 owner,
                 repo: repoName,
                 prNumber,
-                commitSha: pr.data.head.sha,
+                commitSha: body.prScope === 'single_commit' && body.targetCommitSha ? body.targetCommitSha : pr.data.head.sha,
                 output: done.resultJson,
                 prDiffText: String(diffRes.data),
-                attribution: repoCfg.attribution
+                attribution: repoCfg.attribution,
+                maxInlineComments: repoCfg.prReview?.inlineLimit,
+                authMode: ghClient.authMode,
+                userToken: ghClient.token,
+                botBrokerUrl,
+                airGapMode: db.getSetting<boolean>('network.airGapMode', false) === true,
+                fetchImpl: options.fetchImpl
+              });
+              const effScope = done.resultJson.pipelineMetrics?.prEffectiveScope;
+              await babysitPrThreads({
+                db,
+                octokit: ghClient.octokit,
+                repoId: repoIdForPublish,
+                repoPath: targetPath || undefined,
+                owner,
+                repo: repoName,
+                prNumber,
+                headSha: pr.data.head.sha,
+                latestReview: done.resultJson,
+                prDiffText: String(diffRes.data),
+                isIncrementalScope: effScope === 'incremental_delta' || effScope === 'single_commit'
               });
               broadcastWsPayload({
                 type: 'pr_review_published',
@@ -496,8 +594,11 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     broadcastWsPayload({
       type: 'queue_update',
       jobId: job.id,
+      activeJobs: queue.getActiveCount(),
+      queuedJobs: queue.getPendingCount(),
       activeCount: queue.getActiveCount(),
-      pendingCount: queue.getPendingCount()
+      pendingCount: queue.getPendingCount(),
+      concurrency: queue.concurrency
     });
     return { job };
   });
@@ -512,14 +613,16 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       baseRef?: string;
       headRef?: string;
       prNumber?: number;
+      prScope?: 'auto_incremental' | 'full_pr' | 'single_commit';
+      targetCommitSha?: string;
       directoryPath?: string;
       enableExternalSast?: boolean;
       profileIds?: string[];
       verifierProfileId?: string;
     };
-    const profileIds = Array.isArray(body.profileIds)
-      ? Array.from(new Set(body.profileIds.map((x) => String(x || '').trim()).filter(Boolean)))
-      : [];
+    const profileIds = Array.from(
+      new Set((Array.isArray(body.profileIds) ? body.profileIds : []).map((x) => String(x || '').trim()).filter(Boolean))
+    );
     if (profileIds.length < 2) {
       return reply.code(400).send({ error: 'Select at least 2 AI profiles in profileIds to run a parallel comparison.' });
     }
@@ -531,36 +634,123 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     } catch (err) {
       return reply.code(403).send({ error: (err as Error).message });
     }
-    if (!repoPath) {
-      return reply.code(400).send({ error: 'Repository localPath is required to dispatch parallel model comparison.' });
+    const needsManagedClone = Boolean(
+      repo?.githubOwner &&
+      repo?.githubRepo &&
+      !options.skipRemoteSync &&
+      (!repoPath || (body.target === 'pr' && body.prNumber))
+    );
+    if (!repoPath && !needsManagedClone) {
+      return reply.code(400).send({ error: 'Repository localPath or GitHub owner/repo is required to dispatch parallel model comparison.' });
     }
+
+    const cachedRootResolved = path.resolve(reposCacheRoot);
+    let clonePromise: Promise<{ repoPath: string; baseRef?: string; headRef?: string }> | null = null;
+    const makeSharedPrepareRepo =
+      needsManagedClone && repo?.githubOwner && repo?.githubRepo
+        ? ({ signal, reportProgress }: { signal: AbortSignal; reportProgress: (progress: number, message: string) => void }) => {
+            if (!clonePromise) {
+              clonePromise = (async () => {
+                const owner = repo.githubOwner!;
+                const ghRepoName = repo.githubRepo!;
+                const ghClient = await resolveRepoOctokit({ owner, repo: ghRepoName });
+                const clonedPath = await ensureManagedRepoClone({
+                  reposCacheRoot,
+                  provider: 'github',
+                  owner,
+                  repo: ghRepoName,
+                  cloneUrl: repo.providerUrl ?? undefined,
+                  token: ghClient?.token,
+                  prNumber: body.prNumber,
+                  baseRef: body.baseRef ?? repo.defaultBranch,
+                  signal,
+                  onProgress: reportProgress
+                });
+                if (!isSameFsPath(clonedPath, repo.localPath)) {
+                  db.upsertRepo({
+                    id: repo.id,
+                    name: repo.name,
+                    localPath: clonedPath,
+                    githubOwner: owner,
+                    githubRepo: ghRepoName,
+                    defaultBranch: repo.defaultBranch,
+                    authMode: repo.authMode,
+                    sourceType: repo.sourceType,
+                    isOwnedByUser: repo.isOwnedByUser,
+                    providerUrl: repo.providerUrl,
+                    autofixEnabled: repo.autofixEnabled
+                  });
+                }
+                const isManaged = (() => {
+            const rel = path.relative(cachedRootResolved, path.resolve(clonedPath));
+            return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+          })();
+                return {
+                  repoPath: clonedPath,
+                  baseRef:
+                    body.target === 'pr' && isManaged && (body.baseRef ?? repo.defaultBranch)
+                      ? `origin/${body.baseRef ?? repo.defaultBranch}`
+                      : body.baseRef,
+                  headRef:
+                    body.target === 'pr' && isManaged && body.prNumber
+                      ? `origin/pr-${body.prNumber}`
+                      : body.headRef
+                };
+              })();
+            }
+            return clonePromise;
+          }
+        : undefined;
 
     const compareGroupId = `cmp-${Date.now().toString(36)}`;
     const jobs = profileIds.map((pid) =>
       queue.enqueueScan({
         repoId: repo?.id,
-        repoPath,
+        ...(repoPath ? { repoPath } : {}),
         target: body.target ?? 'local_uncommitted',
         mode: body.mode ?? 'debate',
         auditDepth: body.auditDepth,
         baseRef: body.baseRef,
         headRef: body.headRef,
         prNumber: body.prNumber,
+        prScope: body.prScope,
+        targetCommitSha: body.targetCommitSha,
         directoryPath: body.directoryPath,
         enableExternalSast: body.enableExternalSast,
         profileId: pid,
         discoveryProfileId: pid,
-        ...(body.verifierProfileId ? { verifierProfileId: body.verifierProfileId } : {})
+        ...(body.verifierProfileId ? { verifierProfileId: body.verifierProfileId } : {}),
+        ...(makeSharedPrepareRepo ? { prepareRepo: makeSharedPrepareRepo } : {})
       })
     );
 
     broadcastWsPayload({
       type: 'queue_update',
       compareGroupId,
+      activeJobs: queue.getActiveCount(),
+      queuedJobs: queue.getPendingCount(),
       activeCount: queue.getActiveCount(),
-      pendingCount: queue.getPendingCount()
+      pendingCount: queue.getPendingCount(),
+      concurrency: queue.concurrency
     });
     return { compareGroupId, jobs };
+  });
+
+  app.get('/api/jobs/diff', async (request, reply) => {
+    const q = request.query as { baseJobId?: string; targetJobId?: string };
+    if (!q.baseJobId || !q.targetJobId) {
+      return reply.code(400).send({ error: 'baseJobId and targetJobId are required' });
+    }
+    const baseJob = db.getJob(q.baseJobId);
+    const targetJob = db.getJob(q.targetJobId);
+    if (!baseJob?.resultJson || !targetJob?.resultJson) {
+      return reply.code(404).send({ error: 'Both baseline and target completed scan jobs are required for diffing' });
+    }
+    return {
+      baseJobId: baseJob.id,
+      targetJobId: targetJob.id,
+      diff: computeScanDiff(baseJob.resultJson, targetJob.resultJson)
+    };
   });
 
   app.get('/api/jobs/:id', async (request, reply) => {
@@ -630,10 +820,6 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
       headRef?: string;
       model?: string;
     };
-    const aiCfg = resolveAiConfigFromEnv({
-      provider: db.getSetting<AiProviderKind>('ai.provider'),
-      model: db.getSetting<string>('ai.model')
-    });
     const profiles = db.getSetting<AiProfileRecord[]>('ai.profiles', []) ?? [];
     const routing = db.getSetting<{ discoveryProfileId?: string; verifierProfileId?: string }>('ai.stageRouting', {}) ?? {};
     const activeProfileId = db.getSetting<string>('ai.activeProfileId', '');
@@ -641,6 +827,7 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     const verifierPid = body.verifierProfileId || routing.verifierProfileId || undefined;
     const discoveryProf = discoveryPid ? profiles.find((p) => p.id === discoveryPid) : undefined;
     const verifierProf = verifierPid ? profiles.find((p) => p.id === verifierPid) : undefined;
+    const aiCfg = resolveActiveAiConfig(discoveryPid ? { profileId: discoveryPid } : undefined);
 
     const effectiveProvider = discoveryProf?.provider ?? aiCfg.provider;
     const effectiveModel = body.model ?? discoveryProf?.model ?? aiCfg.model;
@@ -864,6 +1051,98 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     return { markdown: md };
   });
 
+  app.get('/api/jobs/:id/scorecard.png', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const q = request.query as { lang?: string };
+    const job = db.getJob(id);
+    if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
+    const repo = db.getRepo(job.repoId);
+    const open = job.resultJson.findings.filter(
+      (f) => f.status !== 'dismissed' && f.status !== 'verified_fixed' && f.status !== 'suppressed'
+    );
+    const openCounts = {
+      critical: open.filter((f) => f.severity === 'critical').length,
+      high: open.filter((f) => f.severity === 'high').length,
+      medium: open.filter((f) => f.severity === 'medium').length,
+      low: open.filter((f) => f.severity === 'low').length
+    };
+    const pulseScore = computePulseScore(openCounts);
+    const png = await generateScorecardPng({
+      repoName: repo?.name ?? 'CodePulse Workspace',
+      pulseScore,
+      verdict: job.resultJson.verdict,
+      openCounts,
+      mode: job.mode,
+      language: q.lang === 'ar' ? 'ar' : 'en'
+    });
+    return reply.type('image/png').send(png);
+  });
+
+  app.get('/api/jobs/:id/export.xlsx', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const job = db.getJob(id);
+    if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
+    const repo = db.getRepo(job.repoId);
+    const sbomRes = repo?.localPath
+      ? await generateProjectSbom({ repoPath: repo.localPath, repoName: repo.name, format: 'cyclonedx' }).catch(() => null)
+      : null;
+    const xlsxBuf = await generateExcelAuditWorkbook({
+      repoName: repo?.name ?? 'workspace',
+      jobId: job.id,
+      mode: job.mode,
+      output: job.resultJson,
+      sbom: sbomRes ? { components: sbomRes.components, licenseConflicts: sbomRes.licenseConflicts } : null
+    });
+    const safeName = `${(repo?.name ?? 'codepulse').replace(/[^A-Za-z0-9._-]+/g, '-')}-findings.xlsx`;
+    return reply
+      .header('Content-Disposition', `attachment; filename="${safeName}"`)
+      .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .send(xlsxBuf);
+  });
+
+  app.get('/api/jobs/:id/compliance-pack.zip', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const job = db.getJob(id);
+    if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
+    const repo = db.getRepo(job.repoId);
+    const repoName = repo?.name ?? 'workspace';
+    const md = renderReviewMarkdown(job.resultJson, {
+      repoName,
+      branch: job.headRef ?? 'HEAD',
+      prNumber: job.prNumber ?? undefined,
+      mode: job.mode,
+      target: job.target,
+      createdAt: job.completedAt ?? job.createdAt
+    });
+    const sarifDoc = renderSarifReport(job.resultJson, {
+      toolVersion: appVer,
+      repoUri: repo?.githubOwner && repo?.githubRepo ? `https://github.com/${repo.githubOwner}/${repo.githubRepo}` : undefined
+    });
+    const sbomRes = repo?.localPath
+      ? await generateProjectSbom({ repoPath: repo.localPath, repoName, format: 'cyclonedx' }).catch(() => null)
+      : null;
+    const excelBuffer = await generateExcelAuditWorkbook({
+      repoName,
+      jobId: job.id,
+      mode: job.mode,
+      output: job.resultJson,
+      sbom: sbomRes ? { components: sbomRes.components, licenseConflicts: sbomRes.licenseConflicts } : null
+    }).catch(() => undefined);
+    const zipBuf = await generateComplianceEvidenceZip({
+      repoName,
+      markdownReport: md,
+      sarifDoc,
+      sbomJson: sbomRes?.serializedJson,
+      sbomFormat: 'cyclonedx',
+      excelBuffer
+    });
+    const safeName = `${repoName.replace(/[^A-Za-z0-9._-]+/g, '-')}-compliance-pack.zip`;
+    return reply
+      .header('Content-Disposition', `attachment; filename="${safeName}"`)
+      .type('application/zip')
+      .send(zipBuf);
+  });
+
   app.post('/api/jobs/:id/export-md', async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = (request.body ?? {}) as { exportDir?: string; filename?: string };
@@ -871,8 +1150,15 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     if (!job?.resultJson) return reply.code(404).send({ error: 'Completed job result not found' });
     const repo = db.getRepo(job.repoId);
     const rule = db.getOutputRuleForRepo(job.repoId);
-    const rawExportDir = body.exportDir ?? rule?.exportDir ?? process.env.CODEPULSE_EXPORT_ROOT ?? path.join(repo?.localPath ?? process.cwd(), 'reports');
-    const exportDir = path.isAbsolute(rawExportDir) ? rawExportDir : path.resolve(repo?.localPath ?? process.cwd(), rawExportDir);
+    const baseWorkspace = repo?.localPath ?? process.cwd();
+    const rawExportDir = body.exportDir ?? rule?.exportDir ?? process.env.CODEPULSE_EXPORT_ROOT ?? path.join(baseWorkspace, 'reports');
+    let exportDir: string;
+    try {
+      const candidateAbs = path.isAbsolute(rawExportDir) ? rawExportDir : path.resolve(baseWorkspace, rawExportDir);
+      exportDir = resolveHttpWorkspacePath(candidateAbs, repo?.localPath) ?? path.join(baseWorkspace, 'reports');
+    } catch (err) {
+      return reply.code(403).send({ error: (err as Error).message });
+    }
 
     try {
       const writtenPath = await saveMarkdownReport({
@@ -939,6 +1225,8 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     const body = (request.body ?? {}) as {
       optIn?: boolean;
       manualPatchedContent?: string;
+      snippetStartLine?: number;
+      snippetEndLine?: number;
       selectedHunkIndices?: number[];
     };
     const finding = db.getFinding(id);
@@ -948,7 +1236,10 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
 
     try {
       const snapshot = await createPreFixSnapshot(repo.localPath, finding.file).catch(() => null);
-      const aiClient = new ByokAiClient(resolveAiConfigFromEnv());
+      const autofixRouting = db.getSetting<{ autofixProfileId?: string }>('ai.stageRouting', {}) ?? {};
+      const aiClient = new ByokAiClient(
+        resolveActiveAiConfig(autofixRouting.autofixProfileId ? { profileId: autofixRouting.autofixProfileId } : undefined)
+      );
       const attempt = await runControlledAutoFix(db, {
         repoId: repo.id,
         repoPath: repo.localPath,
@@ -956,6 +1247,8 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
         optIn: body.optIn,
         aiClient,
         manualPatchedContent: body.manualPatchedContent,
+        snippetStartLine: body.snippetStartLine,
+        snippetEndLine: body.snippetEndLine,
         selectedHunkIndices: body.selectedHunkIndices
       });
       return { attempt, snapshotId: snapshot?.snapshotId ?? null };
@@ -985,6 +1278,204 @@ export function registerReposAndJobsRoutes(app: FastifyInstance, ctx: WebServerC
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
+  });
+
+  app.post('/api/prs/:prNumber/autofix-batch', async (request, reply) => {
+    const { prNumber } = request.params as { prNumber: string };
+    const prNum = Number(prNumber);
+    if (!Number.isInteger(prNum) || prNum <= 0) {
+      return reply.code(400).send({ error: 'Invalid pull request number' });
+    }
+    const body = (request.body ?? {}) as {
+      repoId?: string;
+      jobId?: string;
+      findingIds?: string[];
+      mode?: 'blockers' | 'selected';
+      headRef?: string;
+      optIn?: boolean;
+      validationCommand?: string[];
+    };
+    const job = body.jobId ? db.getJob(body.jobId) : null;
+    const repo = body.repoId ? db.getRepo(body.repoId) : job ? db.getRepo(job.repoId) : null;
+    if (!repo?.localPath || !job) {
+      return reply.code(400).send({ error: 'Valid repoId (with localPath) and jobId are required for batch PR auto-fix.' });
+    }
+
+    let headRef = (body.headRef ?? job.headRef ?? '').trim();
+    let isForkReadOnly = false;
+    if (repo.githubOwner && repo.githubRepo && !options.skipRemoteSync) {
+      const ghClient = await resolveRepoOctokit({ owner: repo.githubOwner, repo: repo.githubRepo });
+      if (ghClient) {
+        try {
+          const prRes = await ghClient.octokit.pulls.get({
+            owner: repo.githubOwner,
+            repo: repo.githubRepo,
+            pull_number: prNum
+          });
+          if (!headRef || headRef.startsWith('origin/pr-')) {
+            headRef = prRes.data.head.ref;
+          }
+          const isFork = Boolean(prRes.data.head.repo?.fork && prRes.data.head.repo.full_name !== prRes.data.base.repo.full_name);
+          if (isFork && prRes.data.maintainer_can_modify === false) {
+            isForkReadOnly = true;
+          }
+        } catch {
+          // Proceed with local branch ref
+        }
+      }
+    }
+
+    if (headRef && isProtectedBranchName(headRef, repo.defaultBranch)) {
+      return reply.code(400).send({
+        error: `Refusing batch PR Auto-Fix on protected branch "${headRef}".`
+      });
+    }
+
+    try {
+      const aiClient = new ByokAiClient(resolveActiveAiConfig());
+      const manifest = await runBatchPrAutoFix(db, {
+        repoId: repo.id,
+        repoPath: repo.localPath,
+        jobId: job.id,
+        findingIds: body.findingIds,
+        mode: body.mode ?? (body.findingIds?.length ? 'selected' : 'blockers'),
+        headRef: headRef || 'HEAD',
+        defaultBranch: repo.defaultBranch,
+        isForkReadOnly,
+        optIn: body.optIn,
+        validationCommand: body.validationCommand,
+        aiClient
+      });
+      return {
+        ok: true,
+        ...manifest,
+        defaultCommitMessage: `fix(codepulse): resolve ${manifest.totalFixed} verified blocker(s) in PR #${prNum}`
+      };
+    } catch (err) {
+      return reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/prs/:prNumber/commit-and-rescan', async (request, reply) => {
+    const { prNumber } = request.params as { prNumber: string };
+    const prNum = Number(prNumber);
+    if (!Number.isInteger(prNum) || prNum <= 0) {
+      return reply.code(400).send({ error: 'Invalid pull request number' });
+    }
+    const body = (request.body ?? {}) as {
+      repoId?: string;
+      batchId?: string;
+      headRef?: string;
+      commitMessage?: string;
+      humanConfirmed?: boolean;
+      autoRescan?: boolean;
+      skipRemotePush?: boolean;
+    };
+    if (!body.humanConfirmed) {
+      return reply.code(400).send({ error: 'Explicit humanConfirmed: true is required before committing & pushing to a PR branch.' });
+    }
+    const repo = body.repoId ? db.getRepo(body.repoId) : null;
+    if (!repo?.localPath || !body.batchId) {
+      return reply.code(400).send({ error: 'repoId and batchId are required.' });
+    }
+
+    let manifest;
+    try {
+      manifest = await loadSavedBatchAutoFix(repo.localPath, body.batchId);
+    } catch (err) {
+      return reply.code(404).send({ error: (err as Error).message });
+    }
+
+    let headRef = (body.headRef || manifest.headRef || '').trim();
+    const ghClient =
+      repo.githubOwner && repo.githubRepo
+        ? await resolveRepoOctokit({ preferUserAuth: true, owner: repo.githubOwner, repo: repo.githubRepo })
+        : null;
+    if ((!headRef || headRef === 'HEAD' || /^pr-\d+$/i.test(headRef)) && ghClient && repo.githubOwner && repo.githubRepo) {
+      try {
+        const prRes = await ghClient.octokit.pulls.get({
+          owner: repo.githubOwner,
+          repo: repo.githubRepo,
+          pull_number: prNum
+        });
+        headRef = prRes.data.head.ref;
+      } catch {
+        // Use local headRef
+      }
+    }
+
+    if (!headRef || isProtectedBranchName(headRef, repo.defaultBranch)) {
+      return reply.code(400).send({
+        error: `Blocked atomic PR commit: refusing to commit or push to protected branch "${headRef || 'main'}".`
+      });
+    }
+
+    const commitMessage =
+      body.commitMessage?.trim() ||
+      `fix(codepulse): resolve ${manifest.totalFixed} verified blocker(s) in PR #${prNum}`;
+
+    const commitRes = await commitAndPushBatchPrFix({
+      repoPath: repo.localPath,
+      headRef,
+      defaultBranch: repo.defaultBranch,
+      modifiedFiles: manifest.modifiedFiles,
+      commitMessage,
+      humanConfirmed: true,
+      token: ghClient?.token,
+      skipRemotePush: Boolean(body.skipRemotePush ?? options.skipRemoteSync)
+    });
+
+    if (!commitRes.allowed || !commitRes.committed) {
+      return reply.code(commitRes.allowed ? 500 : 400).send({ error: commitRes.reason, ...commitRes });
+    }
+
+    for (const fid of manifest.fixedFindingIds) {
+      db.updateFindingStatus(fid, 'verified_fixed');
+    }
+
+    const resolved = await autoResolveRevalidatedThreads({
+      db,
+      octokit: ghClient?.octokit,
+      repoId: repo.id,
+      owner: repo.githubOwner ?? undefined,
+      repo: repo.githubRepo ?? undefined,
+      prNumber: prNum,
+      verifiedFixedIds: manifest.fixedFindingIds
+    });
+
+    if (commitRes.prevHeadSha) {
+      db.upsertPrReviewCheckpoint({
+        repoId: repo.id,
+        prNumber: prNum,
+        baseRef: repo.defaultBranch || 'main',
+        lastReviewedHeadSha: commitRes.prevHeadSha,
+        lastReviewedJobId: manifest.jobId
+      });
+    }
+
+    let rescanJobId: string | null = null;
+    if (body.autoRescan !== false && commitRes.commitSha) {
+      const prevJob = db.getJob(manifest.jobId);
+      const rescanJob = queue.enqueueScan({
+        repoId: repo.id,
+        repoPath: repo.localPath,
+        target: 'pr',
+        mode: (prevJob?.mode as ReviewMode | undefined) ?? 'debate',
+        prNumber: prNum,
+        prScope: 'auto_incremental',
+        baseRef: repo.defaultBranch || 'main',
+        headRef: commitRes.commitSha
+      });
+      rescanJobId = rescanJob.id;
+    }
+
+    return {
+      ok: true,
+      ...commitRes,
+      resolvedThreadIds: resolved.resolvedThreadIds,
+      repliedCommentsCount: resolved.repliedCommentsCount,
+      rescanJobId
+    };
   });
 
   // --- Responsible Open-Source Contributor Mode (Draft/Submit PR Feedback + Fork & Open PR) ---

@@ -34,24 +34,94 @@ function loadTypeScriptModule(repoPath: string): typeof TsType | null {
   return null;
 }
 
+let cachedAvailableLspsPromise: Promise<Array<{ language: string; server: string; available: boolean }>> | null = null;
+
 /**
- * Probe optional local LSP binaries (pyright, gopls, rust-analyzer) cleanly on PATH.
+ * Probe optional local LSP binaries (pyright, gopls, rust-analyzer) cleanly on PATH (cached per process).
  */
 export async function detectAvailableLsps(): Promise<Array<{ language: string; server: string; available: boolean }>> {
-  const [pyright, gopls, rustAnalyzer] = await Promise.all([
-    commandExists('pyright-langserver').then((ok) => ok || commandExists('pyright')),
-    commandExists('gopls'),
-    commandExists('rust-analyzer')
-  ]);
-  return [
-    { language: 'python', server: 'pyright', available: pyright },
-    { language: 'go', server: 'gopls', available: gopls },
-    { language: 'rust', server: 'rust-analyzer', available: rustAnalyzer }
-  ];
+  if (!cachedAvailableLspsPromise) {
+    cachedAvailableLspsPromise = Promise.all([
+      commandExists('pyright-langserver').then((ok) => ok || commandExists('pyright')),
+      commandExists('gopls'),
+      commandExists('rust-analyzer')
+    ]).then(([pyright, gopls, rustAnalyzer]) => [
+      { language: 'python', server: 'pyright', available: pyright },
+      { language: 'go', server: 'gopls', available: gopls },
+      { language: 'rust', server: 'rust-analyzer', available: rustAnalyzer }
+    ]);
+  }
+  return cachedAvailableLspsPromise;
 }
 
-function stripJsonComments(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+export function stripJsonComments(text: string): string {
+  let out = '';
+  let inString = false;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i]!;
+    const next = text[i + 1];
+    if (inString) {
+      out += ch;
+      if (ch === '\\' && i + 1 < text.length) {
+        out += text[i + 1]!;
+        i += 2;
+        continue;
+      }
+      if (ch === '"') inString = false;
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < text.length && text[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) {
+        if (text[i] === '\n') out += '\n';
+        i++;
+      }
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  // Also strip JSONC trailing commas outside strings
+  let cleaned = '';
+  inString = false;
+  for (let j = 0; j < out.length; j++) {
+    const c = out[j]!;
+    if (inString) {
+      cleaned += c;
+      if (c === '\\' && j + 1 < out.length) {
+        cleaned += out[++j]!;
+        continue;
+      }
+      if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') {
+      inString = true;
+      cleaned += c;
+      continue;
+    }
+    if (c === ',') {
+      let k = j + 1;
+      while (k < out.length && /\s/.test(out[k]!)) k++;
+      if (out[k] === '}' || out[k] === ']') continue;
+    }
+    cleaned += c;
+  }
+  return cleaned;
 }
 
 export async function loadTsPathAliases(repoPath: string): Promise<{
@@ -61,9 +131,17 @@ export async function loadTsPathAliases(repoPath: string): Promise<{
   const safeRoot = resolveSafeDirectory(repoPath);
   try {
     const raw = await fs.readFile(safeResolveInside(safeRoot, 'tsconfig.json'), 'utf8');
-    const parsed = JSON.parse(stripJsonComments(raw)) as {
-      compilerOptions?: { baseUrl?: string; paths?: Record<string, string[]> };
-    };
+    const tsMod = loadTypeScriptModule(safeRoot);
+    let parsed: { compilerOptions?: { baseUrl?: string; paths?: Record<string, string[]> } } | undefined;
+    if (tsMod && typeof tsMod.parseConfigFileTextToJson === 'function') {
+      const res = tsMod.parseConfigFileTextToJson('tsconfig.json', raw);
+      if (!res.error && res.config) parsed = res.config;
+    }
+    if (!parsed) {
+      parsed = JSON.parse(stripJsonComments(raw)) as {
+        compilerOptions?: { baseUrl?: string; paths?: Record<string, string[]> };
+      };
+    }
     const baseUrl = parsed.compilerOptions?.baseUrl ?? '.';
     const rawPaths = parsed.compilerOptions?.paths ?? {};
     const paths = Object.entries(rawPaths).map(([pat, targets]) => {

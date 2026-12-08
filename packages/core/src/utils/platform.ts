@@ -102,11 +102,46 @@ export function safeResolveInside(rootDir: string, targetPath: string): string {
   const resolvedTarget = normalizeWinDrive(path.resolve(resolvedRoot, normalizedInput));
 
   const rootWithSep = resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep;
-  if (resolvedTarget !== resolvedRoot && !resolvedTarget.startsWith(rootWithSep)) {
+  const cmpTarget = process.platform === 'win32' ? resolvedTarget.toLowerCase() : resolvedTarget;
+  const cmpRoot = process.platform === 'win32' ? resolvedRoot.toLowerCase() : resolvedRoot;
+  const cmpRootWithSep = process.platform === 'win32' ? rootWithSep.toLowerCase() : rootWithSep;
+  if (cmpTarget !== cmpRoot && !cmpTarget.startsWith(cmpRootWithSep)) {
     throw new Error(`Path traversal blocked: "${targetPath}" escapes "${resolvedRoot}"`);
   }
 
   return resolvedTarget;
+}
+
+function normalizeComparableFsPath(inputPath: string): string {
+  const resolved = path.resolve(inputPath);
+  const parsed = path.parse(resolved);
+  let trimmed = resolved;
+  while (trimmed.length > parsed.root.length && (trimmed.endsWith('\\') || trimmed.endsWith('/'))) {
+    trimmed = trimmed.slice(0, -1);
+  }
+  return process.platform === 'win32' ? trimmed.toLowerCase() : trimmed;
+}
+
+/**
+ * Compare two filesystem paths for equality, handling separators, trailing slashes,
+ * and Windows case-insensitivity consistently.
+ */
+export function isSameFsPath(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  return normalizeComparableFsPath(a) === normalizeComparableFsPath(b);
+}
+
+/**
+ * Return true if `child` resolves strictly inside `root` (or equals `root`),
+ * respecting Windows case-insensitivity and path boundaries.
+ */
+export function isInsideFsDir(root: string | null | undefined, child: string | null | undefined): boolean {
+  if (!root || !child) return false;
+  const normRoot = normalizeComparableFsPath(root);
+  const normChild = normalizeComparableFsPath(child);
+  if (normRoot === normChild) return true;
+  const rootWithSep = normRoot.endsWith(path.sep) ? normRoot : normRoot + path.sep;
+  return normChild.startsWith(rootWithSep);
 }
 
 /**
@@ -265,15 +300,174 @@ export function maskSecrets(text: string, extraSecrets: string[] = []): string {
 }
 
 /**
+ * Canonical directories skipped across all file discovery walkers (`walkFiles`, `main-scanner`, `tree-sitter-indexer`).
+ */
+export const IGNORED_WALK_DIRS = new Set([
+  '.git',
+  'node_modules',
+  'dist',
+  '.codepulse',
+  '.next',
+  '.nuxt',
+  '.svelte-kit',
+  '.output',
+  '.venv',
+  'venv',
+  '__pycache__',
+  '.pytest_cache',
+  'target',
+  'build',
+  'out',
+  'coverage',
+  '.turbo',
+  '.cache',
+  '.parcel-cache',
+  'vendor',
+  '.agents',
+  '.gemini'
+]);
+
+const IGNORED_BINARY_OR_ASSET_EXTS = new Set([
+  '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.bmp', '.tiff',
+  '.woff', '.woff2', '.ttf', '.eot', '.otf',
+  '.wasm', '.exe', '.dll', '.so', '.dylib', '.bin', '.pdb',
+  '.zip', '.tar', '.gz', '.bz2', '.7z', '.rar',
+  '.pdf', '.sqlite', '.db', '.sqlite3', '.db-wal', '.db-shm',
+  '.mp3', '.wav', '.ogg', '.mp4', '.mov', '.webm', '.avi',
+  '.map'
+]);
+
+const IGNORED_LOCKFILE_BASENAMES = new Set([
+  'package-lock.json',
+  'pnpm-lock.yaml',
+  'yarn.lock',
+  'bun.lockb',
+  'bun.lock',
+  'cargo.lock',
+  'poetry.lock',
+  'composer.lock',
+  'gemfile.lock'
+]);
+
+export const MAX_SCAN_TEXT_FILE_BYTES = 5_000_000;
+export const MAX_SCAN_MINIFIED_LINE_CHARS = 2_000;
+
+/**
+ * Check whether a file path is a minified asset, sourcemap, lockfile, or non-text binary
+ * that should be skipped to prevent event-loop stalls and V8 heap bloat.
+ */
+export function isIgnoredAssetFile(fileOrRel: string): boolean {
+  const lower = fileOrRel.replace(/\\/g, '/').toLowerCase();
+  const base = path.posix.basename(lower);
+  if (IGNORED_LOCKFILE_BASENAMES.has(base)) return true;
+  if (/\.(?:min\.js|min\.css|bundle\.js|chunk\.js|sql\.bak)$/i.test(base)) return true;
+  const ext = path.posix.extname(base);
+  if (ext && IGNORED_BINARY_OR_ASSET_EXTS.has(ext)) return true;
+  return false;
+}
+
+/**
+ * Cooperatively yield one tick back to the Node.js event loop so HTTP, WebSockets, and Cancel stay sub-50ms responsive.
+ */
+export function yieldEventLoop(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+/**
+ * Extract `<script>` blocks from `.vue`, `.svelte`, and `.astro` (including Astro `---...---` frontmatter)
+ * while preserving exact 1-based line numbers by blanking out non-script lines.
+ */
+export function extractSfcScriptPreservingLines(
+  fileRel: string,
+  content: string
+): { virtualExt: '.ts' | '.tsx'; projectedContent: string; hasScript: boolean } | null {
+  const lower = fileRel.toLowerCase();
+  if (!lower.endsWith('.vue') && !lower.endsWith('.svelte') && !lower.endsWith('.astro')) {
+    return null;
+  }
+  const lines = content.split(/\r?\n/);
+  const out = new Array<string>(lines.length).fill('');
+  let hasScript = false;
+  let inScript = false;
+  let isTsx = lower.endsWith('.astro');
+
+  // Astro `---` frontmatter fence at start of file
+  let i = 0;
+  if (lower.endsWith('.astro') && lines[0]?.trim() === '---') {
+    i = 1;
+    while (i < lines.length && lines[i]?.trim() !== '---') {
+      out[i] = lines[i]!;
+      if (lines[i]!.trim()) hasScript = true;
+      i++;
+    }
+    i++; // skip closing ---
+  }
+
+  for (; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!inScript) {
+      const openMatch = /<script\b([^>]*)>/i.exec(line);
+      if (openMatch) {
+        const attrs = openMatch[1] || '';
+        if (/\btsx\b|\bjsx\b/i.test(attrs)) isTsx = true;
+        const afterOpen = line.slice(openMatch.index + openMatch[0].length);
+        const closeMatch = /<\/script\s*>/i.exec(afterOpen);
+        if (closeMatch) {
+          const inlineCode = afterOpen.slice(0, closeMatch.index);
+          out[i] = inlineCode;
+          if (inlineCode.trim()) hasScript = true;
+        } else {
+          inScript = true;
+          out[i] = afterOpen;
+          if (afterOpen.trim()) hasScript = true;
+        }
+      }
+    } else {
+      const closeMatch = /<\/script\s*>/i.exec(line);
+      if (closeMatch) {
+        const beforeClose = line.slice(0, closeMatch.index);
+        out[i] = beforeClose;
+        if (beforeClose.trim()) hasScript = true;
+        inScript = false;
+      } else {
+        out[i] = line;
+        if (line.trim()) hasScript = true;
+      }
+    }
+  }
+
+  return {
+    virtualExt: isTsx ? '.tsx' : '.ts',
+    projectedContent: out.join('\n'),
+    hasScript
+  };
+}
+
+/**
  * Safely stream-read lines from any UTF-8 text file of arbitrary size (returns null for binary NUL files).
  */
-export async function readTextLinesStreaming(absPath: string, sizeBytes?: number): Promise<string[] | null> {
+export async function readTextLinesStreaming(
+  absPath: string,
+  sizeBytes?: number,
+  options?: { maxBytes?: number; maxSingleLineChars?: number }
+): Promise<string[] | null> {
+  if (options?.maxBytes && sizeBytes !== undefined && sizeBytes > options.maxBytes) {
+    return null;
+  }
+
   const fh = await fs.open(absPath, 'r');
   try {
     const probe = Buffer.allocUnsafe(Math.min(4096, Math.max(1, sizeBytes ?? 4096)));
     const { bytesRead } = await fh.read(probe, 0, probe.length, 0);
     if (bytesRead > 0 && probe.subarray(0, bytesRead).includes(0)) {
       return null;
+    }
+    if (options?.maxSingleLineChars && bytesRead >= options.maxSingleLineChars) {
+      const probeText = probe.subarray(0, bytesRead).toString('utf8');
+      const nlIdx = probeText.indexOf('\n');
+      if (nlIdx === -1 || nlIdx > options.maxSingleLineChars) {
+        return null;
+      }
     }
   } finally {
     await fh.close();
@@ -282,20 +476,39 @@ export async function readTextLinesStreaming(absPath: string, sizeBytes?: number
   if (sizeBytes !== undefined && sizeBytes <= 2_000_000) {
     const raw = await fs.readFile(absPath, 'utf8');
     if (raw.includes('\0')) return null;
-    return raw.split(/\r?\n/);
+    const split = raw.split(/\r?\n/);
+    if (
+      options?.maxSingleLineChars &&
+      split.length > 0 &&
+      split[0]!.length > options.maxSingleLineChars &&
+      split.length <= 5
+    ) {
+      return null;
+    }
+    return split;
   }
 
   const lines: string[] = [];
   const stream = fsSync.createReadStream(absPath, { encoding: 'utf8' });
   const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
   try {
+    let idx = 0;
     for await (const line of rl) {
       if (line.includes('\0')) {
         rl.close();
         stream.destroy();
         return null;
       }
+      if (options?.maxSingleLineChars && idx === 0 && line.length > options.maxSingleLineChars) {
+        rl.close();
+        stream.destroy();
+        return null;
+      }
       lines.push(line);
+      idx++;
+      if (idx % 1000 === 0) {
+        await yieldEventLoop();
+      }
     }
   } finally {
     rl.close();

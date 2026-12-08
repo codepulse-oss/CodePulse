@@ -9,6 +9,7 @@ import {
   type ReviewFinding
 } from '../types/review.js';
 import { maskSecrets, resolveSafeDirectory, safeResolveInside, toPosixPath } from '../utils/platform.js';
+import { verifyNumericBoundGuard } from './smt-proof-verifier.js';
 
 export interface LogicRaceIdorOptions {
   repoPath: string;
@@ -83,7 +84,12 @@ export async function runLogicRaceIdorScanner(options: LogicRaceIdorOptions): Pr
 
   for (const rel of options.files) {
     const posix = toPosixPath(rel);
-    if (/(?:^|\/)(?:node_modules|dist|build|__tests__|tests?|e2e|benchmarks?|fixtures?)\/|(?:\.test\.|\.spec\.)/i.test(posix)) continue;
+    if (
+      /(?:^|\/)(?:node_modules|dist|build|__tests__|tests?|e2e|benchmarks?|fixtures?)\/|(?:\.test\.|\.spec\.|\.d\.ts$)/i.test(posix) ||
+      /(?:audit\/(?:logic-race-idor-scanner|extended-detectors|universal-domain-scanners|taint-tracker|llm-security-scanner|sql-rls-auditor)|sast\/(?:ast-queries|builtin-rules))\.ts$/i.test(posix)
+    ) {
+      continue;
+    }
     const ext = path.posix.extname(posix).toLowerCase();
     if (!['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts', '.py', '.go'].includes(ext)) continue;
 
@@ -123,7 +129,7 @@ export async function runLogicRaceIdorScanner(options: LogicRaceIdorOptions): Pr
     }
 
     // 2. CP-AUTH-IDOR: Route handler reads `params.id` / `query.id` into DB `.eq('id', ...)` / `findById` without owner scope
-    const idorRe = /(?:req\.params\.id|params\.id|req\.query\.id|searchParams\.get\(['"]id['"]\))[\s\S]{0,260}?(?:findById|findUnique|findFirst|\.eq\s*\(\s*['"]id['"])[\s\S]{0,220}?(?:res\.(?:json|send)|return\b|\.(?:update|delete)\s*\()/gi;
+    const idorRe = /(?:(?:req\.params\.id|params\.id|req\.query\.id|searchParams\.get\(['"]id['"]\))[\s\S]{0,260}?(?:findById|findUnique|findFirst|\.eq\s*\(\s*['"]id['"])|(?:findById|findUnique|findFirst|\.eq\s*\(\s*['"]id['"]\s*,)\s*[^;]{0,60}(?:req\.params\.id|params\.id|req\.query\.id|searchParams\.get\(['"]id['"]\)))[\s\S]{0,220}?(?:res\.(?:json|send)|Response\.json|return\b|\.(?:update|delete)\s*\()/gi;
     for (const m of content.matchAll(idorRe)) {
       const block = m[0] ?? '';
       const surround = content.slice(Math.max(0, (m.index ?? 0) - 180), (m.index ?? 0) + block.length + 180);
@@ -147,28 +153,45 @@ export async function runLogicRaceIdorScanner(options: LogicRaceIdorOptions): Pr
     }
 
     // 3. CP-FIN-NEGATIVE: Unbounded quantity/amount/price parsed from request body without positive finite validation
+    // Uses Tree-sitter/source guard extraction + Z3 SMT formal proof to eliminate false positives on guarded flows.
     const finInputRe = /(?:const\s*\{\s*[^}]*\b(amount|quantity|qty|price|discount)\b[^}]*\}\s*=\s*(?:req\.body|body|await\s+req(?:uest)?\.json\(\))|(?:Number|parseFloat|parseInt)\s*\([^)]*(?:amount|quantity|qty|price)[^)]*\))/gi;
     for (const m of content.matchAll(finInputRe)) {
       const idx = m.index ?? 0;
       const tail = content.slice(idx, idx + 420);
+      const codeWindow = content.slice(Math.max(0, idx - 180), Math.min(content.length, idx + 520));
       const varName = m[1] || 'amount';
       const hasBound = new RegExp(`(?:<=\\s*0|<\\s*1|Math\\.max\\s*\\(|isFinite\\(|positive\\(|\\.min\\(\\s*1|Number\\.isInteger)`).test(tail);
       if (!hasBound && /\b(?:charge|pay|checkout|order|refund|transfer|invoice|credit|debit)\b/i.test(content)) {
-        pushUnique(
-          makeFinding(
-            'CP-FIN-NEGATIVE',
-            'high',
-            'finance',
-            posix,
-            lineNumberAt(content, idx),
-            `Financial parameter "${varName}" lacks positive finite bounds validation`,
-            `Monetary or quantity input \`${varName}\` is accepted in a payment/billing module without verifying \`Number.isFinite(...) && ${varName} > 0\`. Negative or fractional values can trigger inverse credits.`,
-            `Validate \`Number.isFinite(val) && val > 0\` (and use integer minor units / cents or fixed-decimal math).`,
-            'CWE-840',
-            m[0],
-            blast
-          )
+        const smt = await verifyNumericBoundGuard({
+          variable: varName,
+          codeWindow,
+          hazard: 'non_positive'
+        });
+        if (smt.status === 'safe_unsat') {
+          continue;
+        }
+        const cxText =
+          smt.status === 'vulnerable_sat' && smt.counterexample
+            ? ` | Z3 SMT Proof: ${Object.entries(smt.counterexample).map(([k, v]) => `${k}=${v}`).join(', ')} reaches sink (${smt.goal})`
+            : '';
+        const finding = makeFinding(
+          'CP-FIN-NEGATIVE',
+          'high',
+          'finance',
+          posix,
+          lineNumberAt(content, idx),
+          `Financial parameter "${varName}" lacks positive finite bounds validation`,
+          `Monetary or quantity input \`${varName}\` is accepted in a payment/billing module without verifying \`Number.isFinite(...) && ${varName} > 0\`. Negative or fractional values can trigger inverse credits.`,
+          `Validate \`Number.isFinite(val) && val > 0\` (and use integer minor units / cents or fixed-decimal math).`,
+          'CWE-840',
+          `${m[0]}${cxText}`,
+          blast
         );
+        if (smt.status === 'vulnerable_sat') {
+          finding.confidence = Math.max(finding.confidence, 0.95);
+          finding.corroborated_by = ['z3-smt', 'logic-scanner'];
+        }
+        pushUnique(finding);
       }
     }
 

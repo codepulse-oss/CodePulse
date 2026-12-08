@@ -37,6 +37,7 @@ if (!(await copyFirstFound(resolvePkgFile(['mermaid', 'dist', 'mermaid.min.js'])
 }
 
 await copyFirstFound(resolvePkgFile(['@xterm', 'xterm', 'css', 'xterm.css']), path.join(vendorDir, 'xterm.css'), 'xterm.css');
+await copyFirstFound(resolvePkgFile(['driver.js', 'dist', 'driver.css']), path.join(vendorDir, 'driver.css'), 'driver.css');
 
 const fontFiles = [
   ...['400', '500', '600', '700'].flatMap((w) => [
@@ -45,7 +46,14 @@ const fontFiles = [
     ['@fontsource/plus-jakarta-sans', `plus-jakarta-sans-latin-${w}-normal.woff2`],
     ['@fontsource/plus-jakarta-sans', `plus-jakarta-sans-latin-ext-${w}-normal.woff2`],
     ['@fontsource/jetbrains-mono', `jetbrains-mono-latin-${w}-normal.woff2`]
-  ])
+  ]),
+  // Lean Monaspace Neon 400 + 600 monospace UI accents & Satori .woff offline scorecard fonts (Latin + Arabic)
+  ['@fontsource/monaspace-neon', 'monaspace-neon-latin-400-normal.woff2'],
+  ['@fontsource/monaspace-neon', 'monaspace-neon-latin-600-normal.woff2'],
+  ['@fontsource/cairo', 'cairo-latin-400-normal.woff'],
+  ['@fontsource/cairo', 'cairo-latin-700-normal.woff'],
+  ['@fontsource/cairo', 'cairo-arabic-400-normal.woff'],
+  ['@fontsource/cairo', 'cairo-arabic-700-normal.woff']
 ];
 
 const fontsOut = path.join(webRoot, 'public', 'fonts');
@@ -99,4 +107,16 @@ await esbuild.build({
     '.css': 'css'
   }
 });
+
+// Build isolated WebGPU local inference worker cleanly (zero model weights bundled into Electron)
+await esbuild.build({
+  entryPoints: [path.join(webRoot, 'src', 'ui', 'webllm-worker.ts')],
+  outfile: path.join(uiOutDir, 'webllm-worker.bundle.js'),
+  bundle: true,
+  platform: 'browser',
+  target: 'es2022',
+  format: 'iife',
+  minify: true
+});
+console.log(`Bundled lazy WebLLM Worker -> ${path.relative(repoRoot, path.join(uiOutDir, 'webllm-worker.bundle.js'))}`);
 console.log(`Bundled lazy Monaco Diff chunk -> ${path.relative(repoRoot, path.join(uiOutDir, 'monaco-diff.bundle.js'))}`);

@@ -25,12 +25,15 @@ export interface PrEventTrigger {
   installationId?: number;
   command?: ParsedPrCommand;
   commentId?: number;
+  commentAuthor?: string;
+  commentAuthorAssociation?: string;
   commentFile?: string;
   commentLine?: number;
 }
 
 export interface PollerStateStore {
   seenHeadShas: Map<string, string>;
+  lastUpdatedAt: Map<string, string>;
   seenCommentIds: Set<number>;
 }
 
@@ -42,6 +45,7 @@ export class GitHubRepoPoller {
   private timer: NodeJS.Timeout | null = null;
   private readonly state: PollerStateStore = {
     seenHeadShas: new Map(),
+    lastUpdatedAt: new Map(),
     seenCommentIds: new Set()
   };
 
@@ -83,10 +87,22 @@ export class GitHubRepoPoller {
         await this.onTrigger(trig);
       }
 
+      const prUpdatedAt = pr.updated_at || '';
+      const lastUpdatedAt = this.state.lastUpdatedAt.get(prKey) ?? this.db.getSetting<string>(`gh:pr_updated:${prKey}`);
+      if (prUpdatedAt && lastUpdatedAt === prUpdatedAt) {
+        continue;
+      }
+      if (prUpdatedAt) {
+        this.state.lastUpdatedAt.set(prKey, prUpdatedAt);
+        this.db.setSetting(`gh:pr_updated:${prKey}`, prUpdatedAt);
+      }
+
       const { data: comments } = await this.octokit.issues.listComments({
         owner,
         repo,
         issue_number: pr.number,
+        sort: 'created',
+        direction: 'desc',
         per_page: 30
       });
 
@@ -112,7 +128,9 @@ export class GitHubRepoPoller {
             baseRef: pr.base.ref,
             headRef: pr.head.ref,
             command: parsed,
-            commentId: comment.id
+            commentId: comment.id,
+            commentAuthor: comment.user?.login,
+            commentAuthorAssociation: comment.author_association
           };
           triggers.push(trig);
           await this.onTrigger(trig);
@@ -191,7 +209,9 @@ export function createWebhookRouter(
       headRef: '',
       installationId,
       command: parsed,
-      commentId: payload.comment.id
+      commentId: payload.comment.id,
+      commentAuthor: payload.comment.user?.login,
+      commentAuthorAssociation: payload.comment.author_association
     });
   });
 
@@ -211,6 +231,8 @@ export function createWebhookRouter(
       installationId,
       command: parsed,
       commentId: payload.comment.id,
+      commentAuthor: payload.comment.user?.login,
+      commentAuthorAssociation: payload.comment.author_association,
       commentFile: payload.comment.path,
       commentLine: payload.comment.line ?? payload.comment.original_line ?? undefined
     });

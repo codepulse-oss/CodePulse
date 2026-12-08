@@ -1,5 +1,7 @@
 import { api, showToast, withButtonLoading } from './api';
 import { setCustomShortcuts } from './keyboard';
+import { applyGeneratedOklchTheme, clearSavedOklchTheme, generateAccessibleThemeFromSeed } from './theme-oklch';
+import { initSortableFallbackList, toggleAmbientParticlesUi } from './ux-enhancements';
 import {
   SOUND_FX_PRESETS,
   getSoundFxConfig,
@@ -24,6 +26,16 @@ export function syncAutoReviewPrToggleBtn(enabled: boolean): void {
   if (menuPill) {
     menuPill.classList.toggle('is-on', enabled);
     menuPill.textContent = enabled ? 'ON' : 'OFF';
+  }
+}
+
+export function syncPrAuthorPreviewBadges(postsAs?: string, isBot?: boolean): void {
+  const label = postsAs ? `Posts as: ${postsAs}` : 'Posts as: Not signed in';
+  for (const id of ['launchPrAuthorBadge', 'settingsGhAuthorPreviewBadge']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.textContent = label;
+    el.className = `pill ${isBot ? 'pill-ok' : 'pill-muted'} mono`;
   }
 }
 
@@ -189,6 +201,42 @@ export function renderThemeSwatchGrid(): void {
     btn.appendChild(lbl);
     wrap.appendChild(btn);
   }
+  const customRow = document.createElement('div');
+  customRow.className = 'row-gap';
+  customRow.style.cssText = 'grid-column: 1 / -1; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); flex-wrap: wrap;';
+  const colorInp = document.createElement('input');
+  colorInp.type = 'color';
+  colorInp.value = '#3b82f6';
+  colorInp.title = 'Seed color for OKLCH WCAG AA Theme Generator';
+  const genBtn = document.createElement('button');
+  genBtn.type = 'button';
+  genBtn.className = 'btn btn-xs btn-secondary';
+  genBtn.textContent = '1-Click OKLCH WCAG AA Theme';
+  genBtn.onclick = () => {
+    const mode = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    const generated = generateAccessibleThemeFromSeed(colorInp.value, mode);
+    applyGeneratedOklchTheme(generated, true);
+    showToast('ok', `Applied WCAG AA OKLCH theme (contrast ${generated.contrastRatio}:1).`);
+  };
+  const resetOklchBtn = document.createElement('button');
+  resetOklchBtn.type = 'button';
+  resetOklchBtn.className = 'btn btn-xs btn-ghost';
+  resetOklchBtn.textContent = 'Reset Custom';
+  resetOklchBtn.onclick = () => {
+    clearSavedOklchTheme();
+    applyTheme(state.theme);
+  };
+  const particleChkLabel = document.createElement('label');
+  particleChkLabel.className = 'toggle-pill';
+  const particleChk = document.createElement('input');
+  particleChk.type = 'checkbox';
+  particleChk.checked = localStorage.getItem('codepulse_particles_enabled') === '1';
+  particleChk.onchange = () => void toggleAmbientParticlesUi(particleChk.checked);
+  const pTxt = document.createElement('span');
+  pTxt.textContent = 'Ambient Particles';
+  particleChkLabel.append(particleChk, pTxt);
+  customRow.append(colorInp, genBtn, resetOklchBtn, particleChkLabel);
+  wrap.appendChild(customRow);
 }
 
 export function applyTheme(theme: string): void {
@@ -206,10 +254,14 @@ export function applyTheme(theme: string): void {
 export async function setTheme(nextTheme: string, persist = true): Promise<void> {
   applyTheme(nextTheme);
   if (persist) {
-    await api('/api/settings', {
-      method: 'PUT',
-      body: JSON.stringify({ theme: state.theme })
-    }).catch(() => undefined);
+    const desk = (globalThis as unknown as { codepulseDesktop?: { setDesktopPrefs?: (p: Record<string, unknown>) => Promise<unknown> } }).codepulseDesktop;
+    await Promise.all([
+      desk?.setDesktopPrefs?.({ theme: state.theme }).catch(() => undefined),
+      api('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ theme: state.theme })
+      }).catch(() => undefined)
+    ]);
     showToast('ok', `Theme switched to ${state.theme}.`, 2500);
   }
 }
@@ -230,7 +282,17 @@ export function applyLang(onRenderUpdate?: (u: Record<string, unknown>) => void)
     const key = el.getAttribute('data-i18n');
     if (!key) return;
     const val = t(key);
-    if (val) el.textContent = val;
+    if (!val) return;
+    if (el.children.length > 0) {
+      for (const node of Array.from(el.childNodes)) {
+        if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
+          node.textContent = `${val} `;
+          return;
+        }
+      }
+      return;
+    }
+    el.textContent = val;
   });
 
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
@@ -251,26 +313,49 @@ export async function setLanguage(nextLang: string, persist = true): Promise<voi
   localStorage.setItem('codepulse_lang', state.lang);
   applyLang();
   if (persist) {
-    await api('/api/settings', {
-      method: 'PUT',
-      body: JSON.stringify({ language: state.lang })
-    }).catch(() => undefined);
+    const desk = (globalThis as unknown as { codepulseDesktop?: { setDesktopPrefs?: (p: Record<string, unknown>) => Promise<unknown> } }).codepulseDesktop;
+    await Promise.all([
+      desk?.setDesktopPrefs?.({ language: state.lang }).catch(() => undefined),
+      api('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ language: state.lang })
+      }).catch(() => undefined)
+    ]);
   }
 }
 
+// Settings fields the user edited while an async `loadSettings()` fetch was in flight must never be
+// overwritten by the (now stale) server snapshot when the response lands (e.g. modal opened -> instant edit).
+const userTouchedSettingIds = new Set<string>();
+
 export async function loadSettings(onReload?: () => Promise<void>): Promise<void> {
+  userTouchedSettingIds.clear();
   const s = await api('/api/settings');
-  if (s.language && !localStorage.getItem('codepulse_lang')) {
+  if (s.language) {
     await setLanguage(s.language, false);
   }
-  if (s.theme && !localStorage.getItem('codepulse_theme')) {
+  if (s.theme) {
     applyTheme(s.theme);
   }
+  if (s.sidebarAccordions && typeof s.sidebarAccordions === 'object') {
+    for (const [secId, isCollapsed] of Object.entries(s.sidebarAccordions as Record<string, boolean>)) {
+      const sec = document.getElementById(secId);
+      if (!sec) continue;
+      sec.classList.toggle('collapsed', Boolean(isCollapsed));
+      const btn = sec.querySelector<HTMLButtonElement>('.sidebar-collapse-btn');
+      const caret = sec.querySelector('.acc-caret');
+      if (btn) btn.setAttribute('aria-expanded', String(!isCollapsed));
+      if (caret) caret.textContent = isCollapsed ? '▸' : '▾';
+      localStorage.setItem(`codepulse_sidebar_acc_${secId}`, isCollapsed ? '1' : '0');
+    }
+  }
   const setVal = (id: string, v: string | number) => {
+    if (userTouchedSettingIds.has(id)) return;
     const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
     if (el) el.value = String(v);
   };
   const setChk = (id: string, v: unknown) => {
+    if (userTouchedSettingIds.has(id)) return;
     const el = document.getElementById(id) as HTMLInputElement | null;
     if (el) el.checked = Boolean(v);
   };
@@ -347,7 +432,9 @@ export async function loadSettings(onReload?: () => Promise<void>): Promise<void
   setChk('settingsAutoDownload', s.autoDownloadUpdates);
   setChk('settingsPushNotifications', !Boolean(s.muteNotifications));
   setVal('settingsPollSeconds', s.pollSeconds ?? 60);
-  const autoPrEnabled = s.autoScanOpenPrsOnPoll !== false;
+  setVal('settingsBotBrokerUrl', s.botBrokerUrl || '');
+  syncPrAuthorPreviewBadges(s.githubPostsAs, Boolean(s.githubIsBotIdentity));
+  const autoPrEnabled = s.autoScanOpenPrsOnPoll === true;
   setChk('settingsAutoScanPrs', autoPrEnabled);
   syncAutoReviewPrToggleBtn(autoPrEnabled);
   setChk('settingsIncludeSeoGeo', s.includeSeoGeo !== false);
@@ -618,6 +705,7 @@ export function buildSettingsPayload(): Record<string, unknown> {
       .map((x) => x.trim())
       .filter(Boolean),
     soundFx: getSoundFxConfig(),
+    botBrokerUrl: getVal('settingsBotBrokerUrl', '').trim(),
     autoScanOpenPrsOnPoll: getChk('settingsAutoScanPrs'),
     autofixDefault: getChk('settingsAutofixDefault'),
     telemetryOptIn: getChk('settingsTelemetryOptIn'),
@@ -654,6 +742,7 @@ export function bindSettingsAutoSave(): void {
   settingsAutoSaveBound = true;
   const handler = (ev: Event) => {
     const target = ev.target as HTMLElement | null;
+    if (target?.id) userTouchedSettingIds.add(target.id);
     if (!target || NON_AUTOSAVE_IDS.has(target.id)) return;
     if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement)) {
       return;
@@ -761,9 +850,10 @@ export function renderAiProfileSelectors(): void {
       cmpWrap.innerHTML = state.aiProfiles
         .map(
           (p) =>
-            `<label class="toggle-pill"><input type="checkbox" class="compare-profile-chk" value="${escapeHtml(p.id)}" ${p.id === state.activeProfileId ? 'checked' : ''} /> <span>${escapeHtml(p.name)} <span class="muted mono">(${escapeHtml(p.model)})</span></span></label>`
+            `<label class="toggle-pill" data-sort-key="${escapeHtml(p.id)}"><input type="checkbox" class="compare-profile-chk" value="${escapeHtml(p.id)}" ${p.id === state.activeProfileId ? 'checked' : ''} /> <span>${escapeHtml(p.name)} <span class="muted mono">(${escapeHtml(p.model)})</span></span></label>`
         )
         .join('');
+      initSortableFallbackList('compareModelsCheckboxes');
     }
   }
   const routeOptsHtml =
@@ -909,8 +999,12 @@ export async function loadStorageHealthUi(): Promise<void> {
 
 export async function vacuumStorageUi(btnEl?: HTMLElement | null): Promise<void> {
   await withButtonLoading(btnEl, async () => {
-    await api('/api/storage/vacuum', { method: 'POST', body: '{}' });
+    const res = await api<{ error?: string }>('/api/storage/vacuum', { method: 'POST', body: '{}' });
     await loadStorageHealthUi();
+    if (!res || res.error) {
+      showToast('err', res?.error || 'SQLite vacuum failed.');
+      return;
+    }
     showToast('ok', 'SQLite WAL checkpoint & VACUUM completed.');
   });
 }
@@ -918,11 +1012,15 @@ export async function vacuumStorageUi(btnEl?: HTMLElement | null): Promise<void>
 export async function pruneStorageUi(btnEl?: HTMLElement | null): Promise<void> {
   await withButtonLoading(btnEl, async () => {
     const cleanTemp = Boolean((document.getElementById('settingsAutoCleanTemp') as HTMLInputElement | null)?.checked);
-    const res = await api<{ removedJobs?: number; removedTempDirs?: number }>('/api/storage/prune', {
+    const res = await api<{ removedJobs?: number; removedTempDirs?: number; error?: string }>('/api/storage/prune', {
       method: 'POST',
       body: JSON.stringify({ keepLast: 50, cleanTemp })
     });
     await loadStorageHealthUi();
+    if (!res || res.error) {
+      showToast('err', res?.error || 'Failed to prune old scan jobs.');
+      return;
+    }
     showToast('ok', `Pruned ${res.removedJobs ?? 0} old job(s) & ${res.removedTempDirs ?? 0} temp clone(s).`);
   });
 }
@@ -961,11 +1059,15 @@ export function getSelectedModelValue(selectId: string, customId: string): strin
 
 export async function clearCacheStorageUi(btnEl?: HTMLElement | null): Promise<void> {
   await withButtonLoading(btnEl, async () => {
-    const res = await api<{ clearedCacheRows?: number; removedTempDirs?: number }>('/api/storage/clear-cache', {
+    const res = await api<{ clearedCacheRows?: number; removedTempDirs?: number; error?: string }>('/api/storage/clear-cache', {
       method: 'POST',
       body: '{}'
     });
     await loadStorageHealthUi();
+    if (!res || res.error) {
+      showToast('err', res?.error || 'Failed to clear cache.');
+      return;
+    }
     showToast('ok', `Cleared ${res.clearedCacheRows ?? 0} cache entry(s) & ${res.removedTempDirs ?? 0} temp git clone(s).`);
   });
 }
@@ -973,11 +1075,15 @@ export async function clearCacheStorageUi(btnEl?: HTMLElement | null): Promise<v
 export async function purgeScanHistoryUi(btnEl?: HTMLElement | null): Promise<void> {
   if (!window.confirm('Purge all completed, failed, and cancelled scan history while keeping repos and credentials?')) return;
   await withButtonLoading(btnEl, async () => {
-    const res = await api<{ removedJobs?: number }>('/api/storage/purge-history', {
+    const res = await api<{ removedJobs?: number; error?: string }>('/api/storage/purge-history', {
       method: 'POST',
       body: JSON.stringify({ confirmPurge: true })
     });
     await loadStorageHealthUi();
+    if (!res || res.error) {
+      showToast('err', res?.error || 'Failed to purge scan history.');
+      return;
+    }
     const win = window as unknown as { refreshAll?: () => Promise<void> };
     if (win.refreshAll) await win.refreshAll();
     showToast('ok', `Purged ${res.removedJobs ?? 0} archived scan(s) & compacted SQLite.`);
@@ -994,10 +1100,14 @@ export async function factoryResetAppUi(btnEl?: HTMLElement | null): Promise<voi
     return;
   }
   await withButtonLoading(btnEl, async () => {
-    await api('/api/storage/factory-reset', {
+    const res = await api<{ error?: string }>('/api/storage/factory-reset', {
       method: 'POST',
       body: JSON.stringify({ confirmReset: 'RESET_ALL_DATA' })
     });
+    if (!res || res.error) {
+      showToast('err', res?.error || 'Factory reset failed.');
+      return;
+    }
     try {
       localStorage.clear();
     } catch {
@@ -1174,15 +1284,57 @@ export async function pollDeviceOnce(containerId: string, onSuccess: () => Promi
   return false;
 }
 
+export async function launchWebGpuLocalModelUi(modelId?: string, airGapMode = false): Promise<void> {
+  if (airGapMode) {
+    showToast('err', 'Air-Gap Mode is active: in-browser WebGPU model download is blocked.');
+    return;
+  }
+  const nav = navigator as Navigator & { gpu?: unknown };
+  if (!nav.gpu) {
+    showToast('warn', 'WebGPU is not available in this browser viewport.');
+    return;
+  }
+  const targetModel = modelId || 'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC';
+  const workerWin = globalThis as unknown as { __cpWebLlmWorker?: Worker };
+  if (!workerWin.__cpWebLlmWorker) {
+    workerWin.__cpWebLlmWorker = new Worker('/dist/webllm-worker.bundle.js');
+  }
+  const w = workerWin.__cpWebLlmWorker;
+  w.onmessage = (ev: MessageEvent<{ type: string; progress?: number; text?: string; error?: string; modelId?: string }>) => {
+    const msg = ev.data;
+    if (!msg) return;
+    const box = document.getElementById('localModelsDetectBox');
+    if (msg.type === 'progress' && box) {
+      box.innerHTML = `<span class="pill pill-accent">WebGPU Loading (${msg.progress ?? 0}%): ${escapeHtml(msg.text || '')}</span>`;
+    } else if (msg.type === 'ready') {
+      if (box) box.innerHTML = `<span class="pill pill-ok">WebGPU Ready ✓ · ${escapeHtml(msg.modelId || targetModel)}</span>`;
+      showToast('ok', `In-Browser WebGPU LLM Ready: ${msg.modelId || targetModel}`);
+    } else if (msg.type === 'error') {
+      if (box) box.innerHTML = `<span class="pill pill-danger">${escapeHtml(msg.error || 'WebGPU Error')}</span>`;
+      showToast('err', msg.error || 'WebGPU initialization failed.');
+    }
+  };
+  w.postMessage({ type: 'init', modelId: targetModel, airGapMode: false });
+}
+
 export async function detectLocalModelsUi(btnEl?: HTMLElement | null): Promise<void> {
   await withButtonLoading(btnEl, async () => {
-    const res = await api<{
-      ollama: { running: boolean; baseUrl: string; models: string[] };
-      lmStudio: { running: boolean; baseUrl: string; models: string[] };
-      llamaCpp?: { running: boolean; baseUrl: string; models: string[] };
-      janAi?: { running: boolean; baseUrl: string; models: string[] };
-      servers?: Array<{ id: string; label: string; running: boolean; baseUrl: string; models: string[] }>;
-    }>('/api/settings/detect-local-models', { method: 'POST', body: '{}' });
+    const [res, hw] = await Promise.all([
+      api<{
+        ollama: { running: boolean; baseUrl: string; models: string[] };
+        lmStudio: { running: boolean; baseUrl: string; models: string[] };
+        llamaCpp?: { running: boolean; baseUrl: string; models: string[] };
+        janAi?: { running: boolean; baseUrl: string; models: string[] };
+        servers?: Array<{ id: string; label: string; running: boolean; baseUrl: string; models: string[] }>;
+      }>('/api/settings/detect-local-models', { method: 'POST', body: '{}' }),
+      api<{
+        totalRamGB: number;
+        maxVramMB: number;
+        recommendedWebLlmModel: string;
+        recommendedWebLlmLabel: string;
+        airGapMode: boolean;
+      }>('/api/settings/hardware').catch(() => null)
+    ]);
     const box = document.getElementById('localModelsDetectBox');
     const provSel = document.getElementById('dialProvider') as HTMLSelectElement | null;
     const baseEl = document.getElementById('dialBaseUrl') as HTMLInputElement | null;
@@ -1216,7 +1368,19 @@ export async function detectLocalModelsUi(btnEl?: HTMLElement | null): Promise<v
       showToast('ok', `Detected ${extraRunning.label} (${models.length} loaded).`);
       return;
     }
-    if (box) box.innerHTML = '<span class="muted">No local server found on :11434 (Ollama), :1234 (LM Studio), :8080 (llama.cpp), or :1337 (Jan.ai).</span>';
+    if (box) {
+      const hwHint = hw ? ` Hardware: ${hw.totalRamGB}GB RAM / ${hw.maxVramMB}MB VRAM → Suggested: ${hw.recommendedWebLlmLabel}.` : '';
+      box.innerHTML = `<span class="muted">No local server found on :11434 / :1234 / :8080 / :1337.${escapeHtml(hwHint)}</span>`;
+      if (hw && !hw.airGapMode && 'gpu' in navigator) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-xs btn-secondary';
+        btn.style.marginInlineStart = '8px';
+        btn.textContent = `Load WebGPU (${hw.recommendedWebLlmModel.split('-')[0]})`;
+        btn.onclick = () => void launchWebGpuLocalModelUi(hw.recommendedWebLlmModel, hw.airGapMode);
+        box.appendChild(btn);
+      }
+    }
     showToast('info', 'No local LLM server detected on 127.0.0.1.');
   });
 }

@@ -7,6 +7,58 @@ import { escapeHtml, state, t, type FindingItem } from './types';
 const MAX_ITEMS_PER_GROUP_WINDOW = 60;
 const groupRenderLimits = new Map<string, number>();
 let activeVirtualizer: Virtualizer<HTMLElement, Element> | null = null;
+let activeQuickChip: 'all' | 'blockers' | 'corroborated' | 'autofixable' | 'verified_fixed' = 'all';
+
+export function syncBulkSelectionBar(): void {
+  const bar = document.getElementById('bulkSelectionBar');
+  const countEl = document.getElementById('bulkSelectionCount');
+  if (!bar || !countEl) return;
+  const count = state.selectedFindingIds.length;
+  bar.classList.toggle('hidden', count === 0);
+  countEl.textContent = `${count} selected`;
+}
+
+export function setQuickFilterChip(chip: 'all' | 'blockers' | 'corroborated' | 'autofixable' | 'verified_fixed'): void {
+  activeQuickChip = chip;
+  document.querySelectorAll('#findingsQuickFilters .quick-chip-btn').forEach((btn) => {
+    btn.classList.toggle('active', (btn as HTMLElement).dataset.qchip === chip);
+  });
+  void renderSelectedJob();
+}
+
+export function renderLiveJobStepperBanner(
+  banner: HTMLElement,
+  job: { id: string; status: string; progress?: number; currentStep?: string; startedAt?: string | null; createdAt?: string | null }
+): void {
+  const pct = Math.max(0, Math.min(100, Number(job.progress ?? 0)));
+  const stepText = String(job.currentStep || '');
+  const stageIdx =
+    /gate|receipt|score|final/i.test(stepText) || pct >= 90 ? 6
+      : /variant|hunt|budget/i.test(stepText) || pct >= 78 ? 5
+        : /skeptic|verif|debate|cross/i.test(stepText) || pct >= 62 ? 4
+          : /ai|chunk|batched|model|audit/i.test(stepText) || pct >= 40 ? 3
+            : /sast|scanner|osv|secret|seo|slop|radar/i.test(stepText) || pct >= 22 ? 2
+              : /ast|tree|graph|parse/i.test(stepText) || pct >= 10 ? 1
+                : 0;
+  const stages = ['Clone/Diff', 'AST Graph', 'SAST & Scanners', 'AI Audit', 'Cross-Check', 'Variant Hunt', 'Gate'];
+  const startRef = job.startedAt || job.createdAt || new Date().toISOString();
+  const ms = Math.max(0, Date.now() - new Date(startRef).getTime());
+  const secs = Math.floor(ms / 1000);
+  const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+  const ss = String(secs % 60).padStart(2, '0');
+  banner.className = 'banner muted-banner';
+  banner.innerHTML = `
+    <div class="finding-top" style="gap:8px">
+      <span><strong>${job.status === 'queued' ? 'Queued' : `Running (${pct}%)`}:</strong> ${escapeHtml(stepText || 'Preparing scan pipeline...')}</span>
+      <span class="row-gap">
+        <span class="pill pill-accent mono" data-job-elapsed="${escapeHtml(job.id)}">⏱ Elapsed: ${mm}:${ss}</span>
+        <button type="button" class="btn btn-xs btn-danger" onclick="cancelJob('${escapeHtml(job.id)}', this)">Cancel</button>
+      </span>
+    </div>
+    <div class="scan-stepper">${stages
+      .map((s, idx) => `<span class="scan-step-chip ${idx < stageIdx ? 'done' : idx === stageIdx ? 'active' : ''}">${idx + 1}. ${s}</span>`)
+      .join('')}</div>`;
+}
 
 export function getFindingDomainKey(f: FindingItem): string {
   const rid = String(f.rule_id || '');
@@ -182,9 +234,14 @@ export async function renderSelectedJob(): Promise<void> {
   }
 
   if (!job.resultJson) {
-    banner.textContent = `Job ${job.id}: ${job.status} (${job.currentStep || ''})`;
+    if (job.status === 'running' || job.status === 'queued') {
+      renderLiveJobStepperBanner(banner, job);
+    } else {
+      banner.textContent = `Job ${job.id}: ${job.status} (${job.currentStep || ''})`;
+    }
     list.innerHTML = '';
     state.visibleFindingIds = [];
+    syncBulkSelectionBar();
     if (countLabel) countLabel.textContent = '';
     return;
   }
@@ -200,6 +257,10 @@ export async function renderSelectedJob(): Promise<void> {
   const visible = out.findings
     .filter((f) => {
       if (sevFilter === 'blockers' && f.severity !== 'critical' && f.severity !== 'high') return false;
+      if (activeQuickChip === 'blockers' && f.severity !== 'critical' && f.severity !== 'high') return false;
+      if (activeQuickChip === 'corroborated' && !(Array.isArray(f.corroborated_by) && f.corroborated_by.length >= 2)) return false;
+      if (activeQuickChip === 'autofixable' && !f.patch_suggestion) return false;
+      if (activeQuickChip === 'verified_fixed' && f.status !== 'verified_fixed') return false;
       if (query) {
         const hay = `${f.file} ${f.title} ${f.rule_id || ''} ${f.category} ${f.cveId || ''}`.toLowerCase();
         if (!hay.includes(query)) return false;
@@ -220,6 +281,7 @@ export async function renderSelectedJob(): Promise<void> {
     });
 
   state.visibleFindingIds = visible.map((f) => f.id);
+  syncBulkSelectionBar();
   if (state.activeFindingIndex >= state.visibleFindingIds.length) state.activeFindingIndex = 0;
 
   if (countLabel) countLabel.textContent = `${visible.length} / ${out.findings.length} shown`;
@@ -288,6 +350,14 @@ export async function renderSelectedJob(): Promise<void> {
   const prMetricsHtml = prMetrics
     ? `<span class="pill pill-accent" data-tip="Estimated PR review complexity">Effort ${prMetrics.reviewEffortScore || 1}/5 (~${prMetrics.estimatedMinutes || 1}m)</span>${(prMetrics.changeTypes || []).map((ct) => `<span class="pill pill-muted">${escapeHtml(ct)}</span>`).join('')}`
     : '';
+  const aiWarningHtml =
+    pm?.lastAiError && pm.totalEligibleFiles > 0 && pm.filesAuditedByAi === 0
+      ? `<div class="ai-zero-warning-banner" style="margin-top:8px;padding:7px 10px;border-radius:7px;border:1px solid var(--amber);background:rgba(245,158,11,0.12);font-size:12px"><strong>AI Warning:</strong> 0/${pm.totalEligibleFiles} eligible file(s) audited by AI — ${escapeHtml(pm.lastAiError)}</div>`
+      : '';
+  const prBatchBtnHtml =
+    job.prNumber && out.findings.some((f) => f.status !== 'verified_fixed')
+      ? `<button class="btn btn-sm btn-secondary" data-tip="Preview & atomically commit AST auto-fixes for PR blockers directly to the PR branch" onclick="openBatchPrAutofixModal('${job.id}', ${job.prNumber}, this)">Auto-Fix PR Blockers</button>`
+      : '';
   banner.innerHTML = `
     <div class="finding-top">
       <div class="row-gap">
@@ -295,9 +365,11 @@ export async function renderSelectedJob(): Promise<void> {
         <span class="verdict-sep" aria-hidden="true">|</span>
         <strong data-tip-key="mergeGate">Merge Gate:</strong> <span class="pill ${out.merge_gate.passed ? 'pill-ok' : 'pill-danger'}" data-tip-key="mergeGate">${out.merge_gate.passed ? 'PASS' : 'BLOCKED'}</span>
         <span class="muted mono">(${out.merge_gate.blockers_count} Critical, ${out.merge_gate.high_count} High)</span>
+        ${pm?.prScopeNote ? `<span class="pill pill-accent mono" title="${escapeHtml(pm.prScopeNote)}">${escapeHtml(pm.prEffectiveScope || 'PR Scope')}</span>` : ''}
         ${seoGeoHtml} ${covHtml} ${prMetricsHtml}
       </div>
       <div class="finding-actions" style="margin-top:0">
+        ${prBatchBtnHtml}
         <button class="btn btn-sm btn-secondary" data-tip-key="walkthrough" onclick="toggleWalkthroughMode(this)">30s Walkthrough</button>
         <button class="btn btn-sm btn-ghost" data-tip-key="aiContext" onclick="copyCompressedAiContext(this)">Copy AI Context</button>
         <button class="btn btn-sm btn-secondary" onclick="copyReportMd('${job.id}', this)">Copy MD</button>
@@ -309,6 +381,7 @@ export async function renderSelectedJob(): Promise<void> {
       </div>
     </div>
     <div class="muted" style="margin-top:6px">${escapeHtml(out.summary)}</div>
+    ${aiWarningHtml}
     ${pipelineHtml}`;
 
   if (visible.length === 0) {
@@ -330,16 +403,23 @@ export async function renderSelectedJob(): Promise<void> {
         innerEl.innerHTML = vItems
           .map((vi) => {
             const f = visible[vi.index]!;
+            const isChecked = state.selectedFindingIds.includes(f.id);
             const sevCls = f.severity === 'critical' ? 'pill-danger' : f.severity === 'high' ? 'pill-warn' : f.severity === 'medium' ? 'pill-accent' : 'pill-muted';
+            const corrTag = Array.isArray(f.corroborated_by) && f.corroborated_by.length >= 2
+              ? `<span class="pill pill-success" title="${escapeHtml(f.corroborated_by.join(', '))}">${f.corroborated_by.length}+ Tools</span>`
+              : '';
             return `<div class="finding-acc sev-${f.severity}" data-fidx="${vi.index}" data-fid="${escapeHtml(f.id)}" style="position:absolute;top:0;left:0;width:100%;transform:translateY(${vi.start}px);padding:6px 10px" onclick="openSplitDiffModal('${escapeHtml(f.id)}', this)">
               <div class="finding-row">
                 <div class="finding-row-head">
+                  <input type="checkbox" class="finding-select-cb" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleFindingSelected('${escapeHtml(f.id)}', this.checked)" />
                   <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>
+                  ${corrTag}
                   <span class="finding-row-title">${escapeHtml(f.title)}</span>
                 </div>
                 <div class="finding-row-sub">
                   <span class="finding-row-loc">${escapeHtml(f.file)}:${f.line_start}</span>
                   <span class="pill pill-muted" data-tip-key="confidence">${Math.round(f.confidence * 100)}% conf</span>
+                  <button type="button" class="btn btn-xs btn-ghost" onclick="event.stopPropagation(); copyFindingFixPrompt('${escapeHtml(f.id)}', this)">Copy Fix Prompt</button>
                 </div>
               </div>
             </div>`;
@@ -366,7 +446,7 @@ export async function renderSelectedJob(): Promise<void> {
 
   const groups = new Map<string, FindingItem[]>();
   for (const f of visible) {
-    const key = groupBy === 'severity' ? f.severity : getFindingDomainKey(f);
+    const key = groupBy === 'severity' ? f.severity : groupBy === 'file' ? (f.file || 'workspace') : getFindingDomainKey(f);
     const arr = groups.get(key) || [];
     arr.push(f);
     groups.set(key, arr);
@@ -381,7 +461,9 @@ export async function renderSelectedJob(): Promise<void> {
       const meta =
         groupBy === 'severity'
           ? { tag: groupKey.slice(0, 4).toUpperCase(), label: groupKey.toUpperCase() }
-          : getCategoryMeta(groupKey);
+          : groupBy === 'file'
+            ? { tag: 'FILE', label: groupKey }
+            : getCategoryMeta(groupKey);
 
       const chips = [
         crit ? `<span class="pill pill-danger">${crit} Critical</span>` : '',
@@ -469,6 +551,9 @@ export async function renderSelectedJob(): Promise<void> {
             (f.severity === 'critical' || f.severity === 'high') &&
             (document.getElementById('settingsAutoExpandHigh') as HTMLInputElement | null)?.checked === true;
 
+          const corrTag = Array.isArray(f.corroborated_by) && f.corroborated_by.length >= 2
+            ? `<span class="pill pill-success" data-tip="Confirmed independently by ${escapeHtml(f.corroborated_by.join(', '))}">${f.corroborated_by.length}+ Tools</span>`
+            : '';
           const isChecked = state.selectedFindingIds.includes(f.id);
           return `
       <details class="finding-acc sev-${f.severity} ${collapseLow ? 'low-finding-muted' : ''} ${rowIdx === state.activeFindingIndex ? 'kbd-active' : ''}" data-fidx="${rowIdx}" data-fid="${escapeHtml(f.id)}" ${autoExpand ? 'open' : ''}>
@@ -476,7 +561,7 @@ export async function renderSelectedJob(): Promise<void> {
           <div class="finding-row-head">
             <input type="checkbox" class="finding-select-cb" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); toggleFindingSelected('${escapeHtml(f.id)}', this.checked)" data-tip="Select finding for PR Feedback / Fix Contribution" />
             <span class="pill ${sevCls}">${f.severity.toUpperCase()}</span>
-            ${kevTag}${epssTag}${cveBtn}
+            ${kevTag}${epssTag}${cveBtn}${corrTag}
             <span class="finding-row-title">${escapeHtml(f.title)}</span>
           </div>
           <div class="finding-row-sub">
@@ -512,6 +597,7 @@ export async function renderSelectedJob(): Promise<void> {
           <div id="testgen-${f.id}"></div>
           <div class="finding-actions">
             <button class="btn btn-sm btn-primary" onclick="openSplitDiffModal('${f.id}', this)">Split Diff Viewer</button>
+            <button class="btn btn-sm btn-ghost" onclick="copyFindingFixPrompt('${f.id}', this)" data-tip="Copy self-contained AI Fix Prompt for Claude Code / Cursor / Codex">Copy Fix Prompt</button>
             <button class="btn btn-sm btn-ghost" onclick="toggleFindingContext('${f.id}', this)">Inspect Source Lines</button>
             <button class="btn btn-sm btn-secondary" onclick="generateTestsForFinding('${escapeHtml(f.file)}', '${f.id}', this)">Generate Tests</button>
             <button class="btn btn-sm btn-secondary" onclick="autofixFinding('${f.id}', this)" data-tip="Attempt an isolated git worktree Auto-Fix">Auto-Fix (Worktree)</button>
@@ -542,14 +628,19 @@ export async function renderSelectedJob(): Promise<void> {
     .join('');
 }
 
-export async function downloadSarif(jobId: string, btnEl?: HTMLElement | null): Promise<void> {
+export async function downloadSarif(jobId?: string | null, btnEl?: HTMLElement | null): Promise<void> {
+  const resolvedId = jobId || state.selectedJobId;
+  if (!resolvedId) {
+    showToast('warn', 'Run or select a scan first.');
+    return;
+  }
   await withButtonLoading(btnEl, async () => {
-    const sarif = await api(`/api/jobs/${encodeURIComponent(jobId)}/sarif`);
+    const sarif = await api(`/api/jobs/${encodeURIComponent(resolvedId)}/sarif`);
     const blob = new Blob([JSON.stringify(sarif, null, 2)], { type: 'application/sarif+json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `codepulse-${jobId.slice(0, 8)}.sarif`;
+    a.download = `codepulse-${resolvedId.slice(0, 8)}.sarif`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('ok', 'Downloaded SARIF v2.1.0 report.');

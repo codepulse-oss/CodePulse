@@ -112,7 +112,7 @@ test('In-App Key Vault persists secrets to .env only, masks GET /api/settings, a
     };
     assert.equal(settingsJson.hasApiKey, true);
     assert.equal(settingsJson.hasGithubToken, true);
-    assert.equal((settingsJson as unknown as { autoScanOpenPrsOnPoll?: boolean }).autoScanOpenPrsOnPoll, true);
+    assert.equal((settingsJson as unknown as { autoScanOpenPrsOnPoll?: boolean }).autoScanOpenPrsOnPoll, false);
     assert.ok(settingsJson.maskedKey.startsWith('****'));
     assert.ok(settingsJson.maskedGithubToken.startsWith('****'));
     assert.ok(!JSON.stringify(settingsJson).includes('AIzaSyTestVaultKey'));

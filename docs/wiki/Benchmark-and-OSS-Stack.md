@@ -1,4 +1,4 @@
-# Reproducible Benchmarks, 39-Item Audit & Permissive OSS Stack (`v3.2.5`)
+# Reproducible Benchmarks, 39-Item Audit & Permissive OSS Stack (`v3.3.2`)
 
 ## 1. Reproducible Benchmarks (`Real-World Corpus` + `Public CVEs` + `AACR`)
 Run all benchmark suites locally after `npm run build`:
@@ -13,9 +13,9 @@ Latest verified report ([`docs/BENCHMARK_REPORT.md`](../BENCHMARK_REPORT.md)):
 
 | Mode / Suite | Precision | Recall | F1 Score | Wall-Clock | Token Cost |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `Real-World Multi-Engine Corpus` (`npm run benchmark:real`, 10 scenarios) | **85.7%** | **85.7%** | **85.7%** | 5,241 ms | 0 deterministic base |
-| `Fast` (28-case Public CVE + Juice Shop, 0-token) | 100.0% | 100.0% | 100.0% | 7,981 ms | 0 (86% AST savings: `968` vs `6,900`) |
-| `Full Spectrum Audit` (28-case Public CVE + Juice Shop) | 100.0% | 100.0% | 100.0% | 9,656 ms | 0 deterministic base |
+| `Real-World Multi-Engine Corpus` (`npm run benchmark:real`, 61 cases) | **100.0%** | **97.4%** | **98.7%** | 18,177 ms | 0 deterministic base (`0.0% FP`) |
+| `Fast` (28-case Public CVE + Juice Shop, 0-token) | 100.0% | 86.4% | 92.7% | 9,229 ms | 0 (`89%` token savings via AST) |
+| `Full Spectrum Audit` (28-case Public CVE + Juice Shop) | 100.0% | 95.5% | 97.7% | 11,483 ms | 0 deterministic base (`0.0% FP`) |
 | `Ultrareview` (agentic loop base) | 100.0% | 100.0% | 100.0% | 6,655 ms | 2 avg/turn |
 | `AACR Benchmark` (`npm run benchmark`, 18 cases) | 91.7% | 100.0% | 95.7% | 6,393 ms | 94% AST savings (`556` vs `9,563`) |
 
