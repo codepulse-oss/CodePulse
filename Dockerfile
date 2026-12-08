@@ -4,6 +4,7 @@ RUN apk add --no-cache git
 COPY package.json tsconfig.base.json ./
 COPY packages ./packages
 COPY apps ./apps
+COPY infra ./infra
 RUN npm install && npm run build
 
 FROM node:22-alpine

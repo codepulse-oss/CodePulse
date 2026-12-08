@@ -1,0 +1,13 @@
+node_modules
+**/node_modules
+**/dist
+apps/desktop/release
+apps/desktop/resources
+apps/desktop/app-stage
+.git
+.wrangler
+*.db
+*.db-wal
+*.db-shm
+playwright-report
+test-results

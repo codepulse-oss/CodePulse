@@ -499,12 +499,28 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/') && env.OVSX_PAT != ''
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: npx -y ovsx publish extensions/vscode-codepulse/*.vsix
+        shell: bash
+        run: |
+          set +e
+          OUT=$(npx -y ovsx publish extensions/vscode-codepulse/*.vsix 2>&1)
+          EC=$?
+          echo "$OUT"
+          if [ "$EC" -ne 0 ] && ! grep -qiE "already (exists|published)|same version" <<< "$OUT"; then
+            exit "$EC"
+          fi
       - name: Publish to VS Code Marketplace (when VSCE_PAT configured)
         if: startsWith(github.ref, 'refs/tags/') && env.VSCE_PAT != ''
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx -y @vscode/vsce publish -p "$VSCE_PAT" --packagePath extensions/vscode-codepulse/*.vsix
+        shell: bash
+        run: |
+          set +e
+          OUT=$(npx -y @vscode/vsce publish -p "$VSCE_PAT" --packagePath extensions/vscode-codepulse/*.vsix 2>&1)
+          EC=$?
+          echo "$OUT"
+          if [ "$EC" -ne 0 ] && ! grep -qiE "already exists|already published|same version" <<< "$OUT"; then
+            exit "$EC"
+          fi
 
   publish-package-managers:
     name: Stage Winget, Scoop & Homebrew Packaging Manifests
